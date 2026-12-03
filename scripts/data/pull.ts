@@ -1,58 +1,28 @@
 // An application build consumes the current public snapshot. It never chooses
 // upstream versions, compiles facts or advances the data site's current pointer.
-import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { copyFile, lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { FORMATS, readsFormats, readsV5Formats, type FormatReader } from '../../src/campus/world/formats.ts';
+import { readsV5Formats } from '../../src/campus/world/formats.ts';
 import product from '../../product.json' with { type: 'json' };
-import { CAMPUS_RELEASE_V5_PATH, resourceAt, validRelease, validV5Release, type CampusRelease } from '../../src/campus/world/release.ts';
+import { CAMPUS_RELEASE_V5_PATH, resourceAt, validV5Release, type CampusRelease } from '../../src/campus/world/release.ts';
 import { matchesReceipt, verifyVersionedTwin } from './twin.ts';
 import { verifyGraphFiles } from './space-contract.ts';
-import { v5Inventory } from './channel-v5.ts';
+import { v5Entry, v5Inventory } from './channel-v5.ts';
 import { requireInstalledWayfindV5 } from './wayfind-v5.ts';
 
 class MissingPublishedResource extends Error {}
 class TemporaryPublishedResource extends Error {}
 
-async function currentSnapshot(entry: string, publicRoot: string, policy: PullPolicy): Promise<CampusRelease> {
+async function currentSnapshot(entry: string): Promise<CampusRelease> {
     const response = await fetch(entry, { cache: 'no-cache', signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`published campus snapshot is unavailable (${response.status})`);
     const snapshot: unknown = await response.json();
-    if (!validRelease(snapshot) || !Array.isArray(snapshot.all) || !snapshot.all.length) throw new Error('published campus snapshot has no complete resource list');
-    if (policy.channel === 'v5') {
-        if (!validV5Release(snapshot) || !readsV5Formats(snapshot.formats)) throw new Error('the v5 entry does not serve graph/2 twin data');
-        v5Inventory(snapshot);
-    }
-    const bases = [snapshot.base, snapshot.map_base, snapshot.knowledge_base, snapshot.search_base, snapshot.texts_base, snapshot.search_stable_base].filter((base): base is string => Boolean(base));
-    for (const path of snapshot.all) {
-        if (typeof path !== 'string' || !bases.some(base => path.startsWith(base + '/')) || path.includes('\\')
-            || path.split('/').some(part => part === '..' || part === '.')
-            || !resolve(publicRoot, '.' + path).startsWith(publicRoot + sep)) throw new Error(`invalid published resource path: ${path}`);
-    }
-    if (snapshot.twin && Object.values(snapshot.twin).some(asset => !snapshot.all!.includes(asset.url))) {
-        throw new Error('published campus snapshot omitted its declared twin files');
-    }
+    if (!validV5Release(snapshot) || !readsV5Formats(snapshot.formats)) throw new Error('the v5 entry does not serve search, graph/2 and twin v2 data');
+    v5Inventory(snapshot);
     return snapshot;
-}
-
-/** The snapshot a build can ship: one in the encodings it reads. A build for a new encoding that starts while the
- * data site is still being republished for it waits for that publication instead of shipping data it cannot read
- * (as a deployment once did). */
-interface PullPolicy extends FormatReader { formatWait?: number; channel?: 'legacy' | 'v5' }
-
-async function readableSnapshot(entry: string, publicRoot: string, policy: PullPolicy): Promise<CampusRelease> {
-    const deadline = Date.now() + (policy.formatWait ?? 20 * 60_000);
-    for (;;) {
-        const snapshot = await currentSnapshot(entry, publicRoot, policy);
-        if (policy.channel === 'v5' ? readsV5Formats(snapshot.formats) : readsFormats(snapshot.formats, policy)) return snapshot;
-        const served = JSON.stringify(snapshot.formats ?? null);
-        const read = JSON.stringify({ ...FORMATS, wayfind: policy.wayfind ?? FORMATS.wayfind, requireTwin: policy.requireTwin ?? false });
-        if (Date.now() >= deadline) throw new Error(`the data site serves formats ${served}; this build reads ${read}`);
-        console.log(`waiting for the data site to publish formats ${read} (it serves ${served})`);
-        await delay(30_000);
-    }
 }
 
 const components = (snapshot: CampusRelease) => JSON.stringify([snapshot.version, snapshot.base, snapshot.map_version, snapshot.data_version,
@@ -90,24 +60,49 @@ async function resourceBytes(path: string, entry: string, signal: AbortSignal, i
     }
 }
 
+/** Do not follow a versioned component symlink into another channel. */
+async function exactDirectory(root: string, path: string) {
+    const inside = relative(root, path);
+    if (isAbsolute(inside) || inside === '..' || inside.startsWith('..' + sep)) throw new Error(`directory is outside v5 checkout: ${path}`);
+    let at = root;
+    for (const part of inside.split(sep).filter(Boolean)) {
+        at = join(at, part);
+        await mkdir(at).catch(error => { if (error?.code !== 'EEXIST') throw error; });
+        if (!(await lstat(at)).isDirectory()) throw new Error(`v5 path is not a directory: ${at}`);
+    }
+}
+
+async function localFile(file: string) {
+    const info = await lstat(file).catch(error => {
+        if (error?.code === 'ENOENT') return undefined;
+        throw error;
+    });
+    if (info && !info.isFile()) throw new Error(`v5 path is not a regular file: ${file}`);
+    return info;
+}
+
 async function downloadSnapshot(snapshot: CampusRelease, entry: string, publicRoot: string): Promise<number> {
     let cursor = 0, fetched = 0;
-    const twinFiles = new Map(Object.values(snapshot.twin ?? {}).map(asset => [asset.url, asset]));
+    const directories = new Map<string, Promise<void>>();
+    const twinFiles = new Map(Object.values(snapshot.twin).map(asset => [asset.url, asset]));
     const controller = new AbortController();
     const settled = await Promise.allSettled(Array.from({ length: 8 }, async () => {
         try {
             while (!controller.signal.aborted && cursor < snapshot.all!.length) {
                 const path = snapshot.all![cursor++]!, file = join(publicRoot, path);
-                const twin = twinFiles.get(path);
+                const twin = twinFiles.get(path), dir = dirname(file);
+                let ready = directories.get(dir);
+                if (!ready) directories.set(dir, ready = exactDirectory(publicRoot, dir));
+                await ready;
+                controller.signal.throwIfAborted();
                 // Versioned paths are immutable. For the declared twin also verify an existing cached copy.
-                if (existsSync(file) && (!twin || matchesReceipt(await readFile(file), twin))) continue;
-                const content = await resourceBytes(path, entry, controller.signal, path === snapshot.twin?.pack.url);
+                if (await localFile(file) && (!twin || matchesReceipt(await readFile(file), twin))) continue;
+                const content = await resourceBytes(path, entry, controller.signal, path === snapshot.twin.pack.url);
                 if (twin && !matchesReceipt(content, twin)) throw new Error(`published twin asset checksum mismatch: ${path}`);
                 controller.signal.throwIfAborted();
                 if (path.endsWith('.json')) JSON.parse(content.toString());
-                await mkdir(dirname(file), { recursive: true });
                 const pending = file + `.pending-${process.pid}`;
-                try { await writeFile(pending, content); await rename(pending, file); fetched++; }
+                try { await writeFile(pending, content, { flag: 'wx' }); await rename(pending, file); fetched++; }
                 finally { await rm(pending, { force: true }); }
             }
         } catch (error) { controller.abort(); throw error; }
@@ -121,45 +116,54 @@ async function downloadSnapshot(snapshot: CampusRelease, entry: string, publicRo
 }
 
 export async function pullSnapshot(
-    entry = new URL(CAMPUS_RELEASE_V5_PATH, product.campusOrigin).href, root = process.cwd(), settle = 30_000, requested: PullPolicy = {},
+    entry = process.env.STUDEV_V5_CAMPUS_ENTRY ?? new URL(CAMPUS_RELEASE_V5_PATH, product.campusOrigin).href,
+    root = process.cwd(), settle = 30_000,
 ): Promise<CampusRelease> {
-    const isV5 = new URL(entry).pathname === CAMPUS_RELEASE_V5_PATH;
-    if (requested.channel && (requested.channel === 'v5') !== isV5) throw new Error('release entry does not match requested campus channel');
-    const policy: PullPolicy = { ...requested, channel: isV5 ? 'v5' : 'legacy' };
+    entry = v5Entry(entry);
+    await requireInstalledWayfindV5();
+    await mkdir(root, { recursive: true });
+    root = await realpath(root);
     const publicRoot = resolve(root, 'public');
-    let snapshot = await readableSnapshot(entry, publicRoot, policy), fetched = 0;
+    await exactDirectory(root, publicRoot);
+    let snapshot = await currentSnapshot(entry), fetched = 0;
     for (let attempt = 0; attempt < 3; attempt++) {
         try { fetched = await downloadSnapshot(snapshot, entry, publicRoot); break; }
         catch (error) {
             if (!(error instanceof MissingPublishedResource) || attempt === 2) throw error;
-            const current = await readableSnapshot(entry, publicRoot, policy);
+            const current = await currentSnapshot(entry);
             // The same snapshot: for a minute or two after a deployment some of its files still answer 404 on the
             // edge, then appear. A newer snapshot replaced the one being read: read that instead.
             if (components(current) === components(snapshot)) await delay(settle);
             snapshot = current;
         }
     }
-    if (snapshot.twin) await verifyVersionedTwin(publicRoot, snapshot.twin);
+    await verifyVersionedTwin(publicRoot, snapshot.twin);
     await verifyGraphFiles(publicRoot, snapshot);
     // Native packaging reads the same snapshot through its bundled directory.
     // These copies are local build inputs; public publication omits duplicates.
-    for (const [name, base] of [['space', snapshot.map_base], ['knowledge', snapshot.knowledge_base], ['search', snapshot.search_base], ['texts', snapshot.texts_base]])
-        await cp(join(publicRoot, base!), join(publicRoot, snapshot.base, name!), { recursive: true });
-    if (snapshot.search_stable_base) await cp(join(publicRoot, snapshot.search_stable_base), join(publicRoot, snapshot.base, 'search-base'), { recursive: true });
-    if (policy.channel !== 'v5') {
-        await cp(join(publicRoot, snapshot.map_base, 'assets'), join(publicRoot, 'map'), { recursive: true });
-        await cp(join(publicRoot, snapshot.map_base, 'assets'), join(root, 'android/app/src/main/assets/map'), { recursive: true });
+    const mirrors: [string, string | undefined][] = [
+        ['space', snapshot.map_base], ['knowledge', snapshot.knowledge_base], ['search', snapshot.search_base],
+        ['texts', snapshot.texts_base], ['search-base', snapshot.search_stable_base],
+    ];
+    for (const [name, base] of mirrors) {
+        if (!base) continue;
+        for (const resource of snapshot.all!.filter(path => path.startsWith(base + '/'))) {
+            const source = join(publicRoot, resource), target = join(publicRoot, snapshot.base, name, resource.slice(base.length + 1));
+            await exactDirectory(publicRoot, dirname(target));
+            if (!await localFile(target)) await copyFile(source, target, constants.COPYFILE_EXCL);
+            else if (!(await readFile(source)).equals(await readFile(target))) throw new Error(`v5 bundled mirror has different bytes: ${resource}`);
+        }
     }
     const manifest = join(root, 'src/data/campus-release.json');
-    await mkdir(dirname(manifest), { recursive: true });
+    await exactDirectory(root, dirname(manifest));
+    await localFile(manifest);
     const pending = manifest + `.pending-${process.pid}`;
-    try { await writeFile(pending, JSON.stringify(snapshot)); await rename(pending, manifest); }
+    try { await writeFile(pending, JSON.stringify(snapshot), { flag: 'wx' }); await rename(pending, manifest); }
     finally { await rm(pending, { force: true }); }
     console.log(`read published snapshot ${snapshot.version}; ${fetched} downloaded, ${snapshot.all!.length - fetched} already local`);
     return snapshot;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    await requireInstalledWayfindV5();
     await pullSnapshot();
 }
