@@ -1,8 +1,12 @@
+import { validV5Release } from '../../src/campus/world/release.ts';
+import { requireInstalledWayfindV5 } from '../data/wayfind-v5.ts';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const release = JSON.parse(await readFile('src/data/campus-release.json', 'utf8'));
+if (!validV5Release(release)) throw new Error('the v5 web build requires the v5 campus snapshot; run npm run data:pull');
+await requireInstalledWayfindV5();
 const { terms } = JSON.parse(await readFile('public' + release.base + '/calendar.json', 'utf8'));
 const first = terms.find(term => term.number === 1);
 const second = terms.find(term => term.number === 2);
