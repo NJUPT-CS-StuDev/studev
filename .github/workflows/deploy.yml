@@ -77,7 +77,7 @@ jobs:
           # The platform answers requests from the site's own origin, which product.json names.
           makers env set PLATFORM_ORIGIN "$(node -p "require('./product.json').origin")"
       - id: snapshot
-        run: echo "version=$(curl -fsS "$(node -p "require('./product.json').campusOrigin")/campus-release.json" | node -pe 'JSON.parse(require("fs").readFileSync(0)).version')" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(curl -fsS "$(node -p "require('./product.json').campusOrigin")/campus-release-v5.json" | node -pe 'JSON.parse(require("fs").readFileSync(0)).version')" >> "$GITHUB_OUTPUT"
       # Snapshot paths are immutable, so the files of the snapshot being deployed are kept between deployments; a code
       # change ships without downloading the campus data again.
       - uses: actions/cache@v5
