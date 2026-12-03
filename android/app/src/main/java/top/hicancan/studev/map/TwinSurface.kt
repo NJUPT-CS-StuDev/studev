@@ -275,30 +275,40 @@ internal class CampusSurfaceView(context: Context, private val source: SurfaceSo
             MotionEvent.ACTION_MOVE -> down?.let { if (hypot(event.x - it.x, event.y - it.y) > touchSlop) cancelHold() }
         }
         if (heldToken == token && action != MotionEvent.ACTION_DOWN) return true
-        val list = when (action) {
-            MotionEvent.ACTION_CANCEL -> buildJsonArray { add(buildJsonObject { put("type", "cancel") }) }
+        val batches = when (action) {
+            MotionEvent.ACTION_CANCEL -> listOf(event.eventTime.toDouble() to """[{"type":"cancel"}]""")
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE,
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> buildJsonArray {
-                for (i in 0 until event.pointerCount) {
-                    val phase = when {
-                        i != event.actionIndex || action == MotionEvent.ACTION_MOVE -> "move"
-                        action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN -> "down"
-                        else -> "up"
-                    }
-                    add(buildJsonObject {
-                        put("type", "pointer"); put("id", event.getPointerId(i)); put("device", "touch"); put("phase", phase)
-                        put("point", buildJsonArray { add(JsonPrimitive((event.getX(i) / density).toDouble())); add(JsonPrimitive((event.getY(i) / density).toDouble())) })
-                        put("token", token)
-                    })
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> buildList {
+                // Android can deliver coalesced MOVE samples. Snapshot every
+                // timestamp/coordinate while the MotionEvent is still valid.
+                if (action == MotionEvent.ACTION_MOVE) for (sample in 0 until event.historySize) {
+                    add(event.getHistoricalEventTime(sample).toDouble() to pointerBatch(event, sample))
                 }
+                add(event.eventTime.toDouble() to pointerBatch(event))
             }
             else -> return true
         }
-        val time = event.eventTime.toDouble()
-        update { it.inputEvents(list.toString(), time) }
+        update { core -> for ((time, json) in batches) core.inputEvents(json, time) }
         if (action == MotionEvent.ACTION_UP) performClick()
         return true
     }
+
+    private fun pointerBatch(event: MotionEvent, sample: Int? = null): String = buildJsonArray {
+        for (i in 0 until event.pointerCount) {
+            val phase = when {
+                sample != null || i != event.actionIndex || event.actionMasked == MotionEvent.ACTION_MOVE -> "move"
+                event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN -> "down"
+                else -> "up"
+            }
+            val x = if (sample == null) event.getX(i) else event.getHistoricalX(i, sample)
+            val y = if (sample == null) event.getY(i) else event.getHistoricalY(i, sample)
+            add(buildJsonObject {
+                put("type", "pointer"); put("id", event.getPointerId(i)); put("device", "touch"); put("phase", phase)
+                put("point", buildJsonArray { add(JsonPrimitive((x / density).toDouble())); add(JsonPrimitive((y / density).toDouble())) })
+                put("token", token)
+            })
+        }
+    }.toString()
 
     private fun sendInput(json: JsonObject, nowMs: Double = SystemClock.uptimeMillis().toDouble()) {
         update { it.inputEvents(JsonArray(listOf(json)).toString(), nowMs) }
@@ -346,12 +356,20 @@ internal class CampusSurfaceView(context: Context, private val source: SurfaceSo
         return super.onGenericMotionEvent(event)
     }
 
+    private fun cancelControls() {
+        cancelHold()
+        padId = -1; padBoost = false; padAxes = FloatArray(4)
+        sendInput(buildJsonObject { put("type", "cancel") })
+    }
+
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
-        if (!gainFocus) {
-            padId = -1; padBoost = false; padAxes = FloatArray(4)
-            sendInput(buildJsonObject { put("type", "cancel") })
-        }
+        if (!gainFocus) cancelControls()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) cancelControls()
     }
 
     override fun performClick(): Boolean { super.performClick(); return true }
