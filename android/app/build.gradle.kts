@@ -20,6 +20,10 @@ val androidProduct = product["android"] as Map<*, *>
 val productOrigin = product["origin"] as String
 val campusOrigin = product["campusOrigin"] as String
 val compileSdkVersion = providers.gradleProperty("studev.compileSdk").orNull?.toInt() ?: 37
+val twinSmokeScene = providers.gradleProperty("studev.twinSmokeScene")
+val twinSmokeCamera = providers.gradleProperty("studev.twinSmokeCamera")
+val twinSmokeEnabled = twinSmokeScene.isPresent
+check(twinSmokeEnabled == twinSmokeCamera.isPresent) { "Set both studev.twinSmokeScene and studev.twinSmokeCamera." }
 
 abstract class DesignTokensTask : DefaultTask() {
     @get:InputFile abstract val tokensFile: RegularFileProperty
@@ -137,6 +141,31 @@ abstract class VerifyMapInputsTask : DefaultTask() {
         }
     }
 }
+abstract class VerifyTwinSmokeInputs : DefaultTask() {
+    @get:Internal abstract val kernelDir: DirectoryProperty
+    @get:InputDirectory abstract val sceneDir: DirectoryProperty
+    @get:InputFile abstract val camera: RegularFileProperty
+    @TaskAction fun verify() {
+        val scene = sceneDir.get().asFile
+        val metadata = JsonSlurper().parse(scene.resolve("manifest.json")) as Map<*, *>
+        check(metadata["format"] == "njupt-twin/2" && metadata["pack"] == "twin.pack" && scene.resolve("twin.pack").isFile) {
+            "The Android smoke fixture requires a compiled twin v2 pair."
+        }
+        val kernels = kernelDir.get().asFile
+        val name = "twinview_native"
+        for (abi in listOf("arm64-v8a", "x86_64")) {
+            check(kernels.resolve("jniLibs/$abi").listFiles { file -> file.extension == "so" }
+                ?.map { it.name }?.toSet() == setOf("lib$name.so")) {
+                "Expected only lib$name.so for $abi; run pwsh ./twin-kernel.ps1 from android/."
+            }
+        }
+        val binding = kernels.resolve("kotlin/twinview/twinview_native.kt")
+        val bridge = kernels.resolve("kotlin/twinview/TwinSurfaceHandle.kt")
+        check(binding.isFile && bridge.isFile && binding.readText().contains("return \"$name\"")) {
+            "The generated Kotlin binding must load lib$name.so and include the Surface bridge."
+        }
+    }
+}
 val generateDesignTokens = tasks.register<DesignTokensTask>("generateDesignTokens") {
     tokensFile.set(rootProject.layout.projectDirectory.file("../design/tokens.json"))
     freeServiceAvatar.set(rootProject.layout.projectDirectory.file("../public/assets/hicancan-avatar.png"))
@@ -178,6 +207,20 @@ tasks.named("preBuild") { dependsOn(verifyMapInputs) }
 tasks.matching { it.name in setOf("mergeDebugAndroidTestAssets", "lintAnalyzeDebugAndroidTest", "generateDebugAndroidTestLintModel") }
     .configureEach { dependsOn(packageAcademicTestFixtures) }
 tasks.matching { it.name.contains("UnitTest") && it.name.contains("JavaRes") }.configureEach { dependsOn(packageCampusData, packageAcademicTestFixtures) }
+val packageTwinSmoke = if (twinSmokeEnabled) {
+    val verifyTwin = tasks.register<VerifyTwinSmokeInputs>("verifyTwinSmokeInputs") {
+        kernelDir.set(rootProject.layout.projectDirectory.dir("kernels/twin"))
+        sceneDir.set(file(twinSmokeScene.get()))
+        camera.set(file(twinSmokeCamera.get()))
+    }
+    tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(verifyTwin) }
+    tasks.register<Sync>("packageTwinSmoke") {
+        dependsOn(verifyTwin)
+        from(file(twinSmokeScene.get())) { include("manifest.json", "twin.pack") }
+        from(file(twinSmokeCamera.get())) { rename { "camera.json" } }
+        into(layout.buildDirectory.dir("generated/twinSmoke/assets/twin-smoke"))
+    }
+} else null
 androidComponents.onVariants { variant ->
     variant.sources.kotlin?.addGeneratedSourceDirectory(generateDesignTokens, DesignTokensTask::kotlinDir)
     variant.sources.res?.addGeneratedSourceDirectory(generateDesignTokens, DesignTokensTask::resourceDir)
@@ -246,11 +289,24 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     ndkVersion = "28.2.13676358"
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
-    androidResources { noCompress += "pmtiles" }
+    androidResources {
+        noCompress += "pmtiles"
+        if (twinSmokeEnabled) noCompress += "pack"
+    }
     sourceSets {
         getByName("main") {
             kotlin.directories.add(rootProject.file("kernels/kotlin").absolutePath)
             jniLibs.directories.add(rootProject.file("kernels/jniLibs").absolutePath)
+        }
+        if (twinSmokeEnabled) {
+            getByName("debug") {
+                manifest.srcFile("src/twinSmoke/AndroidManifest.xml")
+                kotlin.directories.add(file("src/twinSmoke/java").absolutePath)
+                kotlin.directories.add(rootProject.file("kernels/twin/kotlin").absolutePath)
+                jniLibs.directories.add(rootProject.file("kernels/twin/jniLibs").absolutePath)
+                assets.directories.add(layout.buildDirectory.dir("generated/twinSmoke/assets").get().asFile.absolutePath)
+            }
+            tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(packageTwinSmoke!!) }
         }
         getByName("test").resources.directories.add(layout.buildDirectory.dir("generated/campus/assets").get().asFile.absolutePath)
         getByName("test").resources.directories.add(layout.buildDirectory.dir("generated/academic-test").get().asFile.absolutePath)

@@ -124,3 +124,29 @@ constants module, exactly as production discovery does. Build debug with
 Remove reverse forwarding after testing.
 `-Pstudev.bundleAllData=true` measures the full-data APK size; normal builds use
 the minimal bundle. No production release or data is changed by these fixtures.
+
+## Embedded renderer first-frame check (debug only)
+
+This exercises the shared native renderer in an Android SurfaceView with a
+compiled campus pair. It does not replace the existing map entry and is not
+included in normal debug or release builds. No map controls are tested by this
+activity.
+
+```powershell
+# From android/, after the usual data and kernel preparation:
+pwsh ./twin-kernel.ps1 -RendererPath <njupt-map-lab-wgpu-checkout>
+.\gradlew.bat :app:assembleDebug "-Pstudev.twinSmokeScene=<compiled-twin-directory>" "-Pstudev.twinSmokeCamera=<benchmark-camera.json>"
+adb -s <emulator-serial> install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s <emulator-serial> shell am start -W -n top.hicancan.studev.debug/top.hicancan.studev.map.TwinSurfaceSmokeActivity
+adb -s <emulator-serial> logcat -d -s TwinSurfaceSmoke
+```
+
+Use an existing renderer benchmark camera. The two fixture properties are set
+together. The Gradle inputs require both supported debug ABI libraries and
+check that the generated binding loads `libtwinview_native.so` and includes the
+`twinview` Surface bridge. Capture the active
+emulator window to confirm nonblank rendered geometry; `first-present` logs
+the Vulkan present submission rather than display scan-out. On Windows,
+`tooling/twin-surface-smoke.ps1` checks an isolated emulator and saves proof
+of the first frame and reattachment. A fixture APK still
+contains the regular map, so its size is not a replacement-size measurement.
