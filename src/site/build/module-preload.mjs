@@ -47,8 +47,9 @@ export default function modulePreload() {
                     // with preloads at the default priority, 2.1 s at low priority; the largest paint no later).
                     let links = [...closure].filter(path => !named.has(path)).map(path => `<link rel="modulepreload" fetchpriority="low" href="${path}">`).join('');
                     if (renderer.module && entries.some(path => /MapApp\./.test(path))) {
-                        links += `<link rel="modulepreload" href="${renderer.module}">`;
-                        if (renderer.wasm) links += `<link rel="preload" as="fetch" type="application/wasm" crossorigin href="${renderer.wasm}">`;
+                        // Only where WebGPU exists: a WebGL-only browser runs the other build and would fetch both.
+                        const wasm = renderer.wasm ? `;l=document.createElement('link');l.rel='preload';l.as='fetch';l.type='application/wasm';l.crossOrigin='';l.href=${JSON.stringify(renderer.wasm)};document.head.append(l)` : '';
+                        links += `<script>if(navigator.gpu){let l=document.createElement('link');l.rel='modulepreload';l.href=${JSON.stringify(renderer.module)};document.head.append(l)${wasm}}</script>`;
                     }
                     if (links) await writeFile(page, html.replace('</head>', links + '</head>'));
                 }
