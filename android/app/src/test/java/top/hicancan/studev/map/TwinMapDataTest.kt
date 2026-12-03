@@ -34,6 +34,22 @@ class TwinMapDataTest {
         assertEquals(24.0,outside.bottom,0.0)
     }
 
+    @Test fun enoughMarginIsReleasedForTheMeasuredThreeRouteFootprintAtMinimumZoom() {
+        val measured = Box2(118.925991,32.11103,118.9275927,32.1135196)
+        val footprint = routeExtentAtMinimum(measured)
+        val surface = Rect(0f,0f,600f,849f)
+        val old = routeViewportInsets(surface,326f,466f,1.5f)!!
+        val adapted = routeViewportInsets(surface,326f,466f,1.5f,footprint)!!
+        val height = 849 / 1.5
+        assertTrue(height - old.top - old.bottom < footprint.height)
+        assertTrue(height - adapted.top - adapted.bottom > footprint.height + 5)
+        assertEquals(36.0,adapted.left,0.0)
+        assertEquals(old,routeViewportInsets(surface,326f,466f,1.5f,RouteFitExtent(1.0,1.0)))
+        val center = routeFallbackCenter(measured,adapted,13.5)
+        assertEquals((measured.west + measured.east) / 2,center[0],1e-9)
+        assertTrue(center[1] < (measured.north + measured.south) / 2)
+    }
+
     @Test fun openingCameraIncludesEveryValueRequiredByTheRenderer() {
         val config = mapJson.parseToJsonElement(encodeCamera(MapPose(listOf(118.925,32.110)))).jsonObject
         assertEquals(15.75,config.getValue("zoom").jsonPrimitive.double,0.0)
