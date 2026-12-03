@@ -50,7 +50,7 @@ data class PersistedNavigationSession(
 )
 
 class NavigationSessionStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("navigation-session", Context.MODE_PRIVATE)
+    private val preferences = context.applicationContext.getSharedPreferences("navigation-session-v5", Context.MODE_PRIVATE)
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
     fun save(record: PersistedNavigationSession) {

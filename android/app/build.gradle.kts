@@ -84,22 +84,29 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
     @TaskAction fun copyPackage() {
         val metadata = JsonSlurper().parse(releaseManifest.get().asFile) as Map<*, *>
         val version = metadata["version"] as String
-        val mapBase = metadata["map_base"] as? String
+        fun component(key: String, group: String) = (metadata[key] as? String)?.let { value ->
+            URI(value).path?.matches(Regex("/$group/v5-[A-Za-z0-9._-]+")) == true
+        } == true
         check(version.matches(Regex("v5-[A-Za-z0-9._-]+")) &&
-            mapBase?.let { URI(it).path?.startsWith("/space/v5-") } == true) {
-            "Invalid or non-v5 campus and map release address"
+            (metadata["base"] as? String)?.let { URI(it).path } == "/data/$version" &&
+            component("map_base","space") && component("knowledge_base","knowledge") &&
+            component("search_base","search") && component("texts_base","texts") &&
+            (metadata["search_stable_base"] == null || component("search_stable_base","search"))) {
+            "Invalid or non-v5 campus release address"
         }
         val release = releases.get().asFile.resolve(version)
         check(release.resolve("space/仙林").isDirectory) { "Campus package missing. Run npm run data:pull in the repository root." }
+        val mapAssets = listOf("space/仙林/entities.json","space/仙林/model.json","space/仙林/network.json",
+            "space/仙林/twin/manifest.json","space/仙林/twin/twin.pack")
+        check(mapAssets.all { release.resolve(it).isFile }) { "The bundled v5 campus release lacks map data." }
         val twin = release.resolve("space/仙林/twin")
-        val formats = metadata["formats"] as? Map<*, *>
-        check(formats?.get("wayfind") == "wayfind-graph/2" &&
-            (JsonSlurper().parse(release.resolve("space/仙林/network.json")) as? Map<*, *>)?.get("format") == "wayfind-graph/2") {
-            "The bundled v5 campus release must contain its level-aware route graph."
-        }
-        check(formats?.get("twin") == "njupt-twin/2" && metadata["twin"] != null &&
-            twin.resolve("manifest.json").isFile && twin.resolve("twin.pack").isFile) {
-            "The bundled campus release must contain the versioned twin scene."
+        val formats = metadata["formats"] as? Map<*, *> ?: error("Missing v5 format declarations")
+        fun format(path: String) = (JsonSlurper().parse(release.resolve(path)) as? Map<*, *>)?.get("format")
+        check(formats["search"] == "wasm-search-bundle-v6" && format("search/manifest.json") == "wasm-search-bundle-v6" &&
+            formats["wayfind"] == "wayfind-graph/2" && format("space/仙林/network.json") == "wayfind-graph/2" &&
+            formats["twin"] == "njupt-twin/2" && format("space/仙林/twin/manifest.json") == "njupt-twin/2" &&
+            metadata["twin"] != null) {
+            "The bundled v5 release requires the current search, route graph and twin scene formats."
         }
         val pair = metadata["twin"] as Map<*, *>
         for ((section,name) in listOf("manifest" to "manifest.json", "pack" to "twin.pack")) {
@@ -116,12 +123,11 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
         fs.sync {
             from(release)
             into(assetDir.dir("data"))
-            exclude("space/**/basemap.pmtiles", "space/**/style.json", "space/**/models.json",
-                "space/**/models.bin", "space/**/models.bin.gzip", "space/assets/**")
+            exclude { file -> file.path.startsWith("space/") && !file.isDirectory && file.path !in mapAssets }
             // The map, search indexes and a small search increment are usable
             // on first launch. Large postings and pages are fetched lazily.
             if (!bundleAllData.get()) {
-                include("space/**")
+                include(mapAssets)
                 include("entities/**")
                 include("hours.json", "calendar.json", "morning-run.json", "curriculum/**", "knowledge/knowledge.json")
                 include("search/manifest.json", "search/pack-000.bin", "search-base/pack-000.bin")
