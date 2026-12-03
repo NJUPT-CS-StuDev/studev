@@ -37,6 +37,8 @@ import kotlin.math.hypot
 @Serializable internal data class MapHit(val building: String, val room: String? = null)
 
 internal val mapJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
+private val cameraJson = Json(mapJson) { encodeDefaults = true }
+internal fun encodeCamera(pose: MapPose) = cameraJson.encodeToString(pose)
 internal fun Pair<Double, Double>.list() = listOf(first, second)
 
 internal class SurfaceSource(private val files: TwinFiles, private val pose: MapPose,
@@ -44,7 +46,7 @@ internal class SurfaceSource(private val files: TwinFiles, private val pose: Map
     fun open(): TwinRenderer = files.openPack().use { fd ->
         require(fd.startOffset >= 0 && fd.length > 0) { "校园地图包长度无效" }
         TwinRenderer.openAsset(files.manifest, fd.parcelFileDescriptor.fd, fd.startOffset.toULong(),
-            fd.length.toULong(), mapJson.encodeToString(pose), solar.first, solar.second)
+            fd.length.toULong(), encodeCamera(pose), solar.first, solar.second)
     }
 }
 
