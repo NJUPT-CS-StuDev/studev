@@ -194,6 +194,12 @@ downloads. An empty rule leaves names to the manager's export settings.
   student. Each successful submission counts toward the round limit and, in
   multiple-submission rounds, toward the student limit. Pending uploads hold
   their place temporarily. Cancellation or expiry releases the reservation.
+  An attempt holds its place only while whoever finishes it can still be alive:
+  before saving that is the student's page, which the server cannot observe, so
+  the student's next attempt replaces an unsaved one (in a multiple-submission
+  round, only when it would otherwise exceed the student limit); while saving it
+  is a platform function, so a save that has not landed within five minutes
+  stops holding the place.
 
 All API paths below are relative to `/api/platform/collections`.
 

@@ -946,3 +946,53 @@ test('dynamic org tree, batch pre-import without QQ, and seamless pending studen
   assert.equal(stuLogin.status, 200);
   assert.equal(stuLogin.body.user.memberships[0].organizationName, '计算机学院 › 计算机科学与技术 › B240402 班');
 });
+
+test('a student whose page lost an attempt is never locked out by it', async () => {
+  const f = await collectionsFixture();
+  const item = await f.create({ round: { fields: [attachment] } });
+  const body = () => ({ attemptId: randomUUID(), answers: {}, files: [{ fieldId: 'upload', name: '实验.txt', type: 'text/plain', size: 3 }] });
+  const lost = await f.submit(item, 'alice', body());
+  const lostUpload = f.gateway.uploads.at(-1);
+  f.gateway.upload(lostUpload, 'old');
+  // The page forgot the first attempt; the next one replaces it at once.
+  const next = await f.submit(item, 'alice', body());
+  assert.equal(next.status, 201);
+  assert.equal(next.data.submission.id, lost.data.submission.id);
+  f.gateway.upload(f.gateway.uploads.at(-1), 'new');
+  assert.equal((await f.complete(lost.data)).data.error, 'SUBMISSION_EXPIRED');
+  assert.equal((await f.complete(next.data)).status, 200);
+  // The replaced attempt's upload is removed by the sweep that follows a confirmation.
+  assert.equal(f.gateway.objects.has(lostUpload.objectKey), false);
+  const quota = await f.repo.latest(collectionKeys.quota(item.id, item.rounds[0].id));
+  assert.deepEqual(quota.active, {});
+});
+
+test('a save that never landed holds the student back for the platform function lifetime only', async () => {
+  const f = await collectionsFixture();
+  const item = await f.create({ round: { fields: [attachment] } });
+  const body = () => ({ attemptId: randomUUID(), answers: {}, files: [{ fieldId: 'upload', name: '实验.txt', type: 'text/plain', size: 3 }] });
+  const first = await f.submit(item, 'alice', body());
+  f.gateway.upload(f.gateway.uploads.at(-1), 'one');
+  const originalSet = f.store.setJSON;
+  f.store.setJSON = async (key, ...args) => {
+    if (key.includes('/collection/submissions/') && key.endsWith('/00000001.json')) throw new Error('function stopped');
+    return originalSet(key, ...args);
+  };
+  await assert.rejects(f.complete(first.data), /function stopped/);
+  f.store.setJSON = originalSet;
+  assert.equal((await f.submit(item, 'alice', body())).data.error, 'SUBMISSION_PENDING');
+  f.advance(5 * 60_000 + 1);
+  assert.equal((await f.submit(item, 'alice', body())).status, 201);
+});
+
+test('in a round taking several submissions a student lost attempt gives way when it would exceed the limit', async () => {
+  const f = await collectionsFixture();
+  const item = await f.create({ round: { fields: [attachment], submissionMode: 'multiple', maxPerUser: 1, maxSubmissions: 10 } });
+  const body = () => ({ attemptId: randomUUID(), answers: {}, files: [{ fieldId: 'upload', name: '实验.txt', type: 'text/plain', size: 3 }] });
+  await f.submit(item, 'alice', body());
+  const next = await f.submit(item, 'alice', body());
+  assert.equal(next.status, 201);
+  f.gateway.upload(f.gateway.uploads.at(-1), 'two');
+  assert.equal((await f.complete(next.data)).status, 200);
+  assert.equal((await f.submit(item, 'alice', body())).data.error, 'USER_LIMIT_REACHED');
+});

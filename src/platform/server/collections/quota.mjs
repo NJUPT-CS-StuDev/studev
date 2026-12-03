@@ -5,7 +5,9 @@ import { collectionKeys as keys, mapConcurrent, revisionKey, studentId } from '.
 
 export const uploadSeconds = 300;
 export const confirmationMillis = 60 * 60 * 1000;
-// Edge executions that started before expiry have time to settle their writes.
+// An attempt may hold its place only while whoever finishes it can still be alive. Before saving that is the student's
+// page, which the server cannot observe, so the student's next attempt replaces it. While saving it is a platform
+// function, which lives at most this long; a save that has not landed by then never will.
 const settlementMillis = 5 * 60 * 1000;
 
 function recordKey(itemId, roundId, entry) {
@@ -49,7 +51,7 @@ export function roundQuota(repo, itemId, roundId, now) {
     await mapConcurrent(reconcilable, 20, async (entry) => {
       const record = await repo.get(recordKey(itemId, roundId, entry));
       const committed = record?.receiptId === entry.id;
-      const expired = instant >= entry.expiresAt + (entry.phase === 'saving' ? settlementMillis : 0);
+      const expired = entry.phase === 'saving' ? instant >= entry.savingSince + settlementMillis : instant >= entry.expiresAt;
       if (committed) state.completed[entry.submissionId] = entry.studentId;
       if (record || expired) {
         delete state.active[entry.id];
@@ -59,28 +61,37 @@ export function roundQuota(repo, itemId, roundId, now) {
     return changed;
   }
 
-  async function reserve(entry, round) {
+  // `snapshot` is a quota state read while the request did its other reads, so the reservation is one write.
+  async function reserve(entry, round, snapshot) {
     return update(async (state) => {
-      const changed = await prune(state);
+      let changed = await prune(state);
       const current = state.active[entry.id];
       if (current) return { write: changed, value: { entry: current, state } };
-      const committed = state.completed;
-      const active = Object.values(state.active);
-      const perStudent = Object.values(committed).filter((sid) => sid === entry.studentId).length
-        + active.filter((row) => row.studentId === entry.studentId).length;
-      if (round.submissionMode === 'multiple' && perStudent >= round.maxPerUser) {
-        fail(409, 'USER_LIMIT_REACHED', '你已达到本轮提交上限，或有一份提交正在上传。');
+      const own = Object.values(state.active).filter((row) => row.studentId === entry.studentId)
+        .sort((a, b) => a.expiresAt - b.expiresAt);
+      const replaced = (row) => { delete state.active[row.id]; changed = true; };
+      if (round.submissionMode === 'replace') {
+        for (const row of own.filter((row) => row.submissionId === entry.submissionId)) {
+          if (row.phase === 'saving') fail(409, 'SUBMISSION_PENDING', '上一份提交正在保存，请几秒后重试。');
+          replaced(row);
+        }
+      } else {
+        const completed = Object.values(state.completed).filter((sid) => sid === entry.studentId).length;
+        let held = own.length;
+        for (const row of own) {
+          if (completed + held < round.maxPerUser) break;
+          if (row.phase !== 'saving') { replaced(row); held--; }
+        }
+        if (completed + held >= round.maxPerUser) fail(409, 'USER_LIMIT_REACHED', '你已达到本轮提交上限。');
       }
-      const occupied = new Set([...Object.keys(committed), ...active.map((row) => row.submissionId)]);
+      const active = Object.values(state.active);
+      const occupied = new Set([...Object.keys(state.completed), ...active.map((row) => row.submissionId)]);
       if (!occupied.has(entry.submissionId) && occupied.size >= round.maxSubmissions) {
         fail(409, 'COLLECTION_FULL', '本轮已达到提交上限，或剩余名额正在上传。');
       }
-      if (round.submissionMode === 'replace' && active.some((row) => row.submissionId === entry.submissionId)) {
-        fail(409, 'SUBMISSION_PENDING', '上一份提交仍在处理，请继续上传或取消后重试。');
-      }
       state.active[entry.id] = entry;
       return { write: true, value: { entry, state } };
-    });
+    }, snapshot);
   }
 
   async function authoriseSave(id, snapshot) {
@@ -89,6 +100,7 @@ export function roundQuota(repo, itemId, roundId, now) {
       if (!entry || now() >= entry.expiresAt) fail(410, 'SUBMISSION_EXPIRED', '本次提交已取消或过期。');
       if (entry.phase === 'saving') return { value: state };
       entry.phase = 'saving';
+      entry.savingSince = now();
       return { write: true, value: state };
     }, snapshot);
   }
