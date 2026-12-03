@@ -60,9 +60,28 @@ function buildZip(entries: { name: string; data: Blob; crc: number }[]): Blob {
 
 export type Upload = { url: string; headers: Record<string, string> };
 
-export async function uploadFile(file: File, upload: Upload) {
-  const response = await fetch(safeStorageUrl(upload.url), { method: 'PUT', headers: upload.headers, body: file, credentials: 'omit', redirect: 'error' });
-  if (!response.ok) throw new Error('附件上传失败，请重试。');
+/**
+ * One signed PUT straight to storage, reporting the bytes sent (fetch cannot report upload progress). A PUT replaces the
+ * object whole, so a dropped connection is sent again on the same signed address, after 1 s and then 3 s; an answer
+ * from storage is final. Like a fetch with `redirect: 'error'`, an answer from anywhere but the signed address fails.
+ */
+export async function uploadFile(file: File, upload: Upload, progress?: (sent: number) => void) {
+  const url = safeStorageUrl(upload.url);
+  for (let attempt = 0; ; attempt++) {
+    const status = await new Promise<number>(resolve => {
+      const request = new XMLHttpRequest();
+      request.open('PUT', url);
+      for (const [name, value] of Object.entries(upload.headers)) request.setRequestHeader(name, value);
+      request.upload.onprogress = event => progress?.(event.loaded);
+      request.onload = () => resolve(request.responseURL === url ? request.status : -1);
+      request.onerror = request.ontimeout = () => resolve(0);
+      request.send(file);
+    });
+    if (status >= 200 && status < 300) { progress?.(file.size); return; }
+    if (status || attempt === 2) throw new Error(status ? '附件上传失败，请重试。' : '网络中断，附件没有传完，请检查网络后重试。');
+    progress?.(0);
+    await new Promise(resume => setTimeout(resume, attempt ? 3000 : 1000));
+  }
 }
 
 export async function downloadFile(submissionId: string, file: { id: string; name: string }) {

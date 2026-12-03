@@ -162,14 +162,16 @@ export function AnswerForm({ round, path, replacing, canSubmit, focus, makeup, l
             const receipt = await begin(attempt, !!pending && attempt.uploaded.size < attempt.files.length);
             if (receipt.uploads.length) {
                 const { files: selected, uploaded } = attempt;
-                setBusy(`正在上传附件（${uploaded.size}/${selected.length}）…`);
+                const total = selected.reduce((sum, file) => sum + file.size, 0);
+                const sent = selected.map((file, index) => uploaded.has(index) ? file.size : 0);
+                const report = () => setBusy(`正在上传附件 ${Math.floor(sent.reduce((sum, value) => sum + value, 0) / total * 100)}%`);
+                report();
                 const results = await Promise.allSettled(receipt.uploads.map(async (upload, index) => {
                     if (uploaded.has(index)) return;
                     const file = selected[index];
                     if (!file) throw new Error('暂时无法上传附件，请重试。');
-                    await uploadFile(file, upload);
+                    await uploadFile(file, upload, bytes => { sent[index] = bytes; report(); });
                     uploaded.add(index);
-                    setBusy(`正在上传附件（${uploaded.size}/${selected.length}）…`);
                 }));
                 const failed = results.find(result => result.status === 'rejected');
                 if (failed?.status === 'rejected') throw failed.reason;
