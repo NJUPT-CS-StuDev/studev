@@ -16,7 +16,6 @@ import { displayName } from './model/displayName';
 import { labelRule } from './model/labels';
 import { loadNetwork, loadSpace, spaceBase, type Place, type Space } from './model/space';
 import { formLink } from '@/world/product';
-import { visibleRouteText } from './model/routeText';
 import { CampusScene, type CampusModel, type RoomPaint, type SceneLabel, type WalkView } from './scene';
 import { fetchJson, fetchText } from '@/world/fetch';
 import { holidayMap } from '@/world/events';
@@ -383,8 +382,8 @@ export default function MapApp() {
                 </select>
             </label>
             {!routeInfo.withinBuilding && <div className="tabs slim">{(['walk', 'bike'] as const).map(item => <button key={item} aria-pressed={mode === item} className={mode === item ? 'on' : ''} onClick={() => set({ mode: item === 'bike' ? item : null })}>{item === 'walk' ? '步行' : '骑行'}</button>)}</div>}
-            {!routeInfo.withinBuilding && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {visibleRouteText(item.via)}</small></span></button>)}
-            {!routeInfo.withinBuilding && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && routeInfo.access.kind === 'building' ? `到达${routeInfo.arrival}` : visibleRouteText(step.instruction)}</li>)}{routeInfo.continuation && <li>{routeInfo.continuation}</li>}</ol>}
+            {!routeInfo.withinBuilding && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {item.via}</small></span></button>)}
+            {!routeInfo.withinBuilding && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && routeInfo.access.kind === 'building' ? `到达${routeInfo.arrival}` : step.instruction}</li>)}{routeInfo.continuation && <li>{routeInfo.continuation}</li>}</ol>}
             {(routeInfo.withinBuilding || routeInfo.indoorDestination || route) && <div className="btns">
                 {route && <button className="btn go" onClick={() => scene?.followRoute(route.path)}>沿路线走一遍</button>}
                 {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <button className="btn" onClick={() => set({ nav: null, from: null, place: destination.id, f: routeInfo.floor ?? null }, { push: true })}>查看楼层</button>}
