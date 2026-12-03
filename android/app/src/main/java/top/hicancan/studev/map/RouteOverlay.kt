@@ -4,22 +4,26 @@ import android.graphics.PointF
 import kotlinx.serialization.json.*
 import top.hicancan.studev.app.Tokens
 import top.hicancan.studev.navigation.PlannerState
+import top.hicancan.studev.navigation.RouteVertex
 import top.hicancan.studev.navigation.TripPhase
 import kotlin.math.hypot
+
+// Outdoor points use the terrain under the line; indoor points already use the campus vertical datum.
+internal fun RouteVertex.anchor() = MapAnchor(position, heightM.takeIf { level != 0 })
 
 internal fun CampusMapController.routes(state: PlannerState, density: Float, fit: Boolean) {
     val routes = if (state.open) state.routes else emptyList()
     val snapshot = listOf(routes, state.selected, state.originName, state.destinationName)
     if (routeSnapshot != snapshot) {
         routeSnapshot = snapshot
-        routePoints = routes.map { route -> route.geometry.map { it.take(2) } }
-        routeEndpoints = state.route?.takeIf { state.open && it.geometry.isNotEmpty() }?.let { route ->
-            listOf(route.geometry.first().take(2) to (if (state.origin == null) "起点" else state.originName),
-                route.geometry.last().take(2) to state.destinationName)
+        routeVertices = routes.map { it.path }
+        routeEndpoints = state.route?.takeIf { state.open }?.let { route ->
+            listOf(route.path.first() to (if (state.origin == null) "起点" else state.originName),
+                route.path.last() to state.destinationName)
         }.orEmpty()
         val json = buildJsonObject {
-            put("routes", buildJsonArray { routePoints.forEach { route -> add(buildJsonArray { route.forEach { at ->
-                add(buildJsonArray { at.forEach { add(JsonPrimitive(it)) } })
+            put("routes", buildJsonArray { routeVertices.forEach { route -> add(buildJsonArray { route.forEach { at ->
+                add(mapJson.encodeToJsonElement(RouteVertex.serializer(), at))
             } }) } })
             put("chosen", if (routes.isEmpty()) 0 else state.selected)
             put("style", buildJsonObject {
@@ -41,7 +45,7 @@ internal fun CampusMapController.routes(state: PlannerState, density: Float, fit
     }
     if (fit && routes.isNotEmpty() && !state.active) {
         stopFollow()
-        val points = routePoints.flatten().distinct()
+        val points = routeVertices.flatten().map { it.position }.distinct()
         fun padding(measured: Int, fallback: Double) = if (measured > 0) measured / density.toDouble() else fallback
         if (points.size==1) move(points.single(),18.0,0.0,0.0,Insets())
         else if (points.isNotEmpty()) {
@@ -58,7 +62,7 @@ internal fun CampusMapController.routeAt(at: PointF, radius: Float): Int? {
         val t = if (x*x+y*y == 0f) 0f else (((at.x-p.x)*x + (at.y-p.y)*y)/(x*x+y*y)).coerceIn(0f,1f)
         return hypot(p.x + t*x - at.x, p.y + t*y - at.y)
     }
-    return routePoints.mapIndexedNotNull { i, points ->
+    return routeVertices.mapIndexedNotNull { i, points ->
         val best = points.indices.minOfOrNull { j ->
             val p = projected["route/$i/$j"] ?: return@minOfOrNull Float.POSITIVE_INFINITY
             val q = projected["route/$i/${j+1}"] ?: p

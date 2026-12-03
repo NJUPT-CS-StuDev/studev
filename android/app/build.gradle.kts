@@ -88,8 +88,12 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
         val release = releases.get().asFile.resolve(version)
         check(release.resolve("space/仙林").isDirectory) { "Campus package missing. Run npm run data:pull in the repository root." }
         val twin = release.resolve("space/仙林/twin")
-        val declared = (metadata["formats"] as? Map<*, *>)?.get("twin")
-        check(declared == "njupt-twin/2" && metadata["twin"] != null &&
+        val formats = metadata["formats"] as? Map<*, *>
+        check(formats?.get("wayfind") == "wayfind-graph/2" &&
+            (JsonSlurper().parse(release.resolve("space/仙林/network.json")) as? Map<*, *>)?.get("format") == "wayfind-graph/2") {
+            "The bundled v5 campus release must contain its level-aware route graph."
+        }
+        check(formats?.get("twin") == "njupt-twin/2" && metadata["twin"] != null &&
             twin.resolve("manifest.json").isFile && twin.resolve("twin.pack").isFile) {
             "The bundled campus release must contain the versioned twin scene."
         }
@@ -139,12 +143,18 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
 abstract class VerifyNativeInputsTask : DefaultTask() {
     @get:Internal abstract val kernelDir: DirectoryProperty
     @get:InputFile abstract val twinviewPin: RegularFileProperty
+    @get:InputFile abstract val wayfindPin: RegularFileProperty
     @TaskAction fun verify() {
         val kernels = kernelDir.get().asFile
         val pin = twinviewPin.get().asFile.readText().trim()
         val builtTwin = kernels.resolve("twin/REVISION")
         check(pin.matches(Regex("[0-9a-f]{40}")) && builtTwin.isFile && builtTwin.readText().trim() == pin) {
             "The Android Twinview kernels must be rebuilt at the commit in android/twinview.rev."
+        }
+        val wayfind = wayfindPin.get().asFile.readText().trim()
+        val builtWayfind = kernels.resolve("WAYFIND_REVISION")
+        check(wayfind.matches(Regex("[0-9a-f]{40}")) && builtWayfind.isFile && builtWayfind.readText().trim() == wayfind) {
+            "The Android Wayfind kernels must be rebuilt at the commit in android/wayfind.rev."
         }
         val names = listOf("wasm_search", "wayfind", "docstream", "twinview").map { "${it}_native" }
         for (abi in listOf("arm64-v8a", "x86_64")) for (name in names) {
@@ -203,6 +213,7 @@ val packageAcademicTestFixtures = tasks.register<Sync>("packageAcademicTestFixtu
 val verifyNativeInputs = tasks.register<VerifyNativeInputsTask>("verifyNativeInputs") {
     kernelDir.set(rootProject.layout.projectDirectory.dir("kernels"))
     twinviewPin.set(rootProject.layout.projectDirectory.file("twinview.rev"))
+    wayfindPin.set(rootProject.layout.projectDirectory.file("wayfind.rev"))
 }
 tasks.named("preBuild") { dependsOn(verifyNativeInputs) }
 tasks.matching { it.name in setOf("mergeDebugAndroidTestAssets", "lintAnalyzeDebugAndroidTest", "generateDebugAndroidTestLintModel") }

@@ -33,7 +33,7 @@ data class PlannerState(
     val originName get() = originLabel ?: origin?.displayName(emptyMap()) ?: "我的位置"
     val destinationName get() = if (destinationIsMyPosition) "我的位置" else visibleRouteText(destinationLabel ?: destination?.displayName(emptyMap()) ?: "目的地")
     val active get() = trip.phase == TripPhase.Navigating
-    val sameAccess get() = !destinationIsMyPosition && origin != null && destination != null && top.hicancan.studev.map.Routing.sameAccess(origin, destination)
+    val sameAccess get() = !busy && error == null && routes.isEmpty() && !destinationIsMyPosition && origin != null && destination != null && top.hicancan.studev.map.Routing.sameAccess(origin, destination)
     fun swapped() = copy(origin = if (destinationIsMyPosition) null else destination,
         destination = origin, destinationIsMyPosition = origin == null,
         originLabel = if (destinationIsMyPosition) null else destinationLabel, destinationLabel = originLabel)
@@ -146,11 +146,9 @@ class NavigationRuntime private constructor(private val context: Context) {
         }
         return checkNotNull(engine)
     }
-    private suspend fun roadEndpoint(requested: Endpoint): Endpoint = when (requested) {
+    private fun roadEndpoint(router: RoutingEngine, requested: Endpoint, mode: String): Endpoint = when (requested) {
         is Endpoint.Position -> requested
-        is Endpoint.Target -> {
-            placeIndex.getValue(requested.id).routing
-        }
+        is Endpoint.Target -> router.endpoint(placeIndex.getValue(requested.id), mode)
     }
     private fun placeLabel(place: Place): String = if (placeIndex.containsKey(top.hicancan.studev.map.Routing.accessId(place))) top.hicancan.studev.map.Routing.name(place, placeIndex) else if (place.kind == "room") roomDisplayName(place.id, placeIndex + (place.id to place)).orEmpty() else place.displayName(placeIndex)
     /** How long the kernel says it takes to walk between two points. */
@@ -158,7 +156,7 @@ class NavigationRuntime private constructor(private val context: Context) {
         val router = engine()
         val target = placeIndex.getValue(to.id)
         val access = top.hicancan.studev.map.Routing.access(target, placeIndex)
-        router.route(RouteRequest(from, target.routing, "walk", false, 100.0, 1)).firstOrNull()?.let { WalkEstimate(it.duration_s, top.hicancan.studev.map.Routing.name(access, placeIndex) + if (access.kind == "building") "入口" else "") }
+        router.route(RouteRequest(from, router.endpoint(target,"walk"), "walk", false, 100.0, 1)).firstOrNull()?.let { WalkEstimate(it.duration_s, top.hicancan.studev.map.Routing.name(access, placeIndex) + if (access.kind == "building") "入口" else "") }
     }
     fun open(destination: Place, origin: Place? = null, missingOrigin: Boolean = false, mode: String = "walk") {
         if (state.value.active) return
@@ -203,7 +201,7 @@ class NavigationRuntime private constructor(private val context: Context) {
             }
             return
         }
-        val endpoint = if (current.destinationIsMyPosition) Endpoint.Position(at!!.position) else Endpoint.Target(destination!!.id)
+        val endpoint = if (current.destinationIsMyPosition) Endpoint.Position(at!!.position,at.level) else Endpoint.Target(destination!!.id)
         goal = null
         _state.update { it.copy(busy = true, error = null, routes = emptyList(), selected = 0, trip = TripState()) }
         planning = scope.launch {
@@ -212,9 +210,12 @@ class NavigationRuntime private constructor(private val context: Context) {
                     val router = engine()
                     val source = current.origin?.id?.let(placeIndex::getValue)
                     val target = (endpoint as? Endpoint.Target)?.id?.let(placeIndex::getValue)
-                    if (source != null && target != null && top.hicancan.studev.map.Routing.sameAccess(source, target)) null
-                    else router.route(RouteRequest(source?.routing ?: Endpoint.Position(at!!.position),
-                        roadEndpoint(endpoint), current.mode, current.mode == "walk" && current.avoidSteps))
+                    val hasIndoors = current.mode == "walk" &&
+                        (source?.let { router.hasRoomTarget(it.id) } == true || target?.let { router.hasRoomTarget(it.id) } == true)
+                    if (source != null && target != null && (source.id == target.id ||
+                            !hasIndoors && top.hicancan.studev.map.Routing.sameAccess(source, target))) null
+                    else router.route(RouteRequest(source?.let { router.endpoint(it,current.mode) } ?: Endpoint.Position(at!!.position,at.level),
+                        roadEndpoint(router,endpoint,current.mode), current.mode, current.mode == "walk" && current.avoidSteps))
                 }
                 if (version == generation) {
                     goal = if (current.destinationIsMyPosition) endpoint else Endpoint.Target(destination!!.id)
@@ -251,7 +252,13 @@ class NavigationRuntime private constructor(private val context: Context) {
         var route = state.value.route ?: return
         if (restored) {
             val previous = state.value
-            route = native { engine().route(RouteRequest(Endpoint.Position(location.fix.value?.position ?: route.geometry.first()), roadEndpoint(checkNotNull(goal)), previous.mode, previous.avoidSteps, alternatives = 1)).firstOrNull() } ?: error("无法恢复这条路线，请重新选择起终点。")
+            route = native {
+                val router = engine()
+                val fix = location.fix.value
+                val start = route.path.first()
+                router.route(RouteRequest(Endpoint.Position(fix?.position ?: start.position,fix?.level ?: start.level),
+                    roadEndpoint(router,checkNotNull(goal),previous.mode), previous.mode, previous.avoidSteps, alternatives = 1)).firstOrNull()
+            } ?: error("无法恢复这条路线，请重新选择起终点。")
             restored = false
             _state.update { it.copy(routes = listOf(route), selected = 0) }
         }
@@ -275,8 +282,11 @@ class NavigationRuntime private constructor(private val context: Context) {
             _state.update { it.copy(notice = "重新规划路线", trip = it.trip.copy(rerouting = true)) }
             val current = state.value
             try {
-                val routes = native { engine().route(RouteRequest(Endpoint.Position(fix.position),
-                    roadEndpoint(checkNotNull(goal)), current.mode, current.mode == "walk" && current.avoidSteps, alternatives = 1)) }
+                val routes = native {
+                    val router = engine()
+                    router.route(RouteRequest(Endpoint.Position(fix.position,fix.level),
+                        roadEndpoint(router,checkNotNull(goal),current.mode), current.mode, current.mode == "walk" && current.avoidSteps, alternatives = 1))
+                }
                 val route = routes.first()
                 native { session?.close(); session = engine().navigate(route) }
                 _state.update { it.copy(origin = null, routes = routes, selected = 0,

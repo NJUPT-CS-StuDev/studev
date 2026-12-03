@@ -6,7 +6,9 @@ import kotlinx.serialization.json.JsonObject
 
 /** The current Android app, as the website's release manifest names it. */
 @Serializable data class AppRelease(val versionName: String, val versionCode: Int)
-@Serializable internal data class AppRuntime(val android: AppRelease, val campus_entry: String)
+@Serializable internal data class AppRuntime(val android: AppRelease)
+internal const val CAMPUS_RELEASE_V5 = "campus-release-v5.json"
+internal const val WAYFIND_FORMAT = "wayfind-graph/2"
 /**
  * What a check of the website found: the current app; the newer data, if any could be read; and whether
  * data was published that this app cannot read, which only a newer app can.
@@ -14,16 +16,17 @@ import kotlinx.serialization.json.JsonObject
 class Discovery(val app: AppRelease?, val repository: AcademicRepository?, val unreadable: Boolean) {
     val appBehind get() = (app?.versionCode ?: 0) > top.hicancan.studev.BuildConfig.VERSION_CODE
 }
-internal fun appRuntime(text: String): AppRuntime = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<AppRuntime>(text).also {
-    val url = java.net.URI(it.campus_entry)
-    require(url.scheme == "https" && url.host != null && url.rawUserInfo == null && url.rawFragment == null)
-}
+// The global file is only application version metadata. Do not follow any campus entry it advertises.
+internal fun appRuntime(text: String): AppRuntime = dataJson.decodeFromString<AppRuntime>(text)
+internal fun campusReleaseEntry(host: String) = "${host.trimEnd('/')}/$CAMPUS_RELEASE_V5"
 @Serializable data class DataRelease(val version: String, val base: String, val built_at: String, val teaching: String, val exams: String? = null, val labs: String? = null, val rooms: String, val map_version: String? = null, val data_version: String? = null, val knowledge_version: String? = null,
     val map_base: String = "", val knowledge_base: String = "", val search_base: String = "", val search_stable_base: String? = null, val texts_base: String = "",
     /** The encodings of the binary resources; a release in others is one only a newer app can use. */
     val formats: ReleaseFormats = ReleaseFormats(), val core: List<String> = emptyList(),
     val all: List<String> = emptyList(), val bytes: Long? = null, val twin: TwinRelease? = null)
-@Serializable data class ReleaseFormats(val search: String = "", val models: String = "", val twin: String = "")
+@Serializable data class ReleaseFormats(val search: String = "", val models: String = "", val twin: String = "", val wayfind: String = "") {
+    internal fun supportsNativeMap() = twin == TwinFiles.FORMAT && wayfind == WAYFIND_FORMAT
+}
 @Serializable data class TwinRelease(val manifest: TwinResource, val pack: TwinResource)
 @Serializable data class TwinResource(val url: String, val bytes: Long, val sha256: String)
 @Serializable data class TeachingWeek(val week: Int, val start: String, val end: String)

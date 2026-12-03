@@ -332,16 +332,15 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
             AcademicRepository(context.applicationContext, Json.decodeFromString(context.assets.open("data/release.json").bufferedReader().use { it.readText() }))
         }
         /**
-         * The same stable release manifest used by the website's offline worker. Null when the website cannot be
-         * reached. Data that is published but cannot be decoded is reported, not skipped: it means this app is behind.
+         * Native v5 consumes only its isolated campus release. A mismatched release is reported as unreadable
+         * rather than inheriting the web version's data address or mixing map and routing bundles.
          */
         suspend fun discover(context: Context, klass: String? = null): Discovery? = coroutineScope {
             // Application updates and campus snapshots have independent lifecycles.
             val runtimeFile = File(context.filesDir, "campus/app.json")
             val cached = withContext(Dispatchers.IO) { runCatching { appRuntime(runtimeFile.readText()) }.getOrNull() }
-            val currentEntry = cached?.campus_entry ?: "${BuildConfig.DATA_HOST}/campus-release.json"
-            fun readEntry(entry: String) = try { download(entry).decodeToString() } catch (_: IOException) { null }
-            val pending = async(Dispatchers.IO) { readEntry(currentEntry) }
+            val entry = campusReleaseEntry(BuildConfig.DATA_HOST)
+            val pending = async(Dispatchers.IO) { try { download(entry).decodeToString() } catch (_: IOException) { null } }
             val runtime = withContext(Dispatchers.IO) {
                 try {
                     val fresh = download("${BuildConfig.SITE_ORIGIN}/app-release.json", connectTimeoutMs = 2_500).decodeToString()
@@ -351,11 +350,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { cached }
             }
             val app = runtime?.android
-            val entry = runtime?.campus_entry ?: currentEntry
-            val text = if (entry == currentEntry) pending.await() else {
-                pending.cancel()
-                withContext(Dispatchers.IO) { readEntry(entry) }
-            }
+            val text = pending.await()
             if (text == null) return@coroutineScope runtime?.android?.let { Discovery(it, null, unreadable = false) }
             withContext(Dispatchers.IO) { try {
                 val release = releaseFromManifest(text)?.takeIf(::readable) ?: return@withContext Discovery(app, null, unreadable = true)
@@ -377,7 +372,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         /** Whether this app's search engine reads the release's bundles; a release it cannot is one only a newer app can use. */
         /** A release the search and scene kernels both understand. */
         private fun readable(release: DataRelease) = release.formats.search == top.hicancan.search.bundleFormat()
-            && release.formats.twin == TwinFiles.FORMAT && release.twin != null
+            && release.formats.supportsNativeMap() && release.twin != null
         private fun validRelease(release: DataRelease) = Regex("[A-Za-z0-9._-]+").matches(release.version) && runCatching { val base = URI(release.base); base.path == "/data/${release.version}" && (base.scheme == null || base.scheme == "https") && base.rawUserInfo == null && base.rawQuery == null && base.rawFragment == null }.getOrDefault(false)
             && componentBase(release.map_base, "space") && componentBase(release.knowledge_base, "knowledge")
             && componentBase(release.search_base, "search")

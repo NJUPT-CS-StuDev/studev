@@ -164,10 +164,25 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
         else -> 190f
     }.coerceAtMost((screenDp * .36f).coerceAtLeast(118f))
     val padding = intArrayOf((28 * density).toInt(), (70 * density).toInt(), (64 * density).toInt(), ((peek + 28) * density).toInt())
-    var entered by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(scene, buildingId, floor, picked?.id, route.nav, paints) {
+    var entered by remember(scene) { mutableStateOf<String?>(null) }
+    val navigatedFloor = navigation.trip.update?.takeUnless { it.off_route }?.let { progress ->
+        navigation.route?.floorAt(progress.distance_travelled_m, progress.matched_level)
+    }?.let { point -> point.building?.let { it to point.level } }
+    LaunchedEffect(scene, buildingId, floor, picked?.id, route.nav, paints, navigation.open, navigatedFloor) {
         val active = scene ?: return@LaunchedEffect
-        if (route.nav != null) { if (entered != null) { active.exit(); entered = null }; return@LaunchedEffect }
+        if (route.nav != null || navigation.open) {
+            val walk = navigatedFloor?.takeIf { (building, level) -> level in active.floorsOf(building) }
+            if (walk != null) {
+                val (building, level) = walk
+                val key = "walking/$building/$level"
+                if (entered != key) {
+                    active.enter(building, level, emptyList(), padding, controller.pose.pitch, emptyList(),
+                        entered == null, density, fitCamera = false)
+                    entered = key
+                }
+            } else if (entered != null) { active.exit(); entered = null }
+            return@LaunchedEffect
+        }
         if (buildingId != null && floor != null && active.hasFloors(buildingId)) {
             val key = "$buildingId/$floor/${picked?.id}"
             if (entered != key) {

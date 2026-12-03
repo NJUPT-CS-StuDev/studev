@@ -58,9 +58,13 @@ class AcademicFactsTest {
         }
         assertTrue("The released exam history must exercise changed classes", changes > 0)
     }
-    @Test fun applicationMetadataNamesTheAppAndDiscoversTheDataAddress() {
+    @Test fun v5IsolatedFromTheGlobalApplicationMetadata() {
         val runtime = appRuntime("""{"android":{"versionName":"2.3.5","versionCode":29},"campus_entry":"https://data.example/campus-release.json"}""")
         assertEquals(AppRelease("2.3.5", 29), runtime.android)
-        assertEquals("https://data.example/campus-release.json", runtime.campus_entry)
+        assertEquals("https://data.example/campus-release-v5.json", campusReleaseEntry("https://data.example/"))
+        assertTrue(ReleaseFormats(twin = "njupt-twin/2", wayfind = "wayfind-graph/2").supportsNativeMap())
+        assertFalse(ReleaseFormats(twin = "njupt-twin/2", wayfind = "wayfind-graph/1").supportsNativeMap())
+        assertFalse(ReleaseFormats(twin = "njupt-twin/2").supportsNativeMap())
+        assertFalse(ReleaseFormats(wayfind = "wayfind-graph/2").supportsNativeMap())
     }
 }
