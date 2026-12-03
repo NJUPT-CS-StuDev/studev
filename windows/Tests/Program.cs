@@ -5,6 +5,12 @@ using StuDev.Me;
 using StuDev.World;
 using StuDev.Map;
 
+if (args is ["--wayfind-parity", var graph, var fixture])
+{
+    WayfindNativeParity.Run(graph, fixture);
+    return 0;
+}
+
 // These are the TypeScript implementation's released-data vectors, also read by Android's ParityTest.
 // The verification executable has no UI dependency and never substitutes a fixture implementation for app code.
 // The verification reads test-only shapes too, so it keeps reflection, with the same naming as the app's two contexts.
