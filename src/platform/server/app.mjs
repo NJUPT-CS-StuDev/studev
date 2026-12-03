@@ -9,6 +9,9 @@ import { createSyncService } from './sync.mjs';
 
 export function createPlatformHandler({ getStore = metadataStore, getGateway = oscaGateway, now = Date.now, academicYear } = {}) {
   const revisions = new Map();
+  // One store per instance: its temporary storage credential is then exchanged once and reused until it nears expiry,
+  // instead of before the first read of every request.
+  let store;
   return async function handle(context) {
     const started = performance.now();
     const timings = new Map();
@@ -31,7 +34,7 @@ export function createPlatformHandler({ getStore = metadataStore, getGateway = o
       if (!path.startsWith('/api/platform/')) fail(404, 'NOT_FOUND', '接口不存在。');
       if (!['GET', 'POST', 'DELETE'].includes(request.method)) fail(405, 'METHOD_NOT_ALLOWED', '不支持此请求方式。');
       if (['POST', 'DELETE'].includes(request.method) && !hasAuthorization(request) && !bearerBootstrap(request, path)) requireOrigin(request, env);
-      const store = getStore(env);
+      store ??= getStore(env);
       const repo = createRepository(store, { now, secret: env.PLATFORM_SESSION_SECRET, revisions });
       const identity = createIdentity({ repo, env, now, academicYear });
       // Never fall back to cookies when an Authorization header is present.
