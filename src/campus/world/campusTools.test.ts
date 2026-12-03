@@ -49,19 +49,20 @@ it('finds both a classroom and a building through the map search channel', async
     expect(building.results).toContainEqual(expect.objectContaining({ source: 'places', id: 'places/仙林/教1' }));
 });
 
-it('uses released building access for real room routes and retains the requested room destinations', async () => {
+it('routes room to room through the building, up its stairs, to the requested door', async () => {
     const tools = new CampusTools();
     try {
         const inside = await tools.route({ from: '仙林/教1-102', to: '仙林/教1-101' });
-        expect(inside).toMatchObject({ from: '教1-102', to: '教1-101', scope: 'within-building', building: '教1', from_floor: '1', to_floor: '1' });
-        expect(inside).not.toHaveProperty('distance_m'); expect(inside).not.toHaveProperty('duration_s');
+        expect(inside).toMatchObject({ from: '教1-102', to: '教1-101' });
+        expect(inside).not.toHaveProperty('scope');
+        expect('distance_m' in inside && inside.distance_m).toBeGreaterThan(0);
         expect(new URL(inside.url, 'https://studev.test').searchParams.get('nav')).toBe('仙林/教1-101');
-        const outside = await tools.route({ from: '仙林/教1-101', to: '仙林/教2-101' });
-        expect(outside).toMatchObject({ scope: 'to-entrance', arrival: '教2入口', floor: '1' });
-        expect('distance_m' in outside && outside.distance_m).toBeGreaterThan(0);
-        expect(outside.steps.at(-1)).toBe('进入教2后，前往1 层 · 教2-101');
-        expect(new URL(outside.url, 'https://studev.test').searchParams.get('nav')).toBe('仙林/教2-101');
-        const bike = await tools.route({ from: '仙林/教1-101', to: '仙林/教2-101', mode: 'bike' });
+        const upstairs = await tools.route({ from: '仙林/教1-101', to: '仙林/教2-301' });
+        expect(upstairs).not.toHaveProperty('scope');
+        expect(upstairs.steps.some(step => /楼梯|电梯/.test(step))).toBe(true);
+        expect(upstairs.steps.at(-1)).toMatch(/301/);
+        expect(new URL(upstairs.url, 'https://studev.test').searchParams.get('nav')).toBe('仙林/教2-301');
+        const bike = await tools.route({ from: '仙林/教1', to: '仙林/教2', mode: 'bike' });
         expect(new URL(bike.url, 'https://studev.test').searchParams.get('mode')).toBe('bike');
     } finally { tools.dispose(); }
 });
