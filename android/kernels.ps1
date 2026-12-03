@@ -19,7 +19,18 @@ Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction SilentlyConti
 foreach ($kernel in $kernels) {
     $release = [regex]::Match($dependencies.($kernel.Name), '/releases/download/(v[^/]+)/')
     if (-not $release.Success) { throw "Kernel must use an immutable release: $($kernel.Name)" }
-    $repo = Get-KernelSource $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($kernel.Path) $release.Groups[1].Value
+    $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($kernel.Path)
+    $required = $release.Groups[1].Value
+    if ($kernel.Name -eq 'wayfind') {
+        $required = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'wayfind.rev') -Raw).Trim()
+        if ($required -cnotmatch '^[0-9a-f]{40}$') { throw 'Wayfind must use a full commit ID.' }
+        git -C $path cat-file -e "$required^{commit}" 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            git -C $path fetch --no-tags https://github.com/hicancan/wayfind.git $required
+            if ($LASTEXITCODE -ne 0) { throw "Could not fetch the pinned Android Wayfind $required." }
+        }
+    }
+    $repo = Get-KernelSource $path $required
     $script = Join-Path $repo 'native/build.ps1'
     if (-not (Test-Path -LiteralPath $script)) { throw "Native kernel checkout missing: $script" }
     & $script
@@ -44,4 +55,6 @@ foreach ($kernel in $kernels) {
         Copy-Item -LiteralPath (Join-Path $repo "native/build/jniLibs/$abi/lib$($kernel.Library).so") -Destination $target -Force
     }
 }
+$wayfindPin = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'wayfind.rev') -Raw).Trim()
+Set-Content -LiteralPath (Join-Path $destination 'WAYFIND_REVISION') -Value $wayfindPin -Encoding ascii
 Write-Host "The native kernels and their Kotlin bindings are ready in $destination"

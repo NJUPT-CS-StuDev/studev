@@ -30,7 +30,8 @@ wayfind and docstream checkouts' Android builds and copies their libraries and
 bindings into `android/kernels/`; `-SearchPath` and `-WayfindPath` select other
 checkouts. Build Twinview last: the local script checks the clean checkout against
 `android/twinview.rev`, and `android/kernels-ci.sh` fetches that same commit and
-builds both ABIs. Gradle requires the matching build receipt.
+builds both ABIs. Android also pins the level-aware Wayfind kernel in
+`android/wayfind.rev`; Gradle requires both matching build receipts.
 
 The release APK carries a baseline profile: the code StuDev runs when it starts
 and opens its tabs, compiled ahead of time on installation (cold start on the
@@ -43,7 +44,9 @@ and without it.
 
 Debug supports arm64 and x86_64; release is arm64 only. The normal map uses the
 Twinview Vulkan presenter in a retained SurfaceView. All map data must come from
-a release with a declared and checksummed `njupt-twin/2` manifest and pack.
+the Android v5 release entry with a `wayfind-graph/2` graph and a checksummed
+`njupt-twin/2` manifest and pack. It never follows the older entry advertised
+in global update metadata.
 The original controls supply time, room availability, floors and route data to
 the presenter. Its build output stays under `android/kernels/twin`.
 

@@ -137,7 +137,7 @@ internal class Scene(private val map: CampusMapController, val model: CampusMode
     }
 
     fun enter(id: String, floor: Int, paints: List<RoomPaint>, padding: IntArray,
-        tilt: Double, focus: List<JsonObject>, instant: Boolean, density: Float) {
+        tilt: Double, focus: List<JsonObject>, instant: Boolean, density: Float, fitCamera: Boolean = true) {
         val shape = buildings[id] ?: return
         val same = openBuilding == id
         openBuilding = id; openFloor = floor
@@ -152,6 +152,7 @@ internal class Scene(private val map: CampusMapController, val model: CampusMode
                 animate(780) { paintLevel(it, 1 - it); fold(start + (.14f - start) * it, true) }
             }
         }
+        if (!fitCamera) return
         val boxes = focus.ifEmpty { listOf(shape.geometry) }.map(::boundsOf)
         map.fit(Box2(boxes.minOf { it.west }, boxes.minOf { it.south }, boxes.maxOf { it.east }, boxes.maxOf { it.north }),
             Insets(padding[1] / density.toDouble(), padding[2] / density.toDouble(),

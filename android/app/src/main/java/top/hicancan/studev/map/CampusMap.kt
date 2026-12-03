@@ -15,6 +15,7 @@ import top.hicancan.studev.location.LocationStatus
 import top.hicancan.studev.navigation.NavFix
 import top.hicancan.studev.navigation.PlannerState
 import top.hicancan.studev.navigation.TripPhase
+import top.hicancan.studev.navigation.RouteVertex
 import twinview.TwinRenderer
 
 internal enum class FollowMode { None, Follow, Heading }
@@ -31,8 +32,8 @@ internal class CampusMapController(initial3d: Boolean = false, initialFollow: Fo
     internal var projected by mutableStateOf<Map<String, ScreenAnchor>>(emptyMap())
     internal var roomHeight by mutableStateOf<Double?>(null)
     internal var location by mutableStateOf<NavFix?>(null)
-    internal var routeEndpoints by mutableStateOf<List<Pair<List<Double>,String>>>(emptyList())
-    internal var routePoints by mutableStateOf<List<List<List<Double>>>>(emptyList())
+    internal var routeEndpoints by mutableStateOf<List<Pair<RouteVertex,String>>>(emptyList())
+    internal var routeVertices by mutableStateOf<List<List<RouteVertex>>>(emptyList())
     internal var routeSnapshot: List<Any?>? = null
     private var labels = emptyMap<String, MapAnchor>()
     private var overlays = emptyMap<String, MapAnchor>()
@@ -142,14 +143,14 @@ internal fun CampusMap(
     LaunchedEffect(controller.surface, routeState.fix, routeState.trip.phase, controller.navigationFollowing) {
         if (controller.surface != null && routeState.trip.phase != TripPhase.Planning) controller.navigationPosition(routeState, density)
     }
-    LaunchedEffect(controller.location, controller.routeEndpoints, controller.routePoints, routeState.open, controller.surface) {
+    LaunchedEffect(controller.location, controller.routeEndpoints, controller.routeVertices, routeState.open, controller.surface) {
         controller.watchOverlays(buildMap {
             controller.location?.let { fix ->
                 put("location", MapAnchor(listOf(fix.longitude,fix.latitude)))
                 put("location-radius", MapAnchor(listOf(fix.longitude,fix.latitude+fix.accuracy/111320.0)))
             }
-            controller.routeEndpoints.forEachIndexed { i,(at,_) -> put("endpoint/$i",MapAnchor(at)) }
-            controller.routePoints.forEachIndexed { i, route -> route.forEachIndexed { j, at -> put("route/$i/$j", MapAnchor(at)) } }
+            controller.routeEndpoints.forEachIndexed { i,(at,_) -> put("endpoint/$i",at.anchor()) }
+            controller.routeVertices.forEachIndexed { i, route -> route.forEachIndexed { j, at -> put("route/$i/$j", at.anchor()) } }
         })
     }
     DisposableEffect(source,controller) { onDispose { controller.surface = null; controller.projected = emptyMap() } }

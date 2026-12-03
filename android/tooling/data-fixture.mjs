@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const port = Number(process.argv[2] || 18764);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid port');
 const publicRoot = path.resolve(root, 'public');
-const release = JSON.parse(fs.readFileSync(path.join(root, 'src/data/campus-release.json')));
+const release = JSON.parse(fs.readFileSync(process.env.STUDEV_TEST_CAMPUS_RELEASE || path.join(root, 'src/data/campus-release.json')));
 let selected = release.version;
 let available = true;
 http.createServer((req, res) => {
@@ -18,7 +18,7 @@ http.createServer((req, res) => {
     available = url.searchParams.get('missing') !== 'true';
     res.writeHead(200, {'Content-Type':'application/json'}).end('{}'); return;
   }
-  if (pathname === '/pwa-release.json') {
+  if (pathname === '/campus-release-v5.json') {
     res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({...release, version:selected, base:`/data/${selected}`, core:[], all:[], bytes:0})); return;
   }
   let localPath = pathname;

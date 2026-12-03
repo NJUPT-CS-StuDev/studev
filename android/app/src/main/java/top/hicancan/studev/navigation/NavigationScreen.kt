@@ -91,8 +91,9 @@ internal fun ManeuverIcon(kind: String, modifier: String, size: Int = 40) {
 internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, controller: CampusMapController,
                               locationGranted: Boolean, requestLocation: () -> Unit, pick: (Boolean) -> Unit,
                               places: Map<String, Place>, viewFloor: (Place) -> Unit) {
-    val indoor = state.destination?.takeIf(Routing::indoor)
-    val entrance = state.destination?.let { Routing.access(it, places) }?.takeIf { it.kind == "building" }?.let { Routing.name(it, places) + "入口" }
+    val roomArrival = state.route?.maneuvers?.lastOrNull()?.room == true
+    val indoor = state.destination?.takeIf { !roomArrival && Routing.indoor(it) }
+    val entrance = state.destination?.takeUnless { roomArrival }?.let { Routing.access(it, places) }?.takeIf { it.kind == "building" }?.let { Routing.name(it, places) + "入口" }
     var steps by rememberSaveable { mutableStateOf(false) }
     var debug by remember { mutableStateOf(false) }
     var exit by remember { mutableStateOf(false) }
