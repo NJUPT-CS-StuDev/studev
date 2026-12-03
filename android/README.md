@@ -14,6 +14,9 @@ $env:ANDROID_HOME = 'D:\Dev\Android\Sdk'
 npm ci
 npm run digest
 pwsh android/kernels.ps1
+$twinview = '<path-to-twinview-checkout>'
+git -C $twinview checkout --detach ((Get-Content android/twinview.rev -Raw).Trim())
+pwsh android/twin-kernel.ps1 -RendererPath $twinview
 cd android
 .\gradlew.bat assembleDebug testDebugUnitTest lint
 ```
@@ -21,10 +24,14 @@ cd android
 `product.json` supplies versionName, versionCode, minimum SDK, site origin,
 campus time zone and initial map presentation to Gradle, the web and release
 scripts. `design/tokens.json` generates Compose colors and launch resources.
-Map styles, fonts, sprites, data and native binaries are generated and ignored.
+Campus data and native binaries are generated and ignored. The Android map uses the published twin scene, not the older tile, font and 3D model assets.
 Missing inputs produce build errors. `kernels.ps1` uses the wasm-search and
-wayfind checkouts' Android builds and copies their libraries and bindings into
-`android/kernels/`; `-SearchPath` and `-WayfindPath` select other checkouts.
+wayfind and docstream checkouts' Android builds and copies their libraries and
+bindings into `android/kernels/`; `-SearchPath` and `-WayfindPath` select other
+checkouts. Build Twinview last: the local script checks the clean checkout against
+`android/twinview.rev`, and `android/kernels-ci.sh` fetches that same commit and
+builds both ABIs. Android also pins the level-aware Wayfind kernel in
+`android/wayfind.rev`; Gradle requires both matching build receipts.
 
 The release APK carries a baseline profile: the code StuDev runs when it starts
 and opens its tabs, compiled ahead of time on installation (cold start on the
@@ -35,9 +42,21 @@ regenerate it with a device or emulator attached:
 `:baselineprofile:connectedBenchmarkReleaseAndroidTest` measures cold start with
 and without it.
 
-Debug supports arm64 and x86_64; release is arm64 only. MapLibre uses the same
-OpenGL renderer and SurfaceView on all devices. Theme changes restyle Compose,
-the map and system bars without recreating the native surface.
+Debug supports arm64 and x86_64; release is arm64 only. The normal map uses the
+Twinview Vulkan presenter in a retained SurfaceView. All map data must come from
+the Android v5 release entry with matching search, `wayfind-graph/2` and
+checksummed `njupt-twin/2` data. The map carries only `entities.json`,
+`model.json`, `network.json`, `twin/manifest.json` and `twin/twin.pack`.
+It never follows an older entry advertised in global update metadata.
+When offline, it opens the last validated v5 cache or the app's bundled v5;
+the former edition is neither read nor changed.
+The original controls supply time, room availability, floors and route data to
+the presenter. Its build output stays under `android/kernels/twin`.
+
+For a local build from an unpublished campus snapshot, pass
+`-Pstudev.campusManifest=<release.json>` and
+`-Pstudev.campusRoot=<directory-containing-the-version>`. This is a build-time
+choice, not a debug activity or a fallback data source in the installed app.
 
 From the repository root, `npm run release` builds and signs the APK, puts it
 on object storage and publishes it on GitHub Releases. Signing keys and credentials
@@ -56,9 +75,10 @@ only a phone has. `account` is the club platform's client, `data` reads releases
 `app` is the shell and its styling.
 
 The APK bundles campus space, small academic indexes and the release contract.
-Class schedules, exams, room days and content-search shards load on demand into
-`files/campus/<version>/`. Each reader owns one immutable release; it never
-mixes shards from another release. Writes validate paths and JSON and replace
+Class schedules, exams, room days and search shards load on demand into
+`files/campus-v5/`. Its active release and files are separate from the former
+`files/campus/`, which remains untouched for rollback. Each reader owns one
+immutable release; it never mixes shards from another release. Writes validate paths and JSON and replace
 files atomically. Startup uses local data first. Release discovery reads the
 site's embedded contract; activation checks indexes and the selected class
 before replacing the saved release. A constrained worker checks for updates.
@@ -124,3 +144,21 @@ constants module, exactly as production discovery does. Build debug with
 Remove reverse forwarding after testing.
 `-Pstudev.bundleAllData=true` measures the full-data APK size; normal builds use
 the minimal bundle. No production release or data is changed by these fixtures.
+
+## Verify the embedded map
+
+Install a normal debug APK on a dedicated emulator or device. Open 地图
+from the app's own tabs and check rendered geometry before exercising the
+existing controls:
+
+```powershell
+adb -s <emulator-serial> install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s <emulator-serial> shell am start -n top.hicancan.studev.debug/top.hicancan.studev.MainActivity
+adb -s <emulator-serial> logcat -d -s CampusMap
+```
+
+The debug log's `First native frame` reports presentation submission, not
+display scan-out. Capture the live map to verify a visible frame, then test
+drag, pinch/rotate, two-finger pitch, a building tap, a floor and a room,
+a route, and the time control. No smoke activity or camera fixture is
+bundled in either build variant.
