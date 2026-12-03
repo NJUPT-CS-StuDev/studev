@@ -6,9 +6,9 @@ using System.Text.Json.Serialization;
 namespace StuDev.Data;
 
 public sealed record DataRelease(string Version, string Base, string BuiltAt, string Teaching, string? Exams, string? Labs, string Rooms, string? MapVersion, string? DataVersion,
-    string? KnowledgeVersion, string MapBase, string KnowledgeBase, string SearchBase, string TextsBase, ReleaseFormats? Formats, string? SearchStableBase = null, TwinArtifacts? Twin = null);
+    string? KnowledgeVersion, string MapBase, string KnowledgeBase, string SearchBase, string TextsBase, ReleaseFormats Formats, TwinArtifacts Twin, string? SearchStableBase = null);
 /** The encodings of the release's binary resources; a release in others is one only a newer app can use. */
-public sealed record ReleaseFormats(string Search, string? Models = null, string? Twin = null, string? Wayfind = null);
+public sealed record ReleaseFormats(string Search, string Twin, string Wayfind);
 public sealed record TwinAsset(string Url, long Bytes, string Sha256);
 public sealed record TwinArtifacts(TwinAsset Manifest, TwinAsset Pack);
 public sealed record AppRelease(string VersionName, int VersionCode);

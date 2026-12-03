@@ -13,45 +13,7 @@ public sealed record OpeningRecord(JsonElement Hours);
 public sealed record ModelBuilding(string Id, int Levels, double Height, JsonElement Geometry);
 public sealed record ModelPart(string? Id, string? Kind, JsonElement Geometry);
 public sealed record ModelFloor(int Level, JsonElement Plate, List<ModelPart> Cores, List<ModelPart> Rooms);
-/** A building around the campus, not modelled: only its footprint and height, for the shadow it casts. */
-public sealed record ModelContext(double Height, JsonElement Geometry);
-public sealed record CampusModel(List<ModelBuilding> Buildings, List<ModelContext> Context, Dictionary<string, ModelFloor> Floors);
-
-/**
- * Where the campus is, read from its own footprints rather than written down, as src/campus/map/model/frame.ts reads it:
- * the box around every building and the buildings around it, a little wider, and its middle, which the sun is reckoned
- * for and its shadows are drawn over.
- */
-public sealed record CampusFrame(double West, double South, double East, double North)
-{
-    /** How far past its outermost footprints the frame reaches, in degrees: room for the longest shadows. */
-    private const double Margin = .002;
-    public double Longitude => (West + East) / 2;
-    public double Latitude => (South + North) / 2;
-
-    public static CampusFrame Of(CampusModel model)
-    {
-        double west = double.PositiveInfinity, south = double.PositiveInfinity, east = double.NegativeInfinity, north = double.NegativeInfinity;
-        foreach (var geometry in model.Buildings.Select(b => b.Geometry).Concat(model.Context.Select(c => c.Geometry)))
-        {
-            var coordinates = geometry.GetProperty("coordinates");
-            var rings = geometry.GetProperty("type").GetString() switch
-            {
-                "Polygon" => [coordinates[0]],
-                "MultiPolygon" => coordinates.EnumerateArray().Select(polygon => polygon[0]).ToList(),
-                _ => new List<JsonElement>(),
-            };
-            foreach (var ring in rings)
-                foreach (var point in ring.EnumerateArray())
-                {
-                    double x = point[0].GetDouble(), y = point[1].GetDouble();
-                    west = Math.Min(west, x); east = Math.Max(east, x); south = Math.Min(south, y); north = Math.Max(north, y);
-                }
-        }
-        if (double.IsInfinity(west)) throw new InvalidDataException("the campus model has no footprints");
-        return new(west - Margin, south - Margin, east + Margin, north + Margin);
-    }
-}
+public sealed record CampusModel(List<ModelBuilding> Buildings, Dictionary<string, ModelFloor> Floors);
 
 /** The campus's places and its walking network, read from the data release; the map's drawing is not here. */
 public sealed class Space(List<Place> places, string network)
@@ -61,12 +23,12 @@ public sealed class Space(List<Place> places, string network)
     public string Network { get; } = network;
     public static async Task<Space> Load(Repository repo)
     {
-        const string root = "space/仙林/";
+        var root = $"space/{Product.Campus}/";
         var entities = repo.Read(root + "entities.json", FactsJson.Default.ListPlace); var network = repo.Bytes(root + "network.json"); var hours = repo.Read("hours.json", FactsJson.Default.DictionaryStringOpeningRecord); var rooms = repo.Rooms();
         await Task.WhenAll(entities, network, hours, rooms);
         using var networkDocument = JsonDocument.Parse(network.Result);
-        var graph = networkDocument.RootElement.GetProperty("format").GetString();
-        if (repo.Release.Formats?.Wayfind is { } advertised && advertised != graph)
+        if (!networkDocument.RootElement.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String
+            || format.GetString() != TwinAssets.WayfindFormat)
             throw new InvalidDataException("导航数据与校园发布清单的格式不一致。");
         var targets = networkDocument.RootElement.GetProperty("targets");
         var joined = entities.Result.Select(place =>

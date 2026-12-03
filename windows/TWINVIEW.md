@@ -11,19 +11,16 @@ into the clone before building. The `-TwinviewCheckout` option accepts a
 separate engineering checkout for testing, not a package pin. Kernel assets
 and generated bindings are not tracked.
 
-`campus.ps1` checks both published Twinview digests before bundling the
-versioned map, entities, graph, floor model and room directory. An older
-startup-only academic snapshot still works; a same-device upgrade can use
-the new packaged map without replacing the already selected academic
-snapshot. Per-date availability remains on-demand and missing dates are not
-counted as free. The floor model is still a shared data contract. Removing
-the old Windows renderer does not remove it from the data release.
+`campus.ps1` requires a v5 receipt with the current search, Twinview and
+Wayfind graph/2 formats. It checks both Twinview digests before bundling
+the versioned map, places, graph, floor model and room directory. The
+singular `model.json` remains the shared floor plan. Room availability
+by date remains on-demand; missing dates are not counted as free.
 
-Windows 5 reads the versioned `campus-release-v5.json` entry and uses a separate
-`campus-v5` cache. It does not follow the global app receipt's legacy campus
-entry, nor modify an old device's cached release. Its `wayfind.rev` pins the
-graph/2 library; the old 4.5 release continues to use its own Wayfind 0.3.1
-and graph/1 data. The two must not be swapped independently.
+Windows 5 only discovers `campus-release-v5.json`. The receipt and every
+bundled campus asset use v5-specific paths. A complete offline snapshot
+can come from the `campus-v5` cache or the bundled campus ZIP; otherwise
+the app needs the v5 data service. `wayfind.rev` pins the graph/2 library.
 
 ## Local acceptance
 
@@ -31,8 +28,9 @@ Run `scripts/smoke/windows-twinview.ps1` against an extracted local portable
 package. Supply `-Exe`, `-Places` (the matching public entities JSON), `-Out`
 and `-HomeDir`. Make a disposable data home containing an empty
 `.twinview-smoke-home` marker. Never point the test at the ordinary app data
-directory. To test an offline upgrade, place only the old release receipt in
-the disposable home before launching a new bundle.
+directory. To test an offline upgrade, clone the previous release cache into the
+disposable home before launching a complete v5 bundle. It must remain
+untouched; without a complete v5 snapshot, offline startup cannot use it.
 
 The test uses its own non-input desktop and never changes the foreground
 desktop. Its optional trace records the selected adapter and submitted

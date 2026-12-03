@@ -4,21 +4,25 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace StuDev.Data;
 
 public sealed class Repository
 {
     public static string Site => Product.Origin;
-    // The site compresses what it can (the release pointer is 500 KB raw, 60 KB compressed); say we read compressed.
-    private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All })
+    // Campus downloads are compressed when available and never follow a different data entry.
+    private static readonly HttpClient Http = new(new HttpClientHandler
+    {
+        AutomaticDecompression = DecompressionMethods.All,
+        AllowAutoRedirect = false,
+    })
     {
         Timeout = TimeSpan.FromSeconds(30),
         DefaultRequestVersion = HttpVersion.Version20,
         DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
     };
     private static readonly string Root = Storage.CacheFor("campus-v5");
-    private static readonly string LegacyRoot = Storage.CacheFor("campus");
     internal static Uri CampusEntry => new(new Uri(Product.CampusOrigin), "/campus-release-v5.json");
     private static string ActiveRelease => Path.Combine(Root, "release.json");
     private static string BundledRelease => Path.Combine(AppContext.BaseDirectory, "campus.zip");
@@ -29,54 +33,31 @@ public sealed class Repository
     private readonly Dictionary<string, Task<byte[]>> loading = new();
     private readonly SemaphoreSlim searchDownloads = new(12);
 
-    private readonly bool legacy;
-    private Repository(DataRelease release, bool legacy = false) { Release = release; this.legacy = legacy; }
+    private Repository(DataRelease release) => Release = release;
 
     /** Discovery does not activate a release: the files needed by the selected timetable must be readable first. */
     public static Task<Repository> Open()
     {
-        var kept = ActiveRelease;
-        if (File.Exists(kept))
+        if (File.Exists(ActiveRelease))
         {
-            try {
-                var release = JsonSerializer.Deserialize(File.ReadAllText(kept), FactsJson.Default.DataRelease) ?? throw new InvalidDataException("release manifest");
-                Valid(release);
-                if (Readable(release)) return Task.FromResult(new Repository(release));
-                File.Delete(kept);
-            } catch (Exception error) when (error is IOException or InvalidDataException or JsonException) {
-                // This cache contains public release routing, never preferences,
-                // tasks or credentials. An obsolete shape is discarded outright.
-                try { File.Delete(kept); } catch (IOException) { }
-            }
-        }
-        // Prefer the packaged v5 startup facts. An older receipt may have survived eviction of its data,
-        // so consulting it first can send an offline upgrade to the network despite a complete v5 bundle.
-        if (Bundled() is { } bundled) return Task.FromResult(bundled);
-
-        // Only a complete 4.5 academic cache is a usable fallback. Never rewrite its receipt.
-        try
-        {
-            var previous = Path.Combine(LegacyRoot, "release.json");
-            if (File.Exists(previous))
+            try
             {
-                var release = JsonSerializer.Deserialize(File.ReadAllText(previous), FactsJson.Default.DataRelease)
-                    ?? throw new InvalidDataException("previous release manifest");
-                Valid(release);
-                if (AcademicReadable(release) && release.Twin is null && release.Formats?.Twin is null
-                    && StartupFacts(release).All(HasLegacyFact))
-                    return Task.FromResult(new Repository(release, legacy: true));
+                var release = ReadRelease(File.ReadAllText(ActiveRelease));
+                if (Valid(release) && (StartupFacts(release).All(HasFact) || Bundled()?.Release.Base == release.Base))
+                    return Task.FromResult(new Repository(release));
             }
+            catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { }
+            // This is only the v5 data receipt, not user settings or schedules.
+            try { File.Delete(ActiveRelease); } catch (IOException) { }
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { }
-        return Discover();
+        return Bundled() is { } bundled ? Task.FromResult(bundled) : Discover();
     }
 
-    // An offline upgrade may have cached the old academic snapshot. Use the new bundled map without
-    // activating it as the academic release or touching preferences and previous schedules.
     private static readonly Lazy<Repository?> packaged = new(ReadBundle);
     private static Repository? Bundled() => packaged.Value;
-    internal Repository ForMap() => StuDev.Map.TwinAssets.DescribedBy(Release) ? this
-        : Bundled() is { } candidate && StuDev.Map.TwinAssets.DescribedBy(candidate.Release) ? candidate : this;
+
+    private static DataRelease ReadRelease(string text)
+        => JsonSerializer.Deserialize(text, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("release manifest");
 
     private static Repository? ReadBundle()
     {
@@ -85,45 +66,29 @@ public sealed class Repository
             using var archive = ZipFile.OpenRead(BundledRelease);
             using var file = archive.GetEntry("release.json")?.Open() ?? throw new InvalidDataException("bundled release manifest");
             var release = JsonSerializer.Deserialize(file, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("bundled release manifest");
-            Valid(release);
-            return Readable(release) && StartupFacts(release).All(path => archive.GetEntry(path) is { Length: > 0 })
+            return Valid(release) && StartupFacts(release).All(path => archive.GetEntry(path) is { Length: > 0 })
                 ? new Repository(release) : null;
         }
         catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { return null; }
     }
-    private static bool HasLegacyFact(string path)
-    {
-        var file = new FileInfo(Path.Combine(LegacyRoot, path));
-        return file.Exists && file.Length > 0;
-    }
 
-    private static IEnumerable<string> StartupFacts(DataRelease release)
+    private static string[] StartupFacts(DataRelease release)
     {
-        var root = new Uri(new Uri(Product.CampusOrigin), release.Base).AbsolutePath.TrimStart('/');
+        var root = release.Base.TrimStart('/');
         var teaching = $"{root}/teaching/{release.Teaching}";
         return [$"{root}/calendar.json", $"{teaching}/term.json", $"{teaching}/periods.json", $"{teaching}/classes.json"];
     }
 
+    private static bool HasFact(string path)
+        => new FileInfo(Path.Combine(Root, path)) is { Exists: true, Length: > 0 };
+
     public static async Task<Repository> Discover()
     {
-        // The shared app release and unversioned campus entry still serve the old Windows app.
-        var origin = CampusEntry;
-        var text = await ReadEntry(origin.AbsoluteUri, CancellationToken.None);
-        var release = JsonSerializer.Deserialize(text, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("release manifest");
-        release = release with { Base = new Uri(origin, release.Base).AbsoluteUri,
-            MapBase = new Uri(origin, release.MapBase).AbsoluteUri, KnowledgeBase = new Uri(origin, release.KnowledgeBase).AbsoluteUri,
-            SearchBase = new Uri(origin, release.SearchBase).AbsoluteUri,
-            SearchStableBase = release.SearchStableBase is { } stable ? new Uri(origin, stable).AbsoluteUri : null, TextsBase = new Uri(origin, release.TextsBase).AbsoluteUri,
-            Twin = release.Twin is { Manifest: { } manifest, Pack: { } pack }
-                ? new TwinArtifacts(ResolveTwinUrl(origin, manifest), ResolveTwinUrl(origin, pack))
-                : release.Twin };
-        Valid(release);
+        var release = ReadRelease(await ReadEntry(CampusEntry.AbsoluteUri, CancellationToken.None));
+        if (!ValidPaths(release)) throw new InvalidDataException("校园数据入口不完整。");
         if (!Readable(release)) throw new NotSupportedException("校园数据已经更新，这个版本的 StuDev 读不了，请更新到新版本。");
         return new Repository(release);
     }
-
-    private static TwinAsset ResolveTwinUrl(Uri origin, TwinAsset asset)
-        => Uri.TryCreate(origin, asset.Url, out var address) ? asset with { Url = address.AbsoluteUri } : asset;
 
     private static async Task<string> ReadEntry(string entry, CancellationToken cancellation)
     {
@@ -134,40 +99,30 @@ public sealed class Repository
         return await response.Content.ReadAsStringAsync(cancellation);
     }
 
-    private static bool AcademicReadable(DataRelease release)
-        => release.Formats?.Search == Kernels.Search.WasmSearchNativeMethods.BundleFormat();
+    private static bool Readable(DataRelease release)
+        => release.Formats?.Search == Kernels.Search.WasmSearchNativeMethods.BundleFormat()
+            && StuDev.Map.TwinAssets.DescribedBy(release);
 
-    private static bool Readable(DataRelease release) => AcademicReadable(release)
-        && StuDev.Map.TwinAssets.DescribedBy(release);
+    internal static bool Valid(DataRelease release) => ValidPaths(release) && Readable(release);
 
-    public void Activate() {
-        if (legacy) return;
-        Storage.Write(ActiveRelease, JsonSerializer.Serialize(Release, FactsJson.Default.DataRelease));
-        try {
-            foreach (var file in Directory.EnumerateFiles(Root, "release-*.json")) File.Delete(file);
-            foreach (var directory in Directory.EnumerateDirectories(Root).Where(path => Path.GetFileName(path).Contains("__app", StringComparison.Ordinal)))
-                if (Path.GetFullPath(directory).StartsWith(Path.GetFullPath(Root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) Directory.Delete(directory, true);
-        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-    }
-
-    private static void Valid(DataRelease release)
+    private static bool ValidPaths(DataRelease release)
     {
-        if (release.Version is null || !System.Text.RegularExpressions.Regex.IsMatch(release.Version, "^[A-Za-z0-9._-]+$") || !Uri.TryCreate(new Uri(Product.CampusOrigin), release.Base, out var factBase) || factBase.Scheme != "https" || factBase.UserInfo.Length != 0 || factBase.Query.Length != 0 || factBase.Fragment.Length != 0 || factBase.AbsolutePath != $"/data/{release.Version}")
-            throw new InvalidDataException($"unexpected release {release.Version}");
-        if (!System.Text.RegularExpressions.Regex.IsMatch(release.Teaching ?? "", "^[A-Za-z0-9][A-Za-z0-9._-]*$"))
-            throw new InvalidDataException("校园学期地址无效。");
-        var components = new List<(string? Base, string Prefix)> { (release.MapBase, "space"), (release.KnowledgeBase, "knowledge"), (release.SearchBase, "search"), (release.TextsBase, "texts") };
-        if (release.SearchStableBase is { } stable)
-        {
-            if (stable == release.SearchBase) throw new InvalidDataException("校园搜索包地址无效。");
-            components.Add((stable, "search"));
-        }
-        foreach (var (value, prefix) in components)
-            if (value is null || !Uri.TryCreate(new Uri(Product.CampusOrigin), value, out var component) || component.Scheme != "https" || component.UserInfo.Length != 0 || component.Query.Length != 0 || component.Fragment.Length != 0 || !System.Text.RegularExpressions.Regex.IsMatch(component.AbsolutePath, $"^/{prefix}/[A-Za-z0-9._-]+$"))
-                throw new InvalidDataException("校园数据入口不完整。");
+        static bool Token(string? value) => value is not null && Regex.IsMatch(value, @"\A[A-Za-z0-9][A-Za-z0-9._-]*\z");
+        static bool V5Path(string? value, string directory) => value is not null
+            && Regex.IsMatch(value, $@"\A/{directory}/v5-[A-Za-z0-9._-]+\z");
+        return release.Version is not null && Regex.IsMatch(release.Version, @"\Av5-[A-Za-z0-9._-]+\z")
+            && release.Base == $"/data/{release.Version}" && Token(release.Teaching)
+            && (release.Exams is null || Token(release.Exams)) && (release.Labs is null || Token(release.Labs))
+            && V5Path(release.MapBase, "space") && V5Path(release.KnowledgeBase, "knowledge")
+            && V5Path(release.SearchBase, "search") && V5Path(release.TextsBase, "texts")
+            && (release.SearchStableBase is null || release.SearchStableBase != release.SearchBase
+                && V5Path(release.SearchStableBase, "search"));
     }
 
-    private static readonly string MediaRoot = Storage.CacheFor("knowledge-media");
+    public void Activate()
+        => Storage.Write(ActiveRelease, JsonSerializer.Serialize(Release, FactsJson.Default.DataRelease));
+
+    private static string MediaRoot => Path.Combine(Root, "media");
 
     /** A knowledge picture, named by its full address on one of the hosts the knowledge release lists; kept on disk. */
     public static async Task<byte[]?> Media(string address, IReadOnlyList<string>? hosts)
@@ -198,10 +153,12 @@ public sealed class Repository
 
     private string LocalPath(string path)
     {
-        if (path.Length == 0 || Path.IsPathRooted(path) || path.Contains('\\') || path.Split('/').Any(part => part is "" or "." or ".."))
+        if (path.Length == 0 || Path.IsPathRooted(path) || path.Contains('\\')
+            || path.Split('/').Any(part => part.Length == 0 || part.EndsWith('.') || part.EndsWith(' ')
+                || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
             throw new ArgumentException($"bad release path {path}");
         var (component, relative) = Component(path);
-        return Path.Combine(Root, new Uri(new Uri(Product.CampusOrigin), component).AbsolutePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar), relative.Replace('/', Path.DirectorySeparatorChar));
+        return Path.Combine(Root, component.TrimStart('/').Replace('/', Path.DirectorySeparatorChar), relative.Replace('/', Path.DirectorySeparatorChar));
     }
 
     private (string Base, string Relative) Component(string path) => path.Split('/', 2) is [var head, var tail] ? head switch
@@ -210,7 +167,7 @@ public sealed class Repository
         "search" => (Release.SearchBase, tail), "search-base" => (Release.SearchStableBase ?? throw new InvalidDataException("校园搜索底座未发布。"), tail), "texts" => (Release.TextsBase, tail),
         _ => (Release.Base, path),
     } : (Release.Base, path);
-    private string Address(string path) { var (component, relative) = Component(path); return new Uri(new Uri(Product.CampusOrigin), component).AbsoluteUri.TrimEnd('/') + "/" + string.Join('/', relative.Split('/').Select(Uri.EscapeDataString)); }
+    private string Address(string path) { var (component, relative) = Component(path); return new Uri(CampusEntry, component + "/" + string.Join('/', relative.Split('/').Select(Uri.EscapeDataString))).AbsoluteUri; }
     private static HttpRequestMessage Get(string url) => new(HttpMethod.Get, url)
     {
         Version = Http.DefaultRequestVersion,
@@ -229,11 +186,6 @@ public sealed class Repository
     {
         var file = LocalPath(path);
         if (File.Exists(file)) return await File.ReadAllBytesAsync(file);
-        if (legacy)
-        {
-            var previous = Path.Combine(LegacyRoot, Path.GetRelativePath(Root, file));
-            if (File.Exists(previous)) return await File.ReadAllBytesAsync(previous);
-        }
         // The package holds immutable startup facts under the same versioned paths as the download cache.
         if ((path.EndsWith(".json", StringComparison.Ordinal) || path == $"space/{Product.Campus}/twin/twin.pack")
             && await BundledBytes(file) is { } bundled)
@@ -252,7 +204,7 @@ public sealed class Repository
 
     private static async Task<byte[]?> BundledBytes(string file, CancellationToken cancel = default)
     {
-        if (!File.Exists(BundledRelease)) return null;
+        if (Bundled() is null || !File.Exists(BundledRelease)) return null;
         using var archive = ZipFile.OpenRead(BundledRelease);
         var entry = archive.GetEntry(Path.GetRelativePath(Root, file).Replace('\\', '/'));
         if (entry is null) return null;
@@ -268,7 +220,7 @@ public sealed class Repository
         if (Pack(pack)) return $"search/{pack}";
         if (Release.SearchStableBase is { } stable)
         {
-            var name = new Uri(new Uri(Product.CampusOrigin), stable).Segments[^1];
+            var name = stable[(stable.LastIndexOf('/') + 1)..];
             var prefix = $"../{name}/";
             if (pack.StartsWith(prefix, StringComparison.Ordinal) && Pack(pack[prefix.Length..]))
                 return "search-base/" + pack[prefix.Length..];

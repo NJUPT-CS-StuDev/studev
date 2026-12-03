@@ -48,8 +48,8 @@ public sealed partial class MapScreen : Screen
     private Ball ball = null!;
     private readonly List<(FrameworkElement El, double[] At, LabelRule Rule, string Id, bool Place)> buildingLabels = [];
     private readonly List<(FrameworkElement El, double[] At, double[] Box, bool Picked, double Min)> roomLabels = [];
-    private List<BasemapLabel> basemap = [];
-    private readonly List<BasemapText> basemapLabels = [];
+    private List<ContextLabel> context = [];
+    private readonly List<ContextText> contextLabels = [];
     private string? sceneClock;
     private string? roomKey;
     private uint labelGeneration;
@@ -137,8 +137,7 @@ public sealed partial class MapScreen : Screen
     private bool mapLoadFailed;
     private async Task Load()
     {
-        if (loading || campus.Repository is not { } current) return;
-        var repo = current.ForMap();
+        if (loading || campus.Repository is not { } repo) return;
         if (snapshot?.Release == repo.Release) return;
         loading = true;
         mapLoadFailed = false;
@@ -170,10 +169,10 @@ public sealed partial class MapScreen : Screen
                 ?? throw new InvalidDataException($"the map data has no {Product.Opens}");
             var twin = assets!.Result;
             surface.Attach(twin, new CameraOptions([teach[0] + .0006, teach[1] - .0002], 16.05, -24, 52), SceneTime());
-            basemap = twin.Labels;
-            MapProof.Note("assets", new JsonObject { ["labels"] = basemap.Count, ["release"] = repo.Release.Version,
-                ["wayfind"] = repo.Release.Formats?.Wayfind, ["manifest"] = repo.Release.Twin?.Manifest.Sha256,
-                ["pack"] = repo.Release.Twin?.Pack.Sha256 });
+            context = twin.Labels;
+            MapProof.Note("assets", new JsonObject { ["labels"] = context.Count, ["release"] = repo.Release.Version,
+                ["wayfind"] = repo.Release.Formats.Wayfind, ["manifest"] = repo.Release.Twin.Manifest.Sha256,
+                ["pack"] = repo.Release.Twin.Pack.Sha256 });
             styled = true;
             Labels();
             await LoadDay(repo);
@@ -183,13 +182,13 @@ public sealed partial class MapScreen : Screen
             await Scene();
             snapshot = repo; complete = true;
         }
-        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidOperationException
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidDataException or InvalidOperationException
             or DllNotFoundException or EntryPointNotFoundException or System.Runtime.InteropServices.COMException)
         {
             MapProof.Note("loadError", new JsonObject { ["error"] = error.GetType().Name, ["detail"] = error.Message });
             mapLoadFailed = true; styled = false;
         }
-        finally { loading = false; Draw(); if (complete && campus.Repository?.ForMap().Release != snapshot?.Release) _ = Load(); }
+        finally { loading = false; Draw(); if (complete && campus.Repository?.Release != snapshot?.Release) _ = Load(); }
     }
 
     private async Task LoadDay(Repository? source = null)
@@ -220,7 +219,7 @@ public sealed partial class MapScreen : Screen
         if (!styled) return;
         surface.SetGrade(Paint.Dark);
         foreach (var (el, _, _, _, _) in buildingLabels) Dress((FrameworkElement)((Tap)el).Tag);
-        foreach (var label in basemapLabels) label.Repaint(Paint.Scene("label", Paint.Dark), Paint.Scene("halo", Paint.Dark));
+        foreach (var label in contextLabels) label.Repaint(Paint.Scene("label", Paint.Dark), Paint.Scene("halo", Paint.Dark));
         if (openBuilding is not null) await PaintRooms();
     }
 
@@ -252,7 +251,7 @@ public sealed partial class MapScreen : Screen
     private void Labels()
     {
         if (space is null || model is null) return;
-        labels.Children.Clear(); buildingLabels.Clear(); roomLabels.Clear(); basemapLabels.Clear();
+        labels.Children.Clear(); buildingLabels.Clear(); roomLabels.Clear(); contextLabels.Clear();
         labelGeneration++;
         if (meDot is not null) labels.Children.Add(meDot);
         var teaching = roomIndex!.Rooms.Where(World.Rooms.Classroom).Select(r => $"{r.Campus}/{r.Building}").ToHashSet();
@@ -267,24 +266,24 @@ public sealed partial class MapScreen : Screen
         foreach (var place in space.Places)
             if (place.Centre is not null && place.Names.FirstOrDefault() is { } name && LabelRules.Of(place, space.ById) is { } rule)
                 buildingLabels.Add((LabelElement(name, "minor", place.Id, true, false), place.Centre, rule, place.Id, true));
-        foreach (var label in basemap)
+        foreach (var label in context)
         {
-            var text = new BasemapText(label);
+            var text = new ContextText(label);
             text.Repaint(Paint.Scene("label", Paint.Dark), Paint.Scene("halo", Paint.Dark));
             labels.Children.Add(text.View);
-            basemapLabels.Add(text);
+            contextLabels.Add(text);
         }
         Counts();
     }
 
-    /** The former basemap's six symbol layers: its font, zoom thresholds, colour and 1.3 DIP halo. */
-    private sealed class BasemapText(BasemapLabel label)
+    /** Labels from the scene manifest, with the existing zoom thresholds, colours and 1.3 DIP halo. */
+    private sealed class ContextText(ContextLabel label)
     {
         private static readonly FontFamily Family = new("Microsoft YaHei");
         private readonly SolidColorBrush words = new(), halo = new();
         private readonly RotateTransform rotation = new();
         private double size = -1;
-        internal BasemapLabel Label { get; } = label;
+        internal ContextLabel Label { get; } = label;
         internal Grid View { get; } = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         internal double MinZoom => Label.Kind switch { "water" => 13.5, "way" or "green" => 14, "surface" => 15, _ => 15.5 };
         internal void Repaint(Windows.UI.Color textColour, Windows.UI.Color haloColour) { words.Color = textColour; halo.Color = haloColour; }
@@ -393,7 +392,7 @@ public sealed partial class MapScreen : Screen
         var roomAnchors = roomLabels.Select(l => (Centre: Add(new MapAnchor(l.At, .03, Floor: true)),
             First: Add(new MapAnchor([l.Box[0], l.Box[1]], .03, Floor: true)),
             Last: Add(new MapAnchor([l.Box[2], l.Box[3]], .03, Floor: true)))).ToArray();
-        var contextAnchors = basemapLabels.Select(item =>
+        var contextAnchors = contextLabels.Select(item =>
         {
             var label = item.Label;
             var first = Add(new MapAnchor(label.At, label.At[2]));
@@ -442,9 +441,9 @@ public sealed partial class MapScreen : Screen
             { el.Visibility = Visibility.Collapsed; continue; }
             PlaceLabel(el, point, true);
         }
-        foreach (var i in Enumerable.Range(0, basemapLabels.Count).OrderBy(i => basemapLabels[i].Label.Tier))
+        foreach (var i in Enumerable.Range(0, contextLabels.Count).OrderBy(i => contextLabels[i].Label.Tier))
         {
-            var text = basemapLabels[i];
+            var text = contextLabels[i];
             var el = text.View;
             var (a, b) = contextAnchors[i];
             if (zoom < text.MinZoom || !Visible(a) || drawn[a] is not { } basePoint
