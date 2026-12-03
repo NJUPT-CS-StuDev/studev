@@ -214,16 +214,18 @@ export default function MapApp() {
     /* Open the selected building, or fly to the selected place. */
     const padding = useMemo(() => wide ? { top: 60, bottom: 60, left: 50, right: 70 } : { top: 70, bottom: 272, left: 28, right: 64 }, [wide]);
     const entered = useRef<string | null>(null);
-    const paints = useCallback((): RoomPaint[] => {
-        if (!world || !scene || !bId || floor === null) return [];
-        return scene.roomsOf(bId, floor).map(({ id }) => {
+    /** A floor's rooms coloured by the shown moment; the picked room stands out. */
+    const paintsOf = useCallback((building: string, level: number, picked: string | undefined): RoomPaint[] => {
+        if (!world || !scene) return [];
+        return scene.roomsOf(building, level).map(({ id }) => {
             const room = world.roomById.get(id);
             const place = world.space.byId.get(id);
             const classroom = room && isClassroom(room);
             const title = (place as Place & { title?: string } | undefined)?.title;
-            return { id, tier: id === pickedRoom?.id ? 'picked' : classroom && day ? world.read(day, id, moment.min).tier : 'other', label: title ?? place?.names[0] ?? id.slice(id.lastIndexOf('-') + 1), named: Boolean(title) };
+            return { id, tier: id === picked ? 'picked' : classroom && day ? world.read(day, id, moment.min).tier : 'other', label: title ?? place?.names[0] ?? id.slice(id.lastIndexOf('-') + 1), named: Boolean(title) };
         });
-    }, [bId, day, floor, moment.min, pickedRoom?.id, scene, world]);
+    }, [day, moment.min, scene, world]);
+    const paints = useCallback(() => bId && floor !== null ? paintsOf(bId, floor, pickedRoom?.id) : [], [bId, floor, paintsOf, pickedRoom?.id]);
     useEffect(() => {
         if (!scene || !world || navId) return;
         const first = entered.current === null;
@@ -261,7 +263,7 @@ export default function MapApp() {
     }, [routeSpace]);
     const planned = useMemo<{ routes: Route[]; notice: string | null }>(() => {
         if (!destination || !world || routeInfo?.withinBuilding) return { routes: [], notice: null };
-        const from = origin ? world.space.byId.get(origin)?.routing : me ? { type: 'position' as const, position: me as [number, number] } : null;
+        const from = origin ? world.space.byId.get(origin)?.routing : me ? { position: me as [number, number], level: 0 } : null;
         if (!from) return { routes: [], notice: origin ? '没有找到出发地。' : null };
         if (!routing || routing === 'unavailable') return { routes: [], notice: routing ? '暂时无法规划路线。' : null };
         try {
@@ -275,9 +277,19 @@ export default function MapApp() {
     useEffect(() => { setChosen(0); setNotice(planned.notice); }, [planned]);
     useEffect(() => {
         if (!scene) return;
-        if (navId && entered.current) { scene.exit(); entered.current = ''; }
-        scene.showRoutes(routes.map(route => route.geometry), chosen, wide ? { top: 80, bottom: 80, left: 80, right: 80 } : { top: 70, bottom: 330, left: 50, right: 50 }, pitch);
+        scene.showRoutes(routes.map(route => route.path), chosen, wide ? { top: 80, bottom: 80, left: 80, right: 80 } : { top: 70, bottom: 330, left: 50, right: 50 }, pitch);
     }, [chosen, navId, pitch, routes, scene, wide]);
+    // A route that ends inside a building opens the floor it arrives on, so the walk up to the door can be seen.
+    useEffect(() => {
+        if (!scene || !navId) return;
+        const path = routes[chosen]?.path, end = path?.[path.length - 1];
+        if (end && end.level > 0 && end.building && scene.hasFloors(end.building)) {
+            const key = `nav:${end.building}/${end.level}`;
+            if (entered.current !== key) scene.enter(end.building, end.level, paintsOf(end.building, end.level, navId), padding, pitch, null, false);
+            else scene.paintRooms(paintsOf(end.building, end.level, navId));
+            entered.current = key;
+        } else if (entered.current) { scene.exit(); entered.current = ''; }
+    }, [chosen, navId, padding, paintsOf, pitch, routes, scene]);
 
     const locate = useCallback(() => {
         navigator.geolocation?.getCurrentPosition(

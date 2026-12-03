@@ -32,7 +32,7 @@ export async function walkTo(target: string): Promise<WalkEstimate | null> {
     try {
         const { space, router } = await getWorld(), destination = space.byId.get(target);
         if (!destination) return null;
-        const answer = router.route({ origin: { type: 'position', position }, destination: destination.routing, mode: 'walk', avoid_steps: false, max_snap_distance_m: 100, alternatives: 1 });
+        const answer = router.route({ origin: { position, level: 0 }, destination: destination.routing, mode: 'walk', avoid_steps: false, max_snap_distance_m: 100, alternatives: 1 });
         return answer.routes[0] ? { target, seconds: answer.routes[0].duration_s, arrival: routeContext(undefined, destination, space.byId).arrival } : null;
     } catch { return null; }
 }
