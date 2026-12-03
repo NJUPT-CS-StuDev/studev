@@ -21,7 +21,7 @@ import { displayName } from '../../src/campus/map/model/displayName.ts';
 import { textKey } from '../../src/campus/world/texts.ts';
 import { knowledgeCatalog } from '../../src/campus/knowledge/catalog.ts';
 import type { CurriculumCourse } from '../../src/campus/world/knowledge.ts';
-import { TWIN_FORMAT, validRelease, type CampusRelease, type WayfindFormat } from '../../src/campus/world/release.ts';
+import { TWIN_FORMAT, V5_PATH_PREFIX, validV5Release, type CampusRelease, type WayfindFormat } from '../../src/campus/world/release.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -45,6 +45,14 @@ async function equalTrees(left: string, right: string): Promise<boolean> {
         else if (!(await readFile(join(left, item.name))).equals(await readFile(join(right, item.name)))) return false;
     }
     return true;
+}
+
+async function installImmutableComponent(source: string, target: string) {
+    if (existsSync(target)) {
+        if (!await equalTrees(source, target)) throw new Error(`immutable v5 component has different bytes: ${target}`);
+        return;
+    }
+    await cp(source, target, { recursive: true, force: false, errorOnExist: true });
 }
 
 const safeRelative = (name: string) => {
@@ -670,8 +678,12 @@ function entityDocuments(meetings: TeachingMeeting[], classes: TeachingClass[], 
 async function main() {
     console.log('campus: locating the pinned upstream inputs');
     let previous: CampusRelease | undefined;
-    try { const value: unknown = await read(join(root, 'src/data/campus-release.json')); if (validRelease(value)) previous = value; } catch { /* first build */ }
+    try { const value: unknown = await read(join(root, 'src/data/campus-release.json')); if (validV5Release(value)) previous = value; } catch { /* first build */ }
     const map = await locateMap();
+    if (!map.twin) throw new Error('the v5 data channel requires an explicit twin v2 map archive');
+    if ((map.manifest.formats as { wayfind?: unknown })?.wayfind !== 'wayfind-graph/2') {
+        throw new Error('the v5 data channel requires a map release declaring wayfind-graph/2');
+    }
     const data = await locateData();
     const mapSpaceRoot = join(map.dir, 'space');
     const campuses = (await readdir(mapSpaceRoot)).sort();
@@ -697,11 +709,12 @@ async function main() {
     // The product release versions the packaging code; upstream releases version its inputs.
     const knowledge = await locateKnowledge();
     const knowledgeIndex = await read<KnowledgeIndex>(join(knowledge.dir, 'knowledge.json'));
-    const version = `r${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}`;
+    const version = `${V5_PATH_PREFIX}r${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}`;
+    const knowledgeLeaf = knowledge.version === 'local' ? version + '-knowledge' : V5_PATH_PREFIX + knowledge.version;
     const outRoot = join(root, 'public', 'data');
     const out = join(outRoot, version);
     await mkdir(outRoot, { recursive: true });
-    await rm(out, { recursive: true, force: true });
+    await mkdir(out); // A build must not replace an existing immutable version.
     const terms = await packageFacts(data.dir, out, data.index, [...mapPlacesByCampus.values()].flat());
     console.log(`campus: facts ${data.version} packaged as ${version}`);
     for (const file of ['hours.json', 'calendar.json', 'morning-run.json']) {
@@ -722,9 +735,10 @@ async function main() {
     }
     const roomFacts = new Map((await read<any[]>(join(data.dir, 'places', 'rooms.json'))).map(row => [row.id, row]));
     const { places, wayfind } = await stageMapSpace(map, campuses, out);
+    if (wayfind !== 'wayfind-graph/2') throw new Error('the v5 data channel does not publish graph/1');
     const previousMapPath = previous?.map_base;
     const mapPath = previous?.map_version === map.version && previousMapPath && await equalTrees(join(out, 'space'), join(root, 'public', previousMapPath))
-        ? previousMapPath : `/space/${map.version}__${version}`;
+        ? previousMapPath : `/space/${V5_PATH_PREFIX}${map.version}__${version}`;
     const teachingDir = join(out, 'teaching', terms.teaching);
     const examRows = terms.exams ? await read<Exam[]>(join(data.dir, 'exams', terms.exams, 'exams.json')) : [];
     const searchablePlaces = places.map(place => {
@@ -778,22 +792,22 @@ async function main() {
     // Native bundles keep their familiar relative paths. The public publisher
     // serves each independently versioned component once at its stable address.
     for (const [folder, target] of [
-        ['space', mapPath.slice(1)], ['knowledge', `knowledge/${knowledge.version}`],
+        ['space', mapPath.slice(1)], ['knowledge', `knowledge/${knowledgeLeaf}`],
         ['search', `search/${searchVersion}`], ['texts', `texts/${searchVersion}`],
     ]) {
-        await cp(join(out, folder!), join(root, 'public', target!), { recursive: true });
+        await installImmutableComponent(join(out, folder!), join(root, 'public', target!));
     }
-    if (search.base) await cp(join(out, 'search-base'), join(root, 'public', search.base), { recursive: true });
+    if (search.base) await installImmutableComponent(join(out, 'search-base'), join(root, 'public', search.base));
     await write(join(root, 'src', 'data', 'campus-release.json'), {
         map_version: map.version,
         data_version: data.version,
         knowledge_version: knowledge.version,
-        knowledge_base: `/knowledge/${knowledge.version}`,
+        knowledge_base: `/knowledge/${knowledgeLeaf}`,
         map_base: mapPath,
         search_base: `/search/${searchVersion}`,
         // Keep the legacy models available until all three clients have switched.
-        formats: { search: search.format, models: MODELS_FORMAT, wayfind, ...(map.twin ? { twin: TWIN_FORMAT } : {}) },
-        ...(map.twin ? { twin: twinRelease(mapPath, map.twin) } : {}),
+        formats: { search: search.format, models: MODELS_FORMAT, wayfind, twin: TWIN_FORMAT },
+        twin: twinRelease(mapPath, map.twin),
         ...(search.base ? { search_stable_base: search.base } : {}),
         texts_base: `/texts/${searchVersion}`,
         version,

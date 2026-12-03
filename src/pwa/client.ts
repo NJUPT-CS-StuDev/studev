@@ -1,4 +1,5 @@
 import product from '../../product.json';
+import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE } from '../campus/world/release';
 
 interface InstallEvent extends Event {
     prompt(): Promise<void>;
@@ -33,7 +34,7 @@ if (iPhone) {
 
 function openPanel() {
     panel?.showModal();
-    void fetch(`${product.campusOrigin}/campus-release.json`, { cache: 'no-cache' }).then(response => response.ok ? response.json() : null).then((data: { bytes?: number } | null) => {
+    void fetch(new URL(CAMPUS_RELEASE_V5_PATH, product.campusOrigin), { cache: 'no-cache' }).then(response => response.ok ? response.json() : null).then((data: { bytes?: number } | null) => {
         const copy = document.querySelector<HTMLElement>('[data-pwa-size]');
         if (copy && data?.bytes && Number.isFinite(data.bytes)) {
             const megabytes = Math.ceil(data.bytes / 1_000_000);
@@ -80,7 +81,7 @@ function watchWorker(worker: ServiceWorker | null) {
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
     // Cache readiness is available without a network round trip. Registering or
     // updating a worker can fail offline even when its active worker serves the app.
-    void caches.open('studev-public-data').then(cache => cache.match('/__studev_offline_ready__')).then(marker => {
+    void caches.open(V5_DATA_CACHE).then(cache => cache.match('/__studev_offline_ready__')).then(marker => {
         ready = Boolean(marker); connectionStatus();
     }).catch(() => connectionStatus());
     navigator.serviceWorker.addEventListener('message', event => {
