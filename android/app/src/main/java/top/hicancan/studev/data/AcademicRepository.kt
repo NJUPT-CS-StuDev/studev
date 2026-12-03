@@ -372,7 +372,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         /** Whether this app's search engine reads the release's bundles; a release it cannot is one only a newer app can use. */
         /** A release the search and scene kernels both understand. */
         private fun readable(release: DataRelease) = release.formats.search == top.hicancan.search.bundleFormat()
-            && release.formats.supportsNativeMap() && release.twin != null
+            && hasV5Address(release.version,release.map_base) && release.formats.supportsNativeMap() && release.twin != null
         private fun validRelease(release: DataRelease) = Regex("[A-Za-z0-9._-]+").matches(release.version) && runCatching { val base = URI(release.base); base.path == "/data/${release.version}" && (base.scheme == null || base.scheme == "https") && base.rawUserInfo == null && base.rawQuery == null && base.rawFragment == null }.getOrDefault(false)
             && componentBase(release.map_base, "space") && componentBase(release.knowledge_base, "knowledge")
             && componentBase(release.search_base, "search")

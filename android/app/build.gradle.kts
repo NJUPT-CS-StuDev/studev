@@ -84,7 +84,11 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
     @TaskAction fun copyPackage() {
         val metadata = JsonSlurper().parse(releaseManifest.get().asFile) as Map<*, *>
         val version = metadata["version"] as String
-        check(version.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid campus release version" }
+        val mapBase = metadata["map_base"] as? String
+        check(version.matches(Regex("v5-[A-Za-z0-9._-]+")) &&
+            mapBase?.let { URI(it).path?.startsWith("/space/v5-") } == true) {
+            "Invalid or non-v5 campus and map release address"
+        }
         val release = releases.get().asFile.resolve(version)
         check(release.resolve("space/仙林").isDirectory) { "Campus package missing. Run npm run data:pull in the repository root." }
         val twin = release.resolve("space/仙林/twin")
