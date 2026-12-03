@@ -1,6 +1,5 @@
 // Build one campus package from one map release and one data release.
 import { createHash } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
 import { existsSync } from 'node:fs';
 import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -13,15 +12,14 @@ import { compileBundle } from 'wasm-search/compile';
 import { campusConfig } from '../../campus.config.ts';
 import { packageFacts } from './package-facts.ts';
 import { SPACE_FILES, checkedWayfindFormat } from './space-contract.ts';
-import { isTwinArchivePath, readTwinArchive, stageTwin, twinRelease, type TwinSource } from './twin.ts';
-import { MODELS_FORMAT, packModels } from '../../src/campus/map/model/packing.ts';
+import { readTwinArchive, stageTwin, twinRelease, type TwinSource } from './twin.ts';
 import type { Exam, Room, TeachingClass, TeachingMeeting } from '../../src/campus/world/facts.ts';
-import { style } from '../../design/map/campus-style.mjs';
 import { displayName } from '../../src/campus/map/model/displayName.ts';
 import { textKey } from '../../src/campus/world/texts.ts';
 import { knowledgeCatalog } from '../../src/campus/knowledge/catalog.ts';
 import type { CurriculumCourse } from '../../src/campus/world/knowledge.ts';
-import { TWIN_FORMAT, V5_PATH_PREFIX, validV5Release, type CampusRelease, type WayfindFormat } from '../../src/campus/world/release.ts';
+import { CAMPUS_MAP_ID, TWIN_FORMAT, V5_PATH_PREFIX, WAYFIND_FORMAT, isAssetReceipt, validV5Release, type CampusRelease } from '../../src/campus/world/release.ts';
+import { requireInstalledWayfindV5, verifyInstalledGraphV5 } from './wayfind-v5.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -135,7 +133,7 @@ async function extractArchive(archive: string, destination: string) {
     }
 }
 
-async function verifyMap(rootDir: string): Promise<{ dir: string; layers: string; version: string; manifest: MapManifest; twin?: TwinSource }> {
+async function verifyMap(rootDir: string): Promise<{ dir: string; layers: string; version: string; manifest: MapManifest; twin: TwinSource }> {
     const base = existsSync(join(rootDir, 'manifest.json')) ? rootDir : join(rootDir, 'release');
     const manifest = await read<MapManifest>(join(base, 'manifest.json'));
     if (!manifest.map_version?.match(/^map-v\d+\.\d+\.\d+$/)) {
@@ -144,45 +142,21 @@ async function verifyMap(rootDir: string): Promise<{ dir: string; layers: string
     if (manifest.crs !== 'EPSG:4326') {
         throw new Error('map manifest must use EPSG:4326');
     }
+    checkedWayfindFormat((manifest.formats as { wayfind?: unknown } | undefined)?.wayfind);
     const twin = await readTwinArchive(base, manifest.formats, manifest.twin, manifest.artifacts);
     const campuses = await readdir(join(base, 'space'));
-    const artifactPath = (name: string) => {
-        const relative = safeRelative(name);
-        const direct = join(base, relative);
-        if (existsSync(direct)) {
-            return direct;
-        }
-        for (const campus of campuses) {
-            const candidate = join(base, 'space', campus, relative);
-            if (existsSync(candidate)) {
-                return candidate;
-            }
-        }
-        throw new Error(`map release is missing artifacts/${name}`);
-    };
-    const verifyEntries = async (
-        section: string,
-        entries: Record<string, { bytes: number; sha256: string }>,
-        rootPath: string,
-    ) => {
-        if (!entries || !Object.keys(entries).length) {
-            throw new Error(`map manifest has no ${section}`);
-        }
-        for (const [name, expected] of Object.entries(entries)) {
-            // The exact twin archive path and its receipt were already checked above.
-            if (section === 'artifacts' && isTwinArchivePath(name)) continue;
-            const path = section === 'artifacts'
-                ? artifactPath(name)
-                : join(rootPath, safeRelative(name));
-            if (!existsSync(path)) {
-                throw new Error(`map release is missing ${section}/${name}`);
-            }
-            const bytes = await readFile(path);
-            if (bytes.length !== expected.bytes || sha256(bytes) !== expected.sha256) {
-                throw new Error(`map manifest checksum mismatch: ${section}/${name}`);
-            }
-        }
-    };
+    if (campuses.length !== 1 || campuses[0] !== CAMPUS_MAP_ID) throw new Error('map release has no exact v5 campus space');
+    async function verify(file: string, expected: unknown, label: string) {
+        if (!isAssetReceipt(expected)) throw new Error(`map manifest has no valid receipt: ${label}`);
+        const bytes = await readFile(file);
+        if (bytes.length !== expected.bytes || sha256(bytes) !== expected.sha256) throw new Error(`map manifest checksum mismatch: ${label}`);
+    }
+    // Upstream archives can retain historical attachments. Only inputs actually
+    // consumed by v5 are opened; the author floors go into model.json.
+    for (const name of ['entities.json', 'network.json', 'indoor.json']) {
+        const file = `space/${CAMPUS_MAP_ID}/${name}`;
+        await verify(join(base, file), manifest.artifacts?.[file] ?? manifest.artifacts?.[name], name);
+    }
     const layerCandidates = [
         join(base, 'map', 'layers'),
         join(base, '..', 'map', 'layers'),
@@ -190,9 +164,11 @@ async function verifyMap(rootDir: string): Promise<{ dir: string; layers: string
         join(rootDir, 'map', 'layers'),
     ];
     const layersRoot = layerCandidates.find(path => existsSync(path)) ?? layerCandidates[0]!;
-    await verifyEntries('artifacts', manifest.artifacts, base);
-    await verifyEntries('layers', manifest.layers, layersRoot);
-    const entities = await read<MapPlace[]>(join(base, 'space', '仙林', 'entities.json'));
+    if (!manifest.layers || !Object.keys(manifest.layers).length) throw new Error('map manifest has no layers');
+    for (const [name, expected] of Object.entries(manifest.layers)) {
+        await verify(join(layersRoot, safeRelative(name)), expected, name);
+    }
+    const entities = await read<MapPlace[]>(join(base, 'space', CAMPUS_MAP_ID, 'entities.json'));
     const ids = new Set(entities.map(row => row.id));
     if (!ids.size || ids.size !== entities.length) {
         throw new Error('map space ids are empty or duplicated');
@@ -557,8 +533,10 @@ async function buildCampus(
     const from = join(mapRoot, campus);
     const to = join(out, 'space', campus);
     const entities = await read<MapPlace[]>(join(from, 'entities.json'));
-    const network = await read<{ format?: unknown; targets: Record<string, number[]> }>(join(from, 'network.json'));
-    const wayfind = checkedWayfindFormat(network.format);
+    const graphBytes = await readFile(join(from, 'network.json'), 'utf8');
+    const network = JSON.parse(graphBytes) as { format?: unknown; targets: Record<string, number[]> };
+    checkedWayfindFormat(network.format);
+    await verifyInstalledGraphV5(graphBytes);
     const targets = new Set(Object.entries(network.targets).filter(([, nodes]) => nodes.length > 0).map(([id]) => id));
     const mapLevels = new Map<string, number>();
     for (const place of entities) if (place.kind === 'floor' && place.parent && place.level != null) mapLevels.set(place.parent, Math.max(mapLevels.get(place.parent) ?? 0, place.level));
@@ -572,37 +550,21 @@ async function buildCampus(
             await write(join(to, file), await buildModel(campus, from, layers, entities));
             continue;
         }
-        if (file === 'style.json') {
-            await write(join(to, file), style());
-        } else if (file === 'models.bin.gzip') {
-            // Packed for transit (packing.ts) and compressed here, so no host has to be trusted to compress it.
-            await writeFile(join(to, file), gzipSync(packModels(await readFile(join(from, 'models.bin'))), { level: 9 }));
-        } else {
-            await copyFile(join(from, file), join(to, file));
-        }
+        await copyFile(join(from, file), join(to, file));
     }
-    return { places: normalized, wayfind };
+    return normalized;
 }
 
 export async function stageMapSpace(
     map: Pick<Awaited<ReturnType<typeof locateMap>>, 'dir' | 'layers' | 'twin' | 'manifest'>, campuses: string[], out: string,
 ) {
-    const places: Normalized[] = [];
-    let wayfind: WayfindFormat | undefined;
-    for (const campus of campuses) {
-        // Space is versioned by njupt-map alone. Teaching room attributes are
-        // campus facts and are joined by readers, never baked into map assets.
-        const staged = await buildCampus(campus, join(map.dir, 'space'), map.layers, out, new Map());
-        if (wayfind && wayfind !== staged.wayfind) throw new Error('campus routing graphs disagree about format');
-        wayfind = staged.wayfind;
-        places.push(...staged.places);
-    }
-    if (!wayfind) throw new Error('map release contains no campus routing graph');
-    const declared = (map.manifest.formats as { wayfind?: unknown } | undefined)?.wayfind;
-    if (declared !== undefined && declared !== wayfind) throw new Error('map release and routing graph disagree about format');
-    if (map.twin) await stageTwin(join(out, 'space'), map.twin);
-    await cp(join(root, 'public/map'), join(out, 'space/assets'), { recursive: true });
-    return { places, wayfind };
+    if (campuses.length !== 1 || campuses[0] !== CAMPUS_MAP_ID) throw new Error('map release has no exact v5 campus space');
+    checkedWayfindFormat((map.manifest.formats as { wayfind?: unknown } | undefined)?.wayfind);
+    // Space is versioned by njupt-map alone. Teaching room attributes are
+    // campus facts and are joined by readers, never baked into map assets.
+    const places = await buildCampus(CAMPUS_MAP_ID, join(map.dir, 'space'), map.layers, out, new Map());
+    await stageTwin(join(out, 'space'), map.twin);
+    return { places };
 }
 
 type Normalized = ReturnType<typeof normalizePlace>;
@@ -676,14 +638,11 @@ function entityDocuments(meetings: TeachingMeeting[], classes: TeachingClass[], 
 }
 
 async function main() {
+    await requireInstalledWayfindV5();
     console.log('campus: locating the pinned upstream inputs');
     let previous: CampusRelease | undefined;
     try { const value: unknown = await read(join(root, 'src/data/campus-release.json')); if (validV5Release(value)) previous = value; } catch { /* first build */ }
     const map = await locateMap();
-    if (!map.twin) throw new Error('the v5 data channel requires an explicit twin v2 map archive');
-    if ((map.manifest.formats as { wayfind?: unknown })?.wayfind !== 'wayfind-graph/2') {
-        throw new Error('the v5 data channel requires a map release declaring wayfind-graph/2');
-    }
     const data = await locateData();
     const mapSpaceRoot = join(map.dir, 'space');
     const campuses = (await readdir(mapSpaceRoot)).sort();
@@ -734,8 +693,7 @@ async function main() {
         }
     }
     const roomFacts = new Map((await read<any[]>(join(data.dir, 'places', 'rooms.json'))).map(row => [row.id, row]));
-    const { places, wayfind } = await stageMapSpace(map, campuses, out);
-    if (wayfind !== 'wayfind-graph/2') throw new Error('the v5 data channel does not publish graph/1');
+    const { places } = await stageMapSpace(map, campuses, out);
     const previousMapPath = previous?.map_base;
     const mapPath = previous?.map_version === map.version && previousMapPath && await equalTrees(join(out, 'space'), join(root, 'public', previousMapPath))
         ? previousMapPath : `/space/${V5_PATH_PREFIX}${map.version}__${version}`;
@@ -805,15 +763,14 @@ async function main() {
         knowledge_base: `/knowledge/${knowledgeLeaf}`,
         map_base: mapPath,
         search_base: `/search/${searchVersion}`,
-        // Keep the legacy models available until all three clients have switched.
-        formats: { search: search.format, models: MODELS_FORMAT, wayfind, twin: TWIN_FORMAT },
+        formats: { search: search.format, twin: TWIN_FORMAT, wayfind: WAYFIND_FORMAT },
         twin: twinRelease(mapPath, map.twin),
         ...(search.base ? { search_stable_base: search.base } : {}),
         texts_base: `/texts/${searchVersion}`,
         version,
         base: `/data/${version}`,
         built_at: data.index.built_at,
-        ...terms,
+        teaching: terms.teaching, exams: terms.exams ?? null, labs: terms.labs ?? null, rooms: terms.rooms,
     });
     console.log(`digested ${map.version} + ${data.version} (${version})`);
 }

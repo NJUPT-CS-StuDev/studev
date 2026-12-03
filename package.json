@@ -16,7 +16,6 @@
     "test:browser": "node scripts/smoke/web.mjs",
     "preview": "astro preview",
     "astro": "astro",
-    "predigest": "node design/map/generate.mjs",
     "digest": "node scripts/data/digest.ts",
     "data:inputs": "node scripts/data/inputs.ts",
     "data:pull": "node scripts/data/pull.ts",

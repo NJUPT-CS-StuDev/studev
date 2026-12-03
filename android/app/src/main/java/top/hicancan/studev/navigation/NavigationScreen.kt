@@ -91,8 +91,9 @@ internal fun ManeuverIcon(kind: String, modifier: String, size: Int = 40) {
 internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, controller: CampusMapController,
                               locationGranted: Boolean, requestLocation: () -> Unit, pick: (Boolean) -> Unit,
                               places: Map<String, Place>, viewFloor: (Place) -> Unit) {
-    val indoor = state.destination?.takeIf(Routing::indoor)
-    val entrance = state.destination?.let { Routing.access(it, places) }?.takeIf { it.kind == "building" }?.let { Routing.name(it, places) + "入口" }
+    val roomArrival = state.route?.maneuvers?.lastOrNull()?.room == true
+    val indoor = state.destination?.takeIf { !roomArrival && Routing.indoor(it) }
+    val entrance = state.destination?.takeUnless { roomArrival }?.let { Routing.access(it, places) }?.takeIf { it.kind == "building" }?.let { Routing.name(it, places) + "入口" }
     var steps by rememberSaveable { mutableStateOf(false) }
     var debug by remember { mutableStateOf(false) }
     var exit by remember { mutableStateOf(false) }
@@ -200,7 +201,8 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
             }
         } else {
             Surface(Modifier.align(Alignment.TopCenter).fillMaxWidth().onGloballyPositioned {
-                controller.plannerTop = (it.boundsInRoot().bottom + 24 * density).toInt()
+                controller.plannerTopEdge = it.boundsInRoot().bottom
+                if (BuildConfig.DEBUG) controller.plannerWindowHeight = windowHeight
             }, shape = RoundedCornerShape(10.dp), shadowElevation = 1.dp) {
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -233,7 +235,7 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
                 }
             }
             Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().testTag("route-planner").onGloballyPositioned {
-                controller.plannerBottom = (windowHeight - it.boundsInRoot().top + 24 * density).toInt()
+                controller.plannerBottomEdge = it.boundsInRoot().top
             }, shape = RoundedCornerShape(10.dp), shadowElevation = 1.dp) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when {

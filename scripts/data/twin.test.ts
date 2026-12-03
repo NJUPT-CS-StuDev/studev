@@ -4,15 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { afterEach, expect, it, vi } from 'vitest';
-import { FORMATS, readsFormats } from '../../src/campus/world/formats.ts';
+import { FORMATS, readsV5Formats } from '../../src/campus/world/formats.ts';
 import {
-    CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, TWIN_FORMAT, campusPointer, releaseAt, validRelease, type CampusRelease,
+    CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, TWIN_FORMAT, campusPointer, releaseAt, validV5Release,
 } from '../../src/campus/world/release.ts';
 import { locateMap } from './digest';
 import { pullSnapshot } from './pull';
 import { prepareSite, v5SiteHeaders } from './site';
+import { graphV5, twinFixture as fixture, v5Fixture } from './test-v5-fixture';
 import {
-    TWIN_ARCHIVE_BASE, assetReceipt, readTwinArchive, stageTwin, twinRelease, validateTwinPack, verifyPublishedTwin,
+    TWIN_ARCHIVE_BASE, assetReceipt, readTwinArchive, stageTwin, validateTwinPack, verifyPublishedTwin,
 } from './twin';
 
 const workspaces: string[] = [];
@@ -31,60 +32,41 @@ async function put(base: string, path: string, data: Uint8Array | string) {
     await mkdir(join(p, '..'), { recursive: true });
     await writeFile(p, data);
 }
-function fixture() {
-    const raw = Buffer.alloc(32); raw.write('NJTS');
-    const wire = deflateRawSync(raw), section = { length: wire.length, raw_length: raw.length };
-    const layout = {
-        format: TWIN_FORMAT, pack: 'twin.pack',
-        eager: { ...section, offset: 0 },
-        palette: { ...section, offset: wire.length, count: 0 },
-        chunks: [{ ...section, id: '0_0', offset: 2 * wire.length, bounds: [0, 0, 128, 128] }],
-        labels: [{ text: '中博湖', kind: 'water', at: [118.93, 32.11, -17], tier: 2 }],
-    };
-    const pack = Buffer.concat([wire, wire, wire]), manifest = Buffer.from(JSON.stringify(layout));
-    const assets = { manifest: { data: manifest, receipt: assetReceipt(manifest) }, pack: { data: pack, receipt: assetReceipt(pack) } };
-    const artifacts = {
-        [TWIN_ARCHIVE_BASE + '/manifest.json']: assets.manifest.receipt,
-        [TWIN_ARCHIVE_BASE + '/twin.pack']: assets.pack.receipt,
-    };
-    return { wire, raw, layout, pack, manifest, assets, artifacts };
-}
-const rootRelease = () => ({
-    version: 'bundle', base: '/data/bundle', built_at: '2026-11-17T12:00:00Z',
-    teaching: 'fall', exams: null, labs: null, rooms: 'fall',
-    map_version: 'map-v1.2.3', data_version: 'd1', knowledge_version: 'k1',
-    map_base: '/space/map-v1.2.3__bundle', knowledge_base: '/knowledge/k1', search_base: '/search/s1', texts_base: '/texts/s1',
-    formats: { search: FORMATS.search, models: FORMATS.models },
-} satisfies CampusRelease);
 
-it('reads exact declared upstream files and does not infer a twin for a legacy map', async () => {
+it('rejects graph/1 or missing twin data and requires all exact declared upstream paths', async () => {
     const base = await work(), pair = fixture();
     await stageTwin(join(base, 'space'), pair.assets);
     const entities = Buffer.from(JSON.stringify([{ id: '仙林' }, { id: '仙林/图书馆', parent: '仙林' }]));
+    const indoor = Buffer.from('{}'), graph = Buffer.from(graphV5);
     const layer = Buffer.from('{"type":"FeatureCollection","features":[]}');
     await put(base, 'space/仙林/entities.json', entities);
+    await put(base, 'space/仙林/network.json', graph);
+    await put(base, 'space/仙林/indoor.json', indoor);
     await put(base, 'map/layers/buildings.geojson', layer);
     const root = {
         map_version: 'map-v1.2.3', crs: 'EPSG:4326',
-        artifacts: { 'entities.json': assetReceipt(entities) },
+        artifacts: { 'entities.json': assetReceipt(entities), 'network.json': assetReceipt(graph), 'indoor.json': assetReceipt(indoor) },
         layers: { 'buildings.geojson': assetReceipt(layer) },
     };
     await put(base, 'manifest.json', JSON.stringify(root));
     vi.stubEnv('MAP_DIR', base);
-    expect((await locateMap()).twin).toBeUndefined();
-    const layout = { ...root, formats: { twin: TWIN_FORMAT }, twin: { base: TWIN_ARCHIVE_BASE },
+    await expect(locateMap()).rejects.toThrow('wayfind-graph/2');
+    const layout = { ...root, formats: { wayfind: 'wayfind-graph/2', twin: TWIN_FORMAT }, twin: { base: TWIN_ARCHIVE_BASE },
         artifacts: { ...root.artifacts, ...pair.artifacts } };
     await put(base, 'manifest.json', JSON.stringify(layout));
     expect((await locateMap()).twin).toEqual(pair.assets);
 
     await put(base, 'manifest.json', JSON.stringify({ ...layout, twin: undefined }));
     await expect(locateMap()).rejects.toThrow('explicit');
-    await put(base, 'manifest.json', JSON.stringify({ ...layout, formats: { twin: 'njupt-twin/1' } }));
+    await put(base, 'manifest.json', JSON.stringify({ ...layout, formats: { ...layout.formats, twin: 'njupt-twin/1' } }));
     await expect(locateMap()).rejects.toThrow('explicit');
     await put(base, 'manifest.json', JSON.stringify({ ...layout, artifacts: root.artifacts }));
     await expect(locateMap()).rejects.toThrow('receipt');
 
     await put(base, 'manifest.json', JSON.stringify(layout));
+    await put(base, 'space/仙林/network.json', '{"format":"wayfind-graph/1"}');
+    await expect(locateMap()).rejects.toThrow('checksum');
+    await put(base, 'space/仙林/network.json', graph);
     await rm(join(base, TWIN_ARCHIVE_BASE, 'twin.pack'));
     await put(base, 'twin.pack', pair.pack);
     await expect(locateMap()).rejects.toThrow('missing exact twin asset');
@@ -121,53 +103,40 @@ it('rejects gaps, inconsistent lengths and trailing, truncated or wrapped stream
         Buffer.concat([bad, pair.wire, pair.wire]), true)).toThrow('invalid NJTS');
 });
 
-it('supports old map readers separately from twin-required readers and resolves only declared paths', () => {
-    const pair = fixture(), legacy = rootRelease();
-    const twin = twinRelease(legacy.map_base, pair.assets);
-    const incoming = { ...legacy, twin, formats: { ...legacy.formats, twin: TWIN_FORMAT } };
-    expect(validRelease(legacy)).toBe(true);
-    expect(readsFormats(legacy.formats)).toBe(true);
-    expect(readsFormats(legacy.formats, { requireTwin: true })).toBe(false);
-    expect(validRelease(incoming)).toBe(true);
-    expect(readsFormats(incoming.formats, { requireTwin: true })).toBe(true);
-    expect(readsFormats({ ...incoming.formats, twin: 'njupt-twin/3' })).toBe(false);
-    expect(readsFormats({ ...incoming.formats, wayfind: 'wayfind-graph/1' })).toBe(true);
-    expect(readsFormats({ ...incoming.formats, wayfind: 'wayfind-graph/2' })).toBe(false);
-    expect(readsFormats(legacy.formats, { wayfind: 'wayfind-graph/2' })).toBe(false);
-    expect(readsFormats({ ...incoming.formats, wayfind: 'wayfind-graph/2' }, { wayfind: 'wayfind-graph/2' })).toBe(true);
-    expect(readsFormats({ ...incoming.formats, wayfind: 'wayfind-graph/9' })).toBe(false);
-    expect(validRelease({ ...incoming, twin: undefined })).toBe(false);
-    expect(validRelease({ ...incoming, formats: legacy.formats })).toBe(false);
-    expect(validRelease({ ...incoming, twin: { ...twin, pack: { ...twin.pack, url: '//other.example/twin.pack' } } })).toBe(false);
-    expect(validRelease({ ...incoming, twin: { ...twin, pack: { ...twin.pack, bytes: -1 } } })).toBe(false);
-    expect(validRelease({ ...incoming, twin: { ...twin, pack: { ...twin.pack, sha256: 'a'.repeat(63) } } })).toBe(false);
-    expect(campusPointer(incoming).twin).toEqual(twin);
-    const resolved = releaseAt(incoming, 'https://data.example/campus-pointer.json');
+it('requires all three v5 formats, prefixed namespaces and exact twin receipts', () => {
+    const { snapshot, snapshot: { twin } } = v5Fixture();
+    expect(validV5Release(snapshot)).toBe(true);
+    expect(readsV5Formats(snapshot.formats)).toBe(true);
+    for (const formats of [
+        { ...FORMATS, twin: 'njupt-twin/3' }, { ...FORMATS, wayfind: 'wayfind-graph/1' },
+        { ...FORMATS, models: 'models-planes-v1' }, { search: FORMATS.search, twin: TWIN_FORMAT },
+    ]) {
+        expect(validV5Release({ ...snapshot, formats })).toBe(false);
+        expect(readsV5Formats(formats)).toBe(false);
+    }
+    expect(readsV5Formats({ ...FORMATS, search: 'unknown' })).toBe(false);
+    expect(validV5Release({ ...snapshot, map_base: '/space/legacy' })).toBe(false);
+    expect(validV5Release({ ...snapshot, twin: undefined })).toBe(false);
+    for (const pack of [{ url: '//other.example/twin.pack' }, { bytes: -1 }, { sha256: 'a'.repeat(63) }]) {
+        expect(validV5Release({ ...snapshot, twin: { ...twin, pack: { ...twin.pack, ...pack } } })).toBe(false);
+    }
+    expect(campusPointer(snapshot).twin).toEqual(twin);
+    const resolved = releaseAt(snapshot, 'https://data.example/campus-pointer-v5.json');
     expect(new URL(resolved.twin.pack.url).origin).toBe('https://data.example');
     expect(decodeURIComponent(new URL(resolved.twin.pack.url).pathname)).toBe(twin.pack.url);
 });
 
 it('stages the site and native bundle with matching bytes and proves both HTTP Range seeks', async () => {
     const base = await work(), source = join(base, 'source'), site = join(base, 'site'), app = join(base, 'app');
-    const pair = fixture(), legacy = { ...rootRelease(), version: 'v5-bundle', base: '/data/v5-bundle',
-        map_base: '/space/v5-map-v1.2.3__bundle', knowledge_base: '/knowledge/v5-k1',
-        search_base: '/search/v5-s1', texts_base: '/texts/v5-s1' };
-    const twin = twinRelease(legacy.map_base, pair.assets);
-    const files = {
-        [twin.manifest.url]: pair.manifest, [twin.pack.url]: pair.pack,
-        [legacy.base + '/rooms/index.json']: '{}', [legacy.map_base + '/assets/models.bin']: 'legacy',
-        [legacy.map_base + '/仙林/models.json']: '{}', [legacy.map_base + '/仙林/model.json']: '{}',
-        [legacy.map_base + '/仙林/network.json']: '{"format":"wayfind-graph/2","nodes":[]}',
-        [legacy.knowledge_base + '/index.json']: '{}', [legacy.search_base + '/index.json']: '{}',
-        [legacy.texts_base + '/00.json']: '{}',
-    };
-    const snapshot = { ...legacy, twin, formats: { ...legacy.formats, twin: TWIN_FORMAT, wayfind: 'wayfind-graph/2' },
-        all: Object.keys(files), core: [twin.manifest.url, twin.pack.url] };
-    const testPolicy = { channel: 'v5', formatWait: 0 } as const;
+    const { pair, snapshot, files } = v5Fixture();
+    const { twin } = snapshot;
+    const network = snapshot.map_base + '/仙林/network.json';
     for (const [path, data] of Object.entries(files)) await put(join(source, 'public'), path, data);
-    await put(join(source, 'public'), legacy.map_base + '/仙林/network.json', '{"format":"wayfind-graph/1"}');
+    await put(join(source, 'public'), network, '{"format":"wayfind-graph/1"}');
     await expect(prepareSite(site, snapshot, source)).rejects.toThrow('routing graph does not match declared format');
-    await put(join(source, 'public'), legacy.map_base + '/仙林/network.json', files[legacy.map_base + '/仙林/network.json']!);
+    await put(join(source, 'public'), network, '{"format":"wayfind-graph/2","nodes":[]}');
+    await expect(prepareSite(site, snapshot, source)).rejects.toThrow('Wayfind rejected the v5 routing graph');
+    await put(join(source, 'public'), network, graphV5);
     await prepareSite(site, snapshot, source);
     expect(JSON.parse(await readFile(join(site, CAMPUS_POINTER_V5_PATH), 'utf8')).twin).toEqual(twin);
     const rules = v5SiteHeaders(snapshot).headers;
@@ -198,13 +167,13 @@ it('stages the site and native bundle with matching bytes and proves both HTTP R
         const entry = `http://127.0.0.1:${address.port}${CAMPUS_RELEASE_V5_PATH}`;
         await verifyPublishedTwin(entry, join(source, 'public'), twin);
         expect(ranges).toEqual([`bytes=0-${pair.wire.length - 1}`, `bytes=${2 * pair.wire.length}-${3 * pair.wire.length - 1}`]);
-        await expect(pullSnapshot(entry, app, 0, { channel: 'legacy', formatWait: 0 })).rejects.toThrow('does not match requested campus channel');
+        await expect(pullSnapshot(entry.replace('-v5.json', '.json'), app, 0)).rejects.toThrow('explicit campus v5 entry URL');
         await expect(readFile(join(app, 'src/data/campus-release.json'))).rejects.toMatchObject({ code: 'ENOENT' });
-        await pullSnapshot(entry, app, 0, testPolicy);
+        await pullSnapshot(entry, app, 0);
         const installed = join(app, 'public', snapshot.base, 'space/仙林/twin');
         expect(await readFile(join(installed, 'twin.pack'))).toEqual(pair.pack);
         expect(await readFile(join(installed, 'manifest.json'))).toEqual(pair.manifest);
-        expect(await readFile(join(app, 'public', snapshot.base, 'space/仙林/models.json'), 'utf8')).toBe('{}');
+        await expect(readFile(join(app, 'public', snapshot.base, 'space/仙林/models.json'))).rejects.toMatchObject({ code: 'ENOENT' });
         expect(await readFile(join(app, 'public', snapshot.base, 'space/仙林/model.json'), 'utf8')).toBe('{}');
         badRange = true;
         await expect(verifyPublishedTwin(entry, join(source, 'public'), twin)).rejects.toThrow('identity Range');
@@ -213,14 +182,14 @@ it('stages the site and native bundle with matching bytes and proves both HTTP R
 
         const previous = await readFile(join(app, 'src/data/campus-release.json'));
         await rm(join(app, 'public', twin.pack.url)); // Force a fresh download of this file.
-        await expect(pullSnapshot(entry, app, 0, testPolicy)).rejects.toThrow('must not have HTTP Content-Encoding');
+        await expect(pullSnapshot(entry, app, 0)).rejects.toThrow('must not have HTTP Content-Encoding');
         expect(await readFile(join(app, 'src/data/campus-release.json'))).toEqual(previous);
         encoded = false;
         await put(site, twin.pack.url, Buffer.alloc(pair.pack.length));
-        await expect(pullSnapshot(entry, app, 0, testPolicy)).rejects.toThrow('checksum mismatch');
+        await expect(pullSnapshot(entry, app, 0)).rejects.toThrow('checksum mismatch');
         expect(await readFile(join(app, 'src/data/campus-release.json'))).toEqual(previous);
         await put(site, CAMPUS_RELEASE_V5_PATH, JSON.stringify({ ...snapshot, all: snapshot.all.filter(x => x !== twin.pack.url) }));
-        await expect(pullSnapshot(entry, app, 0, testPolicy)).rejects.toThrow('omitted a declared asset');
+        await expect(pullSnapshot(entry, app, 0)).rejects.toThrow('omitted a required map or core asset');
     } finally {
         server.closeAllConnections();
         await new Promise<void>(resolve => server.close(() => resolve()));

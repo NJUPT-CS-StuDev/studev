@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { pullSnapshot } from './pull';
+import { fixtureBytes, v5Fixture } from './test-v5-fixture';
 
 const writes = vi.hoisted(() => ({ after: undefined as undefined | ((file: string) => Promise<void>) }));
 const backoff = vi.hoisted(() => ({ entered: undefined as undefined | (() => void), active: 0, aborted: 0 }));
@@ -35,32 +36,32 @@ async function workspace() {
     return work;
 }
 
-async function pointer(version: string) {
-    const snapshot = JSON.parse(await readFile('src/data/campus-release.json', 'utf8'));
-    const base = `/data/${version}`;
-    return { ...snapshot, version, base, all: [`${snapshot.knowledge_base}/index.json`, `${base}/rooms/index.json`, `${snapshot.map_base}/assets/campus.bin`,
-        `${snapshot.search_base}/index.json`, `${snapshot.texts_base}/00.json`,
-        ...(snapshot.search_stable_base ? [snapshot.search_stable_base + "/pack-000.bin"] : [])] };
-}
-
-const entry = 'https://moved-data.example/campus-release.json';
-const resource = (path: string) => new Response(path.endsWith('.json') ? '{}' : 'map bytes');
+const pointer = (version: string) => v5Fixture(version).snapshot;
+const releasePath = '/campus-release-v5.json';
+const entry = 'https://moved-data.example' + releasePath;
+const urlPath = (input: string | URL) => decodeURIComponent(new URL(input).pathname);
+const resource = (path: string) => {
+    const bytes = fixtureBytes(path);
+    return new Response(typeof bytes === 'string' ? bytes : new Uint8Array(bytes));
+};
 
 it('bounds a persistent resource 503 to three requests without activating an incomplete snapshot', async () => {
-    const snapshot = JSON.parse(await readFile('src/data/campus-release.json', 'utf8'));
-    const work = await workspace();
-    const pointer = { ...snapshot, all: [`${snapshot.base}/rooms/index.json`] };
-    const fetch = vi.fn(async (input: string | URL) => new URL(input).pathname === '/campus-release.json' ? new Response(JSON.stringify(pointer)) : new Response(null, { status: 503 }));
+    const snapshot = pointer('busy'), work = await workspace(), target = `${snapshot.base}/rooms/index.json`;
+    const fetch = vi.fn(async (input: string | URL) => {
+        const path = urlPath(input);
+        return path === releasePath ? Response.json(snapshot) : path === target ? new Response(null, { status: 503 }) : resource(path);
+    });
     vi.stubGlobal('fetch', fetch);
-    await expect(pullSnapshot('https://moved-data.example/campus-release.json', work)).rejects.toThrow('503');
+    await expect(pullSnapshot(entry, work)).rejects.toThrow('503');
     expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(['https://moved-data.example/campus-release.json', ...Array(3).fill(`https://moved-data.example${snapshot.base}/rooms/index.json`)]);
+    expect(fetch.mock.calls.map(([url]) => urlPath(url)).filter(path => path === releasePath || path === target))
+        .toEqual([releasePath, ...Array(3).fill(target)]);
 });
 
 it('drains cancelled requests and pending writes before adopting a newer complete publication', async () => {
     const work = await workspace(), old = await pointer('old'), current = await pointer('current');
-    const shared = old.all[0], missing = `${old.base}/rooms/retired.json`, blocked = `${old.base}/rooms/blocked.json`;
-    old.all = [shared, missing, blocked, ...old.all.slice(2)];
+    const shared = old.all[0]!, missing = `${old.base}/rooms/retired.json`, blocked = `${old.base}/rooms/blocked.json`;
+    old.all = [shared!, missing, blocked, ...old.all.slice(1)];
     let opened!: () => void, release!: () => void, missingReturned!: () => void;
     const writing = new Promise<void>(resolve => { opened = resolve; });
     const hold = new Promise<void>(resolve => { release = resolve; });
@@ -73,8 +74,8 @@ it('drains cancelled requests and pending writes before adopting a newer complet
     };
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
-        const path = new URL(input).pathname; calls.push(path);
-        if (path === '/campus-release.json') {
+        const path = urlPath(input); calls.push(path);
+        if (path === releasePath) {
             reads++;
             if (reads > 1) {
                 expect(pending).toBe(0);
@@ -99,9 +100,9 @@ it('drains cancelled requests and pending writes before adopting a newer complet
     } finally { release(); }
     await expect(pull).resolves.toMatchObject({ version: current.version });
     expect(JSON.parse(await readFile(join(work, 'src/data/campus-release.json'), 'utf8'))).toEqual(current);
-    for (const path of current.all) expect(await readFile(join(work, 'public', path), 'utf8')).toBe(path.endsWith('.json') ? '{}' : 'map bytes');
+    for (const path of current.all) expect(await readFile(join(work, 'public', path))).toEqual(Buffer.from(fixtureBytes(path)));
     expect(calls.filter(path => path === shared)).toHaveLength(1); // Complete immutable work survives the retired attempt.
-    const nextRead = calls.indexOf('/campus-release.json', 1);
+    const nextRead = calls.indexOf(releasePath, 1);
     expect(calls.slice(nextRead + 1).some(path => path.startsWith(old.base + '/'))).toBe(false);
 });
 
@@ -109,13 +110,13 @@ it('reads a publication again while its files appear on the edge, and fails a re
     const work = await workspace(), snapshot = await pointer('unchanged');
     let reads = 0;
     const fetch = vi.fn(async (input: string | URL) => {
-        if (new URL(input).pathname === '/campus-release.json') { reads++; return Response.json({ ...snapshot, built_at: String(reads) }); }
+        if (urlPath(input) === releasePath) { reads++; return Response.json({ ...snapshot, built_at: String(reads) }); }
         return new Response(null, { status: 404 });
     });
     vi.stubGlobal('fetch', fetch);
     await expect(pullSnapshot(entry, work, 0)).rejects.toThrow('404');
     expect(reads).toBe(3);
-    for (const path of snapshot.all) expect(fetch.mock.calls.filter(([input]) => new URL(input).pathname === path)).toHaveLength(3);
+    expect(fetch.mock.calls.filter(([input]) => urlPath(input) === snapshot.all[0])).toHaveLength(3);
     expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
@@ -124,8 +125,8 @@ it.each([502, 503, 504])('retries a temporary resource %s at the same URL withou
     const target = `${snapshot.base}/rooms/index.json`;
     let reads = 0, requests = 0, cancelled = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-        const path = new URL(input).pathname;
-        if (path === '/campus-release.json') { reads++; return Response.json(snapshot); }
+        const path = urlPath(input);
+        if (path === releasePath) { reads++; return Response.json(snapshot); }
         if (path === target && ++requests === 1) return new Response(new ReadableStream({ cancel() { cancelled++; } }), { status });
         return resource(path);
     }));
@@ -136,14 +137,14 @@ it.each([502, 503, 504])('retries a temporary resource %s at the same URL withou
 
 it('cancels a resource backoff immediately when another worker stops the snapshot', async () => {
     const work = await workspace(), snapshot = await pointer('cancel-backoff');
-    const target = snapshot.all[0], missing = `${snapshot.base}/rooms/index.json`;
+    const target = snapshot.all[0]!, missing = `${snapshot.base}/rooms/index.json`;
     let entered!: () => void;
     const sleeping = new Promise<void>(resolve => { entered = resolve; });
     backoff.entered = entered;
     let reads = 0, requests = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-        const path = new URL(input).pathname;
-        if (path === '/campus-release.json') { reads++; return Response.json(snapshot); }
+        const path = urlPath(input);
+        if (path === releasePath) { reads++; return Response.json(snapshot); }
         if (path === target) { requests++; return new Response(null, { status: 502 }); }
         if (path === missing) { await sleeping; return new Response(null, { status: 404 }); }
         return resource(path);
@@ -155,11 +156,12 @@ it('cancels a resource backoff immediately when another worker stops the snapsho
 
 it('does not treat an HTTP429 as a transient CDN error', async () => {
     const work = await workspace(), snapshot = await pointer('limited');
-    snapshot.all = [snapshot.all[0]];
+    const target = snapshot.all[0]!;
     let reads = 0, requests = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-        if (new URL(input).pathname === '/campus-release.json') { reads++; return Response.json(snapshot); }
-        requests++; return new Response(null, { status: 429 });
+        if (urlPath(input) === releasePath) { reads++; return Response.json(snapshot); }
+        if (urlPath(input) === target) { requests++; return new Response(null, { status: 429 }); }
+        return resource(urlPath(input));
     }));
     await expect(pullSnapshot(entry, work)).rejects.toThrow('429');
     expect({ reads, requests }).toEqual({ reads: 1, requests: 1 });
@@ -170,8 +172,8 @@ it.each(['fetch', 'body', 'timeout'] as const)('retries a temporary network fail
     const target = `${snapshot.base}/rooms/index.json`;
     let reads = 0, requests = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-        const path = new URL(input).pathname;
-        if (path === '/campus-release.json') { reads++; return Response.json(snapshot); }
+        const path = urlPath(input);
+        if (path === releasePath) { reads++; return Response.json(snapshot); }
         if (path === target && ++requests === 1) {
             if (kind === 'fetch') throw new TypeError('connection interrupted');
             if (kind === 'timeout') throw new DOMException('request timed out', 'TimeoutError');
@@ -193,8 +195,8 @@ it.each(['JSON', 'filesystem'] as const)('does not retry an invalid %s result as
         if (kind === 'filesystem' && file === join(work, 'public', target) + `.pending-${process.pid}`) throw new TypeError('disk write failed');
     };
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-        const path = new URL(input).pathname;
-        if (path === '/campus-release.json') { reads++; return Response.json(snapshot); }
+        const path = urlPath(input);
+        if (path === releasePath) { reads++; return Response.json(snapshot); }
         if (path === target) { requests++; return new Response(kind === 'JSON' ? 'invalid JSON' : '{}'); }
         return resource(path);
     }));
@@ -205,12 +207,13 @@ it.each(['JSON', 'filesystem'] as const)('does not retry an invalid %s result as
 
 it('preserves the original network failure after its bounded resource retries', async () => {
     const work = await workspace(), snapshot = await pointer('network-down');
-    snapshot.all = [snapshot.all[0]];
+    const target = snapshot.all[0]!;
     const failure = new TypeError('connection interrupted');
     let reads = 0, requests = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-        if (new URL(input).pathname === '/campus-release.json') { reads++; return Response.json(snapshot); }
-        requests++; throw failure;
+        if (urlPath(input) === releasePath) { reads++; return Response.json(snapshot); }
+        if (urlPath(input) === target) { requests++; throw failure; }
+        return resource(urlPath(input));
     }));
     await expect(pullSnapshot(entry, work)).rejects.toBe(failure);
     expect({ reads, requests }).toEqual({ reads: 1, requests: 3 });
@@ -219,12 +222,13 @@ it('preserves the original network failure after its bounded resource retries', 
 
 it('can re-discover a changed component set without relying only on the facts version', async () => {
     const work = await workspace(), old = await pointer('facts');
-    const map = '/space/replacement';
-    const current = { ...old, map_base: map, all: old.all.map((path: string) => path.replace(old.map_base, map)) };
+    const replacement = pointer('replacement');
+    const map = replacement.map_base;
+    const current = { ...old, map_base: map, twin: replacement.twin, core: replacement.core, all: old.all.map(path => path.replace(old.map_base, map)) };
     let reads = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-        const path = new URL(input).pathname;
-        if (path === '/campus-release.json') { reads++; return Response.json(reads === 1 ? old : current); }
+        const path = urlPath(input);
+        if (path === releasePath) { reads++; return Response.json(reads === 1 ? old : current); }
         return path.startsWith(old.map_base + '/') ? new Response(null, { status: 404 }) : resource(path);
     }));
     await expect(pullSnapshot(entry, work)).resolves.toMatchObject({ version: old.version, map_base: map });
@@ -234,13 +238,19 @@ it('can re-discover a changed component set without relying only on the facts ve
 
 it('does not retry another HTTP failure just because a concurrent resource returned 404', async () => {
     const work = await workspace(), snapshot = await pointer('failed');
-    let reads = 0;
+    let reads = 0, saw503!: () => void;
+    const failing = new Promise<void>(resolve => { saw503 = resolve; });
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-        const path = new URL(input).pathname;
-        if (path === '/campus-release.json') { reads++; return Response.json(snapshot); }
-        return new Response(null, { status: path.startsWith(snapshot.base + '/') ? 503 : 404 });
+        const path = urlPath(input);
+        if (path === releasePath) { reads++; return Response.json(snapshot); }
+        if (path.startsWith(snapshot.base + '/')) {
+            saw503();
+            return new Response(null, { status: 503 });
+        }
+        await failing;
+        return new Response(null, { status: 404 });
     }));
-    await expect(pullSnapshot(entry, work)).rejects.toThrow('503');
+    await expect(pullSnapshot(entry, work, 0)).rejects.toThrow('503');
     expect(reads).toBe(1);
     expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
@@ -250,13 +260,46 @@ it('bounds a publication race to three fixed snapshot attempts', async () => {
     const requests: string[] = [];
     let reads = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-        const path = new URL(input).pathname;
-        if (path === '/campus-release.json') return Response.json(snapshots[reads++]);
+        const path = urlPath(input);
+        if (path === releasePath) return Response.json(snapshots[reads++]);
         requests.push(path);
-        return new Response(null, { status: 404 });
+        return path.endsWith('/rooms/index.json') ? new Response(null, { status: 404 }) : resource(path);
     }));
     await expect(pullSnapshot(entry, work)).rejects.toThrow('404');
     expect(reads).toBe(3);
     expect(snapshots.every(snapshot => requests.includes(`${snapshot.base}/rooms/index.json`))).toBe(true);
+    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+});
+
+it('mirrors only the inventoried v5 map assets and leaves previously installed legacy bytes and mtime untouched', async () => {
+    const work = await workspace(), snapshot = pointer('strict-mirror');
+    const legacy = join(work, 'public/space/map-v4/仙林/models.bin.gzip');
+    const unlisted = join(work, 'public', snapshot.map_base, '仙林/models.json');
+    await mkdir(join(legacy, '..'), { recursive: true });
+    await mkdir(join(unlisted, '..'), { recursive: true });
+    await writeFile(legacy, 'preserve exact bytes');
+    await writeFile(unlisted, 'an unlisted leftover from an experimental build');
+    const before = (await stat(legacy)).mtimeMs;
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => urlPath(input) === releasePath ? Response.json(snapshot) : resource(urlPath(input))));
+    await pullSnapshot(entry, work, 0);
+    expect(await readFile(legacy, 'utf8')).toBe('preserve exact bytes');
+    expect((await stat(legacy)).mtimeMs).toBe(before);
+    const mirror = join(work, 'public', snapshot.base, 'space/仙林');
+    expect((await readdir(mirror)).sort()).toEqual(['entities.json', 'model.json', 'network.json', 'twin']);
+});
+
+it('rejects a v5 local component alias to legacy files without mutating them or activating', async () => {
+    const work = await workspace(), snapshot = pointer('alias');
+    const legacy = join(work, 'public/space/map-v4');
+    await mkdir(legacy, { recursive: true });
+    const frozen = join(legacy, 'unchanged.json');
+    await writeFile(frozen, 'exact legacy');
+    const before = (await stat(frozen)).mtimeMs;
+    await symlink(legacy, join(work, 'public', snapshot.map_base), 'junction');
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => urlPath(input) === releasePath ? Response.json(snapshot) : resource(urlPath(input))));
+    await expect(pullSnapshot(entry, work, 0)).rejects.toThrow('v5 path is not a directory');
+    expect(await readdir(legacy)).toEqual(['unchanged.json']);
+    expect(await readFile(frozen, 'utf8')).toBe('exact legacy');
+    expect((await stat(frozen)).mtimeMs).toBe(before);
     expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });

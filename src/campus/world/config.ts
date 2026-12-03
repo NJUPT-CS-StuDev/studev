@@ -14,12 +14,12 @@ const readable = (value: unknown): value is CampusPointer => validV5Release(valu
 export const CAMPUS_RELEASE_CACHE = V5_BROWSER_RELEASE_CACHE;
 // The offline resource inventories belong to the service worker. Keeping them
 // out of this module removes hundreds of kilobytes from each campus entry.
-const { twin, search_stable_base } = bundle as CampusPointer;
-const local: CampusPointer = {
+const { twin, search_stable_base } = bundle as unknown as Partial<CampusPointer>;
+const local = {
     version, base, built_at, teaching, exams, labs, rooms, map_version, data_version, knowledge_version,
     map_base, knowledge_base, search_base, texts_base, formats, twin, search_stable_base,
 };
-if (import.meta.env.PROD && !readable(local)) throw new Error('the web bundle requires v5 campus data');
+if (!readable(local)) throw new Error('the web bundle requires v5 campus data');
 const browser = typeof window !== 'undefined';
 const entry = new URL(CAMPUS_POINTER_PATH, product.campusOrigin).href;
 const dataOrigin = import.meta.env.DEV ? (browser ? location.origin : product.origin) : product.campusOrigin;

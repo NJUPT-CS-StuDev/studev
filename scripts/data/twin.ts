@@ -11,7 +11,6 @@ export const TWIN_ARCHIVE_BASE = `space/${TWIN_CAMPUS_PATH}`;
 const roles = ['manifest', 'pack'] as const;
 type Role = typeof roles[number];
 const archivePath = (role: Role) => `${TWIN_ARCHIVE_BASE}/${TWIN_FILES[role]}`;
-export const isTwinArchivePath = (path: string) => roles.some(role => path === archivePath(role));
 
 const object = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === 'object' && !Array.isArray(value);
@@ -69,15 +68,11 @@ export interface TwinSource {
     pack: { data: Buffer; receipt: AssetReceipt };
 }
 
-/** Never guess assets for an older archive. A declared pair is checked at
- * its exact archive directory, not at a same-named legacy artifact. */
+/** Require the pair at its declared exact archive directory. */
 export async function readTwinArchive(
     base: string, formats: unknown, declaration: unknown, artifacts: Record<string, unknown>,
-): Promise<TwinSource | undefined> {
-    if (formats !== undefined && !object(formats)) throw new Error('invalid map release formats');
-    const format = formats?.twin;
-    if (format === undefined && declaration === undefined && !roles.some(role => Object.hasOwn(artifacts ?? {}, archivePath(role)))) return;
-    if (format !== TWIN_FORMAT || !object(declaration) || declaration.base !== TWIN_ARCHIVE_BASE) {
+): Promise<TwinSource> {
+    if (!object(formats) || formats.twin !== TWIN_FORMAT || !object(declaration) || declaration.base !== TWIN_ARCHIVE_BASE) {
         throw new Error(`expected an explicit ${TWIN_FORMAT} release at ${TWIN_ARCHIVE_BASE}`);
     }
     const read = async (role: Role) => {

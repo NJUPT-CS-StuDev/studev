@@ -1,9 +1,7 @@
 // The map: pick a moment, unfold campus > building > floor > room. Free rooms, places and walking routes live here.
-// src/campus/map/MapApp.tsx and scene.ts, natively over MapLibre Native: the same packaged style, the same colours of
-// day and night from the tokens, the same labels standing over the buildings, the same panel with its time ruler.
+// The existing panel, labels and time ruler over the shared native campus scene.
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Maplibre.NativeFfi;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -36,10 +34,6 @@ public sealed partial class MapScreen : Screen
     private int dayRequest;
     private Kernels.Wayfind.Router? router;
     private Moment moment = Moment.Now();
-    /** The sun the shadows were last drawn for, to draw them again only when it has moved. */
-    private string? shadeKey;
-    /** Where the campus is, from its footprints, once the model is in. */
-    private CampusFrame? frame;
     private bool isNow = true;
     private string? placeId, navId, origin;
     private int? floor;
@@ -52,11 +46,14 @@ public sealed partial class MapScreen : Screen
     private string? openBuilding;
     private double flattened = 1;
     private Ball ball = null!;
-    private HashSet<string> modelled = [];
-    private double night = -1;
-    private readonly List<(FrameworkElement El, double[] At, double Height, LabelRule Rule, string Id, bool Place)> buildingLabels = [];
+    private readonly List<(FrameworkElement El, double[] At, LabelRule Rule, string Id, bool Place)> buildingLabels = [];
     private readonly List<(FrameworkElement El, double[] At, double[] Box, bool Picked, double Min)> roomLabels = [];
-    private double roomTop;
+    private List<ContextLabel> context = [];
+    private readonly List<ContextText> contextLabels = [];
+    private string? sceneClock;
+    private string? roomKey;
+    private uint labelGeneration;
+
 
     public MapScreen()
     {
@@ -101,6 +98,7 @@ public sealed partial class MapScreen : Screen
         surface.Shown += Place;
         surface.Shown += _ => { if (surface.Shot is { } shot) ball.Show(shot.Bearing, shot.Pitch); };
         surface.Tapped2 += point => _ = Tap(point);
+        surface.Failed += _ => { mapLoadFailed = true; styled = false; Draw(); };
         Paint.Turned += () => { Repaint(); Draw(); };
         campus.Changed += () => DispatcherQueue.TryEnqueue(() => _ = Load());
         _ = Load();
@@ -139,58 +137,58 @@ public sealed partial class MapScreen : Screen
     private bool mapLoadFailed;
     private async Task Load()
     {
-        if (loading || campus.Repository is not { } repo || snapshot?.Release.Version == repo.Release.Version) return;
+        if (loading || campus.Repository is not { } repo) return;
+        if (snapshot?.Release == repo.Release) return;
         loading = true;
         mapLoadFailed = false;
         Draw();
         var complete = false;
         try
         {
-            var mapChanged = space is null || snapshot?.Release.MapBase != repo.Release.MapBase;
-            var places = Space.Load(repo); var shape = repo.Read($"space/{Product.Campus}/model.json", FactsJson.Default.CampusModel); var index = repo.Rooms();
-            await Task.WhenAll(places, shape, index);
+            var mapChanged = !styled || space is null || snapshot?.Release.MapBase != repo.Release.MapBase
+                || snapshot?.Release.Twin != repo.Release.Twin;
+            var places = Space.Load(repo);
+            var shape = repo.Read($"space/{Product.Campus}/model.json", FactsJson.Default.CampusModel);
+            var index = repo.Rooms();
+            var assets = mapChanged ? TwinAssets.Load(repo) : null;
+            if (assets is null) await Task.WhenAll(places, shape, index);
+            else await Task.WhenAll(places, shape, index, assets);
             var nextRouter = mapChanged ? new Kernels.Wayfind.Router(places.Result.Network) : null;
             space = places.Result; model = shape.Result; roomIndex = index.Result;
             roomById = roomIndex.Rooms.Where(r => Names.Placed(r.Id)).ToDictionary(r => r.Id);
             reader = new World.Rooms(campus.Periods);
-            dayDate = null; day = null; ++dayRequest;
-            if (!mapChanged) { await LoadDay(repo); Labels(); await Scene(); snapshot = repo; complete = true; return; }
+            dayDate = null; day = null; ++dayRequest; roomKey = null;
+            if (!mapChanged)
+            {
+                await LoadDay(repo); Labels(); RoomWindows(); await Scene(); snapshot = repo; complete = true; return;
+            }
             router?.Dispose(); router = nextRouter;
-            styled = false; shadeKey = null; night = -1; openBuilding = null; modelled.Clear();
+            styled = false; sceneClock = null; openBuilding = null; flattened = 1;
             await surface.Ready;
-            var style = JsonNode.Parse(System.Text.Encoding.UTF8.GetString(await repo.Bytes($"space/{Product.Campus}/style.json"))
-                .Replace("{assets}", $"{repo.Release.MapBase}/assets"))!.AsObject();
-            var basemap = await repo.LocalFile($"space/{Product.Campus}/basemap.pmtiles");
-            style["sources"]!["basemap"]!["url"] = $"pmtiles://{new Uri(basemap).AbsoluteUri}";
-            // Labels from Microsoft YaHei, which every Chinese Windows has, as the web draws Chinese from the system's font:
-            // every character, so a label is one typeface and no range is left to the glyph files, whose Latin range
-            // MapLibre Native fails to load beside a local face.
-            var faces = new JsonObject();
-            foreach (var stack in new[] { "Noto-Sans-Regular", "Noto-Sans-Medium", "Noto-Sans-Italic" })
-                faces[stack] = new JsonArray(new JsonObject { ["url"] = "file:///C:/Windows/Fonts/msyh.ttc", ["unicode-range"] = new JsonArray("U+0000-FFFF") });
-            style["font-faces"] = faces;
-            // The invisible tap-target copy of the buildings fights the drawn one for depth here; the drawn one is tapped instead.
-            foreach (var layer in style["layers"]!.AsArray()) if ((string?)layer!["id"] == "forms") layer["layout"] = new JsonObject { ["visibility"] = "none" };
-            await surface.Map.SetStyleJsonAsync(style.ToJsonString());
-            await AddLayers();
-            frame = CampusFrame.Of(model!);
-            await surface.Map.AddImageSourceImageAsync("shadow", Shadows.Corners(frame), Shadows.Draw(frame, [], 0, 0));
-            await Layer("""{"id":"shadow","type":"raster","source":"shadow","paint":{"raster-opacity":0,"raster-fade-duration":0}}""", "context");
-            await LoadModels(repo);
-            // The campus opens over the place product.json names; a map without it is a broken release, not a place to guess.
-            var teach = space.ById.GetValueOrDefault(Product.Opens)?.Centre ?? throw new InvalidDataException($"the map data has no {Product.Opens}");
-            surface.Move(new CameraOptions { Center = new LatLng(teach[1] - .0002, teach[0] + .0006), Zoom = 16.05, Bearing = -24, Pitch = 52 }, CameraUpdateMode.Jump);
+            var teach = space.ById.GetValueOrDefault(Product.Opens)?.Centre
+                ?? throw new InvalidDataException($"the map data has no {Product.Opens}");
+            var twin = assets!.Result;
+            surface.Attach(twin, new CameraOptions([teach[0] + .0006, teach[1] - .0002], 16.05, -24, 52), SceneTime());
+            context = twin.Labels;
+            MapProof.Note("assets", new JsonObject { ["labels"] = context.Count, ["release"] = repo.Release.Version,
+                ["wayfind"] = repo.Release.Formats.Wayfind, ["manifest"] = repo.Release.Twin.Manifest.Sha256,
+                ["pack"] = repo.Release.Twin.Pack.Sha256 });
             styled = true;
-            await Shade();
             Labels();
             await LoadDay(repo);
             Counts();
+            RoomWindows();
             Repaint();
             await Scene();
             snapshot = repo; complete = true;
         }
-        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or MaplibreException) { mapLoadFailed = true; }
-        finally { loading = false; Draw(); if (complete && campus.Repository?.Release.Version != snapshot?.Release.Version) _ = Load(); }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidDataException or InvalidOperationException
+            or DllNotFoundException or EntryPointNotFoundException or System.Runtime.InteropServices.COMException)
+        {
+            MapProof.Note("loadError", new JsonObject { ["error"] = error.GetType().Name, ["detail"] = error.Message });
+            mapLoadFailed = true; styled = false;
+        }
+        finally { loading = false; Draw(); if (complete && campus.Repository?.Release != snapshot?.Release) _ = Load(); }
     }
 
     private async Task LoadDay(Repository? source = null)
@@ -206,105 +204,56 @@ public sealed partial class MapScreen : Screen
         RoomDay? loaded;
         try { loaded = await repo.RoomDay(roomIndex.Term, date); }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException or OperationCanceledException) { loaded = null; }
-        if (request == dayRequest) day = loaded;
+        if (request == dayRequest)
+        {
+            day = loaded;
+            MapProof.Note("roomDay", new JsonObject { ["date"] = date, ["loaded"] = loaded is not null });
+        }
     }
 
-    private Task Layer(string json, string? before = null) => surface.Map.AddStyleLayerJsonAsync(json, before ?? "");
-    private async Task AddLayers()
-    {
-        var map = surface.Map;
-        foreach (var id in new[] { "route", "sel", "selshell", "selcore", "selrooms" })
-            await map.AddGeoJsonSourceAsync(id, new GeoJsonSourceOptions(), """{"type":"FeatureCollection","features":[]}""");
-        const string round = "\"layout\":{\"line-cap\":\"round\",\"line-join\":\"round\"}";
-        await Layer($$$"""{"id":"route-alternative","type":"line","source":"route","filter":["!",["get","chosen"]],{{{round}}},"paint":{"line-width":["interpolate",["linear"],["zoom"],14,3,18,7]}}""", "context");
-        await Layer($$$"""{"id":"route-casing","type":"line","source":"route","filter":["get","chosen"],{{{round}}},"paint":{"line-width":["interpolate",["linear"],["zoom"],14,5,18,11]}}""", "context");
-        await Layer($$$"""{"id":"route","type":"line","source":"route","filter":["get","chosen"],{{{round}}},"paint":{"line-width":["interpolate",["linear"],["zoom"],14,2.6,18,6.5]}}""", "context");
-        await Layer("""{"id":"sel-lower","type":"fill-extrusion","source":"sel","layout":{"visibility":"none"},"paint":{"fill-extrusion-height":1}}""");
-        await Layer("""{"id":"sel-slab","type":"fill-extrusion","source":"sel","layout":{"visibility":"none"},"paint":{"fill-extrusion-height":1}}""");
-        await Layer("""{"id":"sel-rooms","type":"fill-extrusion","source":"selrooms","layout":{"visibility":"none"},"paint":{"fill-extrusion-color":["get","c"],"fill-extrusion-height":1}}""");
-        await Layer("""{"id":"sel-core","type":"fill-extrusion","source":"selcore","layout":{"visibility":"none"},"paint":{"fill-extrusion-color":"#E3E5E8","fill-extrusion-height":1}}""");
-    }
-
-    private Task Set(string layer, string property, string colour) => surface.Map.SetStyleLayerPropertyAsync(layer, property, JsonValue.Create(colour).ToJsonString());
-    private Task Set(string layer, string property, double value) => surface.Map.SetStyleLayerPropertyAsync(layer, property, JsonValue.Create(value).ToJsonString());
-    /** GeoJSON made here: features of a geometry the model carries, with their properties. */
-    private static JsonObject Feature(JsonElement geometry, JsonObject? properties = null) => new() { ["type"] = "Feature", ["geometry"] = JsonNode.Parse(geometry.GetRawText()), ["properties"] = properties ?? [] };
-    private static string Collection(IEnumerable<JsonObject> features) => new JsonObject { ["type"] = "FeatureCollection", ["features"] = new JsonArray([.. features]) }.ToJsonString();
-    private Task SetRaw(string layer, string property, string json) => surface.Map.SetStyleLayerPropertyAsync(layer, property, json);
     private static string Hex(Windows.UI.Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
     private string Scene(string key) => Hex(Paint.Scene(key, Paint.Dark));
 
-    /** The day's or the night's colours on the ground, the roads, the labels and the routes, as the app's theme is. */
     private async void Repaint()
     {
         if (!styled) return;
-        var dark = Paint.Dark ? 1 : 0;
-        if (dark == night) return;
-        night = dark;
-        await Set("bg", "background-color", Scene("ground"));
-        await Set("campus", "fill-color", Scene("campus"));
-        await Set("surfaces", "fill-color", Scene("surface"));
-        await Set("greens", "fill-color", Scene("green"));
-        await Set("sports", "fill-color", Scene("sport"));
-        await Set("waters", "fill-color", Scene("water"));
-        await Set("roads", "line-color", Scene("road"));
-        await Set("paths", "line-color", Scene("path"));
-        await Set("context", "fill-extrusion-color", Scene("context"));
-        foreach (var layer in new[] { "way-label", "water-label", "green-label", "surface-label", "sport-label", "context-label" })
-        { await Set(layer, "text-color", Scene("label")); await Set(layer, "text-halo-color", Scene("halo")); }
-        await Set("route-alternative", "line-color", Hex(Paint.Of("routeAlternative", Paint.Dark)));
-        await Set("route-casing", "line-color", Hex(Paint.Of("routeCasing", Paint.Dark)));
-        await Set("route", "line-color", Hex(Paint.Of("route", Paint.Dark)));
-        await Set("sel-lower", "fill-extrusion-color", Scene("model"));
-        await Set("sel-slab", "fill-extrusion-color", Scene("slab"));
-        await Buildings();
+        surface.SetGrade(Paint.Dark);
+        foreach (var (el, _, _, _, _) in buildingLabels) Dress((FrameworkElement)((Tap)el).Tag);
+        foreach (var label in contextLabels) label.Repaint(Paint.Scene("label", Paint.Dark), Paint.Scene("halo", Paint.Dark));
         if (openBuilding is not null) await PaintRooms();
-        await Shade();
-        foreach (var (el, _, _, _, _, _) in buildingLabels) Dress((FrameworkElement)((Tap)el).Tag);
-        surface.Redraw();
     }
 
-    /** The baked buildings, put over the map once they arrive; the plain footprints keep standing until then. */
-    private async Task LoadModels(Data.Repository repo)
+    private string SceneTime() => FormattableString.Invariant($"{Clock.Text(moment.Date)}T{moment.Min / 60:00}:{moment.Min % 60:00}:00+08:00");
+    private void ApplyMoment()
     {
-        var index = await repo.Read("space/仙林/models.json", FactsJson.Default.ModelIndex);
-        var bytes = await repo.Bytes("space/仙林/models.bin.gzip");
-        var next = new Models(surface.Device!, index, bytes);
-        surface.Models?.Dispose(); surface.Models = next;
-        modelled = [.. surface.Models.Buildings];
-        await SetRaw("plain", "filter", PlainFilter());
-        await Buildings();
-        surface.Redraw();
+        var value = SceneTime();
+        if (styled && value != sceneClock) { surface.SetTime(value); sceneClock = value; surface.ProofCapture("time"); }
     }
 
-    /** The plain footprints: none for a modelled building, and none for the building whose floors are open. */
-    private string PlainFilter()
+    private void RoomWindows()
     {
-        var parts = new List<string>();
-        if (openBuilding is not null) parts.Add("[\"!=\",[\"get\",\"building\"],\"" + openBuilding + "\"]");
-        if (modelled.Count > 0) parts.Add("[\"!\",[\"in\",[\"get\",\"building\"],[\"literal\",[" + string.Join(",", modelled.Select(id => "\"" + id + "\"")) + "]]]]");
-        return parts.Count == 0 ? "null" : parts.Count == 1 ? parts[0] : "[\"all\"," + string.Join(",", parts) + "]";
-    }
-
-    private async Task Buildings()
-    {
-        if (surface.Models is { } models)
-        {
-            var open = openBuilding is not null && HasFloors(openBuilding);
-            var fade = Paint.Blend(Paint.Parse(Scene("model")), Paint.Parse(Scene("campus")), .28);
-            models.Look = new ModelLook(open ? openBuilding : null, flattened, Paint.Dark ? 1 : 0, open ? 1 : 0, (fade.R / 255f, fade.G / 255f, fade.B / 255f));
-        }
-        var model = Scene("model"); var campusColour = Scene("campus");
-        var faded = Hex(Paint.Blend(Paint.Parse(model), Paint.Parse(campusColour), .28));
-        var lit = Paint.Dark ? """["rgba",["*",["at",0,["to-rgba",["to-color",["get","color"]]]],0.22],["*",["at",1,["to-rgba",["to-color",["get","color"]]]],0.22],["*",["at",2,["to-rgba",["to-color",["get","color"]]]],0.22],1]""" : """["to-color",["get","color"]]""";
-        await SetRaw("plain", "fill-extrusion-color", openBuilding is not null && model is not null && HasFloors(openBuilding) ? $"\"{faded}\"" : lit);
+        if (!styled || reader is null || roomIndex is null) return;
+        var key = SceneTime() + (day is null ? "/unknown" : $"/{day.Date}");
+        if (key == roomKey) return;
+        var states = new JsonArray();
+        if (day is not null)
+            foreach (var room in roomIndex.Rooms.Where(r => r.Campus == Product.Campus && World.Rooms.Classroom(r)))
+            {
+                var state = reader.At(day, room.Id, moment.Min);
+                states.Add((JsonNode)new JsonObject { ["id"] = room.Id, ["state"] = state.Busy ? 3 : 2 });
+            }
+        surface.SetRoomStates(states);
+        if (MapProof.Enabled) MapProof.Note("rooms", new JsonObject { ["known"] = states.Count, ["busy"] = states.Count(s => (int?)s?["state"] == 3) });
+        roomKey = key;
     }
 
     // ——— labels standing over the buildings ———
     private void Labels()
     {
         if (space is null || model is null) return;
-        labels.Children.Clear(); buildingLabels.Clear();
+        labels.Children.Clear(); buildingLabels.Clear(); roomLabels.Clear(); contextLabels.Clear();
+        labelGeneration++;
+        if (meDot is not null) labels.Children.Add(meDot);
         var teaching = roomIndex!.Rooms.Where(World.Rooms.Classroom).Select(r => $"{r.Campus}/{r.Building}").ToHashSet();
         foreach (var building in model.Buildings)
         {
@@ -312,12 +261,60 @@ public sealed partial class MapScreen : Screen
             var teach = teaching.Contains(building.Id);
             var rule = LabelRules.Of(place, space.ById, teach)!;
             var el = LabelElement(name, teach ? "teach" : rule.Priority > 1 ? "minor" : "", building.Id, false, teach);
-            buildingLabels.Add((el, Centre(building.Geometry), building.Height, rule, building.Id, false));
+            buildingLabels.Add((el, Centre(building.Geometry), rule, building.Id, false));
         }
         foreach (var place in space.Places)
             if (place.Centre is not null && place.Names.FirstOrDefault() is { } name && LabelRules.Of(place, space.ById) is { } rule)
-                buildingLabels.Add((LabelElement(name, "minor", place.Id, true, false), place.Centre, 0, rule, place.Id, true));
+                buildingLabels.Add((LabelElement(name, "minor", place.Id, true, false), place.Centre, rule, place.Id, true));
+        foreach (var label in context)
+        {
+            var text = new ContextText(label);
+            text.Repaint(Paint.Scene("label", Paint.Dark), Paint.Scene("halo", Paint.Dark));
+            labels.Children.Add(text.View);
+            contextLabels.Add(text);
+        }
         Counts();
+    }
+
+    /** Labels from the scene manifest, with the existing zoom thresholds, colours and 1.3 DIP halo. */
+    private sealed class ContextText(ContextLabel label)
+    {
+        private static readonly FontFamily Family = new("Microsoft YaHei");
+        private readonly SolidColorBrush words = new(), halo = new();
+        private readonly RotateTransform rotation = new();
+        private double size = -1;
+        internal ContextLabel Label { get; } = label;
+        internal Grid View { get; } = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        internal double MinZoom => Label.Kind switch { "water" => 13.5, "way" or "green" => 14, "surface" => 15, _ => 15.5 };
+        internal void Repaint(Windows.UI.Color textColour, Windows.UI.Color haloColour) { words.Color = textColour; halo.Color = haloColour; }
+        internal void Size(double zoom)
+        {
+            var next = Label.Kind == "way" ? 10 + 2.5 * Math.Clamp((zoom - 14) / 4, 0, 1) : 11;
+            if (Math.Abs(next - size) < .04) return;
+            size = next;
+            if (View.Children.Count == 0)
+            {
+                // WinUI text has no glyph outline; these translations approximate the existing halo without a new package.
+                foreach (var (x, y) in new (double, double)[] { (1.3, 0), (-1.3, 0), (0, 1.3), (0, -1.3), (0, 0) })
+                {
+                    var t = new TextBlock { Text = Label.Text, FontFamily = Family, TextAlignment = TextAlignment.Center,
+                        TextWrapping = TextWrapping.Wrap, IsHitTestVisible = false, Foreground = x == 0 && y == 0 ? words : halo };
+                    if (x != 0 || y != 0)
+                    {
+                        t.RenderTransform = new TranslateTransform { X = x, Y = y };
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(t, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                    }
+                    View.Children.Add(t);
+                }
+            }
+            foreach (var child in View.Children.OfType<TextBlock>()) { child.FontSize = size; child.MaxWidth = size * 8; }
+            View.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        }
+        internal void Rotate(double bearing)
+        {
+            if (View.RenderTransform is null) { View.RenderTransformOrigin = new Windows.Foundation.Point(.5, .5); View.RenderTransform = rotation; }
+            rotation.Angle = bearing;
+        }
     }
 
     private FrameworkElement LabelElement(string text, string kind, string id, bool place, bool teach)
@@ -361,7 +358,7 @@ public sealed partial class MapScreen : Screen
             var key = $"{room.Campus}/{room.Building}";
             if (!reader.At(day, room.Id, moment.Min).Busy) free[key] = free.GetValueOrDefault(key) + 1; else free.TryAdd(key, 0);
         }
-        foreach (var (tap, _, _, _, id, _) in buildingLabels)
+        foreach (var (tap, _, _, id, _) in buildingLabels)
             if (((Tap)tap).Tag is Border { Child: TextBlock words } && words.Inlines.Count == 3 && words.Inlines[2] is Microsoft.UI.Xaml.Documents.Run count)
             {
                 var n = free.GetValueOrDefault(id);
@@ -379,63 +376,115 @@ public sealed partial class MapScreen : Screen
         return [(w + e) / 2, (s + n) / 2, w, s, e, n];
     }
 
-    /** After each frame: every label where its point now is, raised to its building's top, the crowded ones hidden. */
-    private void Place(MapProjectionHandle projection)
+    /** Use the same court, terrain and floor heights as the frame; retain the existing label ranking and placement. */
+    private uint roofProof = uint.MaxValue;
+    private void Place(CameraShot camera)
     {
-        if (buildingLabels.Count == 0) return;
-        var camera = projection.GetCamera().Camera;
-        var zoom = camera.Zoom; var pitch = camera.Pitch * Math.PI / 180;
-        var perMetre = 1 / projection.MetersPerPixelAtLatitude(camera.Center.Latitude);
+        if (!styled || buildingLabels.Count == 0) return;
+        var zoom = camera.Zoom;
         var width = surface.ActualWidth; var height = surface.ActualHeight;
         var open = openBuilding is not null && HasFloors(openBuilding);
-        (double X, double Y) Project(double[] at, double metres)
+        var buildings = buildingLabels.OrderBy(l => l.Rule.Priority).ToArray();
+        var points = new List<MapAnchor>();
+        int Add(MapAnchor anchor) { points.Add(anchor); return points.Count - 1; }
+        var buildingAnchors = buildings.Select(l => Add(l.Place ? new MapAnchor(l.At)
+            : new MapAnchor(l.At, Building: l.Id))).ToArray();
+        var roomAnchors = roomLabels.Select(l => (Centre: Add(new MapAnchor(l.At, .03, Floor: true)),
+            First: Add(new MapAnchor([l.Box[0], l.Box[1]], .03, Floor: true)),
+            Last: Add(new MapAnchor([l.Box[2], l.Box[3]], .03, Floor: true)))).ToArray();
+        var contextAnchors = contextLabels.Select(item =>
         {
-            var p = projection.PixelForLatLng(new LatLng(at[1], at[0]));
-            var rise = metres * perMetre;
-            return (p.X, p.Y - rise * Math.Sin(pitch));
-        }
+            var label = item.Label;
+            var first = Add(new MapAnchor(label.At, label.At[2]));
+            if (label.Bearing is not { } bearing) return (First: first, Last: -1);
+            var radians = bearing * Math.PI / 180;
+            var next = new[] { label.At[0] + Math.Sin(radians) * .00005 / Math.Cos(label.At[1] * Math.PI / 180),
+                label.At[1] + Math.Cos(radians) * .00005 };
+            return (First: first, Last: Add(new MapAnchor(next, label.At[2])));
+        }).ToArray();
+        var ownPosition = me is null ? -1 : Add(new MapAnchor(me));
+        var drawn = surface.Project(points);
+        var depth = surface.VisibilityForLabels();
+        surface.CheckVisibility(labelGeneration, points);
+        bool Visible(int index) => depth is not { } known || known.Generation != labelGeneration
+            || index >= known.Visible.Length || known.Visible[index];
         var taken = new List<(double L, double T, double R, double B)>();
-        foreach (var (el, at, metres, rule, id, place) in buildingLabels.OrderBy(l => l.Rule.Priority))
+        bool PlaceLabel(FrameworkElement el, ScreenPoint p, bool reserve)
         {
-            if (zoom < rule.MinZoom || (open && (id == openBuilding || place))) { el.Visibility = Visibility.Collapsed; continue; }
-            var (x, y) = Project(at, open ? metres * Flat : metres);
-            if (x < -40 || x > width + 40 || y < 0 || y > height) { el.Visibility = Visibility.Collapsed; continue; }
+            var (x, y) = (p.X, p.Y);
+            if (x < -40 || x > width + 40 || y < 0 || y > height) { el.Visibility = Visibility.Collapsed; return false; }
             if (el.Visibility == Visibility.Collapsed) { el.Visibility = Visibility.Visible; el.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity)); }
             var (w, h) = (el.DesiredSize.Width, el.DesiredSize.Height);
             var box = (x - w / 2 - 4, y - h / 2 - 6, x + w / 2 + 4, y + h / 2 + 2);
-            if (taken.Any(o => box.Item1 < o.R && o.L < box.Item3 && box.Item2 < o.B && o.T < box.Item4)) { el.Visibility = Visibility.Collapsed; continue; }
-            taken.Add(box);
+            if (taken.Any(o => box.Item1 < o.R && o.L < box.Item3 && box.Item2 < o.B && o.T < box.Item4)) { el.Visibility = Visibility.Collapsed; return false; }
+            if (reserve) taken.Add(box);
             Canvas.SetLeft(el, x - w / 2); Canvas.SetTop(el, y - 2 - h / 2);
+            return true;
         }
-        foreach (var (el, at, box, picked, min) in roomLabels)
+        if (MapProof.Enabled && depth is { } roofDepth && roofDepth.Generation == labelGeneration && roofProof != labelGeneration)
         {
-            var a = projection.PixelForLatLng(new LatLng(box[1], box[0])); var b = projection.PixelForLatLng(new LatLng(box[3], box[2]));
-            if (!picked && (Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2)) * .62 < min || zoom < 17.4)) { el.Visibility = Visibility.Collapsed; continue; }
-            var (x, y) = Project(at, roomTop);
+            roofProof = labelGeneration;
+            var i = Array.FindIndex(buildings, l => l.Id == Product.Opens && !l.Place);
+            if (i >= 0)
+            {
+                var index = buildingAnchors[i];
+                var p = drawn[index];
+                MapProof.Note("roof", new JsonObject { ["id"] = Product.Opens, ["batch"] = points.Count, ["visible"] = Visible(index),
+                    ["x"] = p?.X, ["y"] = p?.Y, ["zoom"] = zoom });
+            }
+        }
+        for (var i = 0; i < buildings.Length; i++)
+        {
+            var (el, _, rule, id, place) = buildings[i];
+            var index = buildingAnchors[i];
+            if (zoom < rule.MinZoom || (open && (id == openBuilding || place)) || !Visible(index) || drawn[index] is not { } point)
+            { el.Visibility = Visibility.Collapsed; continue; }
+            PlaceLabel(el, point, true);
+        }
+        foreach (var i in Enumerable.Range(0, contextLabels.Count).OrderBy(i => contextLabels[i].Label.Tier))
+        {
+            var text = contextLabels[i];
+            var el = text.View;
+            var (a, b) = contextAnchors[i];
+            if (zoom < text.MinZoom || !Visible(a) || drawn[a] is not { } basePoint
+                || basePoint.X < -40 || basePoint.X > width + 40 || basePoint.Y < 0 || basePoint.Y > height)
+            { el.Visibility = Visibility.Collapsed; continue; }
+            text.Size(zoom);
+            if (PlaceLabel(el, basePoint, true) && b >= 0 && drawn[b] is { } next)
+            {
+                var angle = Math.Atan2(next.Y - basePoint.Y, next.X - basePoint.X) * 180 / Math.PI;
+                while (angle > 90) angle -= 180; while (angle < -90) angle += 180;
+                text.Rotate(angle);
+            }
+        }
+        for (var i = 0; i < roomLabels.Count; i++)
+        {
+            var (el, _, _, picked, min) = roomLabels[i];
+            var index = roomAnchors[i];
+            if (!Visible(index.Centre) || drawn[index.Centre] is not { } p
+                || (!picked && (zoom < 17.4 || drawn[index.First] is not { } a || drawn[index.Last] is not { } b
+                    || Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2)) * .62 < min)))
+            { el.Visibility = Visibility.Collapsed; continue; }
             el.Visibility = Visibility.Visible; el.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            Canvas.SetLeft(el, x - el.DesiredSize.Width / 2); Canvas.SetTop(el, y - el.DesiredSize.Height / 2);
+            Canvas.SetLeft(el, p.X - el.DesiredSize.Width / 2); Canvas.SetTop(el, p.Y - el.DesiredSize.Height / 2);
         }
-        if (me is not null && meDot is not null)
+        if (ownPosition >= 0 && meDot is not null)
         {
-            var p = projection.PixelForLatLng(new LatLng(me[1], me[0]));
+            if (drawn[ownPosition] is not { } p) { meDot.Visibility = Visibility.Collapsed; return; }
             Canvas.SetLeft(meDot, p.X - 7); Canvas.SetTop(meDot, p.Y - 7); meDot.Visibility = Visibility.Visible;
         }
     }
     private Ellipse? meDot;
 
-    // ——— picking ———
     private async Task Tap(ScreenPoint point)
     {
         if (!styled) return;
-        var box = new RenderedQueryGeometry.Box(new ScreenBox(new ScreenPoint(point.X - 4, point.Y - 4), new ScreenPoint(point.X + 4, point.Y + 4)));
-        if (openBuilding is not null && HasFloors(openBuilding))
-        {
-            var rooms = await surface.Session.QueryRenderedFeaturesAsync(box, new RenderedFeatureQueryOptions { LayerIds = ["sel-rooms"] });
-            if (rooms.Length > 0 && (string?)JsonNode.Parse(rooms[0].Feature)?["properties"]?["id"] is { } room) { Select(room); return; }
-        }
-        var forms = await surface.Session.QueryRenderedFeaturesAsync(box, new RenderedFeatureQueryOptions { LayerIds = ["plain"] });
-        foreach (var feature in forms)
-            if ((string?)JsonNode.Parse(feature.Feature)?["properties"]?["building"] is { Length: > 0 } building) { Select(building); return; }
+        var hits = new[] { new ScreenPoint(0, 0), new ScreenPoint(-4, 0), new ScreenPoint(4, 0),
+            new ScreenPoint(0, -4), new ScreenPoint(0, 4), new ScreenPoint(-4, -4), new ScreenPoint(4, -4), new ScreenPoint(-4, 4), new ScreenPoint(4, 4) }
+            .Select(p => surface.Pick(new ScreenPoint(point.X + p.X, point.Y + p.Y))).Where(x => x.HasValue).Select(x => x!.Value).ToList();
+        var room = hits.FirstOrDefault(x => x.Room is not null).Room;
+        if (room is not null) { Select(room); return; }
+        if (hits.Count > 0) { Select(hits[0].Building); return; }
         if (placeId is not null || navId is not null) { placeId = null; navId = null; floor = null; Draw(); await Scene(); }
     }
     private void Select(string id) { placeId = id; navId = null; floor = null; Draw(); _ = Scene(); }
@@ -470,7 +519,7 @@ public sealed partial class MapScreen : Screen
             FloorButtons(null);
             await Exit();
             var at = selected?.Centre ?? (building is not null ? Centre(model.Buildings.FirstOrDefault(b => b.Id == building.Id)?.Geometry ?? default) : null);
-            if (at is not null && navId is null) surface.Move(new CameraOptions { Center = new LatLng(at[1], at[0]), Zoom = 17.4, Padding = FitPadding(60, 50, 60, 70) });
+            if (at is not null && navId is null) surface.Move(new CameraOptions { Center = [at[0], at[1]], Zoom = 17.4, Padding = FitPadding(60, 50, 60, 70) });
         }
         await Routes();
         FloorButtons(building?.Id);
@@ -495,50 +544,29 @@ public sealed partial class MapScreen : Screen
         var data = model.Floors.GetValueOrDefault($"{building}/{level}");
         var same = openBuilding == building;
         openBuilding = building;
-        await SetRaw("plain", "filter", PlainFilter());
-        await Buildings();
-        await surface.Map.SetGeoJsonSourceDataAsync("sel", Feature(data?.Plate ?? shape.Geometry).ToJsonString());
-        await surface.Map.SetGeoJsonSourceDataAsync("selcore", Collection((data?.Cores ?? []).Select(c => Feature(c.Geometry))));
-        foreach (var layer in new[] { "sel-lower", "sel-slab", "sel-rooms", "sel-core" }) await SetRaw(layer, "visibility", "\"visible\"");
-        var floorHeight = shape.Height / shape.Levels; var basis = (level - 1) * floorHeight; var wall = Math.Max(1.3, floorHeight * .42);
-        await Set("sel-lower", "fill-extrusion-height", Math.Max(.01, basis));
-        await Set("sel-slab", "fill-extrusion-base", basis); await Set("sel-slab", "fill-extrusion-height", basis + .18);
-        await Set("sel-rooms", "fill-extrusion-base", basis + .18); await Set("sel-rooms", "fill-extrusion-height", basis + .18 + wall);
-        await Set("sel-core", "fill-extrusion-base", basis + .18); await Set("sel-core", "fill-extrusion-height", basis + .18 + wall * .5);
-        roomTop = basis + .18 + wall;
-        await Flatten(Flat);
-        await Shade();
+        flattened = Flat;
+        surface.SetPresentation(building, flattened);
         await PaintRooms(picked);
-        // Fly over the floor, turned to the building's longest side.
         var focus = picked is not null && data?.Rooms.FirstOrDefault(r => r.Id == picked) is { } room ? room.Geometry : shape.Geometry;
         var c = Centre(focus);
-        var camera = await surface.Map.CameraForLatLngBoundsAsync(new LatLngBounds(new LatLng(c[3], c[2]), new LatLng(c[5], c[4])), new CameraFitOptions { Padding = FitPadding(90, 80, 90, 110), Bearing = Bearing(shape.Geometry), Pitch = 44 });
-        camera = camera with { Zoom = Math.Min(Math.Max(camera.Zoom ?? 18, 17.6), 19.1) };
-        surface.Move(camera, same ? CameraUpdateMode.Ease : CameraUpdateMode.Fly, same ? 500 : 1050);
+        var bearing = Bearing(shape.Geometry);
+        var fitted = surface.Fit([c[2], c[3]], [c[4], c[5]], FitPadding(90, 80, 90, 110), bearing, 44, 19.1);
+        var camera = (fitted ?? new CameraOptions([c[0], c[1]], 18, bearing, 44))
+            with { Zoom = Math.Min(Math.Max(fitted?.Zoom ?? 18, 17.6), 19.1) };
+        surface.Move(camera, same ? CameraUpdateMode.Ease : CameraUpdateMode.Fly, same ? 500 : 1050, 1.3);
     }
 
-    private async Task Exit()
+    private Task Exit()
     {
-        if (openBuilding is null) return;
+        if (openBuilding is null) return Task.CompletedTask;
         openBuilding = null;
-        await SetRaw("plain", "filter", PlainFilter());
-        foreach (var layer in new[] { "sel-lower", "sel-slab", "sel-rooms", "sel-core" }) await SetRaw(layer, "visibility", "\"none\"");
-        await Flatten(1);
-        await Buildings();
+        flattened = 1;
+        surface.SetFloor(null);
+        surface.SetPresentation(null, flattened);
         foreach (var (el, _, _, _, _) in roomLabels) labels.Children.Remove(el);
         roomLabels.Clear();
-        await Shade();
-    }
-
-    private async Task Flatten(double value)
-    {
-        flattened = value;
-        foreach (var layer in new[] { "plain" })
-        {
-            await SetRaw(layer, "fill-extrusion-height", $"""["*",["get","top"],{value}]""");
-            await SetRaw(layer, "fill-extrusion-base", $"""["*",["get","base"],{value}]""");
-        }
-        await SetRaw("context", "fill-extrusion-height", $"""["*",["coalesce",["to-number",["get","height_m"]],["*",["to-number",["get","levels"],0],3.4]],{value}]""");
+        labelGeneration++;
+        return Task.CompletedTask;
     }
 
     private static double Bearing(JsonElement geometry)
@@ -558,21 +586,24 @@ public sealed partial class MapScreen : Screen
     }
 
     /** The open floor's rooms in the colours of how long each stays free, and their numbers over them. */
-    private async Task PaintRooms(string? picked = null)
+    private Task PaintRooms(string? picked = null)
     {
-        if (openBuilding is null || floor is null || model is null) return;
+        if (openBuilding is null || floor is null || model is null) return Task.CompletedTask;
+        var shape = model.Buildings.First(b => b.Id == openBuilding);
         picked ??= placeId is not null && space!.ById.GetValueOrDefault(placeId)?.Kind == "room" ? placeId : null;
         var data = model.Floors.GetValueOrDefault($"{openBuilding}/{floor}");
         var night = Paint.Dark;
         string Colour(string tier) => Hex(Paint.Parse(RoomColour(tier, night)));
-        var features = new List<JsonObject>();
+        var rooms = new JsonArray();
+        var cores = new JsonArray();
         foreach (var (el, _, _, _, _) in roomLabels) labels.Children.Remove(el);
         roomLabels.Clear();
+        labelGeneration++;
         foreach (var room in data?.Rooms ?? [])
         {
             var classroom = roomById.TryGetValue(room.Id!, out var r) && World.Rooms.Classroom(r);
             var tier = room.Id == picked ? "picked" : classroom && day is not null ? reader!.At(day, room.Id!, moment.Min).Tier : "other";
-            features.Add(Feature(room.Geometry, new JsonObject { ["id"] = room.Id, ["c"] = Colour(tier) }));
+            rooms.Add((JsonNode)new JsonObject { ["id"] = room.Id, ["geometry"] = JsonNode.Parse(room.Geometry.GetRawText()), ["color"] = Colour(tier) });
             var place = space!.ById.GetValueOrDefault(room.Id!);
             var label = place?.Names.FirstOrDefault() ?? room.Id![(room.Id!.LastIndexOf('-') + 1)..];
             var text = new TextBlock { Text = label, FontSize = tier == "picked" ? 12 : 10.5, FontWeight = tier == "picked" ? FontWeights.SemiBold : FontWeights.Normal, IsHitTestVisible = false,
@@ -584,13 +615,20 @@ public sealed partial class MapScreen : Screen
         }
         foreach (var core in data?.Cores ?? [])
         {
+            cores.Add((JsonNode)new JsonObject { ["kind"] = core.Kind ?? "other", ["geometry"] = JsonNode.Parse(core.Geometry.GetRawText()) });
             var text = new TextBlock { Text = core.Kind switch { "stairs" => "楼梯", "wc" => "卫生间", "lift" => "电梯", _ => "" }, FontSize = 9.5, Foreground = new SolidColorBrush(Paint.Parse("#8A8E94")), IsHitTestVisible = false };
             labels.Children.Add(text);
             var c = Centre(core.Geometry);
             roomLabels.Add((text, c, [c[2], c[3], c[4], c[5]], false, 22));
         }
-        await surface.Map.SetGeoJsonSourceDataAsync("selrooms", Collection(features));
-        surface.Redraw();
+        surface.SetFloor(new JsonObject { ["building"] = openBuilding, ["level"] = floor.Value,
+            ["plate"] = JsonNode.Parse((data?.Plate ?? shape.Geometry).GetRawText()), ["rooms"] = rooms, ["cores"] = cores,
+            ["shell"] = JsonNode.Parse(shape.Geometry.GetRawText()), ["heightM"] = shape.Height, ["levels"] = shape.Levels,
+            ["modelColor"] = Scene("model"), ["slabColor"] = Scene("slab"), ["coreColor"] = "#E3E5E8" });
+        surface.SetFloorView(1, 0);
+        surface.ProofCapture($"floor-{floor.Value}");
+        MapProof.Note("floor", new JsonObject { ["building"] = openBuilding, ["level"] = floor.Value, ["rooms"] = rooms.Count, ["cores"] = cores.Count });
+        return Task.CompletedTask;
     }
 
     private static string RoomColour(string tier, bool night)
@@ -620,43 +658,51 @@ public sealed partial class MapScreen : Screen
     }
 
     // ——— routes ———
-    private async Task Routes()
+    private Task Routes()
     {
         routes = [];
+        if (!styled) return Task.CompletedTask;
         if (navId is not null && space?.ById.GetValueOrDefault(navId) is { } destination && router is not null)
         {
-            if (origin is not null && !space.ById.ContainsKey(origin)) { notice = "没有找到出发地。"; await surface.Map.SetGeoJsonSourceDataAsync("route", Collection([])); surface.Redraw(); Draw(); return; }
-            JsonNode? from = origin is not null ? JsonNode.Parse(space.ById[origin].Routing.GetRawText()) : me is not null ? new JsonObject { ["type"] = "position", ["position"] = new JsonArray(me[0], me[1]) } : null;
+            if (origin is not null && !space.ById.ContainsKey(origin)) { notice = "没有找到出发地。"; UploadRoutes(); Draw(); return Task.CompletedTask; }
+            JsonNode? from = origin is not null ? JsonNode.Parse(space.ById[origin].Routing.GetRawText()) : me is not null ? new JsonObject { ["type"] = "position", ["position"] = new JsonArray(me[0], me[1]), ["level"] = 0 } : null;
             if (from is null)
             {
                 notice = "请输入出发地，或点击定位按钮使用当前位置。";
                 var at = destination.Centre ?? (BuildingOf(destination) is { } b && model!.Buildings.FirstOrDefault(x => x.Id == b.Id) is { } shape ? Centre(shape.Geometry) : null);
                 if (at is not null)
-                    surface.Move(new CameraOptions { Center = new LatLng(at[1], at[0]), Zoom = 16.6, Pitch = 45 }, CameraUpdateMode.Fly, 900);
+                    surface.Move(new CameraOptions { Center = [at[0], at[1]], Zoom = 16.6, Pitch = 45 }, CameraUpdateMode.Fly, 900);
             }
             else
             {
-                if (origin is not null && space.ById.GetValueOrDefault(origin) is { } source && Routing.SameAccess(source, destination)) { notice = null; await surface.Map.SetGeoJsonSourceDataAsync("route", Collection([])); surface.Redraw(); Draw(); return; }
+                if (origin is not null && space.ById.GetValueOrDefault(origin) is { } source && Routing.SameAccess(source, destination)) { notice = null; UploadRoutes(); Draw(); return Task.CompletedTask; }
                 var request = new JsonObject { ["origin"] = from, ["destination"] = JsonNode.Parse(destination.Routing.GetRawText()), ["mode"] = mode, ["avoid_steps"] = false, ["max_snap_distance_m"] = 100, ["alternatives"] = 3 };
                 try { routes = JsonNode.Parse(router.Route(request.ToJsonString()))!["routes"]!.AsArray().Select(r => r!).ToList(); notice = routes.Count > 0 ? null : "没有找到路线。"; }
                 catch (Exception error) when (error is not OutOfMemoryException) { notice = origin is not null ? "没有找到路线。" : "当前位置离校园道路较远，请选择出发地。"; }
                 chosen = Math.Min(chosen, Math.Max(0, routes.Count - 1));
             }
         }
-        // The chosen route last, drawn over the others.
-        await surface.Map.SetGeoJsonSourceDataAsync("route", Collection(routes.Select((r, i) => (Route: r, Index: i)).OrderBy(x => x.Index == chosen)
-            .Select(x => new JsonObject { ["type"] = "Feature", ["properties"] = new JsonObject { ["chosen"] = x.Index == chosen, ["index"] = x.Index }, ["geometry"] = new JsonObject { ["type"] = "LineString", ["coordinates"] = x.Route["geometry"]!.DeepClone() } })));
+        UploadRoutes();
         if (routes.Count > 0)
         {
-            var line = routes[chosen]["geometry"]!.AsArray().Select(p => ((double)p![1]!, (double)p[0]!)).ToList();
-            var bounds = new LatLngBounds(new LatLng(line.Min(p => p.Item1), line.Min(p => p.Item2)), new LatLng(line.Max(p => p.Item1), line.Max(p => p.Item2)));
-            var flat = await surface.Map.CameraForLatLngBoundsAsync(bounds, new CameraFitOptions { Padding = FitPadding(90, 90, 90, 90), Pitch = 0, Bearing = 0 });
-            // Seen tilted, the far half of the route needs a little more room than seen from above.
-            var camera = new CameraOptions { Center = flat.Center, Zoom = Math.Min((flat.Zoom ?? 17) - .5, 18), Pitch = 45, Bearing = 0 };
+            var line = routes[chosen]["geometry"]!.AsArray().Select(p => ((double)p![0]!, (double)p[1]!)).ToList();
+            var flat = surface.Fit([line.Min(p => p.Item1), line.Min(p => p.Item2)],
+                [line.Max(p => p.Item1), line.Max(p => p.Item2)], FitPadding(90, 90, 90, 90), 0, 0);
+            var camera = new CameraOptions(flat?.Center, Math.Min((flat?.Zoom ?? 17) - .5, 18), 0, 45);
             surface.Move(camera, CameraUpdateMode.Fly, 1000);
         }
-        surface.Redraw();
         Draw();
+        return Task.CompletedTask;
+    }
+    private void UploadRoutes()
+    {
+        JsonObject Palette(bool night) => new() { ["line"] = Hex(Paint.Of("route", night)),
+            ["casing"] = Hex(Paint.Of("routeCasing", night)), ["alternative"] = Hex(Paint.Of("routeAlternative", night)) };
+        var lines = new JsonArray(routes.Select(r => (r["path"] ?? r["geometry"])!.DeepClone()).ToArray());
+        surface.SetRoutes(lines, lines.Count == 0 ? 0 : chosen, new JsonObject { ["day"] = Palette(false), ["night"] = Palette(true),
+            ["widths"] = new JsonObject { ["line"] = new JsonArray(6, 6), ["casing"] = new JsonArray(10, 10), ["alternative"] = new JsonArray(6, 6) } });
+        if (routes.Count > 0) surface.ProofCapture("route-" + mode);
+        MapProof.Note("route", new JsonObject { ["count"] = routes.Count, ["chosen"] = chosen, ["mode"] = mode });
     }
 
     private async Task Locate()
@@ -669,7 +715,7 @@ public sealed partial class MapScreen : Screen
             me = [position.Coordinate.Point.Position.Longitude, position.Coordinate.Point.Position.Latitude];
             meDot ??= new Ellipse { Width = 14, Height = 14, Fill = Paint.Brush("position"), Stroke = new SolidColorBrush(Microsoft.UI.Colors.White), StrokeThickness = 2.5, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
             if (!labels.Children.Contains(meDot)) labels.Children.Add(meDot);
-            surface.Move(new CameraOptions { Center = new LatLng(me[1], me[0]) });
+            surface.Move(new CameraOptions { Center = [me[0], me[1]] });
             if (navId is not null) await Routes();
         }
         catch (Exception error) when (error is UnauthorizedAccessException or System.Runtime.InteropServices.COMException or TaskCanceledException)
@@ -689,48 +735,22 @@ public sealed partial class MapScreen : Screen
 
     private void Square()
     {
-        _ = SquareAsync();
-        async Task SquareAsync()
-        {
-            var camera = (await surface.Map.GetCameraAsync()).Camera;
-            var upright = camera.Pitch < 4 && Math.Abs(camera.Bearing) < 1;
-            surface.Move(new CameraOptions { Bearing = 0, Pitch = upright ? (openBuilding is not null ? 44 : 52) : 0 }, CameraUpdateMode.Ease, 800);
-        }
+        if (surface.Shot is not { } camera) return;
+        var upright = camera.Pitch < 4 && Math.Abs(camera.Bearing) < 1;
+        surface.Move(new CameraOptions { Bearing = 0, Pitch = upright ? (openBuilding is not null ? 44 : 52) : 0 }, CameraUpdateMode.Ease, 800);
     }
 
     private async void SetMoment(DateOnly date, int min)
     {
         var now = Moment.Now();
         moment = new Moment(date, min); isNow = date == now.Date && min == now.Min;
+        ApplyMoment();
         await LoadDay();
         Counts();
+        RoomWindows();
         if (openBuilding is not null) await PaintRooms();
         FloorButtons(openBuilding);
         Draw();
-        await Shade();
-    }
-
-    /**
-     * The buildings' shadows for the map's moment, as the web casts them: in the day's colours with the sun low, the
-     * noon's shadows stand in, so a light map never goes flat; none while a building's floors are open.
-     */
-    private async Task Shade()
-    {
-        if (!styled || model is null || frame is not { } campusFrame) return;
-        var light = !Paint.Dark;
-        var min = light && World.Sun.At(moment.Date, moment.Min, campusFrame.Longitude, campusFrame.Latitude).Altitude < 8 ? 720 : moment.Min;
-        var (altitude, azimuth) = World.Sun.At(moment.Date, min, campusFrame.Longitude, campusFrame.Latitude);
-        var key = $"{moment.Date:O}:{min / 10}:{light}";
-        if (key != shadeKey)
-        {
-            shadeKey = key;
-            var shapes = model.Context.Select(c => (c.Height, c.Geometry)).Concat(model.Buildings.Select(b => (b.Height, b.Geometry))).ToList();
-            var image = await Task.Run(() => Shadows.Draw(campusFrame, shapes, altitude, azimuth));
-            await surface.Map.SetImageSourceImageAsync("shadow", image);
-        }
-        var opacity = openBuilding is not null && HasFloors(openBuilding) ? 0 : Shadows.Strength(altitude, !light);
-        await SetRaw("shadow", "raster-opacity", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[\"interpolate\",[\"linear\"],[\"zoom\"],16,{opacity},18.5,{opacity * .55}]"));
-        surface.Redraw();
     }
 
     // ——— the panel ———

@@ -4,20 +4,26 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace StuDev.Data;
 
 public sealed class Repository
 {
     public static string Site => Product.Origin;
-    // The site compresses what it can (the release pointer is 500 KB raw, 60 KB compressed); say we read compressed.
-    private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All })
+    // Campus downloads are compressed when available and never follow a different data entry.
+    private static readonly HttpClient Http = new(new HttpClientHandler
+    {
+        AutomaticDecompression = DecompressionMethods.All,
+        AllowAutoRedirect = false,
+    })
     {
         Timeout = TimeSpan.FromSeconds(30),
         DefaultRequestVersion = HttpVersion.Version20,
         DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
     };
-    private static readonly string Root = Storage.CacheFor("campus");
+    private static readonly string Root = Storage.CacheFor("campus-v5");
+    internal static Uri CampusEntry => new(new Uri(Product.CampusOrigin), "/campus-release-v5.json");
     private static string ActiveRelease => Path.Combine(Root, "release.json");
     private static string BundledRelease => Path.Combine(AppContext.BaseDirectory, "campus.zip");
     public DataRelease Release { get; }
@@ -27,69 +33,59 @@ public sealed class Repository
     private readonly Dictionary<string, Task<byte[]>> loading = new();
     private readonly SemaphoreSlim searchDownloads = new(12);
 
-    private Repository(DataRelease release) { Release = release; }
+    private Repository(DataRelease release) => Release = release;
 
     /** Discovery does not activate a release: the files needed by the selected timetable must be readable first. */
     public static Task<Repository> Open()
     {
-        var kept = ActiveRelease;
-        if (File.Exists(kept))
+        if (File.Exists(ActiveRelease))
         {
-            try {
-                var release = JsonSerializer.Deserialize(File.ReadAllText(kept), FactsJson.Default.DataRelease) ?? throw new InvalidDataException("release manifest");
-                Valid(release);
-                // A release kept by an older StuDev may be in a search format this one does not read: take the latest instead.
-                if (Readable(release)) return Task.FromResult(new Repository(release));
-                File.Delete(kept);
-            } catch (Exception error) when (error is IOException or InvalidDataException or JsonException) {
-                // This cache contains public release routing, never preferences,
-                // tasks or credentials. An obsolete shape is discarded outright.
-                try { File.Delete(kept); } catch (IOException) { }
+            try
+            {
+                var release = ReadRelease(File.ReadAllText(ActiveRelease));
+                if (Valid(release) && (StartupFacts(release).All(HasFact) || Bundled()?.Release.Base == release.Base))
+                    return Task.FromResult(new Repository(release));
             }
+            catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { }
+            // This is only the v5 data receipt, not user settings or schedules.
+            try { File.Delete(ActiveRelease); } catch (IOException) { }
         }
+        return Bundled() is { } bundled ? Task.FromResult(bundled) : Discover();
+    }
+
+    private static readonly Lazy<Repository?> packaged = new(ReadBundle);
+    private static Repository? Bundled() => packaged.Value;
+
+    private static DataRelease ReadRelease(string text)
+        => JsonSerializer.Deserialize(text, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("release manifest");
+
+    private static Repository? ReadBundle()
+    {
         try
         {
             using var archive = ZipFile.OpenRead(BundledRelease);
             using var file = archive.GetEntry("release.json")?.Open() ?? throw new InvalidDataException("bundled release manifest");
             var release = JsonSerializer.Deserialize(file, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("bundled release manifest");
-            Valid(release);
-            if (Readable(release)) return Task.FromResult(new Repository(release));
+            return Valid(release) && StartupFacts(release).All(path => archive.GetEntry(path) is { Length: > 0 })
+                ? new Repository(release) : null;
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { }
-        return Discover();
+        catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { return null; }
     }
+
+    private static string[] StartupFacts(DataRelease release)
+    {
+        var root = release.Base.TrimStart('/');
+        var teaching = $"{root}/teaching/{release.Teaching}";
+        return [$"{root}/calendar.json", $"{teaching}/term.json", $"{teaching}/periods.json", $"{teaching}/classes.json"];
+    }
+
+    private static bool HasFact(string path)
+        => new FileInfo(Path.Combine(Root, path)) is { Exists: true, Length: > 0 };
+
     public static async Task<Repository> Discover()
     {
-        var runtimeFile = Path.Combine(Root, "app.json");
-        static string Entry(string text) {
-            using var json = JsonDocument.Parse(text);
-            var value = json.RootElement.GetProperty("campus_entry").GetString()!;
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var entry) || entry.Scheme != "https" || entry.UserInfo.Length != 0 || entry.Fragment.Length != 0) throw new InvalidDataException("校园数据地址无效。");
-            return entry.AbsoluteUri;
-        }
-        var entry = $"{Product.CampusOrigin}/campus-release.json";
-        try { if (File.Exists(runtimeFile)) entry = Entry(await File.ReadAllTextAsync(runtimeFile)); } catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException) { }
-        var currentEntry = entry;
-        using var campusCancel = new CancellationTokenSource();
-        var pending = ReadEntry(currentEntry, campusCancel.Token);
-        try {
-            using var runtimeCancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(2500));
-            using var runtimeRequest = Get($"{Site}/app-release.json");
-            runtimeRequest.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
-            using var runtimeResponse = await Http.SendAsync(runtimeRequest, runtimeCancel.Token);
-            runtimeResponse.EnsureSuccessStatusCode();
-            var runtimeText = await runtimeResponse.Content.ReadAsStringAsync(runtimeCancel.Token);
-            entry = Entry(runtimeText); Storage.Write(runtimeFile, runtimeText);
-        } catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException) { }
-        if (entry != currentEntry) campusCancel.Cancel();
-        var text = entry == currentEntry ? await pending : await ReadEntry(entry, CancellationToken.None);
-        var release = JsonSerializer.Deserialize(text, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("release manifest");
-        var origin = new Uri(entry);
-        release = release with { Base = new Uri(origin, release.Base).AbsoluteUri,
-            MapBase = new Uri(origin, release.MapBase).AbsoluteUri, KnowledgeBase = new Uri(origin, release.KnowledgeBase).AbsoluteUri,
-            SearchBase = new Uri(origin, release.SearchBase).AbsoluteUri,
-            SearchStableBase = release.SearchStableBase is { } stable ? new Uri(origin, stable).AbsoluteUri : null, TextsBase = new Uri(origin, release.TextsBase).AbsoluteUri };
-        Valid(release);
+        var release = ReadRelease(await ReadEntry(CampusEntry.AbsoluteUri, CancellationToken.None));
+        if (!ValidPaths(release)) throw new InvalidDataException("校园数据入口不完整。");
         if (!Readable(release)) throw new NotSupportedException("校园数据已经更新，这个版本的 StuDev 读不了，请更新到新版本。");
         return new Repository(release);
     }
@@ -103,36 +99,30 @@ public sealed class Repository
         return await response.Content.ReadAsStringAsync(cancellation);
     }
 
-    /** Whether this app's search engine reads the release's bundles; a release it cannot is one only a newer app can use. */
-    /** A release in the encodings this app reads: its search engine's bundle and the buildings' packing. */
-    private static bool Readable(DataRelease release) => release.Formats is { } formats
-        && formats.Search == Kernels.Search.WasmSearchNativeMethods.BundleFormat() && formats.Models == Map.Packing.Format;
+    private static bool Readable(DataRelease release)
+        => release.Formats?.Search == Kernels.Search.WasmSearchNativeMethods.BundleFormat()
+            && StuDev.Map.TwinAssets.DescribedBy(release);
 
-    public void Activate() {
-        Storage.Write(ActiveRelease, JsonSerializer.Serialize(Release, FactsJson.Default.DataRelease));
-        try {
-            foreach (var file in Directory.EnumerateFiles(Root, "release-*.json")) File.Delete(file);
-            foreach (var directory in Directory.EnumerateDirectories(Root).Where(path => Path.GetFileName(path).Contains("__app", StringComparison.Ordinal)))
-                if (Path.GetFullPath(directory).StartsWith(Path.GetFullPath(Root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) Directory.Delete(directory, true);
-        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-    }
+    internal static bool Valid(DataRelease release) => ValidPaths(release) && Readable(release);
 
-    private static void Valid(DataRelease release)
+    private static bool ValidPaths(DataRelease release)
     {
-        if (release.Version is null || !System.Text.RegularExpressions.Regex.IsMatch(release.Version, "^[A-Za-z0-9._-]+$") || !Uri.TryCreate(new Uri(Product.CampusOrigin), release.Base, out var factBase) || factBase.Scheme != "https" || factBase.UserInfo.Length != 0 || factBase.Query.Length != 0 || factBase.Fragment.Length != 0 || factBase.AbsolutePath != $"/data/{release.Version}")
-            throw new InvalidDataException($"unexpected release {release.Version}");
-        var components = new List<(string? Base, string Prefix)> { (release.MapBase, "space"), (release.KnowledgeBase, "knowledge"), (release.SearchBase, "search"), (release.TextsBase, "texts") };
-        if (release.SearchStableBase is { } stable)
-        {
-            if (stable == release.SearchBase) throw new InvalidDataException("校园搜索包地址无效。");
-            components.Add((stable, "search"));
-        }
-        foreach (var (value, prefix) in components)
-            if (value is null || !Uri.TryCreate(new Uri(Product.CampusOrigin), value, out var component) || component.Scheme != "https" || component.UserInfo.Length != 0 || component.Query.Length != 0 || component.Fragment.Length != 0 || !System.Text.RegularExpressions.Regex.IsMatch(component.AbsolutePath, $"^/{prefix}/[A-Za-z0-9._-]+$"))
-                throw new InvalidDataException("校园数据入口不完整。");
+        static bool Token(string? value) => value is not null && Regex.IsMatch(value, @"\A[A-Za-z0-9][A-Za-z0-9._-]*\z");
+        static bool V5Path(string? value, string directory) => value is not null
+            && Regex.IsMatch(value, $@"\A/{directory}/v5-[A-Za-z0-9._-]+\z");
+        return release.Version is not null && Regex.IsMatch(release.Version, @"\Av5-[A-Za-z0-9._-]+\z")
+            && release.Base == $"/data/{release.Version}" && Token(release.Teaching)
+            && (release.Exams is null || Token(release.Exams)) && (release.Labs is null || Token(release.Labs))
+            && V5Path(release.MapBase, "space") && V5Path(release.KnowledgeBase, "knowledge")
+            && V5Path(release.SearchBase, "search") && V5Path(release.TextsBase, "texts")
+            && (release.SearchStableBase is null || release.SearchStableBase != release.SearchBase
+                && V5Path(release.SearchStableBase, "search"));
     }
 
-    private static readonly string MediaRoot = Storage.CacheFor("knowledge-media");
+    public void Activate()
+        => Storage.Write(ActiveRelease, JsonSerializer.Serialize(Release, FactsJson.Default.DataRelease));
+
+    private static string MediaRoot => Path.Combine(Root, "media");
 
     /** A knowledge picture, named by its full address on one of the hosts the knowledge release lists; kept on disk. */
     public static async Task<byte[]?> Media(string address, IReadOnlyList<string>? hosts)
@@ -163,10 +153,12 @@ public sealed class Repository
 
     private string LocalPath(string path)
     {
-        if (path.Length == 0 || Path.IsPathRooted(path) || path.Contains('\\') || path.Split('/').Any(part => part is "" or "." or ".."))
+        if (path.Length == 0 || Path.IsPathRooted(path) || path.Contains('\\')
+            || path.Split('/').Any(part => part.Length == 0 || part.EndsWith('.') || part.EndsWith(' ')
+                || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
             throw new ArgumentException($"bad release path {path}");
         var (component, relative) = Component(path);
-        return Path.Combine(Root, new Uri(new Uri(Product.CampusOrigin), component).AbsolutePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar), relative.Replace('/', Path.DirectorySeparatorChar));
+        return Path.Combine(Root, component.TrimStart('/').Replace('/', Path.DirectorySeparatorChar), relative.Replace('/', Path.DirectorySeparatorChar));
     }
 
     private (string Base, string Relative) Component(string path) => path.Split('/', 2) is [var head, var tail] ? head switch
@@ -175,7 +167,7 @@ public sealed class Repository
         "search" => (Release.SearchBase, tail), "search-base" => (Release.SearchStableBase ?? throw new InvalidDataException("校园搜索底座未发布。"), tail), "texts" => (Release.TextsBase, tail),
         _ => (Release.Base, path),
     } : (Release.Base, path);
-    private string Address(string path) { var (component, relative) = Component(path); return new Uri(new Uri(Product.CampusOrigin), component).AbsoluteUri.TrimEnd('/') + "/" + string.Join('/', relative.Split('/').Select(Uri.EscapeDataString)); }
+    private string Address(string path) { var (component, relative) = Component(path); return new Uri(CampusEntry, component + "/" + string.Join('/', relative.Split('/').Select(Uri.EscapeDataString))).AbsoluteUri; }
     private static HttpRequestMessage Get(string url) => new(HttpMethod.Get, url)
     {
         Version = Http.DefaultRequestVersion,
@@ -195,7 +187,8 @@ public sealed class Repository
         var file = LocalPath(path);
         if (File.Exists(file)) return await File.ReadAllBytesAsync(file);
         // The package holds immutable startup facts under the same versioned paths as the download cache.
-        if (path.EndsWith(".json", StringComparison.Ordinal) && await BundledBytes(file) is { } bundled)
+        if ((path.EndsWith(".json", StringComparison.Ordinal) || path == $"space/{Product.Campus}/twin/twin.pack")
+            && await BundledBytes(file) is { } bundled)
             return bundled;
         var url = Address(path);
         byte[] bytes;
@@ -211,7 +204,7 @@ public sealed class Repository
 
     private static async Task<byte[]?> BundledBytes(string file, CancellationToken cancel = default)
     {
-        if (!File.Exists(BundledRelease)) return null;
+        if (Bundled() is null || !File.Exists(BundledRelease)) return null;
         using var archive = ZipFile.OpenRead(BundledRelease);
         var entry = archive.GetEntry(Path.GetRelativePath(Root, file).Replace('\\', '/'));
         if (entry is null) return null;
@@ -227,7 +220,7 @@ public sealed class Repository
         if (Pack(pack)) return $"search/{pack}";
         if (Release.SearchStableBase is { } stable)
         {
-            var name = new Uri(new Uri(Product.CampusOrigin), stable).Segments[^1];
+            var name = stable[(stable.LastIndexOf('/') + 1)..];
             var prefix = $"../{name}/";
             if (pack.StartsWith(prefix, StringComparison.Ordinal) && Pack(pack[prefix.Length..]))
                 return "search-base/" + pack[prefix.Length..];

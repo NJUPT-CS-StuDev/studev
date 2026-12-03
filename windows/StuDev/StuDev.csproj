@@ -35,10 +35,6 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.6.4" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2526" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
-    <!-- The map: MapLibre Native through its official .NET binding, drawn with Vulkan and shown through Direct3D 11. -->
-    <PackageReference Include="Maplibre.NativeFfi" Version="0.202611.0" />
-    <PackageReference Include="Maplibre.NativeFfi.Runtime.Vulkan" Version="0.202611.0" />
-    <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
     <!-- Installed per user and kept up to date by Velopack, from the site's download store. -->
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
@@ -53,10 +49,10 @@
     <Content Include="..\..\public\assets\hicancan-avatar.png" Link="Assets\hicancan-avatar.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\StuDev.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Map\Shaders\ModelsVertex.cso" LogicalName="StuDev.Map.Shaders.ModelsVertex.cso" />
-    <EmbeddedResource Include="Map\Shaders\ModelsPixel.cso" LogicalName="StuDev.Map.Shaders.ModelsPixel.cso" />
-  </ItemGroup>
+  <Target Name="RequireTwinview" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/../kernels/twinview_native.dll')"
+           Text="Build the Windows kernels before building StuDev (windows/kernels.ps1)." />
+  </Target>
   <Target Name="BundleCampus" BeforeTargets="AssignTargetPaths">
     <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)\..\campus.ps1&quot; &quot;$(IntermediateOutputPath)campus.zip&quot;" />
     <ItemGroup>

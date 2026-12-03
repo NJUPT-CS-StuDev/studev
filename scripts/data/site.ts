@@ -58,7 +58,7 @@ export async function prepareSite(destination: string, release?: CampusRelease, 
     const snapshot = release ?? await (await import('../../src/pwa/release.ts')).offlineRelease();
     const paths = v5Inventory(snapshot);
     const publicRoot = join(root, 'public');
-    await verifyVersionedTwin(publicRoot, snapshot.twin!);
+    await verifyVersionedTwin(publicRoot, snapshot.twin);
     await verifyGraphFiles(publicRoot, snapshot);
     await mkdir(resolve(destination), { recursive: true });
     const out = await realpath(resolve(destination));
