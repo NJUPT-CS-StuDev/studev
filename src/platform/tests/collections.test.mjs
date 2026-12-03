@@ -49,7 +49,10 @@ async function collectionsFixture() {
     if (body !== undefined) headers.set('content-type', 'application/json');
     const request = new Request(ORIGIN + ROOT + path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     try {
-      const result = await svc.handle({ request, env }, new URL(request.url).pathname);
+      // Background work settles before the test looks, as it would before anyone else's next request.
+      const background = [];
+      const result = await svc.handle({ request, env, waitUntil: (job) => background.push(job) }, new URL(request.url).pathname);
+      await Promise.all(background);
       if (!result) return { status: 404 };
       const data = result.headers.get('content-type').includes('json') ? await result.json() : Buffer.from(await result.arrayBuffer()).toString('utf8');
       return { status: result.status, data };
@@ -545,16 +548,20 @@ test('a collection names the same verified attachment on the student receipt and
   assert.equal((await f.call(`/submissions/${id}`, { user: 'alice' })).data.submission.files[0].name, original);
 });
 
-test('an attachment copy with changed bytes and an ambiguous commit retain distinct safety guarantees', async () => {
+test('an archived copy is verified itself, and an ambiguous commit keeps its candidate', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, attachment] } });
   const result = await f.submit(item, 'alice', { answers: { note: '安全' }, files: [{ fieldId: 'upload', name: '材料.txt', size: 7, type: 'text/plain' }] });
   const upload = f.gateway.uploads.at(-1);
   f.gateway.upload(upload, 'fixture');
+  // Bytes replaced while the copy runs are what gets archived; the record is bound to the archived copy's ETag.
   const originalCopy = f.gateway.copy;
   f.gateway.copy = async (...args) => { f.gateway.upload(upload, 'changed'); await originalCopy(...args); };
-  assert.equal((await f.complete(result.data)).data.error, 'UPLOAD_CHANGED');
+  f.gateway.head = ((head) => async (key) => key.includes('/final/') && f.gateway.failFinal ? { ...await head(key), size: 1 } : head(key))(f.gateway.head);
+  f.gateway.failFinal = true;
+  assert.equal((await f.complete(result.data)).data.error, 'UPLOAD_MISMATCH');
   assert.equal([...f.gateway.objects.keys()].filter((key) => key.includes('/final/')).length, 0);
+  f.gateway.failFinal = false;
   f.gateway.copy = originalCopy;
   const originalSet = f.store.setJSON;
   f.store.setJSON = async (key, ...args) => {
@@ -565,6 +572,10 @@ test('an attachment copy with changed bytes and an ambiguous commit retain disti
   assert.equal([...f.gateway.objects.keys()].filter((key) => key.includes('/final/')).length, 1);
   f.store.setJSON = originalSet;
   assert.equal((await f.complete(result.data)).status, 200);
+  const saved = await f.repo.get(revisionKey(collectionKeys.submission(item.id, item.rounds[0].id, result.data.submission.id), 1));
+  const [archived] = [...f.gateway.objects].filter(([key]) => key.includes('/final/'));
+  assert.equal(saved.files[0].objectKey, archived[0]);
+  assert.equal(saved.files[0].etag, archived[1].etag);
 });
 
 test('a first upload and its completion reuse quota revisions and preserve one durable cleanup task', async () => {
@@ -657,43 +668,16 @@ test('a stable attempt resends the same reservation while cancelled or expired u
   assert.equal(count.records, 1);
 });
 
-test('attachment confirmation overlaps independent copies and removes them if another attachment fails validation', { timeout: 5_000 }, async () => {
+test('a missing attachment fails the confirmation, removes the copies made and leaves no index entry', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, { ...attachment, maxFiles: 2 }] } });
   const staged = await f.submit(item, 'alice', {
     answers: { note: '内容' },
     files: ['甲.txt', '乙.txt'].map(name => ({ fieldId: 'upload', name, type: 'text/plain', size: 3 })),
   });
-  const [first, absent] = f.gateway.uploads;
+  const [first] = f.gateway.uploads;
   f.gateway.upload(first, 'one');
-  let startCopy, releaseCopy, verifyMissing, releaseMissing;
-  const copying = new Promise(resolve => { startCopy = resolve; });
-  const readyToCopy = new Promise(resolve => { releaseCopy = resolve; });
-  const missingChecked = new Promise(resolve => { verifyMissing = resolve; });
-  const readyToCheckMissing = new Promise(resolve => { releaseMissing = resolve; });
-  const { head, copy } = f.gateway;
-  f.gateway.head = async key => {
-    if (key !== absent.objectKey) return head(key);
-    await readyToCheckMissing;
-    const result = await head(key);
-    verifyMissing();
-    return result;
-  };
-  f.gateway.copy = async (...args) => {
-    startCopy();
-    await readyToCopy;
-    return copy(...args);
-  };
-  const confirming = f.complete(staged.data);
-  try {
-    await copying;
-    releaseMissing();
-    await missingChecked;
-  } finally {
-    releaseMissing();
-    releaseCopy();
-  }
-  assert.equal((await confirming).data.error, 'UPLOAD_MISMATCH');
+  assert.equal((await f.complete(staged.data)).data.error, 'UPLOAD_MISMATCH');
   assert.equal(await f.repo.get(collectionKeys.locator(staged.data.submission.id)), null);
   assert.equal(f.gateway.objects.size, 1);
   assert.equal(f.gateway.objects.has(first.objectKey), true);

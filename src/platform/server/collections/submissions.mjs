@@ -23,6 +23,12 @@ function oscaConfig(env) {
     secretAccessKey: env.OSCA_SECRET_ACCESS_KEY, region: env.OSCA_REGION || 'us-east-1', prefix };
 }
 
+// Work a response does not wait for. A platform that offers waitUntil keeps the function alive for it; elsewhere it
+// runs while the instance does, and what it leaves undone is picked up by the durable records it works from.
+function detach(context, job) {
+  if (typeof context.waitUntil === 'function') context.waitUntil(job);
+}
+
 function matchingObject(head, file) {
   return head && head.size === file.size && head.contentType === file.type && strongETag(head.etag);
 }
@@ -80,7 +86,8 @@ export function canEditSubmission(record, item, round, actor, now) {
 
 async function replacement(repo, item, round, sid, permitted) {
   const key = keys.replacement(item.id, round.id, sid);
-  const read = async ({ id }) => ({ id, previous: await repo.latest(keys.submission(item.id, round.id, id)) });
+  // A submission seldom passes three revisions, so those are read at once rather than listed.
+  const read = async ({ id }) => ({ id, previous: await repo.latest(keys.submission(item.id, round.id, id), 8, 0, 3) });
   const existing = await repo.get(key);
   if (existing) return read(existing);
   await permitted;
@@ -161,36 +168,38 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
       if (request.payloadDigest !== digest) fail(409, 'ATTEMPT_CHANGED', '此次提交的内容已改变，请重新提交。');
       return offer(context, receiptId, request, item, round);
     };
-    const earlier = await repo.get(requestKey);
-    if (earlier) return resume(earlier);
-    if (!roundAcceptsSubmissions(item, round, receivedAt)) fail(409, 'COLLECTION_CLOSED', '本轮当前不接受提交。');
-    const submittedAt = new Date(receivedAt).toISOString();
+    if (!roundAcceptsSubmissions(item, round, receivedAt)) {
+      const earlier = await repo.get(requestKey);
+      if (earlier) return resume(earlier);
+      fail(409, 'COLLECTION_CLOSED', '本轮当前不接受提交。');
+    }
     const answers = answersInput(body.answers, round.fields);
+    const quota = roundQuota(repo, item.id, round.id, now);
     const stable = round.submissionMode === 'replace';
+    // Every read that does not depend on another starts at once: the retry check, the rate ticket, the student's
+    // standing submission and the round's quota. The reservation then needs one write.
+    const earlier = repo.get(requestKey);
     const permitted = measure('rate', () => repo.throttle('collection-submit', actor.id, 15));
-    const [{ id, previous: existing }] = await Promise.all([
-      stable ? replacement(repo, item, round, sid, permitted) : { id: receiptId, previous: null },
-      permitted,
-    ]);
+    const standing = stable ? replacement(repo, item, round, sid, permitted) : { id: receiptId, previous: null };
+    const snapshot = quota.read();
+    for (const pending of [permitted, standing, snapshot]) Promise.resolve(pending).catch(() => {});
+    const retried = await earlier;
+    if (retried) return resume(retried);
+    const [{ id, previous: existing }] = await Promise.all([standing, permitted]);
     if (existing && !ownsSubmission(existing, actor)) fail(409, 'IDENTITY_CHANGED', '此学号的既有提交需要管理员核对。');
     const kept = attachmentSelection(body, existing);
     const inputs = fileInput(body.files || [], round.fields, kept, round.maxTotalFileBytes);
     const configuration = inputs.length ? oscaConfig(env) : null;
     const issuedAt = iso();
-    const quota = roundQuota(repo, item.id, round.id, now);
-    const { entry, state: reservation } = await measure('upload-reserve', () => quota.reserve({
+    const { entry, state: reservation } = await measure('upload-reserve', async () => quota.reserve({
       id: receiptId, submissionId: id, studentId: sid, expectedRevision: existing?.revision ?? 0,
       expiresAt: now() + (inputs.length ? uploadSeconds * 1000 + confirmationMillis : 60_000), phase: 'pending',
-    }, round));
-    // Any request allowed past this point has a reservation visible to draft deletion.
-    const current = await measure('definition-check', () => repo.latest(keys.definition(item.id)));
-    if (current?.revision !== item.revision) await quota.cancel(receiptId);
-    if (current?.status !== 'published') fail(409, 'COLLECTION_CLOSED', '本轮当前不接受提交。');
-    if (current.revision !== item.revision) fail(409, 'REVISION_CONFLICT', '收集已更新，请刷新后重试。');
+    }, round, await snapshot));
     const record = {
       id, itemId: item.id, roundId: round.id, userId: actor.id, studentId: sid,
       studentName: actor.realName || actor.nickname || sid, answers, fields: round.fields,
-      status: 'uploading', createdAt: existing?.createdAt || submittedAt, submittedAt, updatedAt: issuedAt, files: kept,
+      status: 'uploading', createdAt: existing?.createdAt || new Date(receivedAt).toISOString(),
+      submittedAt: new Date(receivedAt).toISOString(), updatedAt: issuedAt, files: kept,
       allowEdit: round.allowEdit, requireReview: round.requireReview, deadline: round.deadline,
       late: deadlineReached(round.deadline, receivedAt),
     };
@@ -199,17 +208,29 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     const receipt = {
       expiresAt: inputs.length ? entry.expiresAt - confirmationMillis : entry.expiresAt,
       record, pending, objectPrefix, expectedRevision: entry.expectedRevision, payloadDigest: digest,
+      // A saved revision by this account already put the submission in the index.
+      indexed: existing?.userId === actor.id,
       discarded: existing?.files.filter((file) => !kept.some((saved) => saved.id === file.id))
         .map(({ id, objectKey }) => ({ id, objectKey })) || [],
     };
-    try { await measure('receipt-write', () => repo.putNew(requestKey, receipt)); }
-    catch (error) {
+    // The reservation is visible to draft deletion before the definition is checked again. The receipt and the upload
+    // grant are written alongside that check; a direct text save commits only after both have landed.
+    const definition = measure('definition-check', () => repo.latest(keys.definition(item.id), 8, item.revision));
+    const written = measure('receipt-write', () => repo.putNew(requestKey, receipt)).then(() => null, async (error) => {
       if (!isConflict(error)) throw error;
       const winner = await repo.get(requestKey);
       if (!winner) throw error;
-      return resume(winner);
-    }
-    return offer(context, receiptId, receipt, item, round, reservation);
+      return winner;
+    });
+    const offered = pending.length ? offer(context, receiptId, receipt, item, round, reservation) : null;
+    offered?.catch(() => {});
+    const current = await definition;
+    if (current?.revision !== item.revision) await quota.cancel(receiptId);
+    if (current?.status !== 'published') fail(409, 'COLLECTION_CLOSED', '本轮当前不接受提交。');
+    if (current.revision !== item.revision) fail(409, 'REVISION_CONFLICT', '收集已更新，请刷新后重试。');
+    const winner = await written;
+    if (winner) return resume(winner);
+    return offered ?? offer(context, receiptId, receipt, item, round, reservation);
   }
 
   async function ticket(context, id) {
@@ -277,37 +298,30 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
         else await repo.put(key, { ...task, cleaned: true });
       });
     }
-    // The durable task stays available for the next sweep if storage is slow.
-    // Cleanup must not hold an authorization, a committed receipt or a board open.
-    const background = typeof context.waitUntil === 'function';
+    // Cleanup never holds a response: its durable task stays for the next sweep if this run is cut short or storage is
+    // slow, and every deletion is decided from facts that cannot change back (a receipt that stopped being active never
+    // becomes active again; a committed revision never changes).
     let timer;
-    const budget = new Promise((resolve) => {
-      timer = setTimeout(() => { controller.abort(); resolve(); }, background ? 8000 : 1200);
-    });
-    const job = measure(settled ? 'cleanup-current' : 'cleanup-previous', () => Promise.race([run(), budget]))
-      .catch(() => {}).finally(() => clearTimeout(timer));
-    if (background) context.waitUntil(job);
-    else await job;
+    const budget = new Promise((resolve) => { timer = setTimeout(() => { controller.abort(); resolve(); }, 8000); });
+    const job = Promise.race([run(), budget]).catch(() => {}).finally(() => clearTimeout(timer));
+    detach(context, job);
+    return job;
   }
 
   async function commit(context, id, receipt, { enforceRate = false, reservation } = {}) {
     const { record, pending, objectPrefix, expectedRevision } = receipt;
     const target = submissionKey(receipt);
     const quota = roundQuota(repo, record.itemId, record.roundId, now);
-    let sweep;
-    function sweepOlderUploads() {
-      if (enforceRate) sweep ??= cleanupLater(context, record.itemId, record.roundId, undefined, id);
-      return sweep;
-    }
-    async function finish(value, snapshot) {
-      await Promise.all([
-        measure('quota', () => quota.saved(id, snapshot)).catch(() => {}),
-        pending.length || receipt.discarded.length
-          ? cleanupLater(context, record.itemId, record.roundId, { id, winner: value }) : null,
-        sweepOlderUploads(),
-      ]);
+    // What follows a saved revision is bookkeeping that later requests also reconcile: the quota entry (a saving entry
+    // with a committed record is settled by the next prune), this receipt's staging and older abandoned uploads.
+    function finish(value, snapshot) {
+      detach(context, quota.saved(id, snapshot).catch(() => {}));
+      if (pending.length || receipt.discarded.length) cleanupLater(context, record.itemId, record.roundId, { id, winner: value });
+      if (enforceRate) cleanupLater(context, record.itemId, record.roundId, undefined, id);
       return value;
     }
+    const rate = enforceRate ? measure('rate', () => repo.throttle('collection-complete', record.userId, 60)) : null;
+    rate?.catch(() => {});
     const [current, quotaState] = reservation ? [null, reservation] :
       await measure('prepare', () => Promise.all([repo.get(target), quota.read()]));
     if (current?.receiptId === id) return finish(current, quotaState);
@@ -321,10 +335,7 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
       if (winner?.receiptId === id) return finish(winner, quotaState);
       fail(410, 'SUBMISSION_EXPIRED', '本次提交已取消或过期。');
     }
-    if (enforceRate) await measure('rate', () => repo.throttle('collection-complete', record.userId, 60));
-    // Recover earlier uploads alongside this confirmation's object checks.
-    // Its own staging objects stay outside the sweep until settlement.
-    sweepOlderUploads();
+    await rate;
     // An upload token was issued only after its durable cleanup task existed.
     // A direct text save can still be replacing files from an earlier receipt.
     if (!pending.length) await queueCleanup(id, receipt);
@@ -332,27 +343,25 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     const candidates = [];
     let disposable = true;
     try {
-      const publishIndex = () => measure('publish-index', () => locateSubmission(repo, record)).catch(error => ({ error }));
-      let index = pending.length ? undefined : publishIndex();
-      let checked = 0;
+      // OSCA ignores copy-source conditions, so the archived copy itself is what gets verified: it must exist with the
+      // declared size and type, and its strong ETag is what the record keeps and every download is bound to.
       const copies = await mapConcurrent(pending, 5, async ({ extension, ...file }) => {
-        const head = await measure('staging-head', () => storage.head(file.objectKey));
-        if (!matchingObject(head, file)) fail(409, 'UPLOAD_MISMATCH', '附件尚未就绪，或内容与声明不一致。');
-        if (++checked === pending.length) index = publishIndex();
         const final = objectPrefix + 'final/' + id + '/' + file.id + '/' + randomUUID();
         candidates.push(final);
-        await measure('copy', () => storage.copy(file.objectKey, final, head.etag));
+        await measure('copy', () => storage.copy(file.objectKey, final)).catch((error) => {
+          if (error.status === 404) fail(409, 'UPLOAD_MISMATCH', '附件尚未就绪，或内容与声明不一致。');
+          throw error;
+        });
         const archived = await measure('final-head', () => storage.head(final));
-        if (!matchingObject(archived, file) || archived.etag !== head.etag) fail(409, 'UPLOAD_CHANGED', '附件在确认期间发生变化。');
-        return { ...file, objectKey: final, etag: head.etag };
-      }).finally(async () => {
-        // Started copies and the index write must settle before candidates can
-        // be removed or the authoritative submission revision is published.
-        await index;
+        if (!matchingObject(archived, file)) fail(409, 'UPLOAD_MISMATCH', '附件尚未就绪，或内容与声明不一致。');
+        return { ...file, objectKey: final, etag: archived.etag };
       });
-      const failedIndex = await index;
-      if (failedIndex) throw failedIndex.error;
-      const saving = await measure('reserve', () => quota.authoriseSave(id, quotaState));
+      // The index entry precedes the authoritative revision, so a saved submission is always reachable; it is written
+      // only for verified uploads and only once per account, alongside the saving mark.
+      const [saving] = await Promise.all([
+        measure('reserve', () => quota.authoriseSave(id, quotaState)),
+        receipt.indexed ? null : measure('publish-index', () => locateSubmission(repo, record)),
+      ]);
       const value = { ...record, receiptId: id, files: [...record.files, ...copies], late: submissionWasLate(record),
         status: submissionStatus(record), updatedAt: iso(),
       };
@@ -362,7 +371,7 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
       // The receipt captures the verified predecessor and quota admits one
       // potential writer. The conditional next revision also settles retries.
       const committed = await measure('write', () => repo.putNew(target, { ...value, revision: expectedRevision + 1 }));
-      return await finish(committed, saving);
+      return finish(committed, saving);
     } catch (error) {
       // Another confirmation can finish and remove staging while this one is
       // still reading it. A matching committed receipt settles both requests.
@@ -373,14 +382,14 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
       const winner = await repo.get(target);
       if (winner) disposable = !winner.files.some((file) => candidates.includes(file.objectKey));
       if (winner?.receiptId !== id) throw error;
-      return await finish(winner);
+      return finish(winner);
     } finally {
       if (disposable && candidates.length) {
-        const attempts = await Promise.allSettled(candidates.map((path) => storage.delete(path, timeoutSignal(1200))));
-        const failed = candidates.filter((_, index) => attempts[index].status === 'rejected');
-        if (failed.length) await queueCandidates(id, receipt, failed).catch(() => {});
+        detach(context, Promise.allSettled(candidates.map((path) => storage.delete(path, timeoutSignal(8000)))).then(async (attempts) => {
+          const failed = candidates.filter((_, index) => attempts[index].status === 'rejected');
+          if (failed.length) await queueCandidates(id, receipt, failed).catch(() => {});
+        }));
       }
-      await sweep;
     }
   }
 
@@ -403,10 +412,8 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
       current = await repo.get(target);
       if (current?.receiptId === id) fail(409, 'SUBMISSION_COMMITTED', '这次提交已经保存。');
     }
-    await Promise.all([
-      cleanupLater(context, itemId, roundId, { id, winner: current }),
-      cleanupLater(context, itemId, roundId, undefined, id),
-    ]);
+    cleanupLater(context, itemId, roundId, { id, winner: current });
+    cleanupLater(context, itemId, roundId, undefined, id);
     return { cancelled: true };
   }
 
