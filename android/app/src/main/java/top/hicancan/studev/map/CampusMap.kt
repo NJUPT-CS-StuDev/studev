@@ -1,215 +1,169 @@
 package top.hicancan.studev.map
 
-import android.annotation.SuppressLint
-import android.graphics.RectF
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.viewinterop.AndroidView
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.gestures.MoveGestureDetector
-import org.maplibre.android.location.LocationComponentActivationOptions
-import org.maplibre.android.location.LocationComponentOptions
-import org.maplibre.android.location.OnCameraTrackingChangedListener
-import org.maplibre.android.location.engine.LocationEngineRequest
-import org.maplibre.android.location.modes.CameraMode
-import org.maplibre.android.location.modes.RenderMode
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.Style
-import top.hicancan.studev.location.LocationStatus
-import top.hicancan.studev.location.PlatformLocationEngine
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.serialization.json.*
 import top.hicancan.studev.app.Tokens
+import top.hicancan.studev.location.CampusLocation
+import top.hicancan.studev.location.LocationStatus
+import top.hicancan.studev.navigation.NavFix
 import top.hicancan.studev.navigation.PlannerState
+import top.hicancan.studev.navigation.TripPhase
+import twinview.TwinRenderer
 
 internal enum class FollowMode { None, Follow, Heading }
+
 internal class CampusMapController(initial3d: Boolean = false, initialFollow: FollowMode = FollowMode.None) {
-    internal var map: MapLibreMap? = null
-    var follow by mutableStateOf(initialFollow)
-        private set
+    internal var surface by mutableStateOf<CampusSurfaceView?>(null)
+    var follow by mutableStateOf(initialFollow); private set
     var threeD by mutableStateOf(initial3d)
-    var bearing by mutableDoubleStateOf(0.0)
-        internal set
+    val bearing get() = pose.bearing
     var navigationFollowing by mutableStateOf(true)
     var plannerTop by mutableIntStateOf(0)
     var plannerBottom by mutableIntStateOf(0)
-    internal var routeGeneration = 0
-    internal var routeSourceIds = emptyList<String>()
+    internal var pose by mutableStateOf(MapPose(listOf(0.0,0.0)))
+    internal var projected by mutableStateOf<Map<String, ScreenAnchor>>(emptyMap())
+    internal var roomHeight by mutableStateOf<Double?>(null)
+    internal var location by mutableStateOf<NavFix?>(null)
+    internal var routeEndpoints by mutableStateOf<List<Pair<List<Double>,String>>>(emptyList())
+    internal var routePoints by mutableStateOf<List<List<List<Double>>>>(emptyList())
     internal var routeSnapshot: List<Any?>? = null
-    internal var routeStyle: Style? = null
-    private var centering = false
-    private var cameraCommand = 0
-    internal fun trackingChanged(mode: Int) {
-        if (centering) return
-        follow = when (mode) { CameraMode.TRACKING -> FollowMode.Follow; CameraMode.TRACKING_COMPASS -> FollowMode.Heading; else -> FollowMode.None }
-    }
-    fun stopFollow() { follow = FollowMode.None; applyFollow() }
+    private var labels = emptyMap<String, MapAnchor>()
+    private var overlays = emptyMap<String, MapAnchor>()
+
+    fun stopFollow() { follow = FollowMode.None }
     fun cycleFollow() {
         follow = when (follow) { FollowMode.None -> FollowMode.Follow; FollowMode.Follow -> FollowMode.Heading; FollowMode.Heading -> FollowMode.None }
-        applyFollow()
+        if (follow != FollowMode.None) applyFollow()
     }
-    @SuppressLint("MissingPermission")
+
     internal fun applyFollow() {
-        val component = map?.locationComponent ?: return
-        if (!component.isLocationComponentActivated || !component.isLocationComponentEnabled) return
-        val desired = when (follow) {
-            FollowMode.None -> CameraMode.NONE
-            FollowMode.Follow -> CameraMode.TRACKING
-            FollowMode.Heading -> CameraMode.TRACKING_COMPASS
-        }
-        val ready = map ?: return
-        val command = ++cameraCommand
-        val fix = component.lastKnownLocation
-        if (desired == CameraMode.NONE || fix == null) {
-            centering = false
-            ready.cancelTransitions()
-            component.setCameraMode(desired)
-            return
-        }
-        // Own initial centering: switching MapLibre tracking modes during its
-        // transition can leave the camera between the old center and the fix.
-        // Native follow takes over only once our cancellable animation settles.
-        centering = true
-        component.cameraMode = CameraMode.NONE
-        ready.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(ready.cameraPosition)
-            .target(LatLng(fix.latitude, fix.longitude))
-            .tilt(if (threeD) 55.0 else 0.0)
-            .padding(0.0, 0.0, 0.0, 0.0).build()),
-            Tokens.Motion.camera, object : MapLibreMap.CancelableCallback {
-                override fun onFinish() {
-                    if (command != cameraCommand) return
-                    centering = false
-                    component.setCameraMode(desired, 1L, null, null, if (threeD) 55.0 else 0.0, null)
-                }
-                override fun onCancel() {
-                    if (command != cameraCommand) return
-                    centering = false
-                    follow = FollowMode.None
-                }
+        val fix = location ?: return
+        if (follow == FollowMode.None) return
+        move(listOf(fix.longitude, fix.latitude), bearing = fix.heading?.takeIf { follow == FollowMode.Heading },
+            pitch = if (threeD) 55.0 else 0.0, padding = Insets(), duration = Tokens.Motion.camera.toDouble())
+    }
+
+    internal fun update(action: (TwinRenderer) -> Unit) { surface?.update(action) }
+
+    internal fun watchLabels(next: Map<String, MapAnchor>) {
+        if (labels != next) { labels = next; refreshAnchors() }
+    }
+    internal fun watchOverlays(next: Map<String, MapAnchor>) {
+        if (overlays != next) { overlays = next; refreshAnchors() }
+    }
+    private fun refreshAnchors() { surface?.watch(labels + overlays) }
+
+    internal fun attach(view: CampusSurfaceView) {
+        if (surface !== view) { surface = view; routeSnapshot = null }
+        refreshAnchors()
+    }
+
+    internal fun move(at: List<Double>? = null, zoom: Double? = null, bearing: Double? = null,
+        pitch: Double? = null, padding: Insets? = null, duration: Double = 0.0) {
+        val json = buildJsonObject {
+            at?.let { put("center", buildJsonArray { it.forEach { coordinate -> add(JsonPrimitive(coordinate)) } }) }
+            zoom?.let { put("zoom", it) }; bearing?.let { put("bearing", it) }; pitch?.let { put("pitch", it) }
+            padding?.let { put("padding", mapJson.encodeToJsonElement(Insets.serializer(), it)) }
+        }.toString()
+        update { it.adjust(json, duration, 1.42, false) }
+    }
+
+    internal fun fit(bounds: Box2, padding: Insets, bearing: Double, pitch: Double,
+        minZoom: Double?, maxZoom: Double?, duration: Double = 0.0) {
+        val json = buildJsonObject {
+            put("bounds", buildJsonArray {
+                add(buildJsonArray { add(JsonPrimitive(bounds.west)); add(JsonPrimitive(bounds.south)) })
+                add(buildJsonArray { add(JsonPrimitive(bounds.east)); add(JsonPrimitive(bounds.north)) })
             })
+            put("options", buildJsonObject {
+                put("padding", mapJson.encodeToJsonElement(Insets.serializer(),padding))
+                put("bearing",bearing); put("pitch",pitch); maxZoom?.let { put("maxZoom",it) }
+            })
+            minZoom?.let { put("minZoom",it) }
+        }.toString()
+        update { it.fit(json, duration) }
     }
 }
 
-@SuppressLint("MissingPermission")
 @Composable
 internal fun CampusMap(
     controller: CampusMapController,
-    styleJson: String,
-    /** Where the camera opens when nothing was restored. */
-    opening: LatLng,
+    source: SurfaceSource,
     dark: Boolean,
     locationGranted: Boolean,
     onLocationStatus: (LocationStatus) -> Unit,
-    onReady: (MapLibreMap, Style) -> Unit,
-    onTap: (android.graphics.PointF) -> Boolean,
-    /** A long press on the map, where nothing else takes it: marking an activity there. */
-    onLongPress: (LatLng) -> Unit,
-    onCamera: () -> Unit,
+    onReady: () -> Unit,
+    onTap: (MapHit?) -> Unit,
+    onLongPress: (MapPoint) -> Unit,
+    onFailure: (Throwable) -> Unit,
     routeState: PlannerState,
     onRoute: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    val holder = rememberMapViewLifecycle()
-    val statusCallback by rememberUpdatedState(onLocationStatus)
-    val readyCallback by rememberUpdatedState(onReady)
-    val tapCallback by rememberUpdatedState(onTap)
-    val longPressCallback by rememberUpdatedState(onLongPress)
-    val cameraCallback by rememberUpdatedState(onCamera)
-    val currentRoute by rememberUpdatedState(routeState)
-    val routeCallback by rememberUpdatedState(onRoute)
-    val engine = remember(context) { PlatformLocationEngine(context.applicationContext) { statusCallback(it) } }
-    val trackingListener = remember(controller) { object : OnCameraTrackingChangedListener {
-        override fun onCameraTrackingChanged(currentMode: Int) { controller.trackingChanged(currentMode) }
-        override fun onCameraTrackingDismissed() = Unit
-    } }
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var loadedStyle by remember { mutableStateOf<Style?>(null) }
-    val brand = if (dark) Tokens.Color.Dark.brand else Tokens.Color.Light.brand
-    DisposableEffect(holder, controller) {
-        holder.view.getMapAsync { ready ->
-            if (!holder.destroyed) {
-                map = ready; controller.map = ready
-                if (!holder.isRestored) ready.cameraPosition = CameraPosition.Builder()
-                    .target(opening).zoom(15.75).tilt(52.0).bearing(-24.0).build()
-                ready.setMinZoomPreference(13.5); ready.setMaxZoomPreference(21.0)
-                ready.uiSettings.isAttributionEnabled = false; ready.uiSettings.isLogoEnabled = false; ready.uiSettings.isCompassEnabled = false
-                ready.addOnCameraMoveListener { controller.bearing = ready.cameraPosition.bearing; cameraCallback() }
-                ready.addOnCameraIdleListener { cameraCallback() }
-                ready.addOnMoveListener(object : MapLibreMap.OnMoveListener {
-                    override fun onMoveBegin(detector: MoveGestureDetector) {
-                        controller.navigationFollowing = false
-                        controller.stopFollow()
-                    }
-                    override fun onMove(detector: MoveGestureDetector) = Unit
-                    override fun onMoveEnd(detector: MoveGestureDetector) = Unit
-                })
-                ready.addOnMapClickListener { coordinate ->
-                    if (loadedStyle == null || holder.destroyed) return@addOnMapClickListener false
-                    val point = ready.projection.toScreenLocation(coordinate)
-                    if (currentRoute.open) {
-                        val radius = 12 * density
-                        val routeHit = ready.queryRenderedFeatures(RectF(point.x-radius, point.y-radius, point.x+radius, point.y+radius), "route-alternatives", "route-chosen").firstOrNull()
-                        if (routeHit != null && !currentRoute.active) routeCallback(routeHit.getNumberProperty("route").toInt())
-                        return@addOnMapClickListener routeHit != null
-                    }
-                    tapCallback(point)
-                }
-                ready.addOnMapLongClickListener { coordinate ->
-                    if (loadedStyle == null || holder.destroyed || currentRoute.open) return@addOnMapLongClickListener false
-                    longPressCallback(coordinate); true
-                }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val location = remember(context) { CampusLocation.get(context) }
+    val localFix by location.fix.collectAsStateWithLifecycle()
+    val status by location.status.collectAsStateWithLifecycle()
+    DisposableEffect(lifecycle, location, locationGranted, routeState.active) {
+        val owner = Any()
+        fun updateOwner() {
+            if (locationGranted && !routeState.active && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+                location.acquire(owner)
+            else location.release(owner)
+        }
+        val observer = LifecycleEventObserver { _, _ -> updateOwner() }
+        lifecycle.addObserver(observer); updateOwner()
+        onDispose { lifecycle.removeObserver(observer); location.release(owner) }
+    }
+    LaunchedEffect(status,locationGranted) { if (locationGranted) onLocationStatus(status) }
+    LaunchedEffect(localFix,routeState.fix,routeState.trip.update,locationGranted,routeState.active) {
+        controller.location = if (!locationGranted) null else if (routeState.trip.phase != TripPhase.Planning) {
+            routeState.fix?.let { fix ->
+                val matched = routeState.trip.update?.takeUnless { it.off_route }?.matched_position
+                if (matched == null) fix else fix.copy(longitude = matched[0],latitude = matched[1])
             }
-        }
-        onDispose {
-            controller.map?.locationComponent?.removeOnCameraTrackingChangedListener(trackingListener)
-            controller.map = null
-        }
+        } else localFix
+        if (!routeState.active) controller.applyFollow()
     }
-    LaunchedEffect(map, styleJson) {
-        val ready = map ?: return@LaunchedEffect
-        loadedStyle = null
-        ready.setStyle(Style.Builder().fromJson(styleJson)) { style ->
-            if (!holder.destroyed) { loadedStyle = style; readyCallback(ready, style) }
-        }
-    }
-    LaunchedEffect(map, loadedStyle, locationGranted, routeState.active) {
-        val ready = map ?: return@LaunchedEffect
-        val style = loadedStyle ?: return@LaunchedEffect
-        val component = ready.locationComponent
-        controller.routes(routeState, dark, density, fit = false)
-        if (locationGranted) {
-            try {
-                component.removeOnCameraTrackingChangedListener(trackingListener)
-                component.activateLocationComponent(LocationComponentActivationOptions.builder(context, style)
-                    .useDefaultLocationEngine(false).locationEngine(if (routeState.active) null else engine)
-                    .locationEngineRequest(LocationEngineRequest.Builder(1_000).setFastestInterval(1_000)
-                        .setDisplacement(0f).setPriority(LocationEngineRequest.PRIORITY_HIGH_ACCURACY).build())
-                    .locationComponentOptions(LocationComponentOptions.builder(context)
-                        .accuracyColor(brand.toArgb()).accuracyAlpha(0.15f)
-                        .foregroundTintColor(if (routeState.active) null else brand.toArgb())
-                        .gpsDrawable(top.hicancan.studev.R.drawable.ic_location_course)
-                        .apply { if (routeState.active) layerAbove("route-endpoint-labels") }
-                        .bearingTintColor(brand.toArgb()).build()).build())
-                component.isLocationComponentEnabled = true
-                component.renderMode = RenderMode.COMPASS
-                if (routeState.active) component.cameraMode = CameraMode.NONE else controller.applyFollow()
-                component.addOnCameraTrackingChangedListener(trackingListener)
-            } catch (_: SecurityException) { statusCallback(LocationStatus.Unavailable) }
-        } else if (component.isLocationComponentActivated) {
-            component.isLocationComponentEnabled = false; controller.stopFollow()
-        }
-    }
-    LaunchedEffect(map, loadedStyle, routeState.routes, routeState.selected, routeState.open, dark, controller.plannerTop, controller.plannerBottom) {
-        if (loadedStyle != null) controller.routes(routeState, dark, density, fit = true)
+    LaunchedEffect(controller.surface, routeState.routes, routeState.selected, routeState.open, dark,
+        controller.plannerTop, controller.plannerBottom) {
+        if (controller.surface != null) controller.routes(routeState, density, true)
     }
     LaunchedEffect(routeState.active) { if (routeState.active) controller.navigationFollowing = true }
-    LaunchedEffect(map, loadedStyle, routeState.fix, routeState.trip.phase, controller.navigationFollowing) {
-        if (loadedStyle != null && routeState.trip.phase != top.hicancan.studev.navigation.TripPhase.Planning) controller.navigationPosition(routeState, density)
+    LaunchedEffect(controller.surface, routeState.fix, routeState.trip.phase, controller.navigationFollowing) {
+        if (controller.surface != null && routeState.trip.phase != TripPhase.Planning) controller.navigationPosition(routeState, density)
     }
-    AndroidView(factory = { holder.view }, modifier = modifier)
+    LaunchedEffect(controller.location, controller.routeEndpoints, controller.routePoints, routeState.open, controller.surface) {
+        controller.watchOverlays(buildMap {
+            controller.location?.let { fix ->
+                put("location", MapAnchor(listOf(fix.longitude,fix.latitude)))
+                put("location-radius", MapAnchor(listOf(fix.longitude,fix.latitude+fix.accuracy/111320.0)))
+            }
+            controller.routeEndpoints.forEachIndexed { i,(at,_) -> put("endpoint/$i",MapAnchor(at)) }
+            controller.routePoints.forEachIndexed { i, route -> route.forEachIndexed { j, at -> put("route/$i/$j", MapAnchor(at)) } }
+        })
+    }
+    DisposableEffect(source,controller) { onDispose { controller.surface = null; controller.projected = emptyMap() } }
+    TwinSurface(source, onReady = { controller.attach(it); onReady() },
+        onFrame = { pose, screen, room -> controller.pose = pose; controller.projected = screen; controller.roomHeight = room },
+        onGesture = {
+            // A hand gesture pauses location following as before, never an animation started by a button.
+            controller.navigationFollowing = false
+            controller.stopFollow()
+        },
+        onClick = { point, hit ->
+            if (routeState.open) {
+                if (!routeState.active) controller.routeAt(point, 12 * density)?.let(onRoute)
+            } else onTap(hit)
+        },
+        onLongPress = { if (!routeState.open) onLongPress(it) }, onFailure = onFailure, modifier = modifier)
 }

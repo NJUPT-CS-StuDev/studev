@@ -5,7 +5,7 @@ param(
     [ValidateSet('arm64-v8a','x86_64')][string[]]$Abi
 )
 $ErrorActionPreference = 'Stop'
-$builder = Join-Path $RendererPath 'lab/wgpu/android/host/build.py'
+$builder = Join-Path $RendererPath 'android/host/build.py'
 if (-not (Test-Path -LiteralPath $builder)) { throw "No embedded Android renderer at $builder" }
 $arguments = @($builder, '--out', (Join-Path $PSScriptRoot 'kernels/twin'))
 foreach ($arch in $Abi) { $arguments += @('--abi', $arch) }

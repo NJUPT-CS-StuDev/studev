@@ -22,8 +22,10 @@ internal fun appRuntime(text: String): AppRuntime = kotlinx.serialization.json.J
     val map_base: String = "", val knowledge_base: String = "", val search_base: String = "", val search_stable_base: String? = null, val texts_base: String = "",
     /** The encodings of the binary resources; a release in others is one only a newer app can use. */
     val formats: ReleaseFormats = ReleaseFormats(), val core: List<String> = emptyList(),
-    val all: List<String> = emptyList(), val bytes: Long? = null)
-@Serializable data class ReleaseFormats(val search: String = "", val models: String = "")
+    val all: List<String> = emptyList(), val bytes: Long? = null, val twin: TwinRelease? = null)
+@Serializable data class ReleaseFormats(val search: String = "", val models: String = "", val twin: String = "")
+@Serializable data class TwinRelease(val manifest: TwinResource, val pack: TwinResource)
+@Serializable data class TwinResource(val url: String, val bytes: Long, val sha256: String)
 @Serializable data class TeachingWeek(val week: Int, val start: String, val end: String)
 @Serializable data class TeachingTerm(val term: String, val year: Int, val number: Int, val weeks: List<TeachingWeek>, val observed_at: String)
 @Serializable data class TeachingPeriod(val period: Int, val start: String, val end: String, val part: String?)
