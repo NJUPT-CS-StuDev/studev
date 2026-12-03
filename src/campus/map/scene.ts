@@ -2,6 +2,7 @@
 // from straight above; there is no second mode. The twin draws everything — ground, buildings, routes and the open
 // floor — and the words over it are this page's own labels, placed where the twin projects them.
 import type { Geometry, Position } from 'geojson';
+import type { RoutePoint } from 'wayfind';
 import { attach, type CameraUpdate, type FloorGeometry, type PaddingOptions, type RoomState as TwinRoomState, type Twinview } from 'twinview';
 import tokens from '../../../design/tokens.json';
 import type { RoomTier } from '@/world/rooms';
@@ -182,7 +183,8 @@ export class CampusScene {
         this.map.setFlatten(value);
     }
     /** Opens a building at a floor: the part above lifts away and the campus sinks. */
-    enter(building: string, level: number, rooms: RoomPaint[], padding: Padding, pitch: number, focus: Geometry[], instant: boolean) {
+    /** `focus` null leaves the camera where the caller put it. */
+    enter(building: string, level: number, rooms: RoomPaint[], padding: Padding, pitch: number, focus: Geometry[] | null, instant: boolean) {
         const shape = this.byId.get(building);
         if (!shape) return;
         const same = this.building === building;
@@ -196,7 +198,7 @@ export class CampusScene {
         if (instant) { this.level = target; this.map.setFloorView(0, 0, target); this.setFlatten(FLAT); }
         else if (same) { const from = this.level; this.animate(380, t => { this.level = from + (target - from) * t; this.map.setFloorView(0, 0, this.level); }); }
         else { this.level = target; const start = this.flatten; this.animate(780, t => { this.map.setFloorView(t, 1 - t, target); this.setFlatten(start + (FLAT - start) * t); }); }
-        if (!same || previousFloor !== level || focus.length) this.fly(shape.geometry, padding, pitch, focus, instant);
+        if (focus && (!same || previousFloor !== level || focus.length)) this.fly(shape.geometry, padding, pitch, focus, instant);
     }
     /** Colours and labels of the open floor. */
     paintRooms(rooms: RoomPaint[]) {
@@ -259,13 +261,14 @@ export class CampusScene {
         const options = { center: at as [number, number], zoom: Math.max(this.map.getZoom(), 17.4), padding };
         if (instant) this.map.jumpTo(options); else this.map.flyTo({ ...options, duration: 900, essential: true });
     }
-    showRoutes(routes: Position[][], chosen: number, padding: Padding, pitch: number) {
-        this.map.setRoutes(routes.map(route => route.map(p => [p[0]!, p[1]!] as [number, number])), chosen, { day: tokens.scene.route.day, night: tokens.scene.route.night });
-        const line = routes[chosen];
+    /** Routes through the campus and inside its buildings, each point at its own floor and walking height. */
+    showRoutes(routes: RoutePoint[][], chosen: number, padding: Padding, pitch: number) {
+        this.map.setRoutes(routes, chosen, { day: tokens.scene.route.day, night: tokens.scene.route.night });
+        const line = routes[chosen]?.map(point => point.position);
         if (!line?.length) return;
-        const box: [[number, number], [number, number]] = [[Math.min(...line.map(p => p[0]!)), Math.min(...line.map(p => p[1]!))], [Math.max(...line.map(p => p[0]!)), Math.max(...line.map(p => p[1]!))]];
+        const box: [[number, number], [number, number]] = [[Math.min(...line.map(p => p[0])), Math.min(...line.map(p => p[1]))], [Math.max(...line.map(p => p[0])), Math.max(...line.map(p => p[1]))]];
         const camera = this.map.cameraForBounds(box, { padding, pitch: pitch > 0 ? 45 : 0, bearing: this.map.getBearing() });
-        if (camera) this.map.flyTo({ center: camera.center, zoom: Math.min(camera.zoom ?? 17, 18), pitch: pitch > 0 ? 45 : 0, duration: 1000, essential: true });
+        if (camera) this.map.flyTo({ center: camera.center, zoom: Math.min(camera.zoom ?? 17, 18.6), pitch: pitch > 0 ? 45 : 0, duration: 1000, essential: true });
     }
     /** Turn the camera directly under a pointer; bearing is unbounded, pitch stays within what the scene can show. */
     steer(turn: number, lean: number) {
