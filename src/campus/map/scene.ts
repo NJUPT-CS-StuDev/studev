@@ -138,6 +138,7 @@ export class CampusScene {
     }
 
     private viewChanged() {
+        if (this.ready && this.walkSource && !this.walkLoading && this.map.getZoom() > 19.5) void this.ensureWalking().catch(() => {});
         if (this.tick) return;
         this.tick = true;
         requestAnimationFrame(() => { this.tick = false; this.placeLabels(); this.handlers.onView(); });
@@ -145,8 +146,16 @@ export class CampusScene {
     whenReady(run: () => void) { if (this.ready) run(); else this.queued.push(run); }
     /** Once the view the page opened on has its full detail; later downloads wait for this. */
     whenSettled(run: () => void) { if (this.settled) this.settled.push(run); else run(); }
-    /** Lets the camera come down to eye height and walk; the data arrives after the opening view, once. */
-    enableWalking(sources: WalkSources) {
+    private walkSource: (() => Promise<WalkSources>) | null = null;
+    private walkLoading: Promise<void> | null = null;
+    /** Walking stands on the published floors and paths. They are fetched only when someone comes near the ground or
+     * asks to walk, so the opening view never waits for or competes with them. */
+    offerWalking(source: () => Promise<WalkSources>) { this.walkSource = source; }
+    private ensureWalking(): Promise<void> {
+        if (!this.walkSource) return Promise.reject(new Error('walking is not offered'));
+        return this.walkLoading ??= this.walkSource().then(sources => this.enableWalking(sources)).catch(error => { this.walkLoading = null; throw error; });
+    }
+    private enableWalking(sources: WalkSources) {
         if (!this.ready || this.destroyed) return;
         this.map.setWalkWorld(sources);
         const network = (typeof sources.network === 'string' ? JSON.parse(sources.network) : sources.network) as { nodes: [number, number, number][] };
@@ -188,7 +197,8 @@ export class CampusScene {
         this.handlers.onWalk({ floor, passage: this.walkPassage, stick: this.stick });
     }
     /** Down to eye height on the path nearest the middle of the view (a roof or a lake is nowhere to stand). */
-    walkHere(at?: [number, number], bearing = this.map.getBearing()) {
+    async walkHere(at?: [number, number], bearing = this.map.getBearing()) {
+        await this.ensureWalking();
         const center = at ?? this.nearestGround([...this.map.getCenter()] as [number, number]);
         this.map.easeTo({ center, bearing, zoom: 24, pitch: 85, duration: 1400, essential: true });
     }
@@ -206,9 +216,10 @@ export class CampusScene {
         if (!start || !ahead) return;
         const k = Math.cos(start[1] * Math.PI / 180);
         const bearing = Math.atan2((ahead[0] - start[0]) * k, ahead[1] - start[1]) * 180 / Math.PI;
-        this.walkHere([start[0], start[1]], bearing);
-        // The walk begins once the body stands at the start, not while the camera is still coming down.
-        const off = this.map.on('moveend', () => { off(); this.map.follow(path, { day: tokens.scene.route.day, night: tokens.scene.route.night }); });
+        void this.walkHere([start[0], start[1]], bearing).then(() => {
+            // The walk begins once the body stands at the start, not while the camera is still coming down.
+            const off = this.map.on('moveend', () => { off(); this.map.follow(path, { day: tokens.scene.route.day, night: tokens.scene.route.night }); });
+        });
     }
     resize() { if (this.ready && !this.destroyed) this.map.resize(); }
     destroy() {

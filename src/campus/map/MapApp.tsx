@@ -17,7 +17,7 @@ import { labelRule } from './model/labels';
 import { loadNetwork, loadSpace, spaceBase, type Place, type Space } from './model/space';
 import { formLink } from '@/world/product';
 import { CampusScene, type CampusModel, type RoomPaint, type SceneLabel, type WalkView } from './scene';
-import { fetchJson, fetchText } from '@/world/fetch';
+import { fetchJson } from '@/world/fetch';
 import { holidayMap } from '@/world/events';
 import { readAppearance } from '@/world/appearance';
 import { orientationBall } from './ball';
@@ -141,14 +141,8 @@ export default function MapApp() {
         });
         instance.whenReady(() => { if (!cancelled) setScene(instance); });
         // The page's bulk downloads for later (the search index) wait for `studev:settled`: the opening view in full detail.
-        instance.whenSettled(() => {
-            if (cancelled) return;
-            window.dispatchEvent(new Event('studev:settled'));
-            // Walking stands on the same published floors and paths; they come after the opening view, never before it.
-            void Promise.all([fetchText(`${spaceBase()}/entities.json`), loadNetwork(world.space)])
-                .then(([entities, network]) => { if (!cancelled) instance.enableWalking({ entities, model: world.model, network }); })
-                .catch(() => {}); // without them the camera simply stays above the campus
-        });
+        instance.whenSettled(() => { if (!cancelled) window.dispatchEvent(new Event('studev:settled')); });
+        instance.offerWalking(() => loadNetwork(world.space).then(network => ({ entities: world.space.published, model: world.model, network })));
         return () => { cancelled = true; instance.destroy(); setScene(null); };
     }, [world]); // eslint-disable-line react-hooks/exhaustive-deps
 
