@@ -2,17 +2,11 @@ name: Publish campus data
 
 on:
   workflow_dispatch:
-    inputs:
-      new_contract:
-        description: This release replaces the published one's contract (formats.ts); the live release is then unreadable by design.
-        type: boolean
-        default: false
   repository_dispatch:
     types: [upstream-release]
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: campus-data
@@ -20,13 +14,14 @@ concurrency:
 
 jobs:
   publish:
+    # A review-branch manual dispatch must never replace the production tree.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       PAGES_SOURCE: skills
       DATA_REPOSITORY: ${{ secrets.DATA_REPOSITORY }}
       DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
       EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
-      NEW_CONTRACT: ${{ inputs.new_contract }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -63,16 +58,15 @@ jobs:
           MAP_VERSION: ${{ steps.inputs.outputs.map }}
           KNOWLEDGE_VERSION: ${{ steps.inputs.outputs.knowledge }}
           DATA_VERSION: ${{ steps.inputs.outputs.data }}
-      - run: npm run typecheck
+      - name: Check data producer types
+        run: |
+          npx --no-install astro sync
+          npx --no-install tsc --noEmit -p scripts/data/tsconfig.json
       - run: npm run test:data
       - run: npm run test:campus
+      # Each run rehydrates the committed digest manifest from the existing
+      # data origin. Do not restore frozen bodies from an Actions cache.
       - run: npm run data:publish
-      # The data site serves only the current release, and a site built for the replaced contract cannot read this one:
-      # deploy the site now rather than after its usual wait, so the two are apart for one build, not until a push.
-      - if: env.NEW_CONTRACT == 'true'
-        run: gh workflow run deploy.yml --ref main
-        env:
-          GH_TOKEN: ${{ github.token }}
       - id: built
         run: |
           node --input-type=module <<'JS'

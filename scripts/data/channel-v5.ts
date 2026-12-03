@@ -15,9 +15,10 @@ export function v5Entry(value: string): string {
     return url.href;
 }
 
-/** A same-project complete replacement is never a default deployment path. */
-export function v5PublishMode(args: string[]): 'prepare' | 'verify' {
+/** Full publication always hydrates the pinned 4.5 snapshot first. */
+export function v5PublishMode(args: string[]): 'publish' | 'prepare' | 'verify' {
+    if (!args.length) return 'publish';
     if (args.length === 1 && args[0] === '--prepare-only') return 'prepare';
     if (args.length === 1 && args[0] === '--verify-only') return 'verify';
-    throw new Error('v5 publication is disabled: the legacy data site is a complete replacement. Use --prepare-only or --verify-only until the owner approves an isolated destination.');
+    throw new Error('use no argument, --prepare-only, or --verify-only (not multiple modes)');
 }

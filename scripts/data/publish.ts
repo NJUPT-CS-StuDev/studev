@@ -1,64 +1,163 @@
-// Preparation and verification only until an owner selects a destination
-// that preserves every existing 4.5 entry and immutable asset.
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { readsV5Formats } from '../../src/campus/world/formats.ts';
-import { CAMPUS_MAP_FILES, CAMPUS_MAP_ID, CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, campusPointer, resourceAt, validV5Release } from '../../src/campus/world/release.ts';
-import { prepareSite, directoryBytes, v5SiteHeaders } from './site.ts';
+// Full production publication is an owner-authorized cutover, not additive upload.
+import { spawn } from 'node:child_process';
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import product from '../../product.json' with { type: 'json' };
+import { CAMPUS_MAP_FILES, CAMPUS_MAP_ID, CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, campusPointer,
+    validV5Release, type CampusRelease } from '../../src/campus/world/release.ts';
+import { prepareSite, directoryBytes, fullSiteHeaders, v5SiteHeaders } from './site.ts';
 import { verifyPublishedTwin } from './twin.ts';
 import { requireInstalledWayfindV5 } from './wayfind-v5.ts';
 import { v5Entry, v5Inventory, v5PublishMode } from './channel-v5.ts';
+import { APPROVED_FROZEN_45_SHA256, appendFrozen45, hydrateFrozen45, identityResponse, verifyLiveLegacyEntries, verifyPublishedFrozen45 } from './frozen-45.ts';
 
-const mode = v5PublishMode(process.argv.slice(2));
-const snapshot = await (await import('../../src/pwa/release.ts')).offlineRelease();
-if (!validV5Release(snapshot) || !readsV5Formats(snapshot.formats)) throw new Error('local snapshot is not a valid v5 release');
-const wasm = await requireInstalledWayfindV5();
-if (mode === 'prepare') {
-    const tempBase = process.env.RUNNER_TEMP || (process.platform === 'win32' ? 'D:/Temp/studev-v5-data' : '/tmp/studev-v5-data');
-    await mkdir(tempBase, { recursive: true });
-    const output = await mkdtemp(join(tempBase, 'data-'));
-    const contents = join(output, 'additive');
-    await prepareSite(contents, snapshot);
-    // A separate handoff, never a root configuration change inside the
-    // additive output. Its headers apply only to v5 paths.
-    await writeFile(join(output, 'v5-headers.json'), JSON.stringify(v5SiteHeaders(snapshot)));
-    await writeFile(join(output, 'v5-staging.json'), JSON.stringify({ entries: [CAMPUS_RELEASE_V5_PATH, CAMPUS_POINTER_V5_PATH], version: snapshot.version, bytes: await directoryBytes(contents), wayfindWasmSha256: wasm }));
-    console.log(`prepared v5-only data at ${contents}`);
-} else {
-    const destination = process.env.STUDEV_V5_CAMPUS_ENTRY;
-    if (!destination) throw new Error('set STUDEV_V5_CAMPUS_ENTRY to the owner-approved v5 verification URL');
-    const entry = v5Entry(destination);
-    const pointerEntry = new URL(CAMPUS_POINTER_V5_PATH, entry);
-    const [actualResponse, pointerResponse] = await Promise.all([
-        fetch(entry, { cache: 'no-cache', signal: AbortSignal.timeout(30_000) }),
-        fetch(pointerEntry, { cache: 'no-cache', signal: AbortSignal.timeout(30_000) }),
-    ]);
-    const actual = actualResponse.ok ? await actualResponse.json() : null;
-    const actualPointer = pointerResponse.ok ? await pointerResponse.json() : null;
-    const encoded = JSON.stringify(campusPointer(snapshot));
-    if (!validV5Release(actual) || JSON.stringify(campusPointer(actual)) !== encoded || JSON.stringify(actualPointer) !== encoded) {
-        throw new Error('the v5 release and pointer do not name the staged component set');
-    }
-    const wanted = v5Inventory(snapshot);
-    const published = new Set(v5Inventory(actual));
-    if (wanted.length !== published.size || !wanted.every(file => published.has(file))) {
+const frozenManifest = fileURLToPath(new URL('./frozen-4.5.manifest.json', import.meta.url));
+const target = Object.freeze({ ...product.dataProject });
+const temp = () => process.env.RUNNER_TEMP || (process.platform === 'win32' ? 'D:/Temp/studev-v5-data' : '/tmp/studev-v5-data');
+const tree = async (base: string) => {
+    await mkdir(base, { recursive: true });
+    return mkdtemp(join(base, 'data-'));
+};
+const json = (file: string, input: unknown) => writeFile(file, JSON.stringify(input) + '\n', { flag: 'wx' });
+
+export async function verifyV5Published(entry: string, publicRoot: string, snapshot: CampusRelease) {
+    const origin = new URL(v5Entry(entry)).origin;
+    const [releaseResponse, pointerResponse] = await Promise.all(
+        [CAMPUS_RELEASE_V5_PATH, CAMPUS_POINTER_V5_PATH].map(path => identityResponse(origin, path)));
+    const actual: unknown = await releaseResponse!.json();
+    const pointer: unknown = await pointerResponse!.json();
+    const encoded = JSON.parse(JSON.stringify(campusPointer(snapshot)));
+    if (!validV5Release(actual) || !isDeepStrictEqual(JSON.parse(JSON.stringify(campusPointer(actual))), encoded)
+        || !isDeepStrictEqual(pointer, encoded)) throw new Error('the v5 release and pointer do not name the staged component set');
+    const wanted = v5Inventory(snapshot).sort();
+    if (!isDeepStrictEqual(v5Inventory(actual).sort(), wanted)
+        || !isDeepStrictEqual([...actual.core!].sort(), [...snapshot.core!].sort()) || actual.bytes !== snapshot.bytes) {
         throw new Error('the v5 publication does not carry the complete staged inventory');
     }
-    const publicRoot = join(process.cwd(), 'public');
+    const expected = [
+        ...CAMPUS_MAP_FILES.map(name => `${snapshot.map_base}/${CAMPUS_MAP_ID}/${name}`),
+        `${snapshot.search_base}/manifest.json`, `${snapshot.knowledge_base}/knowledge.json`,
+    ];
+    const embedded = `${snapshot.base}/entities/course-search/manifest.json`;
+    if (wanted.includes(embedded)) expected.push(embedded);
     await Promise.all([
         verifyPublishedTwin(entry, publicRoot, snapshot.twin),
-        ...CAMPUS_MAP_FILES.map(async name => {
-            const path = `${snapshot.map_base}/${CAMPUS_MAP_ID}/${name}`;
+        ...expected.map(async path => {
             const [response, staged] = await Promise.all([
-                fetch(resourceAt(path, entry), { signal: AbortSignal.timeout(30_000) }),
+                identityResponse(origin, path),
                 readFile(join(publicRoot, path)),
             ]);
-            if (response.status !== 200) {
-                await response.body?.cancel();
-                throw new Error(`published map asset is unavailable (${response.status}): ${path}`);
-            }
-            if (!Buffer.from(await response.arrayBuffer()).equals(staged)) throw new Error(`published map asset differs from staging: ${path}`);
+            if (!Buffer.from(await response.arrayBuffer()).equals(staged)) throw new Error(`published v5 asset differs from staging: ${path}`);
         }),
     ]);
-    console.log(`v5 entries, map assets and pack ranges verified at ${entry}`);
 }
+
+type Project = typeof target;
+type Deploy = (directory: string, project: Project) => Promise<string | undefined>;
+
+/** Preserve the existing EdgeOne project and its pinned CLI; never replay deploy. */
+async function makersDeploy(directory: string, project: Project): ReturnType<Deploy> {
+    const npm = process.env.npm_execpath;
+    if (!npm) throw new Error('run the production publisher with npm run data:publish');
+    const args = [join(dirname(npm), 'npx-cli.js'), '--yes', 'edgeone@1.6.44', 'makers', 'deploy', directory, '-n', project.name, '--json'];
+    const env: NodeJS.ProcessEnv = {};
+    for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'SystemRoot', 'ComSpec', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'NPM_CONFIG_CACHE']) {
+        if (process.env[name]) env[name] = process.env[name];
+    }
+    const token = process.env.EDGEONE_API_TOKEN || process.env.EDGEONE_PAGES_API_TOKEN;
+    if (token) env.EDGEONE_PAGES_API_TOKEN = token;
+    env.PAGES_SOURCE = 'skills';
+    const child = spawn(process.execPath, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout!.on('data', chunk => { output = (output + String(chunk)).slice(-16_000); });
+    child.stderr!.resume(); // No raw provider output or credential material in the receipt.
+    const code = await new Promise<number | null>((done, fail) => { child.once('error', fail); child.once('close', done); });
+    if (code !== 0) throw new Error(`Makers did not confirm success (${code}); inspect live state before taking any further action`);
+    const result: unknown = JSON.parse(output.trim().split(/\r?\n/).at(-1) || 'null');
+    if (!result || typeof result !== 'object' || (result as { status?: string }).status !== 'success') throw new Error('Makers did not confirm success');
+    const id = (result as { deploymentId?: unknown }).deploymentId;
+    return typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id) ? id : undefined;
+}
+
+interface FullPublication {
+    snapshot: CampusRelease; root: string; frozenManifestFile: string; tempBase: string;
+    origin: string; frozenManifestSha256: string; deploy: Deploy;
+}
+
+/** Injected only by offline/loopback tests; the CLI always uses the pinned
+ * public manifest, existing data origin, and existing Makers project. */
+export async function publishFullV5(options: FullPublication) {
+    const { origin, snapshot } = options;
+    v5Inventory(snapshot);
+    const data = join(await realpath(options.root), '.data');
+    await mkdir(data, { recursive: true });
+    if (!(await lstat(data)).isDirectory()) throw new Error('the hydration directory must not be an alias');
+    const lock = join(data, 'campus-data-publish.lock');
+    try { await mkdir(lock); }
+    catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        throw new Error('a campus data publication is already locked in this checkout', { cause: error });
+    }
+    let hydration: string | undefined;
+    try {
+        const frozen = await hydrateFrozen45(data, origin, options.frozenManifestFile, options.frozenManifestSha256);
+        hydration = frozen.directory;
+        const parent = await tree(options.tempBase);
+        const site = join(parent, 'full-site');
+        await prepareSite(site, snapshot, options.root);
+        await appendFrozen45(site, frozen);
+        await mkdir(join(site, '.edgeone'));
+        await json(join(site, '.edgeone', 'project.json'), { Name: target.name, ProjectId: target.id });
+        await json(join(site, 'edgeone.json'), fullSiteHeaders(snapshot));
+        await writeFile(join(site, 'index.html'), '<!doctype html><meta charset="utf-8"><title>StuDev data</title>', { flag: 'wx' });
+        await verifyLiveLegacyEntries(frozen.manifest);
+        const entry = new URL(CAMPUS_RELEASE_V5_PATH, origin).href;
+        let deploymentId: string | undefined;
+        try {
+            deploymentId = await options.deploy(site, target);
+            // Check both even if one fails. Do not retry, redeploy or roll back.
+            const verified = await Promise.allSettled([verifyV5Published(entry, site, snapshot), verifyPublishedFrozen45(frozen.manifest)]);
+            for (const check of verified) if (check.status === 'rejected') throw check.reason;
+        } catch (error) {
+            throw new Error(`production publication could not be verified; check the existing project before any further action: ${(error as Error).message}`, { cause: error });
+        }
+        const receipt = { entry, deploymentId, version: snapshot.version, legacyFiles: frozen.manifest.files.length, v5Files: snapshot.all!.length };
+        await json(join(parent, 'published.json'), receipt); // Never part of the uploaded tree.
+        return receipt;
+    } finally {
+        if (hydration) await rm(hydration, { recursive: true, force: true });
+        await rmdir(lock);
+    }
+}
+
+async function main() {
+    const mode = v5PublishMode(process.argv.slice(2));
+    const root = process.cwd();
+    const destination = process.env.STUDEV_V5_CAMPUS_ENTRY;
+    if (mode === 'verify' && !destination) throw new Error('set STUDEV_V5_CAMPUS_ENTRY to the approved v5 verification URL');
+    const snapshot = await (await import('../../src/pwa/release.ts')).offlineRelease();
+    v5Inventory(snapshot);
+    const wasm = await requireInstalledWayfindV5();
+    if (mode === 'prepare') {
+        const output = await tree(temp()), contents = join(output, 'additive');
+        await prepareSite(contents, snapshot, root);
+        await json(join(output, 'v5-headers.json'), v5SiteHeaders(snapshot));
+        await json(join(output, 'v5-staging.json'), {
+            entries: [CAMPUS_RELEASE_V5_PATH, CAMPUS_POINTER_V5_PATH], version: snapshot.version,
+            bytes: await directoryBytes(contents), wayfindWasmSha256: wasm,
+        });
+        console.log(`prepared v5-only data at ${contents}`);
+    } else if (mode === 'verify') {
+        await verifyV5Published(destination!, join(root, 'public'), snapshot);
+        console.log(`v5 entries, map assets and pack ranges verified at ${destination}`);
+    } else {
+        console.log(await publishFullV5({
+            snapshot, root, frozenManifestFile: frozenManifest, tempBase: temp(),
+            origin: product.campusOrigin, frozenManifestSha256: APPROVED_FROZEN_45_SHA256, deploy: makersDeploy,
+        }));
+    }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

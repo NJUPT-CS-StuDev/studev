@@ -108,15 +108,16 @@ it('drains cancelled requests and pending writes before adopting a newer complet
 
 it('reads a publication again while its files appear on the edge, and fails a resource still missing', async () => {
     const work = await workspace(), snapshot = await pointer('unchanged');
+    const missing = `${snapshot.base}/rooms/index.json`;
     let reads = 0;
     const fetch = vi.fn(async (input: string | URL) => {
         if (urlPath(input) === releasePath) { reads++; return Response.json({ ...snapshot, built_at: String(reads) }); }
-        return new Response(null, { status: 404 });
+        return urlPath(input) === missing ? new Response(null, { status: 404 }) : resource(urlPath(input));
     });
     vi.stubGlobal('fetch', fetch);
     await expect(pullSnapshot(entry, work, 0)).rejects.toThrow('404');
     expect(reads).toBe(3);
-    expect(fetch.mock.calls.filter(([input]) => urlPath(input) === snapshot.all[0])).toHaveLength(3);
+    expect(fetch.mock.calls.filter(([input]) => urlPath(input) === missing)).toHaveLength(3);
     expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
