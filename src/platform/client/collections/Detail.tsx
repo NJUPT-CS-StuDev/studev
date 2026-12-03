@@ -340,7 +340,8 @@ export function Details({ detail, round, now, receiptId, version, navigate, edit
                     <button type="button" aria-pressed={panel === 'fill'} onClick={() => setPanel('fill')}>{!manage && displayedOwn.length ? '我的提交' : canSubmit ? '填写表单' : '查看表单'}</button>
                     {participantProgress && <button type="button" aria-pressed={panel === 'board'} onClick={() => setPanel('board')}>提交进度</button>}
                 </div>}
-                {showFill ? <div className="cw-panel cw-fill-panel">
+                {/* The form stays mounted while another panel is shown, so a chosen file or an upload in progress survives. */}
+                <div className="cw-panel cw-fill-panel" hidden={!showFill}>
                     {displayedOwn.length > 0 && <>
                         <h2>我的提交</h2>
                         {savedNotice?.roundId === round.id && <p role="status">{savedNotice.message}</p>}
@@ -359,7 +360,8 @@ export function Details({ detail, round, now, receiptId, version, navigate, edit
                             }} />
                     </>}
                     {submitNote && <p className="cw-muted">{submitNote}</p>}
-                </div> : manage ? <RoundBoard key={round.id} detail={detail} round={round} version={version} authorize={authorize} refresh={() => onChanged()} />
+                </div>
+                {showFill ? null : manage ? <RoundBoard key={round.id} detail={detail} round={round} version={version} authorize={authorize} refresh={() => onChanged()} />
                     : <ParticipantProgress key={round.id} path={roundRoute(item.id, round.id)} selected={item.targetMode === 'selected'} version={version} />}
             </div>}
         </div>
