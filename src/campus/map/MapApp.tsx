@@ -125,7 +125,7 @@ export default function MapApp() {
         return () => { live = false; };
     }, [moment.date]);
 
-    useEffect(() => { scene?.map.resize(); }, [closed, scene]);
+    useEffect(() => { scene?.resize(); }, [closed, scene]);
 
     /* Scene lifecycle. */
     const handlers = useRef({ onBuilding: (_: string) => {}, onRoom: (_: string) => {}, onPlace: (_: string) => {}, onEmpty: () => {}, onView: () => {} });
@@ -203,6 +203,7 @@ export default function MapApp() {
             out.push({ id: building.id, text: name, ...(teaching && day ? { count: freeBy.get(building.id)!.free } : {}), at, height: building.height, ...rule, className: teaching ? 'teach' : rule.priority > 1 ? 'minor' : '' });
         }
         for (const place of world.space.places) {
+            if (out.some(label => label.id === place.id)) continue; // a modelled building's label stands on its roof
             const rule = place.centre && place.names[0] ? labelRule(place, world.space.byId) : null;
             if (rule) out.push({ id: place.id, text: place.names[0]!, at: place.centre!, height: 0, ...rule, className: 'minor place' });
         }
