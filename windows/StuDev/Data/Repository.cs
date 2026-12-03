@@ -49,7 +49,11 @@ public sealed class Repository
                 try { File.Delete(kept); } catch (IOException) { }
             }
         }
-        // A 4.5 cache can start the academic views during an offline upgrade. Never rewrite its receipt.
+        // Prefer the packaged v5 startup facts. An older receipt may have survived eviction of its data,
+        // so consulting it first can send an offline upgrade to the network despite a complete v5 bundle.
+        if (Bundled() is { } bundled) return Task.FromResult(bundled);
+
+        // Only a complete 4.5 academic cache is a usable fallback. Never rewrite its receipt.
         try
         {
             var previous = Path.Combine(LegacyRoot, "release.json");
@@ -58,12 +62,13 @@ public sealed class Repository
                 var release = JsonSerializer.Deserialize(File.ReadAllText(previous), FactsJson.Default.DataRelease)
                     ?? throw new InvalidDataException("previous release manifest");
                 Valid(release);
-                if (AcademicReadable(release) && release.Twin is null && release.Formats?.Twin is null)
+                if (AcademicReadable(release) && release.Twin is null && release.Formats?.Twin is null
+                    && StartupFacts(release).All(HasLegacyFact))
                     return Task.FromResult(new Repository(release, legacy: true));
             }
         }
         catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { }
-        return Bundled() is { } bundled ? Task.FromResult(bundled) : Discover();
+        return Discover();
     }
 
     // An offline upgrade may have cached the old academic snapshot. Use the new bundled map without
@@ -81,10 +86,24 @@ public sealed class Repository
             using var file = archive.GetEntry("release.json")?.Open() ?? throw new InvalidDataException("bundled release manifest");
             var release = JsonSerializer.Deserialize(file, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("bundled release manifest");
             Valid(release);
-            return Readable(release) ? new Repository(release) : null;
+            return Readable(release) && StartupFacts(release).All(path => archive.GetEntry(path) is { Length: > 0 })
+                ? new Repository(release) : null;
         }
         catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { return null; }
     }
+    private static bool HasLegacyFact(string path)
+    {
+        var file = new FileInfo(Path.Combine(LegacyRoot, path));
+        return file.Exists && file.Length > 0;
+    }
+
+    private static IEnumerable<string> StartupFacts(DataRelease release)
+    {
+        var root = new Uri(new Uri(Product.CampusOrigin), release.Base).AbsolutePath.TrimStart('/');
+        var teaching = $"{root}/teaching/{release.Teaching}";
+        return [$"{root}/calendar.json", $"{teaching}/term.json", $"{teaching}/periods.json", $"{teaching}/classes.json"];
+    }
+
     public static async Task<Repository> Discover()
     {
         // The shared app release and unversioned campus entry still serve the old Windows app.
@@ -135,6 +154,8 @@ public sealed class Repository
     {
         if (release.Version is null || !System.Text.RegularExpressions.Regex.IsMatch(release.Version, "^[A-Za-z0-9._-]+$") || !Uri.TryCreate(new Uri(Product.CampusOrigin), release.Base, out var factBase) || factBase.Scheme != "https" || factBase.UserInfo.Length != 0 || factBase.Query.Length != 0 || factBase.Fragment.Length != 0 || factBase.AbsolutePath != $"/data/{release.Version}")
             throw new InvalidDataException($"unexpected release {release.Version}");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(release.Teaching ?? "", "^[A-Za-z0-9][A-Za-z0-9._-]*$"))
+            throw new InvalidDataException("校园学期地址无效。");
         var components = new List<(string? Base, string Prefix)> { (release.MapBase, "space"), (release.KnowledgeBase, "knowledge"), (release.SearchBase, "search"), (release.TextsBase, "texts") };
         if (release.SearchStableBase is { } stable)
         {
