@@ -55,6 +55,7 @@ private const val RULER_START = 7 * 60
 private const val RULER_END = 22 * 60
 
 private class LabelInfo(val id: String, val text: String, val at: DoubleArray, val height: Double, val minZoom: Double, val priority: Int, val teach: Boolean, val place: Boolean)
+private data class ScenePackage(val repository: AcademicRepository, val files: TwinFiles)
 private class Placed(val key: String, val text: String, val count: Int?, val x: Int, val y: Int, val kind: String, val tap: (() -> Unit)?)
 
 /** A photo of a place, sent with where it is, as photoLink in src/campus/map/MapApp.tsx. */
@@ -75,8 +76,8 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
         value = withContext(Dispatchers.IO) { Json { ignoreUnknownKeys = true }.decodeFromString<CampusModel>(campus.repository.bytes("space/仙林/model.json").decodeToString()) }
     }
     var scene by remember(controller) { mutableStateOf<Scene?>(null) }
-    val files by produceState<TwinFiles?>(null, campus.repository.release.map_base) {
-        try { value = campus.repository.twinFiles() }
+    val files by produceState<ScenePackage?>(null, campus.repository) {
+        try { value = ScenePackage(campus.repository, campus.repository.twinFiles()) }
         catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: Exception) { android.util.Log.e("CampusMap", "Map files could not be opened", error) }
     }
@@ -105,11 +106,13 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     var openEvent by remember { mutableStateOf<CampusEvent?>(null) }
     val (access, requestLocation) = rememberLocationPermission { }
     val moment = route.moment?.let { Moment(it.first, it.second) } ?: now
-    val source = remember(files) { files?.let {
-        val at = opening(campus)
-        SurfaceSource(it, MapPose(listOf(at.longitude,at.latitude)),
-            Sun.at(moment.date,moment.min,at.longitude,at.latitude))
-    } }
+    val source = remember(files, campus.repository) {
+        files?.takeIf { it.repository === campus.repository }?.let {
+            val at = opening(campus)
+            SurfaceSource(it.files, it.repository, MapPose(listOf(at.longitude,at.latitude)),
+                Sun.at(moment.date,moment.min,at.longitude,at.latitude))
+        }
+    }
     LaunchedEffect(controller.surface, model) {
         scene = model?.takeIf { controller.surface != null }?.let { Scene(controller,it) }
     }
@@ -168,8 +171,29 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     val navigatedFloor = navigation.trip.update?.takeUnless { it.off_route }?.let { progress ->
         navigation.route?.floorAt(progress.distance_travelled_m, progress.matched_level)
     }?.let { point -> point.building?.let { it to point.level } }
-    LaunchedEffect(scene, buildingId, floor, picked?.id, route.nav, paints, navigation.open, navigatedFloor) {
+    val physicalFloor = controller.walkingFloor?.takeIf {
+        it.level > 0 && it.level in scene?.floorsOf(it.building).orEmpty()
+    }
+    var offeredFloor by remember(scene) { mutableStateOf<WalkingFloor?>(null) }
+    LaunchedEffect(scene, physicalFloor) {
+        if (offeredFloor == physicalFloor) return@LaunchedEffect
+        offeredFloor = physicalFloor
+        if (physicalFloor != null && !navigation.open && physicalFloor.building in campus.byId) {
+            route.place = physicalFloor.building; route.floor = physicalFloor.level; closed = false; snap = 0
+        }
+    }
+    LaunchedEffect(scene, buildingId, floor, picked?.id, route.nav, paints, navigation.open, navigatedFloor, physicalFloor) {
         val active = scene ?: return@LaunchedEffect
+        if (physicalFloor != null) {
+            val key = "physical/${physicalFloor.building}/${physicalFloor.level}"
+            val matching = paints.takeIf { buildingId == physicalFloor.building && floor == physicalFloor.level }.orEmpty()
+            if (entered != key) {
+                active.enter(physicalFloor.building, physicalFloor.level, matching, padding, controller.pose.pitch,
+                    emptyList(), entered == null, density, fitCamera = false)
+                entered = key
+            } else active.paintRooms(matching)
+            return@LaunchedEffect
+        }
         if (route.nav != null || navigation.open) {
             val walk = navigatedFloor?.takeIf { (building, level) -> level in active.floorsOf(building) }
             if (walk != null) {
@@ -185,7 +209,12 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
         }
         if (buildingId != null && floor != null && active.hasFloors(buildingId)) {
             val key = "$buildingId/$floor/${picked?.id}"
-            if (entered != key) {
+            if (entered == "physical/$buildingId/$floor") {
+                // An ordinary zoom back out keeps the same open floor and
+                // camera; a fresh panel selection still has its original fit.
+                entered = key
+                active.paintRooms(paints)
+            } else if (entered != key) {
                 val rows = active.roomsOf(buildingId, floor)
                 val focus = (if (picked != null) rows.filter { it.id == picked.id } else rows).map { it.geometry }
                 active.enter(buildingId, floor, paints, padding, controller.pose.pitch, focus, entered == null, density)
@@ -342,7 +371,11 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                     floors.reversed().forEach { level ->
                         val on = level == floor
                         val free = inBuilding.any { it.floor.toIntOrNull() == level && day != null && reader?.at(day, it.id, moment.min)?.busy == false }
-                        Box(Modifier.size(36.dp, 34.dp).background(if (on) Ink.text else Color.Transparent).clickable { route.place = buildingId; route.floor = level }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(36.dp, 34.dp).background(if (on) Ink.text else Color.Transparent).clickable {
+                            if (!controller.selectWalkingFloor(buildingId, level)) {
+                                route.place = buildingId; route.floor = level
+                            }
+                        }, contentAlignment = Alignment.Center) {
                             Plain(level.toString(), 13.sp, if (on) Ink.paper else Ink.muted, if (on) FontWeight.SemiBold else FontWeight.Normal)
                             if (free && !on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(4.dp).clip(RoundedCornerShape(2.dp)).background(marks().free))
                         }
