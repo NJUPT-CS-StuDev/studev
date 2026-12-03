@@ -7,6 +7,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.encodeToString
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -38,6 +41,19 @@ internal class CampusMapController(initial3d: Boolean = false, initialFollow: Fo
     internal var pose by mutableStateOf(MapPose(listOf(0.0,0.0)))
     internal var projected by mutableStateOf<Map<String, ScreenAnchor>>(emptyMap())
     internal var roomHeight by mutableStateOf<Double?>(null)
+    internal var walkingNear by mutableStateOf(false); private set
+    internal var walkingFloor by mutableStateOf<WalkingFloor?>(null); private set
+
+    internal fun reportWalking(value: WalkingStatus?) {
+        walkingNear = value?.near == true
+        walkingFloor = value?.floor()
+    }
+
+    internal fun selectWalkingFloor(building: String?, level: Int): Boolean {
+        val direction = walkingFloor?.directionTo(building, level) ?: return false
+        if (direction != 0) update { it.stepWalkingFloor(direction > 0, SystemClock.uptimeMillis().toDouble()) }
+        return true
+    }
     internal var location by mutableStateOf<NavFix?>(null)
     internal var routeEndpoints by mutableStateOf<List<Pair<RouteVertex,String>>>(emptyList())
     internal var routeVertices by mutableStateOf<List<List<RouteVertex>>>(emptyList())
@@ -171,7 +187,23 @@ internal fun CampusMap(
     }
     LaunchedEffect(controller.surface, routeState.routes, routeState.selected, routeState.open, dark,
         controller.surfaceBounds, controller.plannerTopEdge, controller.plannerBottomEdge) {
-        if (controller.surface != null) controller.routes(routeState, density, true)
+        if (controller.surface != null) controller.routes(routeState, density, !controller.walkingNear)
+    }
+    LaunchedEffect(controller.surface, source) {
+        val surface = controller.surface ?: return@LaunchedEffect
+        val walking = try { source.walkingArtifacts() }
+        catch (error: CancellationException) { throw error }
+        catch (error: Exception) { onFailure(error); return@LaunchedEffect }
+        if (controller.surface === surface) {
+            surface.update { it.configureWalking(walking.entities, walking.model, walking.graph) }
+        }
+    }
+    LaunchedEffect(controller.surface, routeState.open, routeState.active, routeState.mode, routeState.route) {
+        val path = routeState.route?.path?.takeIf {
+            routeState.open && !routeState.active && routeState.mode == "walk" && it.size >= 2
+        }
+        val staged = mapJson.encodeToString(path)
+        controller.update { it.setWalkingRoute(staged) }
     }
     LaunchedEffect(routeState.active) { if (routeState.active) controller.navigationFollowing = true }
     LaunchedEffect(controller.surface, routeState.fix, routeState.trip.phase, controller.navigationFollowing) {
@@ -189,10 +221,12 @@ internal fun CampusMap(
     }
     DisposableEffect(source,controller) { onDispose {
         controller.surface = null; controller.surfaceBounds = null; controller.projected = emptyMap()
+        controller.reportWalking(null)
     } }
     TwinSurface(source, onReady = { controller.attach(it); onReady() },
-        onFrame = { pose, screen, room ->
+        onFrame = { pose, screen, room, walking ->
             controller.pose = pose; controller.projected = screen; controller.roomHeight = room
+            controller.reportWalking(walking)
             controller.noteRouteFit(pose,screen,density)
         },
         onGesture = {
