@@ -44,6 +44,8 @@ public sealed partial class MapScreen : Screen
     private double[]? me;
     private bool styled;
     private string? openBuilding;
+    private WalkingFloor? walkingFloor;
+    private (string? Building, int? Level)? inspectedBeforeWalking;
     private double flattened = 1;
     private Ball ball = null!;
     private readonly List<(FrameworkElement El, double[] At, LabelRule Rule, string Id, bool Place)> buildingLabels = [];
@@ -98,6 +100,7 @@ public sealed partial class MapScreen : Screen
         surface.Shown += Place;
         surface.Shown += _ => { if (surface.Shot is { } shot) ball.Show(shot.Bearing, shot.Pitch); };
         surface.Tapped2 += point => _ = Tap(point);
+        surface.WalkingFloorChanged += UpdateWalkingFloor;
         surface.Failed += _ => { mapLoadFailed = true; styled = false; Draw(); };
         Paint.Turned += () => { Repaint(); Draw(); };
         campus.Changed += () => DispatcherQueue.TryEnqueue(() => _ = Load());
@@ -147,14 +150,17 @@ public sealed partial class MapScreen : Screen
         {
             var mapChanged = !styled || space is null || snapshot?.Release.MapBase != repo.Release.MapBase
                 || snapshot?.Release.Twin != repo.Release.Twin;
-            var places = Space.Load(repo);
-            var shape = repo.Read($"space/{Product.Campus}/model.json", FactsJson.Default.CampusModel);
+            var places = Space.LoadWithSources(repo);
+            var shape = repo.Bytes($"space/{Product.Campus}/model.json");
             var index = repo.Rooms();
             var assets = mapChanged ? TwinAssets.Load(repo) : null;
             if (assets is null) await Task.WhenAll(places, shape, index);
             else await Task.WhenAll(places, shape, index, assets);
-            var nextRouter = mapChanged ? new Kernels.Wayfind.Router(places.Result.Network) : null;
-            space = places.Result; model = shape.Result; roomIndex = index.Result;
+            var source = places.Result;
+            var parsedModel = JsonSerializer.Deserialize(shape.Result, FactsJson.Default.CampusModel)
+                ?? throw new InvalidDataException("校园楼层模型为空。");
+            var nextRouter = mapChanged ? new Kernels.Wayfind.Router(source.Space.Network) : null;
+            space = source.Space; model = parsedModel; roomIndex = index.Result;
             roomById = roomIndex.Rooms.Where(r => Names.Placed(r.Id)).ToDictionary(r => r.Id);
             reader = new World.Rooms(campus.Periods);
             dayDate = null; day = null; ++dayRequest; roomKey = null;
@@ -164,11 +170,13 @@ public sealed partial class MapScreen : Screen
             }
             router?.Dispose(); router = nextRouter;
             styled = false; sceneClock = null; openBuilding = null; flattened = 1;
+            walkingFloor = null; inspectedBeforeWalking = null;
             await surface.Ready;
             var teach = space.ById.GetValueOrDefault(Product.Opens)?.Centre
                 ?? throw new InvalidDataException($"the map data has no {Product.Opens}");
             var twin = assets!.Result;
-            surface.Attach(twin, new CameraOptions([teach[0] + .0006, teach[1] - .0002], 16.05, -24, 52), SceneTime());
+            surface.Attach(twin, new CameraOptions([teach[0] + .0006, teach[1] - .0002], 16.05, -24, 52), SceneTime(),
+                source.Entities, shape.Result, source.Network);
             context = twin.Labels;
             MapProof.Note("assets", new JsonObject { ["labels"] = context.Count, ["release"] = repo.Release.Version,
                 ["wayfind"] = repo.Release.Formats.Wayfind, ["manifest"] = repo.Release.Twin.Manifest.Sha256,
@@ -516,6 +524,7 @@ public sealed partial class MapScreen : Screen
         }
         else
         {
+            UseInspectedFloor();
             FloorButtons(null);
             await Exit();
             var at = selected?.Centre ?? (building is not null ? Centre(model.Buildings.FirstOrDefault(b => b.Id == building.Id)?.Geometry ?? default) : null);
@@ -538,8 +547,52 @@ public sealed partial class MapScreen : Screen
         return best;
     }
 
+    private void UpdateWalkingFloor(WalkingFloor? next)
+    {
+        if (!styled || model is null || space is null || next == walkingFloor) return;
+        if (next is { } entered)
+        {
+            // A committed physical support opens the existing floor UI. Never
+            // call Enter/Scene here: they fit the map and rebuild navigation.
+            if (!model.Floors.ContainsKey($"{entered.Building}/{entered.Level}")) return;
+            if (walkingFloor is null) inspectedBeforeWalking = (openBuilding, floor);
+            walkingFloor = entered;
+            openBuilding = entered.Building;
+            floor = entered.Level;
+            flattened = Flat;
+            surface.SetPresentation(entered.Building, flattened);
+            _ = PaintRooms();
+            FloorButtons(entered.Building);
+            Draw();
+        }
+        else if (walkingFloor is not null)
+        {
+            var previous = inspectedBeforeWalking;
+            inspectedBeforeWalking = null;
+            walkingFloor = null;
+            _ = Exit();
+            if (previous is { Building: { } building, Level: { } level } && model.Floors.ContainsKey($"{building}/{level}"))
+            {
+                openBuilding = building; floor = level; flattened = Flat;
+                surface.SetPresentation(building, flattened);
+                _ = PaintRooms();
+            }
+            else floor = null;
+            FloorButtons(openBuilding);
+            Draw();
+        }
+    }
+
+    private void UseInspectedFloor()
+    {
+        walkingFloor = null;
+        inspectedBeforeWalking = null;
+    }
+
     private async Task Enter(string building, int level, string? picked)
     {
+        // An explicit floor selection supersedes the temporary physical view.
+        UseInspectedFloor();
         var shape = model!.Buildings.First(b => b.Id == building);
         var data = model.Floors.GetValueOrDefault($"{building}/{level}");
         var same = openBuilding == building;
@@ -625,7 +678,8 @@ public sealed partial class MapScreen : Screen
             ["plate"] = JsonNode.Parse((data?.Plate ?? shape.Geometry).GetRawText()), ["rooms"] = rooms, ["cores"] = cores,
             ["shell"] = JsonNode.Parse(shape.Geometry.GetRawText()), ["heightM"] = shape.Height, ["levels"] = shape.Levels,
             ["modelColor"] = Scene("model"), ["slabColor"] = Scene("slab"), ["coreColor"] = "#E3E5E8" });
-        surface.SetFloorView(1, 0);
+        var walked = walkingFloor is { } active && active.Building == openBuilding && active.Level == floor ? active.BaseM : null;
+        surface.SetFloorView(1, 0, walked);
         surface.ProofCapture($"floor-{floor.Value}");
         MapProof.Note("floor", new JsonObject { ["building"] = openBuilding, ["level"] = floor.Value, ["rooms"] = rooms.Count, ["cores"] = cores.Count });
         return Task.CompletedTask;
@@ -700,7 +754,8 @@ public sealed partial class MapScreen : Screen
             ["casing"] = Hex(Paint.Of("routeCasing", night)), ["alternative"] = Hex(Paint.Of("routeAlternative", night)) };
         var lines = new JsonArray(routes.Select(r => (r["path"] ?? r["geometry"])!.DeepClone()).ToArray());
         surface.SetRoutes(lines, lines.Count == 0 ? 0 : chosen, new JsonObject { ["day"] = Palette(false), ["night"] = Palette(true),
-            ["widths"] = new JsonObject { ["line"] = new JsonArray(6, 6), ["casing"] = new JsonArray(10, 10), ["alternative"] = new JsonArray(6, 6) } });
+            ["widths"] = new JsonObject { ["line"] = new JsonArray(6, 6), ["casing"] = new JsonArray(10, 10), ["alternative"] = new JsonArray(6, 6) } },
+            followWhenNear: mode == "walk" && routes.Count > 0 && routes[chosen]["path"] is JsonArray);
         if (routes.Count > 0) surface.ProofCapture("route-" + mode);
         MapProof.Note("route", new JsonObject { ["count"] = routes.Count, ["chosen"] = chosen, ["mode"] = mode });
     }
