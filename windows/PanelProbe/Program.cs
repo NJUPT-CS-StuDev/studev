@@ -12,12 +12,21 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        if (args is not [var folder, var camera, var receipt]) { Environment.ExitCode = 2; return; }
+        Application Launch()
+        {
+            if (args is ["--walk", var campus, var scenario, var output])
+                return new WalkingProbe(Path.GetFullPath(campus), Path.GetFullPath(scenario), Path.GetFullPath(output));
+            if (args is [var folder, var camera, var receipt])
+                return new Probe(Path.GetFullPath(folder), Path.GetFullPath(camera), Path.GetFullPath(receipt));
+            Environment.ExitCode = 2;
+            throw new ArgumentException("Expected a scene probe or a walking probe.");
+        }
+        if (args.Length != 3 && args is not ["--walk", _, _, _]) { Environment.ExitCode = 2; return; }
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(start =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            _ = new Probe(Path.GetFullPath(folder), Path.GetFullPath(camera), Path.GetFullPath(receipt));
+            _ = Launch();
         });
     }
 

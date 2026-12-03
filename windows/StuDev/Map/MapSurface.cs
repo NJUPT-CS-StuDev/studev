@@ -37,6 +37,7 @@ internal sealed record CameraOptions(double[]? Center = null, double? Zoom = nul
 }
 internal readonly record struct CameraShot(double Zoom, double Bearing, double Pitch);
 internal readonly record struct MapHit(string Building, string? Room);
+internal readonly record struct WalkingFloor(string Building, int Level, double? BaseM);
 internal readonly record struct MapAnchor(double[] At, double? Height = null, string? Building = null, bool Floor = false)
 {
     internal JsonObject Json()
@@ -55,19 +56,34 @@ internal sealed partial class MapSurface : SwapChainPanel
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<uint> pointers = [];
     private TwinPanelRenderer? native;
+    private Window? hostWindow;
+    private bool windowActive = true;
+    private bool mapFocused;
     private bool pumping;
+    private int proofWalkBand = -1;
+    private string? proofWalkPhase;
+    private double[]? proofWalkFoot;
+    private WalkingFloor? committedWalkingFloor;
     private ulong lastProofFrame;
     private (string Phase, long At)? proofCapture;
     internal Task Ready => ready.Task;
     internal CameraShot? Shot { get; private set; }
     internal event Action<CameraShot>? Shown;
     internal event Action<ScreenPoint>? Tapped2;
+    internal event Action<WalkingFloor?>? WalkingFloorChanged;
     internal event Action<Exception>? Failed;
 
     public MapSurface()
     {
-        Loaded += (_, _) => { ready.TrySetResult(); Start(); };
-        Unloaded += (_, _) => { CancelInput(); Stop(); };
+        // The existing map panel takes keyboard input; no overlay or mode toggle.
+        IsTabStop = true;
+        UseSystemFocusVisuals = false;
+        Loaded += (_, _) => { ready.TrySetResult(); SendFocus(); Start(); };
+        Unloaded += (_, _) => { CancelInput(); SendFocus(false); Stop(); };
+        GotFocus += (_, _) => { mapFocused = true; SendFocus(); };
+        LostFocus += (_, _) => { mapFocused = false; CancelInput(); SendFocus(); };
+        KeyDown += (_, e) => Key(e, true);
+        KeyUp += (_, e) => Key(e, false);
         SizeChanged += (_, _) => Resize();
         CompositionScaleChanged += (_, _) => Resize();
         PointerPressed += OnPressed;
@@ -78,11 +94,14 @@ internal sealed partial class MapSurface : SwapChainPanel
         PointerWheelChanged += OnWheel;
     }
 
-    internal void Attach(TwinAssets assets, CameraOptions camera, string iso)
+    internal void Attach(TwinAssets assets, CameraOptions camera, string iso, byte[] entities, byte[] model, byte[] network)
     {
         Stop();
         native?.Dispose();
         native = null;
+        committedWalkingFloor = null;
+        proofWalkBand = -1; proofWalkPhase = null; proofWalkFoot = null;
+        BindWindow();
         // A valid raw pose for the ABI; the shared map camera replaces it before the first draw.
         var seed = new TwinPanelRenderer.View { X = -40, Y = -705, Z = 113, Qw = 1, Fov = 45 };
         native = TwinPanelRenderer.Attach(this, assets.Manifest, assets.Pack, seed, iso);
@@ -96,9 +115,47 @@ internal sealed partial class MapSurface : SwapChainPanel
         {
             Command(new JsonObject { ["type"] = "configure", ["pose"] = camera.Json(),
                 ["limits"] = new JsonObject { ["minZoom"] = 13.5, ["maxZoom"] = 21, ["minPitch"] = 0, ["maxPitch"] = 72 } });
+            native.SetWalkWorld(entities, model, network);
+            SendFocus();
             Start();
         }
         catch { native.Dispose(); native = null; throw; }
+    }
+
+    private void BindWindow()
+    {
+        if (hostWindow == App.Window) return;
+        UnbindWindow();
+        hostWindow = App.Window;
+        if (hostWindow is not null)
+        {
+            hostWindow.Activated += WindowActivation;
+            hostWindow.Closed += WindowClosed;
+        }
+    }
+    private void UnbindWindow()
+    {
+        if (hostWindow is null) return;
+        hostWindow.Activated -= WindowActivation;
+        hostWindow.Closed -= WindowClosed;
+        hostWindow = null;
+    }
+    private void WindowActivation(object sender, WindowActivatedEventArgs e)
+    {
+        windowActive = e.WindowActivationState != WindowActivationState.Deactivated;
+        if (!windowActive) CancelInput();
+        SendFocus();
+    }
+    private void WindowClosed(object sender, WindowEventArgs e)
+    {
+        Stop();
+        UnbindWindow();
+        Checked(() => { native?.Dispose(); native = null; });
+    }
+    private void SendFocus(bool loaded = true)
+    {
+        var active = loaded && IsLoaded && windowActive;
+        Checked(() => Command(new JsonObject { ["type"] = "focus", ["active"] = active, ["keyboard"] = active && mapFocused }));
     }
 
     private void Start()
@@ -153,10 +210,53 @@ internal sealed partial class MapSurface : SwapChainPanel
             var pose = CameraOptions.Read(frame.GetProperty("camera"));
             var camera = new CameraShot(pose.Zoom!.Value, pose.Bearing!.Value, pose.Pitch!.Value);
             Shot = camera;
+            ObserveWalking(frame, camera);
             Shown?.Invoke(camera);
             foreach (var click in frame.GetProperty("clicks").EnumerateArray())
                 Tapped2?.Invoke(new ScreenPoint(click.GetProperty("point")[0].GetDouble(), click.GetProperty("point")[1].GetDouble()));
         });
+    }
+
+    private void ObserveWalking(JsonElement frame, CameraShot camera)
+    {
+        WalkingFloor? floor = null;
+        if (frame.TryGetProperty("walk", out var walk) && walk.ValueKind == JsonValueKind.Object)
+        {
+            var weight = walk.GetProperty("firstPersonWeight").GetDouble();
+            var support = walk.GetProperty("support");
+            var phase = walk.GetProperty("progress").GetProperty("phase").GetString();
+            if (weight > 0 && support.ValueKind == JsonValueKind.Object
+                && support.GetProperty("kind").GetString() == "floor")
+            {
+                var b = support.GetProperty("building").GetString()!;
+                var l = support.GetProperty("level").GetInt32();
+                if (l > 0)
+                {
+                    double? floorBase = walk.TryGetProperty("floorBaseM", out var m) && m.ValueKind == JsonValueKind.Number ? m.GetDouble() : null;
+                    floor = committedWalkingFloor is { } saved && saved.Building == b && saved.Level == l
+                        ? saved : new WalkingFloor(b, l, floorBase);
+                }
+            }
+            if (MapProof.Enabled)
+            {
+                var band = weight >= .999 ? 2 : weight > 0 ? 1 : 0;
+                var foot = walk.GetProperty("footM");
+                var xyz = foot.ValueKind == JsonValueKind.Array ? foot.EnumerateArray().Select(p => p.GetDouble()).ToArray() : null;
+                if (band != proofWalkBand || phase != proofWalkPhase || floor != committedWalkingFloor
+                    || xyz is not null && proofWalkFoot is not null && (xyz[0] - proofWalkFoot[0]) * (xyz[0] - proofWalkFoot[0])
+                        + (xyz[1] - proofWalkFoot[1]) * (xyz[1] - proofWalkFoot[1]) > .0625)
+                {
+                    proofWalkBand = band; proofWalkPhase = phase; proofWalkFoot = xyz;
+                    var data = JsonNode.Parse(walk.GetRawText())!.AsObject();
+                    data["zoom"] = camera.Zoom;
+                    data["pitch"] = camera.Pitch;
+                    MapProof.Note("walkingFrame", data);
+                }
+            }
+        }
+        if (floor == committedWalkingFloor) return;
+        committedWalkingFloor = floor;
+        WalkingFloorChanged?.Invoke(floor);
     }
 
     internal void Move(CameraOptions camera, CameraUpdateMode mode = CameraUpdateMode.Ease, double ms = 900, double? curve = null)
@@ -214,9 +314,11 @@ internal sealed partial class MapSurface : SwapChainPanel
         => Command(new JsonObject { ["type"] = "presentation", ["hidden"] = hidden is null ? new JsonArray() : new JsonArray(hidden),
             ["flatten"] = flatten, ["fade"] = hidden is null ? 0 : 1 });
     internal void SetFloor(JsonObject? floor) => Command(new JsonObject { ["type"] = "floor", ["input"] = floor });
-    internal void SetFloorView(double lift, double lid) => Command(new JsonObject { ["type"] = "floorView", ["lift"] = lift, ["lid"] = lid });
-    internal void SetRoutes(JsonArray routes, int chosen, JsonObject style)
-        => Command(new JsonObject { ["type"] = "routes", ["input"] = new JsonObject { ["routes"] = routes, ["chosen"] = chosen, ["style"] = style } });
+    internal void SetFloorView(double lift, double lid, double? baseM = null)
+        => Command(new JsonObject { ["type"] = "floorView", ["lift"] = lift, ["lid"] = lid, ["baseM"] = baseM });
+    internal void SetRoutes(JsonArray routes, int chosen, JsonObject style, bool followWhenNear)
+        => Command(new JsonObject { ["type"] = "routes", ["followWhenNear"] = followWhenNear,
+            ["input"] = new JsonObject { ["routes"] = routes, ["chosen"] = chosen, ["style"] = style } });
     private JsonElement Query(string kind, JsonObject? args = null, int capacity = 16384)
     {
         args ??= new JsonObject();
@@ -237,6 +339,7 @@ internal sealed partial class MapSurface : SwapChainPanel
         if (native is null || pointers.Count >= 2) return;
         var p = e.GetCurrentPoint(this);
         if (p.PointerDeviceType == PointerDeviceType.Mouse && !p.Properties.IsLeftButtonPressed && !p.Properties.IsRightButtonPressed) return;
+        _ = Focus(FocusState.Pointer);
         pointers.Add(e.Pointer.PointerId);
         CapturePointer(e.Pointer);
         Pointer(p, e, "down");
@@ -263,9 +366,34 @@ internal sealed partial class MapSurface : SwapChainPanel
             ["device"] = device, ["point"] = new JsonArray(p.Position.X, p.Position.Y), ["modifiers"] = new JsonObject { ["rotate"] = rotate } });
         e.Handled = true;
     }
+    private void Key(KeyRoutedEventArgs e, bool pressed)
+    {
+        if (native is null || !windowActive || !mapFocused) return;
+        if (pressed && (InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)
+            || InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu)
+                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))) return;
+        var key = e.Key switch
+        {
+            Windows.System.VirtualKey.W => "keyW", Windows.System.VirtualKey.A => "keyA",
+            Windows.System.VirtualKey.S => "keyS", Windows.System.VirtualKey.D => "keyD",
+            Windows.System.VirtualKey.Up => "arrowUp", Windows.System.VirtualKey.Down => "arrowDown",
+            Windows.System.VirtualKey.Left => "arrowLeft", Windows.System.VirtualKey.Right => "arrowRight",
+            Windows.System.VirtualKey.Q => "keyQ", Windows.System.VirtualKey.E => "keyE",
+            Windows.System.VirtualKey.PageUp => "pageUp", Windows.System.VirtualKey.PageDown => "pageDown",
+            Windows.System.VirtualKey.Shift or Windows.System.VirtualKey.LeftShift => "shiftLeft",
+            Windows.System.VirtualKey.RightShift => "shiftRight",
+            _ => null,
+        };
+        if (key is null) return;
+        Input(new JsonObject { ["type"] = "key", ["key"] = key, ["pressed"] = pressed });
+        e.Handled = true;
+    }
+
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
         if (native is null) return;
+        _ = Focus(FocusState.Pointer);
         var p = e.GetCurrentPoint(this);
         var horizontal = p.Properties.IsHorizontalMouseWheel;
         var kind = e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control) ? "trackpadPinch" : horizontal ? "trackpadPan" : "wheel";

@@ -38,3 +38,19 @@ frames. The `twinview-*.png` files capture the current GPU map viewport
 without the WinUI panels, on demand. A black window capture from an isolated
 desktop is not evidence about visible shell styling. No check here installs
 or uploads a package.
+
+## Walking on the same map
+
+Zoom toward supported ground and back out using the ordinary map controls.
+At eye height, focus the map and use WASD or arrows to walk, Shift to move
+faster, and the standard controller sticks to move and look. Q/E and Page
+Down/Page Up request the previous/next floor through usable stairs or lifts.
+The existing floor panel follows committed support. A wall, unsupported
+floor, or disconnected passage cannot become walkable from a UI selection.
+
+A selected Wayfind walking path can begin following when the viewer is close
+to its actual origin on the correct support. Choosing a route does not move
+the viewer to its start. Camera fitting, cycling routes, and the existing floor
+inspection controls retain their normal behavior. Walking uses the same
+normalized public entities, floor model, graph/2, and packed Twinview scene
+that the map already loads.
