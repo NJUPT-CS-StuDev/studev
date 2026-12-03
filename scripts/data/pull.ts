@@ -1,13 +1,15 @@
 // An application build consumes the current public snapshot. It never chooses
 // upstream versions, compiles facts or advances the data site's current pointer.
-import { cp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { FORMATS, readsFormats } from '../../src/campus/world/formats.ts';
+import { FORMATS, readsFormats, type FormatReader } from '../../src/campus/world/formats.ts';
 import product from '../../product.json' with { type: 'json' };
 import { resourceAt, validRelease, type CampusRelease } from '../../src/campus/world/release.ts';
+import { matchesReceipt, verifyVersionedTwin } from './twin.ts';
+import { verifyGraphFiles } from './space-contract.ts';
 
 class MissingPublishedResource extends Error {}
 class TemporaryPublishedResource extends Error {}
@@ -23,18 +25,24 @@ async function currentSnapshot(entry: string, publicRoot: string): Promise<Campu
             || path.split('/').some(part => part === '..' || part === '.')
             || !resolve(publicRoot, '.' + path).startsWith(publicRoot + sep)) throw new Error(`invalid published resource path: ${path}`);
     }
+    if (snapshot.twin && Object.values(snapshot.twin).some(asset => !snapshot.all!.includes(asset.url))) {
+        throw new Error('published campus snapshot omitted its declared twin files');
+    }
     return snapshot;
 }
 
 /** The snapshot a build can ship: one in the encodings it reads. A build for a new encoding that starts while the
  * data site is still being republished for it waits for that publication instead of shipping data it cannot read
  * (as a deployment once did). */
-async function readableSnapshot(entry: string, publicRoot: string, wait = 20 * 60_000): Promise<CampusRelease> {
-    const deadline = Date.now() + wait;
+interface PullPolicy extends FormatReader { formatWait?: number }
+
+async function readableSnapshot(entry: string, publicRoot: string, policy: PullPolicy): Promise<CampusRelease> {
+    const deadline = Date.now() + (policy.formatWait ?? 20 * 60_000);
     for (;;) {
         const snapshot = await currentSnapshot(entry, publicRoot);
-        if (readsFormats(snapshot.formats)) return snapshot;
-        const served = JSON.stringify(snapshot.formats ?? null), read = JSON.stringify(FORMATS);
+        if (readsFormats(snapshot.formats, policy)) return snapshot;
+        const served = JSON.stringify(snapshot.formats ?? null);
+        const read = JSON.stringify({ ...FORMATS, wayfind: policy.wayfind ?? FORMATS.wayfind, requireTwin: policy.requireTwin ?? false });
         if (Date.now() >= deadline) throw new Error(`the data site serves formats ${served}; this build reads ${read}`);
         console.log(`waiting for the data site to publish formats ${read} (it serves ${served})`);
         await delay(30_000);
@@ -42,9 +50,9 @@ async function readableSnapshot(entry: string, publicRoot: string, wait = 20 * 6
 }
 
 const components = (snapshot: CampusRelease) => JSON.stringify([snapshot.version, snapshot.base, snapshot.map_version, snapshot.data_version,
-    snapshot.knowledge_version, snapshot.map_base, snapshot.knowledge_base, snapshot.search_base, snapshot.texts_base, snapshot.search_stable_base]);
+    snapshot.knowledge_version, snapshot.map_base, snapshot.knowledge_base, snapshot.search_base, snapshot.texts_base, snapshot.search_stable_base, snapshot.twin]);
 
-async function resourceBytes(path: string, entry: string, signal: AbortSignal): Promise<Buffer> {
+async function resourceBytes(path: string, entry: string, signal: AbortSignal, identity = false): Promise<Buffer> {
     let firstFailure: unknown;
     for (let attempt = 0; ; attempt++) {
         try {
@@ -57,6 +65,10 @@ async function resourceBytes(path: string, entry: string, signal: AbortSignal): 
                 // Release an error response's connection before another request.
                 try { await resource.body?.cancel(); } catch { /* Keep the original HTTP failure. */ }
                 throw failure;
+            }
+            if (identity && resource.headers.has('Content-Encoding')) {
+                try { await resource.body?.cancel(); } catch { /* Keep the original failure. */ }
+                throw new Error(`published twin pack must not have HTTP Content-Encoding: ${path}`);
             }
             const content = Buffer.from(await resource.arrayBuffer());
             signal.throwIfAborted();
@@ -74,13 +86,17 @@ async function resourceBytes(path: string, entry: string, signal: AbortSignal): 
 
 async function downloadSnapshot(snapshot: CampusRelease, entry: string, publicRoot: string): Promise<number> {
     let cursor = 0, fetched = 0;
+    const twinFiles = new Map(Object.values(snapshot.twin ?? {}).map(asset => [asset.url, asset]));
     const controller = new AbortController();
     const settled = await Promise.allSettled(Array.from({ length: 8 }, async () => {
         try {
             while (!controller.signal.aborted && cursor < snapshot.all!.length) {
                 const path = snapshot.all![cursor++]!, file = join(publicRoot, path);
-                if (existsSync(file)) continue; // Versioned paths are immutable.
-                const content = await resourceBytes(path, entry, controller.signal);
+                const twin = twinFiles.get(path);
+                // Versioned paths are immutable. For the declared twin also verify an existing cached copy.
+                if (existsSync(file) && (!twin || matchesReceipt(await readFile(file), twin))) continue;
+                const content = await resourceBytes(path, entry, controller.signal, path === snapshot.twin?.pack.url);
+                if (twin && !matchesReceipt(content, twin)) throw new Error(`published twin asset checksum mismatch: ${path}`);
                 controller.signal.throwIfAborted();
                 if (path.endsWith('.json')) JSON.parse(content.toString());
                 await mkdir(dirname(file), { recursive: true });
@@ -98,20 +114,24 @@ async function downloadSnapshot(snapshot: CampusRelease, entry: string, publicRo
     return fetched;
 }
 
-export async function pullSnapshot(entry = `${product.campusOrigin}/campus-release.json`, root = process.cwd(), settle = 30_000): Promise<CampusRelease> {
+export async function pullSnapshot(
+    entry = `${product.campusOrigin}/campus-release.json`, root = process.cwd(), settle = 30_000, policy: PullPolicy = {},
+): Promise<CampusRelease> {
     const publicRoot = resolve(root, 'public');
-    let snapshot = await readableSnapshot(entry, publicRoot), fetched = 0;
+    let snapshot = await readableSnapshot(entry, publicRoot, policy), fetched = 0;
     for (let attempt = 0; attempt < 3; attempt++) {
         try { fetched = await downloadSnapshot(snapshot, entry, publicRoot); break; }
         catch (error) {
             if (!(error instanceof MissingPublishedResource) || attempt === 2) throw error;
-            const current = await readableSnapshot(entry, publicRoot);
+            const current = await readableSnapshot(entry, publicRoot, policy);
             // The same snapshot: for a minute or two after a deployment some of its files still answer 404 on the
             // edge, then appear. A newer snapshot replaced the one being read: read that instead.
             if (components(current) === components(snapshot)) await delay(settle);
             snapshot = current;
         }
     }
+    if (snapshot.twin) await verifyVersionedTwin(publicRoot, snapshot.twin);
+    await verifyGraphFiles(publicRoot, snapshot);
     // Native packaging reads the same snapshot through its bundled directory.
     // These copies are local build inputs; public publication omits duplicates.
     for (const [name, base] of [['space', snapshot.map_base], ['knowledge', snapshot.knowledge_base], ['search', snapshot.search_base], ['texts', snapshot.texts_base]])

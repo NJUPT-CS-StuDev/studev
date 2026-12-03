@@ -2,8 +2,10 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { spawn } from 'node:child_process';
 import product from '../../product.json' with { type: 'json' };
+import { readsFormats } from '../../src/campus/world/formats.ts';
 import { CAMPUS_POINTER_PATH, campusPointer, validRelease } from '../../src/campus/world/release.ts';
 import { prepareSite, directoryBytes } from './site.ts';
+import { verifyPublishedTwin } from './twin.ts';
 import { offlineRelease } from '../../src/pwa/release.ts';
 
 const entry = `${product.campusOrigin}/campus-release.json`;
@@ -14,6 +16,7 @@ const pointerEntry = new URL(CAMPUS_POINTER_PATH, entry);
 const encodedPointer = JSON.stringify(campusPointer(snapshot));
 const prepareOnly = process.argv.includes('--prepare-only');
 if (!verifyOnly && !prepareOnly) {
+    if (!readsFormats(snapshot.formats)) throw new Error('candidate data requires a runtime format this product does not read');
     const baseline = await fetch(entry, { cache: 'no-cache', signal: AbortSignal.timeout(10_000) });
     if (baseline.ok) {
         const previous: unknown = await baseline.json();
@@ -85,6 +88,7 @@ for (const path of [`${snapshot.map_base}/仙林/entities.json`, `${snapshot.kno
     if (!response.ok) throw new Error(`published resource not readable (${response.status}): ${path}`);
     await response.body?.cancel();
 }
+if (snapshot.twin) await verifyPublishedTwin(entry, join(process.cwd(), 'public'), snapshot.twin);
 break;
 } catch (error) {
     if (Date.now() >= deadline) throw error;
