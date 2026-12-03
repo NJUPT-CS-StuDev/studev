@@ -3,7 +3,7 @@
 // floor — and the words over it are this page's own labels, placed where the twin projects them.
 import type { Geometry, Position } from 'geojson';
 import type { RoutePoint } from 'wayfind';
-import { attach, type CameraUpdate, type FloorGeometry, type PaddingOptions, type RoomState as TwinRoomState, type Twinview } from 'twinview';
+import { attach, type WalkWorldSources, type CameraUpdate, type FloorGeometry, type PaddingOptions, type RoomState as TwinRoomState, type Twinview } from 'twinview';
 import tokens from '../../../design/tokens.json';
 import type { RoomTier } from '@/world/rooms';
 import { polygons } from './model/frame';
@@ -17,11 +17,16 @@ export interface CampusModel {
 }
 export interface SceneLabel { id: string; text: string; count?: number; at: Position; height: number; minZoom: number; priority: number; className: string }
 export interface RoomPaint { id: string; tier: RoomTier | 'picked'; label: string; named: boolean }
-export interface SceneHandlers { onBuilding: (id: string) => void; onRoom: (id: string) => void; onPlace: (id: string) => void; onEmpty: () => void; onView: () => void }
+export interface SceneHandlers { onBuilding: (id: string) => void; onRoom: (id: string) => void; onPlace: (id: string) => void; onEmpty: () => void; onView: () => void; onWalk: (walk: WalkView | null) => void }
+/** What the page shows while the camera stands at eye height: where the feet are, and the stick being held. */
+export interface WalkView { floor: { building: string; level: number } | null; passage: 'door' | 'stairs' | 'lift' | null; stick: { origin: [number, number]; point: [number, number] } | null }
+/** The published campus the walking camera stands on: the same files the map already reads. */
+export type WalkSources = Pick<WalkWorldSources, 'entities' | 'model' | 'network'>;
 export type Padding = PaddingOptions;
 
 const FLAT = 0.14;
 const LIFT = 3;
+const EYE = 1.6;
 /** Every shape the model gives a floor is a polygon or several. */
 type Area = FloorGeometry & Geometry;
 const ring = (geometry: Geometry) => polygons(geometry)[0]?.[0] ?? [];
@@ -81,6 +86,9 @@ export class CampusScene {
     private roomLabels: { el: HTMLElement; at: Position; box: [number, number, number, number]; picked: boolean; min: number }[] = [];
     private rooms: RoomPaint[] = [];
     private tick = false;
+    private walking = false;
+    private stick: WalkView['stick'] = null;
+    private walkFloor = '';
     /** Building labels the twin last reported as hidden behind something nearer; asked again after every layout. */
     private occluded = new Set<HTMLElement>();
     private asking = 0;
@@ -106,6 +114,12 @@ export class CampusScene {
             map.on('move', () => this.viewChanged());
             map.on('moveend', () => this.viewChanged());
             map.on('click', event => this.onClick(event.point));
+            map.input.onInput(({ joystick }) => {
+                const stick = joystick ? { origin: [joystick.origin[0], joystick.origin[1]] as [number, number], point: [joystick.point[0], joystick.point[1]] as [number, number] } : null;
+                if (!this.walking || (stick === null && this.stick === null)) return;
+                this.stick = stick;
+                this.reportWalk();
+            });
             const stop = map.onFrame(stats => {
                 if (stats.firstDetailMs === null && !stats.error) return;
                 stop();
@@ -131,6 +145,47 @@ export class CampusScene {
     whenReady(run: () => void) { if (this.ready) run(); else this.queued.push(run); }
     /** Once the view the page opened on has its full detail; later downloads wait for this. */
     whenSettled(run: () => void) { if (this.settled) this.settled.push(run); else run(); }
+    /** Lets the camera come down to eye height and walk; the data arrives after the opening view, once. */
+    enableWalking(sources: WalkSources) {
+        if (!this.ready || this.destroyed) return;
+        this.map.setWalkWorld(sources);
+        this.map.setMaxZoom(24);
+        this.map.setMaxPitch(85);
+        this.map.onWalk(state => {
+            // Entered only once truly at eye height, left only well above it, so the controls never flicker at the edge.
+            const near = state.support !== null && state.firstPersonWeight >= 0.98 && state.eyeOverSupportM <= EYE + 0.2;
+            const far = state.support === null || state.firstPersonWeight < 0.9 || state.eyeOverSupportM > EYE + 0.4;
+            const walking = this.walking ? !far : near;
+            const support = state.support;
+            const floor = walking && support?.kind === 'floor' ? `${support.building}/${support.level}` : '';
+            const passage = state.progress.phase === 'passage' ? state.progress.via : null;
+            if (walking === this.walking && floor === this.walkFloor && passage === this.walkPassage) return;
+            this.walking = walking;
+            this.walkFloor = floor;
+            this.walkPassage = passage;
+            if (!walking) this.stick = null;
+            this.reportWalk();
+        });
+    }
+    private walkPassage: WalkView['passage'] = null;
+    private reportWalk() {
+        if (!this.walking) { this.handlers.onWalk(null); return; }
+        const slash = this.walkFloor.lastIndexOf('/');
+        const floor = this.walkFloor ? { building: this.walkFloor.slice(0, slash), level: Number(this.walkFloor.slice(slash + 1)) } : null;
+        this.handlers.onWalk({ floor, passage: this.walkPassage, stick: this.stick });
+    }
+    /** Down to eye height where the view is centred; the walking camera picks the surface under it. */
+    walkHere() { this.map.easeTo({ zoom: 24, pitch: 85, duration: 1400, essential: true }); }
+    /** Back up to the map, looking down at the same place. */
+    rise() { this.map.stopWalking(); this.map.easeTo({ zoom: 18, pitch: 52, duration: 1100, essential: true }); }
+    /** One floor up or down by the stairs or lift at hand; the walking model refuses where there is none. */
+    stepFloor(step: -1 | 1) {
+        const key = step === 1 ? 'PageUp' : 'PageDown';
+        this.map.input.push({ type: 'key', key, pressed: true });
+        this.map.input.push({ type: 'key', key, pressed: false });
+    }
+    /** Walk the chosen route at eye height, the route line ahead. */
+    followRoute(path: RoutePoint[]) { this.map.follow(path, { day: tokens.scene.route.day, night: tokens.scene.route.night }); }
     resize() { if (this.ready && !this.destroyed) this.map.resize(); }
     destroy() {
         this.destroyed = true;

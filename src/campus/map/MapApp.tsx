@@ -17,8 +17,8 @@ import { labelRule } from './model/labels';
 import { loadNetwork, loadSpace, spaceBase, type Place, type Space } from './model/space';
 import { formLink } from '@/world/product';
 import { visibleRouteText } from './model/routeText';
-import { CampusScene, type CampusModel, type RoomPaint, type SceneLabel } from './scene';
-import { fetchJson } from '@/world/fetch';
+import { CampusScene, type CampusModel, type RoomPaint, type SceneLabel, type WalkView } from './scene';
+import { fetchJson, fetchText } from '@/world/fetch';
 import { holidayMap } from '@/world/events';
 import { readAppearance } from '@/world/appearance';
 import { orientationBall } from './ball';
@@ -93,6 +93,7 @@ export default function MapApp() {
     const origin = params.get('from') ?? '';
     const mode: Mode = params.get('mode') === 'bike' ? 'bike' : 'walk';
     const [chosen, setChosen] = useState(0);
+    const [walk, setWalk] = useState<WalkView | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [snap, setSnap] = useState(0);
     const [peek, setPeek] = useState<number | null>(null);
@@ -128,7 +129,7 @@ export default function MapApp() {
     useEffect(() => { scene?.resize(); }, [closed, scene]);
 
     /* Scene lifecycle. */
-    const handlers = useRef({ onBuilding: (_: string) => {}, onRoom: (_: string) => {}, onPlace: (_: string) => {}, onEmpty: () => {}, onView: () => {} });
+    const handlers = useRef({ onBuilding: (_: string) => {}, onRoom: (_: string) => {}, onPlace: (_: string) => {}, onEmpty: () => {}, onView: () => {}, onWalk: (_: WalkView | null) => {} });
     useEffect(() => {
         if (!world || !canvas.current || !labels.current) return;
         let cancelled = false;
@@ -137,11 +138,18 @@ export default function MapApp() {
         if (!teach) throw new Error(`the map data has no ${PRODUCT_CONFIG.CAMPUS.opens}`);
         const instance = new CampusScene(canvas.current, labels.current, `${spaceBase()}/twin`, world.model, [teach[0]! + .0006, teach[1]! - .0002], pitch, {
             onBuilding: id => handlers.current.onBuilding(id), onRoom: id => handlers.current.onRoom(id),
-            onPlace: id => handlers.current.onPlace(id), onEmpty: () => handlers.current.onEmpty(), onView: () => handlers.current.onView(),
+            onPlace: id => handlers.current.onPlace(id), onEmpty: () => handlers.current.onEmpty(), onView: () => handlers.current.onView(), onWalk: walk => handlers.current.onWalk(walk),
         });
         instance.whenReady(() => { if (!cancelled) setScene(instance); });
         // The page's bulk downloads for later (the search index) wait for `studev:settled`: the opening view in full detail.
-        instance.whenSettled(() => { if (!cancelled) window.dispatchEvent(new Event('studev:settled')); });
+        instance.whenSettled(() => {
+            if (cancelled) return;
+            window.dispatchEvent(new Event('studev:settled'));
+            // Walking stands on the same published floors and paths; they come after the opening view, never before it.
+            void Promise.all([fetchText(`${spaceBase()}/entities.json`), loadNetwork(world.space)])
+                .then(([entities, network]) => { if (!cancelled) instance.enableWalking({ entities, model: world.model, network }); })
+                .catch(() => {}); // without them the camera simply stays above the campus
+        });
         return () => { cancelled = true; instance.destroy(); setScene(null); };
     }, [world]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -227,7 +235,7 @@ export default function MapApp() {
     }, [day, moment.min, scene, world]);
     const paints = useCallback(() => bId && floor !== null ? paintsOf(bId, floor, pickedRoom?.id) : [], [bId, floor, paintsOf, pickedRoom?.id]);
     useEffect(() => {
-        if (!scene || !world || navId) return;
+        if (!scene || !world || navId || walk) return;
         const first = entered.current === null;
         if (bId && floor !== null && scene.hasFloors(bId)) {
             const key = `${bId}/${floor}/${pickedRoom?.id ?? ''}`;
@@ -243,7 +251,17 @@ export default function MapApp() {
             const at = selected?.centre ?? (bId ? scene.centreOf(bId) : null);
             if (at) scene.focusPoint(at, padding, first);
         }
-    }, [bId, floor, navId, padding, paints, pickedRoom, pitch, scene, selected, world]);
+    }, [bId, floor, navId, padding, paints, pickedRoom, pitch, scene, selected, walk, world]);
+    // At eye height the floor shown is the one under the feet, opened as soon as the body stands on it.
+    const walkFloor = walk?.floor ? `${walk.floor.building}/${walk.floor.level}` : walk ? 'outdoors' : null;
+    useEffect(() => {
+        if (!scene || !walk || !walkFloor) return;
+        if (walk.floor && scene.hasFloors(walk.floor.building)) {
+            const key = `walk:${walkFloor}`;
+            if (entered.current !== key) scene.enter(walk.floor.building, walk.floor.level, paintsOf(walk.floor.building, walk.floor.level, undefined), padding, pitch, null, false);
+            entered.current = key;
+        } else if (entered.current) { scene.exit(); entered.current = ''; }
+    }, [walkFloor]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /* Routes. */
     const destination = navId ? world?.space.byId.get(navId) : undefined;
@@ -281,7 +299,7 @@ export default function MapApp() {
     }, [chosen, navId, pitch, routes, scene, wide]);
     // A route that ends inside a building opens the floor it arrives on, so the walk up to the door can be seen.
     useEffect(() => {
-        if (!scene || !navId) return;
+        if (!scene || !navId || walk) return;
         const path = routes[chosen]?.path, end = path?.[path.length - 1];
         if (end && end.level > 0 && end.building && scene.hasFloors(end.building)) {
             const key = `nav:${end.building}/${end.level}`;
@@ -289,7 +307,7 @@ export default function MapApp() {
             else scene.paintRooms(paintsOf(end.building, end.level, navId));
             entered.current = key;
         } else if (entered.current) { scene.exit(); entered.current = ''; }
-    }, [chosen, navId, padding, paintsOf, pitch, routes, scene]);
+    }, [chosen, navId, padding, paintsOf, pitch, routes, scene, walk]);
 
     const locate = useCallback(() => {
         navigator.geolocation?.getCurrentPosition(
@@ -307,6 +325,7 @@ export default function MapApp() {
         onPlace: id => { set({ place: id, f: null, nav: null }, { push: true }); setSnap(0); },
         onEmpty: () => { if (placeId || navId) set({ place: null, f: null, nav: null }, { push: true }); setSnap(0); },
         onView: () => { if (scene) setNeedle(scene.map.getBearing() * 1e3 + scene.map.getPitch()); },
+        onWalk: setWalk,
     };
     const setMoment = (date: string, min: number) => { set(date === now.date && min === now.min ? { t: null } : { t: momentText({ date, min }) }); };
 
@@ -366,7 +385,10 @@ export default function MapApp() {
             {!routeInfo.withinBuilding && <div className="tabs slim">{(['walk', 'bike'] as const).map(item => <button key={item} aria-pressed={mode === item} className={mode === item ? 'on' : ''} onClick={() => set({ mode: item === 'bike' ? item : null })}>{item === 'walk' ? '步行' : '骑行'}</button>)}</div>}
             {!routeInfo.withinBuilding && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {visibleRouteText(item.via)}</small></span></button>)}
             {!routeInfo.withinBuilding && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && routeInfo.access.kind === 'building' ? `到达${routeInfo.arrival}` : visibleRouteText(step.instruction)}</li>)}{routeInfo.continuation && <li>{routeInfo.continuation}</li>}</ol>}
-            {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <div className="btns"><button className="btn go" onClick={() => set({ nav: null, from: null, place: destination.id, f: routeInfo.floor ?? null }, { push: true })}>查看楼层</button></div>}
+            {(routeInfo.withinBuilding || routeInfo.indoorDestination || route) && <div className="btns">
+                {route && <button className="btn go" onClick={() => { scene?.walkHere(); scene?.followRoute(route.path); }}>沿路线走一遍</button>}
+                {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <button className="btn" onClick={() => set({ nav: null, from: null, place: destination.id, f: routeInfo.floor ?? null }, { push: true })}>查看楼层</button>}
+            </div>}
             {!routeInfo.withinBuilding && !route && !notice && <p className="msum">{origin || me ? '正在规划路线…' : '正在找你的位置…'}</p>}
         </>;
     } else if (world && pickedRoom && bId) {
@@ -473,13 +495,21 @@ export default function MapApp() {
                         })()}
                     </button>
                     {hinting && <div className="ball-tip" role="status">拖动小球旋转视角 · 点按回正<br />{matchMedia('(pointer: coarse)').matches ? '双指也能旋转，上下滑动调俯仰' : '也可以按住右键拖动地图'}</div>}
-                    {floors.length > 0 && <div className="floors">{[...floors].reverse().map(level => {
+                    {walk ? <div className="walkctl">
+                        <button aria-label="上楼" title="上楼（E）" onClick={() => scene?.stepFloor(1)}><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6" /></svg></button>
+                        <span>{walk.floor ? `${walk.floor.level}F` : '室外'}</span>
+                        <button aria-label="下楼" title="下楼（Q）" onClick={() => scene?.stepFloor(-1)}><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6" /></svg></button>
+                        <button aria-label="回到地图" title="回到地图" className="rise" onClick={() => scene?.rise()}><svg viewBox="0 0 24 24"><path d="M4 9l8-5 8 5v10H4z" /><path d="M9 19v-6h6v6" /></svg></button>
+                    </div> : <button className="tilt" aria-label="走进去" title="降到人眼高度，用 WASD 或摇杆走" onClick={() => scene?.walkHere()}><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 7.5v6M8.5 10.5l3.5-2 3.5 2M12 13.5l-3 6M12 13.5l3 6" /></svg></button>}
+                    {!walk && floors.length > 0 && <div className="floors">{[...floors].reverse().map(level => {
                         const free = roomsInBuilding.some(room => Number(room.floor) === level && day && !stateOf(room.id)?.busy);
                         return <button key={level} className={level === floor ? 'on' : ''} onClick={() => set({ place: bId, f: level })}>{level}{free && <i />}</button>;
                     })}</div>}
                     <button className="tilt" aria-label="我的位置" onClick={locate}><svg viewBox="0 0 24 24" className="target"><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="7.5" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" /></svg></button>
                 </div>
             </div>
+            {walk?.stick && <div className="stick" aria-hidden="true" style={{ left: walk.stick.origin[0], top: walk.stick.origin[1] }}><i style={{ transform: `translate(${walk.stick.point[0] - walk.stick.origin[0]}px,${walk.stick.point[1] - walk.stick.origin[1]}px)` }} /></div>}
+            {walk?.passage && <div className="passage" role="status">{walk.passage === 'stairs' ? '走楼梯' : walk.passage === 'lift' ? '乘电梯' : '穿过门'}</div>}
             {closed && <button className="sheetopen" onClick={() => { setClosed(false); setSnap(0); }}><b>{hm(moment.min)}</b></button>}
             <section className={`msheet ${peek !== null ? 'drag' : ''}`} hidden={closed}>
                 <div className="grip" onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} />

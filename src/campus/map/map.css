@@ -24,6 +24,16 @@
   .scene-night .lb.room.long{color:#052A23}
   .scene-night .lb.room.busy,.scene-night .lb.room.other,.scene-night .lb.room.named{color:#7D8186}
   .lb.core{font-size:9.5px;font-weight:400;color:#8A8E94;text-shadow:none;pointer-events:none}
+  /* At eye height: floor steps and the way back up stand where the floor list was; the stick follows the thumb. */
+  .walkctl{display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--paper);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.14);padding:2px 0}
+  .walkctl button{width:36px;height:34px;display:grid;place-items:center;color:var(--ink)}
+  .walkctl svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .walkctl span{font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted);line-height:1}
+  .walkctl .rise{border-top:1px solid var(--line);margin-top:2px}
+  .tilt svg:not(.target){width:20px;height:20px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .stick{position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:color-mix(in srgb,var(--paper) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--paper) 55%,transparent);pointer-events:none;z-index:2}
+  .stick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:color-mix(in srgb,var(--paper) 80%,transparent);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  .passage{position:absolute;left:50%;top:64px;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:12px;font-weight:600;z-index:2;pointer-events:none}
   .you{position:absolute;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 2.5px #FFF,0 1px 4px rgba(0,0,0,.3);will-change:transform;display:none}
   .searchpill{position:absolute;top:12px;left:12px;height:40px;width:min(320px,calc(100% - 80px));border-radius:8px;background:var(--paper);box-shadow:0 1px 3px rgba(0,0,0,.14);display:flex;align-items:center;gap:8px;padding:0 12px 0 58px;color:var(--faint);font-size:14px}
   .searchpill svg{width:16px;height:16px;flex:none}
