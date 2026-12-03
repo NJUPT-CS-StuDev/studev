@@ -68,14 +68,23 @@ internal class CampusMapController(initial3d: Boolean = false, initialFollow: Fo
         val lower = plannerBottomEdge ?: return
         val first = anchors["endpoint/0"] ?: return
         val last = anchors["endpoint/1"] ?: return
-        val fit = routeViewportInsets(bounds,upper,lower,density) ?: return
-        val snapshot = listOf(bounds,upper,lower,p,first,last)
+        val positions = routeVertices.flatten().map { it.position }
+        val routeBounds = Box2(positions.minOf { it[0] },positions.minOf { it[1] },positions.maxOf { it[0] },positions.maxOf { it[1] })
+        val extent = routeExtentAtMinimum(routeBounds)
+        val fit = routeViewportInsets(bounds,upper,lower,density,extent) ?: return
+        val projected = routeVertices.flatMapIndexed { i, route -> route.indices.mapNotNull { j -> anchors["route/$i/$j"] } }
+        val actual = projected.takeIf { it.isNotEmpty() }?.let {
+            listOf(bounds.left + it.minOf { at -> at.x },bounds.top + it.minOf { at -> at.y },
+                bounds.left + it.maxOf { at -> at.x },bounds.top + it.maxOf { at -> at.y })
+        }
+        val snapshot = listOf(bounds,upper,lower,p,first,last,actual)
         if (snapshot == fitWitness) return
         fitWitness = snapshot
         val formerInsetPx = plannerWindowHeight - (lower - upper) + 48 * density
         android.util.Log.d("CampusRouteFit",
             "surface=$bounds panels=$upper,$lower oldVerticalPx=$formerInsetPx newVerticalDp=${fit.top + fit.bottom}" +
-                " firstRootPx=${bounds.left + first.x},${bounds.top + first.y} lastRootPx=${bounds.left + last.x},${bounds.top + last.y} zoom=${p.zoom}")
+                " firstRootPx=${bounds.left + first.x},${bounds.top + first.y} lastRootPx=${bounds.left + last.x},${bounds.top + last.y}" +
+                " minZoomFootprintDp=$extent allRouteRootPx=$actual projected=${projected.size}/${positions.size} zoom=${p.zoom}")
     }
 
     internal fun watchLabels(next: Map<String, MapAnchor>) {

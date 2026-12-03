@@ -7,13 +7,27 @@ import top.hicancan.studev.app.Tokens
 import top.hicancan.studev.navigation.PlannerState
 import top.hicancan.studev.navigation.RouteVertex
 import top.hicancan.studev.navigation.TripPhase
-import kotlin.math.hypot
+import kotlin.math.*
 
 // Outdoor points use the terrain under the line; indoor points already use the campus vertical datum.
 internal fun RouteVertex.anchor() = MapAnchor(position, heightM.takeIf { level != 0 })
 
+// Keep the existing lower limit of the embedded camera, not a separate planner zoom policy.
+private const val ROUTE_MIN_ZOOM = 13.5
+internal data class RouteFitExtent(val width: Double = 0.0, val height: Double = 0.0)
+
+private fun worldPixels(zoom: Double) = 512.0 * 2.0.pow(zoom)
+private fun northMercator(latitude: Double) = ln(tan(PI / 4 + Math.toRadians(latitude) / 2))
+
+internal fun routeExtentAtMinimum(bounds: Box2): RouteFitExtent {
+    val pixels = worldPixels(ROUTE_MIN_ZOOM)
+    return RouteFitExtent((bounds.east - bounds.west) / 360 * pixels,
+        (northMercator(bounds.north) - northMercator(bounds.south)) / (2 * PI) * pixels)
+}
+
 /** The planner cards and native SurfaceView are measured in the same Compose root pixels. */
-internal fun routeViewportInsets(surface: Rect, upperEdge: Float, lowerEdge: Float, density: Float): Insets? {
+internal fun routeViewportInsets(surface: Rect, upperEdge: Float, lowerEdge: Float, density: Float,
+    required: RouteFitExtent = RouteFitExtent()): Insets? {
     if (!(density > 0) || !density.isFinite() || !surface.height.isFinite() || !surface.width.isFinite() ||
         !upperEdge.isFinite() || !lowerEdge.isFinite() || surface.height <= 0 || surface.width <= 0) return null
     val topPx = (upperEdge - surface.top).coerceIn(0f,surface.height)
@@ -22,9 +36,21 @@ internal fun routeViewportInsets(surface: Rect, upperEdge: Float, lowerEdge: Flo
     val width = surface.width / density.toDouble()
     // If the cards leave no usable space, avoid issuing an invalid camera fit.
     if (gap < 8.0 || width < 8.0) return null
-    val margin = minOf(24.0,(gap - 8.0) / 2)
-    val side = minOf(36.0,(width - 8.0) / 2)
+    // Keep the established margins when they fit. Otherwise spend only the space left
+    // after the route footprint and a small projection/line allowance.
+    fun spare(preferred: Double, space: Double, extent: Double) =
+        minOf(preferred,((space - maxOf(8.0,extent * 1.05 + 6.0)) / 2).coerceAtLeast(0.0))
+    val margin = spare(24.0,gap,required.height)
+    val side = spare(36.0,width,required.width)
     return Insets(topPx / density.toDouble() + margin,side,bottomPx / density.toDouble() + margin,side)
+}
+
+internal fun routeFallbackCenter(bounds: Box2, insets: Insets, zoom: Double): List<Double> {
+    val pixels = worldPixels(zoom)
+    val longitude = (bounds.west + bounds.east) * .5 - (insets.left - insets.right) * 180 / pixels
+    val north = (northMercator(bounds.north) + northMercator(bounds.south)) * .5 +
+        (insets.top - insets.bottom) * PI / pixels
+    return listOf(longitude,Math.toDegrees(2 * atan(exp(north)) - PI / 2))
 }
 
 internal fun CampusMapController.routes(state: PlannerState, density: Float, fit: Boolean) {
@@ -65,13 +91,15 @@ internal fun CampusMapController.routes(state: PlannerState, density: Float, fit
         val surface = surfaceBounds ?: return
         val upper = plannerTopEdge ?: return
         val lower = plannerBottomEdge ?: return
-        val insets = routeViewportInsets(surface,upper,lower,density) ?: return
-        if (points.size==1) move(points.single(),18.0,0.0,0.0,insets)
-        else if (points.isNotEmpty()) {
-            move(bearing = 0.0, pitch = 0.0, padding = Insets())
-            fit(Box2(points.minOf { it[0] }, points.minOf { it[1] }, points.maxOf { it[0] }, points.maxOf { it[1] }),
-                insets,0.0,0.0,null,21.0)
-        }
+        if (points.isEmpty()) return
+        val bounds = Box2(points.minOf { it[0] }, points.minOf { it[1] }, points.maxOf { it[0] }, points.maxOf { it[1] })
+        val insets = routeViewportInsets(surface,upper,lower,density,routeExtentAtMinimum(bounds)) ?: return
+        val max = if (points.size == 1) 18.0 else 21.0
+        val start = if (points.size == 1) max else ROUTE_MIN_ZOOM
+        // Seed a centered camera in case even the limit cannot fit between the cards.
+        // The exact native fit, when possible, replaces this pose before presentation.
+        move(routeFallbackCenter(bounds,insets,start),start,0.0,0.0,Insets())
+        fit(bounds,insets,0.0,0.0,null,max)
     }
 }
 
