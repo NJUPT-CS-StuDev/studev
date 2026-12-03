@@ -96,7 +96,7 @@ public sealed class Campus
             UpdateError = null;
             if (Repository?.Release != latest.Release) { loading = Fetch(latest); await loading; }
         }
-        catch (Exception error) when (error is HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException or InvalidDataException)
         { UpdateError = "暂时无法检查更新，继续使用已保存的校园数据。"; }
         catch (NotSupportedException error) { UpdateError = error.Message; AppRequired = true; }
         finally { updating = null; Changed?.Invoke(); }
@@ -129,7 +129,7 @@ public sealed class Campus
             // The release kept on disk was retired from the site before its files were all fetched: start from the latest.
             rediscovered = true;
             try { loading = Fetch(await Data.Repository.Discover()); await loading; return; }
-            catch (Exception again) when (again is HttpRequestException or IOException or TaskCanceledException) { Error = "暂时连不上 StuDev，请检查网络后重试。"; loading = null; }
+            catch (Exception again) when (again is HttpRequestException or IOException or TaskCanceledException or InvalidDataException) { Error = "暂时连不上 StuDev，请检查网络后重试。"; loading = null; }
         }
         catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException)
         {
