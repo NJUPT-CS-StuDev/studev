@@ -1,10 +1,10 @@
-// v5 staging is additive. A complete deployment archive is not an append-only
-// upload and must never target the existing 4.5 data project.
+// v5-only staging is additive. The production publisher separately proves
+// and combines the frozen 4.5 tree before replacing the data project's files.
 import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
-    CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, campusPointer, validV5Release, type CampusRelease,
+    CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, LEGACY_CAMPUS_POINTER_PATH, LEGACY_CAMPUS_RELEASE_PATH, campusPointer, validV5Release, type CampusRelease,
 } from '../../src/campus/world/release.ts';
 import { verifyVersionedTwin } from './twin.ts';
 import { verifyGraphFiles } from './space-contract.ts';
@@ -12,14 +12,7 @@ import { v5Inventory } from './channel-v5.ts';
 
 export function v5SiteHeaders(snapshot: CampusRelease) {
     if (!validV5Release(snapshot)) throw new Error('invalid v5 headers input');
-    const headers = [
-        { key: 'Access-Control-Allow-Origin', value: '*' },
-        { key: 'Access-Control-Allow-Methods', value: 'GET, HEAD, OPTIONS' },
-        { key: 'Access-Control-Allow-Headers', value: 'Range' },
-        { key: 'Access-Control-Expose-Headers', value: 'Accept-Ranges, Content-Length, Content-Range' },
-        { key: 'X-Content-Type-Options', value: 'nosniff' },
-        { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
-    ];
+    const headers = commonSiteHeaders;
     return { headers: [
         ...['data', 'space', 'knowledge', 'search', 'texts'].map(component => ({
             source: `/${component}/v5-*`, headers: [
@@ -33,6 +26,26 @@ export function v5SiteHeaders(snapshot: CampusRelease) {
             ...headers, { key: 'Content-Type', value: 'application/octet-stream' },
             { key: 'Cache-Control', value: 'public, max-age=31536000, immutable, no-transform' },
         ] },
+    ] };
+}
+
+const commonSiteHeaders = [
+    { key: 'Access-Control-Allow-Origin', value: '*' },
+    { key: 'Access-Control-Allow-Methods', value: 'GET, HEAD, OPTIONS' },
+    { key: 'Access-Control-Allow-Headers', value: 'Range' },
+    { key: 'Access-Control-Expose-Headers', value: 'Accept-Ranges, Content-Length, Content-Range' },
+    { key: 'X-Content-Type-Options', value: 'nosniff' },
+    { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+];
+
+/** Retain the old data project's global CORS/cache policy and locator overrides. */
+export function fullSiteHeaders(snapshot: CampusRelease) {
+    return { headers: [
+        { source: '/*', headers: [...commonSiteHeaders, { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+        ...[LEGACY_CAMPUS_RELEASE_PATH, LEGACY_CAMPUS_POINTER_PATH].map(source => ({
+            source, headers: [{ key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' }],
+        })),
+        ...v5SiteHeaders(snapshot).headers,
     ] };
 }
 
@@ -57,9 +70,8 @@ async function exactDirectory(root: string, dir: string) {
 export async function prepareSite(destination: string, release?: CampusRelease, root = process.cwd()) {
     const snapshot = release ?? await (await import('../../src/pwa/release.ts')).offlineRelease();
     const paths = v5Inventory(snapshot);
-    const publicRoot = join(root, 'public');
-    await verifyVersionedTwin(publicRoot, snapshot.twin);
-    await verifyGraphFiles(publicRoot, snapshot);
+    const publicRoot = resolve(await realpath(root), 'public');
+    if (!(await lstat(publicRoot)).isDirectory()) throw new Error('the v5 public source is not a regular directory');
     await mkdir(resolve(destination), { recursive: true });
     const out = await realpath(resolve(destination));
     const entries = [CAMPUS_RELEASE_V5_PATH, CAMPUS_POINTER_V5_PATH].map(path => join(out, path.slice(1)));
@@ -73,7 +85,7 @@ export async function prepareSite(destination: string, release?: CampusRelease, 
     for (const path of paths) {
         const source = join(publicRoot, path.slice(1)), target = join(out, path.slice(1));
         const sourceFile = await lstat(source);
-        if (!sourceFile.isFile()) throw new Error(`invalid v5 resource file: ${path}`);
+        if (!sourceFile.isFile() || await realpath(source) !== source) throw new Error(`invalid v5 resource file: ${path}`);
         await exactDirectory(out, dirname(target));
         const before = await info(target);
         if (!before) pending.push({ source, target });
@@ -82,6 +94,8 @@ export async function prepareSite(destination: string, release?: CampusRelease, 
             throw new Error(`v5 immutable resource already has different bytes: ${path}`);
         }
     }
+    await verifyVersionedTwin(publicRoot, snapshot.twin);
+    await verifyGraphFiles(publicRoot, snapshot);
     for (const { source, target } of pending) await copyFile(source, target, constants.COPYFILE_EXCL);
     for (const [entry, value] of [[entries[0]!, snapshot], [entries[1]!, campusPointer(snapshot)]] as const) {
         const stage = entry + `.pending-${process.pid}`;

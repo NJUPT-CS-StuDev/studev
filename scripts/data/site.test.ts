@@ -92,10 +92,10 @@ it('refuses old inputs, namespace escapes and immutable collisions before writin
 });
 
 
-it('has no executable path to an unsafe default complete deployment', () => {
-    expect(() => v5PublishMode([])).toThrow('v5 publication is disabled');
-    expect(() => v5PublishMode(['--deploy'])).toThrow('v5 publication is disabled');
-    expect(() => v5PublishMode(['--prepare-only', '--verify-only'])).toThrow('v5 publication is disabled');
+it('defines one explicit staging or verification mode at a time', () => {
+    expect(v5PublishMode([])).toBe('publish');
+    expect(() => v5PublishMode(['--deploy'])).toThrow('not multiple modes');
+    expect(() => v5PublishMode(['--prepare-only', '--verify-only'])).toThrow('not multiple modes');
     expect(v5PublishMode(['--prepare-only'])).toBe('prepare');
     expect(v5PublishMode(['--verify-only'])).toBe('verify');
 });

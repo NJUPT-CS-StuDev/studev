@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
+import { identityResponse } from './frozen-45.ts';
 import {
     isAssetReceipt, TWIN_CAMPUS_PATH, TWIN_FILES, TWIN_FORMAT, resourceAt, twinAssetPath,
     type AssetReceipt, type TwinRelease,
@@ -123,7 +124,7 @@ export async function verifyVersionedTwin(publicRoot: string, twin: TwinRelease)
  * compare them to the exact local bytes that were packaged. */
 export async function verifyPublishedTwin(entry: string, publicRoot: string, twin: TwinRelease): Promise<void> {
     const [manifest, pack] = await Promise.all([
-        fetch(resourceAt(twin.manifest.url, entry), { signal: AbortSignal.timeout(30_000) }),
+        identityResponse(new URL(entry).origin, twin.manifest.url),
         readFile(join(publicRoot, twin.pack.url)),
     ]);
     if (manifest.status !== 200) {
@@ -141,7 +142,8 @@ export async function verifyPublishedTwin(entry: string, publicRoot: string, twi
     for (const { offset, length } of [layout.eager, layout.chunks.at(-1) ?? layout.palette]) {
         const last = offset + length - 1;
         const response = await fetch(resourceAt(twin.pack.url, entry), {
-            headers: { Range: `bytes=${offset}-${last}` }, signal: AbortSignal.timeout(30_000),
+            redirect: 'manual', credentials: 'omit', cache: 'no-cache',
+            headers: { Range: `bytes=${offset}-${last}`, 'Accept-Encoding': 'identity', 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(30_000),
         });
         const exposed = response.headers.get('Access-Control-Expose-Headers')?.toLowerCase().split(',').map(s => s.trim()) ?? [];
         if (response.status !== 206 || response.headers.get('Content-Range') !== `bytes ${offset}-${last}/${pack.length}`
