@@ -304,10 +304,17 @@ export class CampusScene {
             label.el.classList.toggle('none', !count);
         }
     }
-    /** A point at a height above the twin's ground there; a building's label rises from that building's own base. */
-    private anchor(at: Position, metres: number, building?: string): [number, number, number] {
-        const ground = (building ? this.map.buildingBaseHeight(building) : null) ?? this.map.groundHeight([at[0]!, at[1]!]) ?? 0;
+    /** A point at a height above the twin's ground there. */
+    private anchor(at: Position, metres: number): [number, number, number] {
+        const ground = this.map.groundHeight([at[0]!, at[1]!]) ?? 0;
         return [at[0]!, at[1]!, ground + metres];
+    }
+    /** A modelled building's word stands on the roof the twin actually draws; anything else at its height above ground. */
+    private labelAnchor(label: SceneLabel, flatten: number): [number, number, number] {
+        const top = this.byId.has(label.id) ? this.map.buildingTop(label.id) : null;
+        if (!top) return this.anchor(label.at, label.height * flatten);
+        const base = this.map.buildingBaseHeight(label.id) ?? top[2];
+        return [top[0], top[1], base + (top[2] - base) * flatten];
     }
     private screen(at: Position, metres: number) { return this.map.project(this.anchor(at, metres)); }
     /** A word stays only where its anchor can be seen; the answer for one layout arrives by the next frame or so. */
@@ -331,7 +338,7 @@ export class CampusScene {
         const asked: { el: HTMLElement; at: [number, number, number] }[] = [];
         for (const label of [...this.labels].sort((a, b) => a.priority - b.priority)) {
             if (zoom < label.minZoom || (open && (label.id === this.building || label.className.includes('place')))) { label.el.style.display = 'none'; continue; }
-            const anchor = this.anchor(label.at, open ? label.height * this.flatten : label.height, this.byId.has(label.id) ? label.id : undefined);
+            const anchor = this.labelAnchor(label, open ? this.flatten : 1);
             const point = this.map.project(anchor);
             if (!point || point.x < -40 || point.x > width + 40 || point.y < 0 || point.y > height) { label.el.style.display = 'none'; continue; }
             asked.push({ el: label.el, at: anchor });
