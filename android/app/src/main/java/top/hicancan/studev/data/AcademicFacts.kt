@@ -19,6 +19,9 @@ class Discovery(val app: AppRelease?, val repository: AcademicRepository?, val u
 // The global file is only application version metadata. Do not follow any campus entry it advertises.
 internal fun appRuntime(text: String): AppRuntime = dataJson.decodeFromString<AppRuntime>(text)
 internal fun campusReleaseEntry(host: String) = "${host.trimEnd('/')}/$CAMPUS_RELEASE_V5"
+internal fun hasV5Address(version: String, mapBase: String): Boolean = version.startsWith("v5-")
+    && runCatching { java.net.URI(mapBase).path?.startsWith("/space/v5-") == true }.getOrDefault(false)
+
 @Serializable data class DataRelease(val version: String, val base: String, val built_at: String, val teaching: String, val exams: String? = null, val labs: String? = null, val rooms: String, val map_version: String? = null, val data_version: String? = null, val knowledge_version: String? = null,
     val map_base: String = "", val knowledge_base: String = "", val search_base: String = "", val search_stable_base: String? = null, val texts_base: String = "",
     /** The encodings of the binary resources; a release in others is one only a newer app can use. */

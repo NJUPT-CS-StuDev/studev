@@ -62,6 +62,10 @@ class AcademicFactsTest {
         val runtime = appRuntime("""{"android":{"versionName":"2.3.5","versionCode":29},"campus_entry":"https://data.example/campus-release.json"}""")
         assertEquals(AppRelease("2.3.5", 29), runtime.android)
         assertEquals("https://data.example/campus-release-v5.json", campusReleaseEntry("https://data.example/"))
+        assertTrue(hasV5Address("v5-test", "https://data.example/space/v5-map"))
+        assertFalse(hasV5Address("v5-test", "/space/map-legacy"))
+        assertFalse(hasV5Address("test", "/space/v5-map"))
+
         assertTrue(ReleaseFormats(twin = "njupt-twin/2", wayfind = "wayfind-graph/2").supportsNativeMap())
         assertFalse(ReleaseFormats(twin = "njupt-twin/2", wayfind = "wayfind-graph/1").supportsNativeMap())
         assertFalse(ReleaseFormats(twin = "njupt-twin/2").supportsNativeMap())
