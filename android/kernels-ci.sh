@@ -2,6 +2,12 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+twin_rev="$(tr -d '\r\n' < android/twinview.rev)"
+if [[ ! "$twin_rev" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "Twinview must use a full commit ID." >&2
+  exit 1
+fi
 work="${RUNNER_TEMP:-/tmp}/studev-kernels"
 rm -rf "$work"
 mkdir -p "$work" "$root/android/kernels/jniLibs/arm64-v8a" "$root/android/kernels/jniLibs/x86_64" "$root/android/kernels/kotlin"
@@ -37,3 +43,15 @@ build_kernel() {
 build_kernel wasm-search wasm-search-native wasm_search_native
 build_kernel wayfind wayfind-native wayfind_native
 build_kernel docstream docstream-native docstream_native
+
+# Build the embedded host from the exact revision used by the local Android build.
+twin_src="$work/twinview"
+twin_output="$root/android/kernels/twin"
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME or ANDROID_SDK_ROOT}}"
+git init --quiet "$twin_src"
+git -C "$twin_src" fetch --depth=1 --no-tags https://github.com/hicancan/twinview.git "$twin_rev"
+git -C "$twin_src" checkout --quiet --detach FETCH_HEAD
+test "$(git -C "$twin_src" rev-parse HEAD)" = "$twin_rev"
+rm -f "$twin_output/REVISION"
+python3 "$twin_src/android/host/build.py" --ndk "$sdk/ndk/28.2.13676358" --out "$twin_output"
+printf '%s\n' "$twin_rev" > "$twin_output/REVISION"
