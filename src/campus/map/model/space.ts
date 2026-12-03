@@ -1,10 +1,9 @@
 import { PRODUCT_CONFIG } from '@/world/product';
 // The campus space comes from njupt-map; opening hours are the only place facts
 // contributed by the campus facts release and are joined by canonical map id.
-import type { StyleSpecification } from 'maplibre-gl';
 import type { GraphData, Position, Endpoint } from 'wayfind';
 import { DATA_RELEASE } from '@/world/config';
-import { fetchJson, fetchText } from '@/world/fetch';
+import { fetchJson } from '@/world/fetch';
 import { loadRoomIndex } from '@/world/data';
 
 const CAMPUS = PRODUCT_CONFIG.CAMPUS.id;
@@ -82,11 +81,5 @@ export function loadNetwork(space: Space, campus = CAMPUS): Promise<GraphData> {
     return request;
 }
 
-/** The packaged style, with its two tokens bound to this site. */
-export async function loadStyle(campus = CAMPUS): Promise<StyleSpecification> {
-    const base = spaceBase(campus);
-    const text = await fetchText(`${base}/style.json`);
-    return JSON.parse(text.replaceAll('{data}', base).replaceAll('{assets}', `${DATA_RELEASE.map_base}/assets`));
-}
 
 

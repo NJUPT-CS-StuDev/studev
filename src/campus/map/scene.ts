@@ -1,20 +1,13 @@
-// One campus scene whose light, colour and room states follow the viewed moment. A flat
-// map is this scene seen from straight above; there is no second mode.
-import * as maplibregl from 'maplibre-gl';
-import type { Appearance } from '@/world/appearance';
-import type { GeoJSONSource, Map as MapLibre, StyleSpecification } from 'maplibre-gl';
+// One campus scene whose light, colour and room states follow the viewed moment. A flat map is this scene seen
+// from straight above; there is no second mode. The twin draws everything — ground, buildings, routes and the open
+// floor — and the words over it are this page's own labels, placed where the twin projects them.
 import type { Geometry, Position } from 'geojson';
-import { Protocol } from 'pmtiles';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import 'maplibre-gl/dist/maplibre-gl.css';
+import { attach, type CameraUpdate, type FloorGeometry, type PaddingOptions, type RoomState as TwinRoomState, type Twinview } from 'twinview';
 import tokens from '../../../design/tokens.json';
 import type { RoomTier } from '@/world/rooms';
-import type { CampusRenderer, RoomState as TwinRoomState } from '@njupt/campus-renderer';
-import { campusFrame, polygons, type CampusFrame } from './model/frame';
-import { sunAt } from './model/sun';
+import { polygons } from './model/frame';
 
 interface ModelFloor { level: number; plate: Geometry; cores: { kind: string; geometry: Geometry }[]; rooms: { id: string; geometry: Geometry }[] }
-const LABEL_LAYERS = ['way-label', 'water-label', 'green-label', 'surface-label', 'sport-label', 'context-label'];
 
 export interface CampusModel {
     buildings: { id: string; levels: number; height: number; geometry: Geometry }[];
@@ -24,15 +17,11 @@ export interface CampusModel {
 export interface SceneLabel { id: string; text: string; count?: number; at: Position; height: number; minZoom: number; priority: number; className: string }
 export interface RoomPaint { id: string; tier: RoomTier | 'picked'; label: string; named: boolean }
 export interface SceneHandlers { onBuilding: (id: string) => void; onRoom: (id: string) => void; onPlace: (id: string) => void; onEmpty: () => void; onView: () => void }
+export type Padding = PaddingOptions;
 
-const NONE = { type: 'FeatureCollection' as const, features: [] };
 const FLAT = 0.14;
-/** MapLibre's own ground, buildings and shadow give way to the twin; labels, routes and open floors stay MapLibre's. */
-const TWIN_DRAWS = ['bg', 'campus', 'surfaces', 'greens', 'sports', 'waters', 'roads', 'paths', 'context', 'forms', 'plain'];
-const mix = (a: string, b: string, t: number) => '#' + [1, 3, 5].map(i => {
-    const left = parseInt(a.slice(i, i + 2), 16);
-    return Math.round(left + (parseInt(b.slice(i, i + 2), 16) - left) * t).toString(16).padStart(2, '0');
-}).join('');
+/** Every shape the model gives a floor is a polygon or several. */
+type Area = FloorGeometry & Geometry;
 const ring = (geometry: Geometry) => polygons(geometry)[0]?.[0] ?? [];
 const bounds = (geometry: Geometry) => {
     let box = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
@@ -66,21 +55,19 @@ const principalBearing = (geometry: Geometry) => {
     return bearing;
 };
 
-let protocolAdded = false;
 
 export class CampusScene {
-    readonly map: MapLibre;
+    /** The twin itself; the camera methods the page uses (bearing, pitch, easeTo, resize) are its own. */
+    map!: Twinview;
     private readonly host: HTMLElement;
     private readonly labelHost: HTMLElement;
     private readonly model: CampusModel;
-    /** Where the campus is, from its footprints: the sun is reckoned for it. */
-    private readonly frame: CampusFrame;
     private readonly handlers: SceneHandlers;
     private readonly byId: Map<string, CampusModel['buildings'][number]>;
     private ready = false;
     private queued: (() => void)[] = [];
-    private routeColours: Record<'day' | 'night', { line: string; casing: string; alternative: string }> | null = null;
-    private night = 0;
+    private settled: (() => void)[] | null = [];
+    private night = false;
     private building: string | null = null;
     private floor: number | null = null;
     private level = 0;
@@ -88,38 +75,39 @@ export class CampusScene {
     private animation = 0;
     private labels: (SceneLabel & { el: HTMLElement; w: number; h: number })[] = [];
     private roomLabels: { el: HTMLElement; at: Position; box: [number, number, number, number]; picked: boolean; min: number }[] = [];
-    private roomTop = 0;
+    private rooms: RoomPaint[] = [];
     private tick = false;
     private me: HTMLElement;
     private meAt: Position | null = null;
-    private roomPaint = new Map<string, string>();
-    /** The campus as the twin draws it, under MapLibre's labels, routes and open floors. */
-    private twin: CampusRenderer | null = null;
-    private moment: { date: string; min: number; appearance: Appearance } | null = null;
 
-    constructor(host: HTMLElement, labelHost: HTMLElement, style: StyleSpecification, model: CampusModel, center: Position, pitch: number, handlers: SceneHandlers) {
-        if (!protocolAdded) { maplibregl.setWorkerUrl(workerUrl); maplibregl.addProtocol('pmtiles', new Protocol().tile); protocolAdded = true; }
+    constructor(host: HTMLElement, labelHost: HTMLElement, base: string, model: CampusModel, center: Position, pitch: number, handlers: SceneHandlers) {
         this.host = host;
         this.labelHost = labelHost;
         this.model = model;
-        this.frame = campusFrame(model);
         this.handlers = handlers;
         this.byId = new Map(model.buildings.map(building => [building.id, building]));
         this.me = document.createElement('div');
         this.me.className = 'you';
         labelHost.appendChild(this.me);
-        this.map = new maplibregl.Map({
-            container: host, style, center: center as [number, number], zoom: innerWidth >= 1000 ? 16.05 : 15.75, pitch, bearing: -24, maxPitch: 72, minZoom: 13.5, maxZoom: 21,
-            attributionControl: false, canvasContextAttributes: { antialias: true },
-            localIdeographFontFamily: "'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif",
-        });
-        this.map.on('load', () => this.onLoad());
-        this.map.on('click', event => this.onClick(event.point));
-        this.map.on('render', () => {
-            this.syncTwin();
-            if (this.tick) return;
-            this.tick = true;
-            requestAnimationFrame(() => { this.tick = false; this.placeLabels(); handlers.onView(); });
+        const canvas = document.createElement('canvas');
+        canvas.className = 'twin';
+        host.appendChild(canvas);
+        const camera: CameraUpdate = { center: center as [number, number], zoom: innerWidth >= 1000 ? 16.05 : 15.75, pitch, bearing: -24 };
+        void attach(canvas, { manifestUrl: `${base}/manifest.json`, packUrl: `${base}/twin.pack`, camera, cameraLimits: { minZoom: 13.5, maxZoom: 21, maxPitch: 72 } }).then(map => {
+            this.map = map;
+            map.on('move', () => this.viewChanged());
+            map.on('moveend', () => this.viewChanged());
+            map.on('click', event => this.onClick(event.point));
+            const stop = map.onFrame(stats => {
+                if (stats.firstDetailMs === null && !stats.error) return;
+                stop();
+                const waiting = this.settled ?? [];
+                this.settled = null;
+                waiting.forEach(run => run());
+            });
+            this.ready = true;
+            this.queued.splice(0).forEach(run => run());
+            this.viewChanged();
         });
         labelHost.addEventListener('click', event => {
             const target = (event.target as HTMLElement).closest<HTMLElement>('.lb');
@@ -127,155 +115,60 @@ export class CampusScene {
         });
     }
 
-    private onLoad() {
-        const map = this.map;
-        for (const id of ['route', 'sel', 'selshell', 'selcore', 'selrooms']) map.addSource(id, { type: 'geojson', data: NONE });
-        this.routeColours = (map.getStyle().metadata as { route: NonNullable<CampusScene['routeColours']> }).route;
-        const routeTheme = this.routeColours.day;
-        const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
-        map.addLayer({ id: 'route-alternative', type: 'line', source: 'route', filter: ['!', ['get', 'chosen']], layout: round, paint: { 'line-color': routeTheme.alternative, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 3, 18, 7] } }, 'context');
-        map.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['get', 'chosen'], layout: round, paint: { 'line-color': routeTheme.casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 5, 18, 11] } }, 'context');
-        map.addLayer({ id: 'route', type: 'line', source: 'route', filter: ['get', 'chosen'], layout: round, paint: { 'line-color': routeTheme.line, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 2.6, 18, 6.5] } }, 'context');
-        const hidden = { visibility: 'none' } as const;
-        map.addLayer({ id: 'sel-lower', type: 'fill-extrusion', source: 'sel', layout: hidden, paint: { 'fill-extrusion-height': 1 } });
-        map.addLayer({ id: 'sel-slab', type: 'fill-extrusion', source: 'sel', layout: hidden, paint: { 'fill-extrusion-height': 1 } });
-        map.addLayer({ id: 'sel-rooms', type: 'fill-extrusion', source: 'selrooms', layout: hidden, paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': 1 } });
-        map.addLayer({ id: 'sel-core', type: 'fill-extrusion', source: 'selcore', layout: hidden, paint: { 'fill-extrusion-color': '#E3E5E8', 'fill-extrusion-height': 1 } });
-        map.addLayer({ id: 'sel-upper', type: 'fill-extrusion', source: 'selshell', layout: hidden, paint: { 'fill-extrusion-height': 1 } });
-        this.ready = true;
-        this.queued.splice(0).forEach(run => run());
+    private viewChanged() {
+        if (this.tick) return;
+        this.tick = true;
+        requestAnimationFrame(() => { this.tick = false; this.placeLabels(); this.handlers.onView(); });
     }
-
     whenReady(run: () => void) { if (this.ready) run(); else this.queued.push(run); }
-    /** Runs once every tile of the current view has arrived, so bulk downloads do not take bandwidth from them. */
-    whenSettled(run: () => void) { this.whenReady(() => { if (this.map.areTilesLoaded() && this.map.loaded()) run(); else this.map.once('idle', run); }); }
-    destroy() { cancelAnimationFrame(this.animation); this.twin?.dispose(); this.map.remove(); this.labelHost.replaceChildren(); }
+    /** Once the view the page opened on has its full detail; later downloads wait for this. */
+    whenSettled(run: () => void) { if (this.settled) this.settled.push(run); else run(); }
+    destroy() { cancelAnimationFrame(this.animation); this.map?.dispose(); this.labelHost.replaceChildren(); }
 
-    /** The light of a moment. A chosen appearance holds it at day or night; "auto" follows the sun. */
-    setMoment(date: string, min: number, appearance: Appearance) {
+    /** The campus is lit by the sun of the shown moment in Beijing time; a dark site only grades the same light darker. */
+    setMoment(date: string, min: number, dark: boolean) {
+        this.labelHost.classList.toggle('scene-dark', dark);
         if (!this.ready) return;
-        this.moment = { date, min, appearance };
-        const altitude = sunAt(date, min, this.frame).alt;
-        const night = appearance === 'dark' ? 1 : appearance === 'light' ? 0 : altitude >= 8 ? 0 : altitude <= -5 ? 1 : (8 - altitude) / 13;
-        if (night.toFixed(2) !== this.night.toFixed(2) || !this.painted) {
+        const at = new Date(`${date}T${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}:00+08:00`);
+        this.map.setTime(at);
+        this.map.setAppearance('auto');
+        const night = isNight(at);
+        if (night !== this.night) {
             this.night = night;
-            this.painted = true;
-            this.paintOverlay();
-            this.paintSelectionColours();
+            this.labelHost.classList.toggle('scene-night', night);
+            if (this.building) this.paintRooms(this.rooms);
         }
-        this.lightTwin();
-    }
-    private painted = false;
-    private palette() {
-        const { day, night } = tokens.scene;
-        return Object.fromEntries(Object.keys(day).filter(key => key !== 'room').map(key => [key, mix(day[key as keyof typeof day] as string, night[key as keyof typeof night] as string, this.night)])) as Record<keyof typeof day, string>;
-    }
-    /** What MapLibre still draws over the twin: the map's words and the walking routes. */
-    private paintOverlay() {
-        const palette = this.palette();
-        const set = (layer: string, property: string, value: string) => this.map.setPaintProperty(layer, property as never, value as never);
-        for (const layer of LABEL_LAYERS) {
-            set(layer, 'text-color', palette.label);
-            set(layer, 'text-halo-color', palette.halo);
-        }
-        const route = this.routeColours![this.night > .55 ? 'night' : 'day'];
-        set('route-alternative', 'line-color', route.alternative);
-        set('route-casing', 'line-color', route.casing);
-        set('route', 'line-color', route.line);
-        this.labelHost.classList.toggle('scene-night', this.night > .55);
-    }
-
-    /** Puts the twin under the map: its canvas below MapLibre's, the replaced layers hidden, the camera shared each frame. */
-    async showTwin(base: string) {
-        const { attach } = await import('@njupt/campus-renderer');
-        const canvas = document.createElement('canvas');
-        canvas.className = 'twin';
-        this.host.prepend(canvas);
-        this.twin = await attach(canvas, { manifestUrl: `${base}/manifest.json`, packUrl: `${base}/twin.pack` });
-        for (const layer of TWIN_DRAWS) this.map.setLayoutProperty(layer, 'visibility', 'none');
-        this.syncTwin();
-        this.lightTwin();
-        this.openTwin();
-        this.twin.setFlatten(this.flatten);
-    }
-    private syncTwin() {
-        if (!this.twin) return;
-        const centre = this.map.getCenter();
-        this.twin.setCamera({ center: [centre.lng, centre.lat], zoom: this.map.getZoom(), bearing: this.map.getBearing(), pitch: this.map.getPitch() });
-    }
-    /** The campus is lit by the sun of the shown moment in Beijing time; the site's theme only colours the interface. */
-    private lightTwin() {
-        if (!this.twin || !this.moment) return;
-        const { date, min } = this.moment;
-        this.twin.setTime(new Date(`${date}T${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}:00+08:00`));
-        this.twin.setAppearance('auto');
-    }
-    /** An open building gives way to its floors; the rest of the campus steps back. */
-    private openTwin() {
-        if (!this.twin) return;
-        const open = this.building && this.hasFloors(this.building) ? this.building : null;
-        this.twin.setHidden(open ? [open] : []);
-        this.twin.setFade(open ? 1 : 0);
     }
     /** Every classroom's state at the shown moment: busy rooms light their windows. */
-    setRoomStates(states: ReadonlyMap<string, TwinRoomState>) { this.twin?.setRoomStates(states); }
-    private paintSelectionColours() {
-        const palette = this.palette();
-        this.map.setPaintProperty('sel-lower', 'fill-extrusion-color', palette.model);
-        this.map.setPaintProperty('sel-upper', 'fill-extrusion-color', palette.model);
-        this.map.setPaintProperty('sel-slab', 'fill-extrusion-color', palette.slab);
-    }
+    setRoomStates(states: ReadonlyMap<string, TwinRoomState>) { this.map?.setRoomStates(states); }
+
     private floorIds(building: string) { return Object.keys(this.model.floors).filter(id => id.startsWith(`${building}/`)); }
     hasFloors(building: string) { return this.floorIds(building).length > 0; }
     floorsOf(building: string) { return this.floorIds(building).map(id => this.model.floors[id]!.level).sort((a, b) => a - b); }
     roomsOf(building: string, level: number) { return this.model.floors[`${building}/${level}`]?.rooms ?? []; }
     centreOf(id: string) {
-        const geometry = this.byId.get(id)?.geometry;
-        if (!geometry) return null;
-        const box = bounds(geometry);
+        const shape = this.byId.get(id);
+        if (!shape) return null;
+        const box = bounds(shape.geometry);
         return [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] as Position;
     }
     private animate(ms: number, frame: (t: number) => void) {
         cancelAnimationFrame(this.animation);
-        const started = performance.now();
-        const step = (time: number) => {
-            const t = Math.max(0, Math.min(1, (time - started) / ms));
-            frame(1 - Math.pow(1 - t, 3));
+        const start = performance.now();
+        const step = (now: number) => {
+            const t = Math.min(1, (now - start) / ms);
+            frame(t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
             if (t < 1) this.animation = requestAnimationFrame(step);
+            this.placeLabels();
         };
         this.animation = requestAnimationFrame(step);
     }
     private setFlatten(value: number) {
         this.flatten = value;
-        this.twin?.setFlatten(value);
-    }
-    private paintLevel(lift: number, lid: number) {
-        const building = this.byId.get(this.building!)!;
-        const floorHeight = building.height / building.levels;
-        const base = this.level;
-        const wall = Math.max(1.3, floorHeight * .42);
-        const set = (layer: string, property: string, value: number) => this.map.setPaintProperty(layer, property as never, value as never);
-        set('sel-lower', 'fill-extrusion-height', Math.max(.01, base));
-        set('sel-slab', 'fill-extrusion-base', base);
-        set('sel-slab', 'fill-extrusion-height', base + .18);
-        set('sel-rooms', 'fill-extrusion-base', base + .18);
-        set('sel-rooms', 'fill-extrusion-height', base + .18 + wall);
-        set('sel-core', 'fill-extrusion-base', base + .18);
-        set('sel-core', 'fill-extrusion-height', base + .18 + wall * .5);
-        this.roomTop = base + .18 + wall;
-        if (lid > 0) {
-            set('sel-upper', 'fill-extrusion-base', base + floorHeight + lift);
-            set('sel-upper', 'fill-extrusion-height', Math.max(base + floorHeight + lift + .01, building.height + lift));
-            set('sel-upper', 'fill-extrusion-opacity', lid);
-        }
-        this.map.setLayoutProperty('sel-upper', 'visibility', lid > .01 ? 'visible' : 'none');
-    }
-    private showSelection(on: boolean) {
-        for (const layer of ['sel-lower', 'sel-slab', 'sel-rooms', 'sel-core']) this.map.setLayoutProperty(layer, 'visibility', on ? 'visible' : 'none');
-        if (!on) this.map.setLayoutProperty('sel-upper', 'visibility', 'none');
+        this.map.setFlatten(value);
     }
     /** Opens a building at a floor: the part above lifts away and the campus sinks. */
-    enter(building: string, level: number, rooms: RoomPaint[], padding: maplibregl.PaddingOptions, pitch: number, focus: Geometry[], instant: boolean) {
+    enter(building: string, level: number, rooms: RoomPaint[], padding: Padding, pitch: number, focus: Geometry[], instant: boolean) {
         const shape = this.byId.get(building);
         if (!shape) return;
         const same = this.building === building;
@@ -284,26 +177,29 @@ export class CampusScene {
         this.floor = level;
         const floorHeight = shape.height / shape.levels;
         const target = (level - 1) * floorHeight;
-        this.openTwin();
-        const data = this.model.floors[`${building}/${level}`];
-        (this.map.getSource('selshell') as GeoJSONSource).setData({ type: 'Feature', geometry: shape.geometry, properties: {} });
-        (this.map.getSource('sel') as GeoJSONSource).setData({ type: 'Feature', geometry: data?.plate ?? shape.geometry, properties: {} });
-        (this.map.getSource('selcore') as GeoJSONSource).setData({ type: 'FeatureCollection', features: (data?.cores ?? []).map(core => ({ type: 'Feature', geometry: core.geometry, properties: {} })) });
         this.paintRooms(rooms);
-        this.showSelection(true);
-        if (instant) { this.level = target; this.paintLevel(0, 0); this.setFlatten(FLAT); }
-        else if (same) { const from = this.level; this.animate(380, t => { this.level = from + (target - from) * t; this.paintLevel(0, 0); }); }
-        else { this.level = target; this.paintLevel(0, 1); const start = this.flatten; this.animate(780, t => { this.paintLevel(t * 22, 1 - t); this.setFlatten(start + (FLAT - start) * t); }); }
+        this.map.setFade(1);
+        if (instant) { this.level = target; this.map.setFloorView(0, 0, target); this.setFlatten(FLAT); }
+        else if (same) { const from = this.level; this.animate(380, t => { this.level = from + (target - from) * t; this.map.setFloorView(0, 0, this.level); }); }
+        else { this.level = target; const start = this.flatten; this.animate(780, t => { this.map.setFloorView(t, 1 - t, target); this.setFlatten(start + (FLAT - start) * t); }); }
         if (!same || previousFloor !== level || focus.length) this.fly(shape.geometry, padding, pitch, focus, instant);
     }
     /** Colours and labels of the open floor. */
     paintRooms(rooms: RoomPaint[]) {
         if (!this.building || this.floor === null) return;
-        const palette = tokens.scene.room[this.night > .55 ? 'night' : 'day'];
+        this.rooms = rooms;
+        const shape = this.byId.get(this.building)!;
+        const light = this.night ? 'night' : 'day';
+        const palette = tokens.scene.room[light];
         const data = this.model.floors[`${this.building}/${this.floor}`];
         const paint = new Map(rooms.map(room => [room.id, room]));
-        const features = (data?.rooms ?? []).map(room => ({ type: 'Feature' as const, geometry: shrink(room.geometry, .97), properties: { id: room.id, c: palette[paint.get(room.id)?.tier ?? 'other'] } }));
-        (this.map.getSource('selrooms') as GeoJSONSource).setData({ type: 'FeatureCollection', features });
+        this.map.setFloor({
+            building: this.building, level: this.floor, plate: (data?.plate ?? shape.geometry) as Area,
+            rooms: (data?.rooms ?? []).map(room => ({ id: room.id, geometry: shrink(room.geometry, .97) as Area, color: palette[paint.get(room.id)?.tier ?? 'other'] })),
+            cores: (data?.cores ?? []).map(core => ({ kind: core.kind, geometry: core.geometry as Area })),
+            shell: shape.geometry as Area, heightM: shape.height, levels: shape.levels,
+            modelColor: tokens.scene[light].model, slabColor: tokens.scene[light].slab,
+        });
         this.roomLabels.forEach(label => label.el.remove());
         this.roomLabels = (data?.rooms ?? []).flatMap(room => {
             const item = paint.get(room.id);
@@ -325,7 +221,7 @@ export class CampusScene {
         }
         this.placeLabels();
     }
-    private fly(geometry: Geometry, padding: maplibregl.PaddingOptions, pitch: number, focus: Geometry[], instant: boolean) {
+    private fly(geometry: Geometry, padding: Padding, pitch: number, focus: Geometry[], instant: boolean) {
         const boxes = (focus.length ? focus : [geometry]).map(bounds);
         const area: [[number, number], [number, number]] = [[Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1]))], [Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))]];
         const bearing = principalBearing(geometry);
@@ -338,19 +234,19 @@ export class CampusScene {
         if (!this.building) return;
         this.building = null;
         this.floor = null;
-        this.showSelection(false);
-        this.openTwin();
+        this.map.setFloor(null);
+        this.map.setFade(0);
         this.roomLabels.forEach(label => label.el.remove());
         this.roomLabels = [];
         const start = this.flatten;
         this.animate(520, t => this.setFlatten(start + (1 - start) * t));
     }
-    focusPoint(at: Position, padding: maplibregl.PaddingOptions, instant: boolean) {
+    focusPoint(at: Position, padding: Padding, instant: boolean) {
         const options = { center: at as [number, number], zoom: Math.max(this.map.getZoom(), 17.4), padding };
         if (instant) this.map.jumpTo(options); else this.map.flyTo({ ...options, duration: 900, essential: true });
     }
-    showRoutes(routes: Position[][], chosen: number, padding: maplibregl.PaddingOptions, pitch: number) {
-        (this.map.getSource('route') as GeoJSONSource).setData({ type: 'FeatureCollection', features: routes.map((coordinates, index) => ({ type: 'Feature' as const, properties: { chosen: index === chosen, index }, geometry: { type: 'LineString' as const, coordinates } })).sort((a, b) => Number(a.properties.chosen) - Number(b.properties.chosen)) });
+    showRoutes(routes: Position[][], chosen: number, padding: Padding, pitch: number) {
+        this.map.setRoutes(routes.map(route => route.map(p => [p[0]!, p[1]!] as [number, number])), chosen, { day: tokens.scene.route.day, night: tokens.scene.route.night });
         const line = routes[chosen];
         if (!line?.length) return;
         const box: [[number, number], [number, number]] = [[Math.min(...line.map(p => p[0]!)), Math.min(...line.map(p => p[1]!))], [Math.max(...line.map(p => p[0]!)), Math.max(...line.map(p => p[1]!))]];
@@ -370,7 +266,7 @@ export class CampusScene {
     }
     setMe(at: Position | null) { this.meAt = at; this.placeLabels(); }
 
-    /* ---- labels drawn over the model, projected at their real height ---- */
+    /* ---- labels drawn over the twin, projected at their real height ---- */
     setLabels(labels: SceneLabel[]) {
         this.labels.forEach(label => label.el.remove());
         this.labels = labels.map(label => {
@@ -378,7 +274,6 @@ export class CampusScene {
             el.className = `lb ${label.className}`;
             el.dataset.id = label.id;
             el.dataset.kind = label.className.includes('place') ? 'place' : 'building';
-            el.innerHTML = '';
             el.append(label.text);
             if (label.count !== undefined) { const count = document.createElement('span'); count.className = 'n'; el.append(count); }
             this.labelHost.appendChild(el);
@@ -395,27 +290,21 @@ export class CampusScene {
             label.el.classList.toggle('none', !count);
         }
     }
+    /** A point at a height above the twin's ground there; a building's label rises from that building's own base. */
+    private screen(at: Position, metres: number, building?: string) {
+        const ground = (building ? this.map.buildingBaseHeight(building) : null) ?? this.map.groundHeight([at[0]!, at[1]!]) ?? 0;
+        return this.map.project([at[0]!, at[1]!, ground + metres]);
+    }
     private placeLabels() {
         if (!this.ready) return;
-        const map = this.map;
-        const zoom = map.getZoom();
-        const pitch = map.getPitch() * Math.PI / 180;
+        const zoom = this.map.getZoom();
         const { clientWidth: width, clientHeight: height } = this.host;
-        const perMetre = 512 * Math.pow(2, zoom) / (40075016.686 * Math.cos(map.getCenter().lat * Math.PI / 180));
-        const distance = .5 * height / Math.tan(map.getVerticalFieldOfView() * Math.PI / 360);
-        const centre = map.project(map.getCenter());
-        const project = (at: Position, metres: number) => {
-            const point = map.project(at as [number, number]);
-            const rise = metres * perMetre;
-            const scale = distance / Math.max(1, distance - rise * Math.cos(pitch));
-            return { x: centre.x + (point.x - centre.x) * scale, y: centre.y + (point.y - centre.y) * scale - rise * Math.sin(pitch) * scale };
-        };
         const taken: number[][] = [];
         const open = this.building && this.hasFloors(this.building);
         for (const label of [...this.labels].sort((a, b) => a.priority - b.priority)) {
             if (zoom < label.minZoom || (open && (label.id === this.building || label.className.includes('place')))) { label.el.style.display = 'none'; continue; }
-            const point = project(label.at, open ? label.height * this.flatten : label.height);
-            if (point.x < -40 || point.x > width + 40 || point.y < 0 || point.y > height) { label.el.style.display = 'none'; continue; }
+            const point = this.screen(label.at, open ? label.height * this.flatten : label.height, this.byId.has(label.id) ? label.id : undefined);
+            if (!point || point.x < -40 || point.x > width + 40 || point.y < 0 || point.y > height) { label.el.style.display = 'none'; continue; }
             if (!label.w) { label.el.style.display = 'block'; label.w = label.el.offsetWidth; label.h = label.el.offsetHeight; }
             const box = [point.x - label.w / 2 - 4, point.y - label.h / 2 - 6, point.x + label.w / 2 + 4, point.y + label.h / 2 + 2];
             if (taken.some(other => box[0]! < other[2]! && other[0]! < box[2]! && box[1]! < other[3]! && other[1]! < box[3]!)) { label.el.style.display = 'none'; continue; }
@@ -423,30 +312,29 @@ export class CampusScene {
             label.el.style.display = 'block';
             label.el.style.transform = `translate(${(point.x - label.w / 2).toFixed(1)}px,${(point.y - 2 - label.h / 2).toFixed(1)}px)`;
         }
+        const roomTop = this.map.floorRoomHeight() ?? 0;
         for (const label of this.roomLabels) {
-            const a = map.project([label.box[0], label.box[1]]);
-            const b = map.project([label.box[2], label.box[3]]);
-            if (!label.picked && (Math.hypot(a.x - b.x, a.y - b.y) * .62 < label.min || zoom < 17.4)) { label.el.style.display = 'none'; continue; }
-            const point = project(label.at, this.roomTop);
+            const a = this.map.project([label.box[0], label.box[1], roomTop]);
+            const b = this.map.project([label.box[2], label.box[3], roomTop]);
+            const point = this.map.project([label.at[0]!, label.at[1]!, roomTop]);
+            if (!a || !b || !point || (!label.picked && (Math.hypot(a.x - b.x, a.y - b.y) * .62 < label.min || zoom < 17.4))) { label.el.style.display = 'none'; continue; }
             label.el.style.display = 'block';
             label.el.style.transform = `translate(${point.x.toFixed(1)}px,${point.y.toFixed(1)}px) translate(-50%,-50%)`;
         }
-        if (this.meAt) {
-            const point = map.project(this.meAt as [number, number]);
-            this.me.style.display = 'block';
-            this.me.style.transform = `translate(${point.x.toFixed(1)}px,${point.y.toFixed(1)}px)`;
-        }
+        const me = this.meAt && this.screen(this.meAt, 0);
+        this.me.style.display = me ? 'block' : 'none';
+        if (me) this.me.style.transform = `translate(${me.x.toFixed(1)}px,${me.y.toFixed(1)}px)`;
     }
-    private onClick(point: maplibregl.Point) {
-        const box: [[number, number], [number, number]] = [[point.x - 4, point.y - 4], [point.x + 4, point.y + 4]];
-        const open = this.building && this.hasFloors(this.building);
-        if (open) {
-            const room = this.map.queryRenderedFeatures(box, { layers: ['sel-rooms'] })[0];
-            if (room) { this.handlers.onRoom(String(room.properties.id)); return; }
-        }
-        const building = this.twin?.pick(point.x, point.y).building;
-        if (building) { this.handlers.onBuilding(building); return; }
-        if (open && this.map.queryRenderedFeatures(box, { layers: ['sel-lower', 'sel-slab'] }).length) return;
+    private onClick(point: { x: number; y: number }) {
+        const hit = this.map.pick(point.x, point.y);
+        if (hit.room && this.building) { this.handlers.onRoom(hit.room); return; }
+        if (hit.building) { this.handlers.onBuilding(hit.building); return; }
         this.handlers.onEmpty();
     }
+}
+
+/** Night for the labels' colours: the sun below the horizon at the campus, roughly, from the clock. */
+function isNight(at: Date) {
+    const hour = (at.getUTCHours() + 8) % 24 + at.getUTCMinutes() / 60;
+    return hour < 6.2 || hour > 17.6;
 }
