@@ -18,6 +18,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
+import top.hicancan.studev.BuildConfig
 import top.hicancan.studev.data.TwinFiles
 import twinview.PresentedFrame
 import twinview.TwinRenderer
@@ -184,7 +185,10 @@ internal class CampusSurfaceView(context: Context, private val source: SurfaceSo
         }
         main.post {
             if (closed || current != generation.get()) return@post
-            if (packet.first) onReady(this)
+            if (packet.first) {
+                if (BuildConfig.DEBUG) android.util.Log.i("CampusMap", "First native frame: ${packet.width}x${packet.height}, draws=${packet.draws}, eager=${packet.eagerWireBytes}")
+                onReady(this)
+            }
             onFrame(pose, projections, room)
             if (action["gesture"]?.jsonPrimitive?.booleanOrNull == true) onGesture()
             clicked?.takeUnless { it.first == heldToken }?.let { onClick(it.second, it.third) }

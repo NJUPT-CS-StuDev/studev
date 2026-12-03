@@ -14,6 +14,7 @@ $env:ANDROID_HOME = 'D:\Dev\Android\Sdk'
 npm ci
 npm run digest
 pwsh android/kernels.ps1
+pwsh android/twin-kernel.ps1 -RendererPath <twinview-checkout>
 cd android
 .\gradlew.bat assembleDebug testDebugUnitTest lint
 ```
@@ -21,7 +22,7 @@ cd android
 `product.json` supplies versionName, versionCode, minimum SDK, site origin,
 campus time zone and initial map presentation to Gradle, the web and release
 scripts. `design/tokens.json` generates Compose colors and launch resources.
-Map styles, fonts, sprites, data and native binaries are generated and ignored.
+Campus data and native binaries are generated and ignored. The Android map uses the published twin scene, not the older tile, font and 3D model assets.
 Missing inputs produce build errors. `kernels.ps1` uses the wasm-search and
 wayfind checkouts' Android builds and copies their libraries and bindings into
 `android/kernels/`; `-SearchPath` and `-WayfindPath` select other checkouts.
@@ -35,9 +36,16 @@ regenerate it with a device or emulator attached:
 `:baselineprofile:connectedBenchmarkReleaseAndroidTest` measures cold start with
 and without it.
 
-Debug supports arm64 and x86_64; release is arm64 only. MapLibre uses the same
-OpenGL renderer and SurfaceView on all devices. Theme changes restyle Compose,
-the map and system bars without recreating the native surface.
+Debug supports arm64 and x86_64; release is arm64 only. The normal map uses the
+Twinview Vulkan presenter in a retained SurfaceView. All map data must come from
+a release with a declared and checksummed `njupt-twin/2` manifest and pack.
+The original controls supply time, room availability, floors and route data to
+the presenter. Its build output stays under `android/kernels/twin`.
+
+For a local build from an unpublished campus snapshot, pass
+`-Pstudev.campusManifest=<release.json>` and
+`-Pstudev.campusRoot=<directory-containing-the-version>`. This is a build-time
+choice, not a debug activity or a fallback data source in the installed app.
 
 From the repository root, `npm run release` builds and signs the APK, puts it
 on object storage and publishes it on GitHub Releases. Signing keys and credentials

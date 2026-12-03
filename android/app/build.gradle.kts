@@ -1,5 +1,6 @@
 import groovy.json.JsonSlurper
 import java.net.URI
+import java.security.MessageDigest
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
@@ -96,7 +97,7 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
         for ((section,name) in listOf("manifest" to "manifest.json", "pack" to "twin.pack")) {
             val asset = pair[section] as Map<*, *>
             val file = twin.resolve(name)
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { stream ->
                 val buffer = ByteArray(65536)
                 while (true) { val bytes = stream.read(buffer); if (bytes < 0) break; digest.update(buffer,0,bytes) }
@@ -178,12 +179,11 @@ val packageWorld = tasks.register<WorldTask>("packageWorld") {
     assetDir.set(layout.buildDirectory.dir("generated/world/assets"))
 }
 val packageAcademicTestFixtures = tasks.register<Sync>("packageAcademicTestFixtures") {
-    val manifest = rootProject.layout.projectDirectory.file("../src/data/campus-release.json")
+    val manifest = layout.file(campusMetadata)
     inputs.file(manifest)
     // Read through providers.fileContents so a reused configuration cache follows a newly pulled snapshot
     // instead of copying from the release it was configured with.
-    val releases = rootProject.file("../public/data")
-    from(providers.fileContents(manifest).asText.map { text ->
+    from(providers.fileContents(manifest).asText.zip(campusReleases) { text, releases ->
         val metadata = JsonSlurper().parseText(text) as Map<*, *>
         releases.resolve(metadata["version"].toString())
     }) {
