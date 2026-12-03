@@ -72,9 +72,10 @@ only a phone has. `account` is the club platform's client, `data` reads releases
 `app` is the shell and its styling.
 
 The APK bundles campus space, small academic indexes and the release contract.
-Class schedules, exams, room days and content-search shards load on demand into
-`files/campus/<version>/`. Each reader owns one immutable release; it never
-mixes shards from another release. Writes validate paths and JSON and replace
+Class schedules, exams, room days and search shards load on demand into
+`files/campus-v5/`. Its active release and files are separate from the former
+`files/campus/`, which remains untouched for rollback. Each reader owns one
+immutable release; it never mixes shards from another release. Writes validate paths and JSON and replace
 files atomically. Startup uses local data first. Release discovery reads the
 site's embedded contract; activation checks indexes and the selected class
 before replacing the saved release. A constrained worker checks for updates.

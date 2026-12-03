@@ -25,6 +25,7 @@ import kotlin.coroutines.coroutineContext
 class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (String) -> ByteArray = Companion::download) {
     private val context = context
     private val fetchBytes = fetchBytes
+    private val campus = CampusV5Files(context.filesDir)
     val release = release
     private val checkedRetirement = java.util.concurrent.atomic.AtomicBoolean()
     private fun missing() { if (checkedRetirement.compareAndSet(false, true)) retired.tryEmit(release) }
@@ -38,7 +39,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         else -> release.base to path
     }
     private fun address(path: String): String { val (base, relative) = component(path); return URI(BuildConfig.DATA_HOST).resolve(base).toString() + "/" + relative.split('/').joinToString("/") { encode(it) } }
-    private fun local(path: String): File { val (base, relative) = component(path); return File(context.filesDir, "campus${URI(base).path}/$relative") }
+    private fun local(path: String): File { val (base, relative) = component(path); return campus.resource(base,relative) }
     /** Keep the bundled pack in its uncompressed APK slice; updates use the versioned on-disk cache. */
     internal suspend fun twinFiles(): TwinFiles = withContext(Dispatchers.IO) {
         require(release.formats.twin == TwinFiles.FORMAT) { "不支持此版本的校园地图" }
@@ -83,7 +84,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
     suspend fun media(address: String, hosts: List<String>): ByteArray? = withContext(Dispatchers.IO) {
         if (hosts.none { address.startsWith("$it/") }) return@withContext null
         val name = java.security.MessageDigest.getInstance("SHA-256").digest(address.toByteArray()).joinToString("") { "%02x".format(it) }
-        val file = File(context.cacheDir, "knowledge-media/$name")
+        val file = File(context.cacheDir, "knowledge-media-v5/$name")
         if (file.isFile) return@withContext file.readBytes()
         val bytes = try { fetchBytes(address) } catch (e: IOException) { return@withContext null }
         file.parentFile?.mkdirs(); file.writeBytes(bytes)
@@ -292,7 +293,6 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         private val locks = Array(64) { Mutex() }
         /** A gap between two wanted blocks this small is cheaper to read through than to ask for twice. */
         private const val GAP_BYTES = 16L * 1024
-        private fun activeRelease(context: Context) = File(context.filesDir, "campus/release.json")
         private fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
         fun download(address: String, offset: Long? = null, length: Int = 0, connectTimeoutMs: Int = 8_000): ByteArray {
             val url = URI(address).toURL()
@@ -321,7 +321,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
             } finally { connection.disconnect() }
         }
         suspend fun open(context: Context): AcademicRepository = withContext(Dispatchers.IO) {
-            val saved = activeRelease(context)
+            val saved = CampusV5Files(context.filesDir).active
             val release = runCatching { Json.decodeFromString<DataRelease>(saved.readText()).takeIf { validRelease(it) && readable(it) } }.getOrNull() ?: run {
                 Json.decodeFromString(context.assets.open("data/release.json").bufferedReader().use { it.readText() })
             }
@@ -335,15 +335,18 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
          * Native v5 consumes only its isolated campus release. A mismatched release is reported as unreadable
          * rather than inheriting the web version's data address or mixing map and routing bundles.
          */
-        suspend fun discover(context: Context, klass: String? = null): Discovery? = coroutineScope {
+        suspend fun discover(context: Context, klass: String? = null): Discovery? =
+            discover(context,klass) { address, timeout -> download(address, connectTimeoutMs = timeout) }
+
+        internal suspend fun discover(context: Context, klass: String?, get: (String,Int) -> ByteArray): Discovery? = coroutineScope {
             // Application updates and campus snapshots have independent lifecycles.
-            val runtimeFile = File(context.filesDir, "campus/app.json")
+            val runtimeFile = CampusV5Files(context.filesDir).runtime
             val cached = withContext(Dispatchers.IO) { runCatching { appRuntime(runtimeFile.readText()) }.getOrNull() }
             val entry = campusReleaseEntry(BuildConfig.DATA_HOST)
-            val pending = async(Dispatchers.IO) { try { download(entry).decodeToString() } catch (_: IOException) { null } }
+            val pending = async(Dispatchers.IO) { try { get(entry,8_000).decodeToString() } catch (_: IOException) { null } }
             val runtime = withContext(Dispatchers.IO) {
                 try {
-                    val fresh = download("${BuildConfig.SITE_ORIGIN}/app-release.json", connectTimeoutMs = 2_500).decodeToString()
+                    val fresh = get("${BuildConfig.SITE_ORIGIN}/app-release.json",2_500).decodeToString()
                     val parsed = appRuntime(fresh)
                     runtimeFile.parentFile?.mkdirs(); runtimeFile.writeText(fresh)
                     parsed
@@ -358,7 +361,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
                 Discovery(app, activate(context, release.copy(base = at.resolve(release.base).toString(),
                     map_base = at.resolve(release.map_base).toString(), knowledge_base = at.resolve(release.knowledge_base).toString(),
                     search_base = at.resolve(release.search_base).toString(),
-                    search_stable_base = release.search_stable_base?.let { at.resolve(it).toString() }, texts_base = at.resolve(release.texts_base).toString()), klass), unreadable = false)
+                    search_stable_base = release.search_stable_base?.let { at.resolve(it).toString() }, texts_base = at.resolve(release.texts_base).toString()), klass) { address -> get(address,8_000) }, unreadable = false)
             } catch (e: CancellationException) { throw e }
             catch (_: kotlinx.serialization.SerializationException) { Discovery(app, null, unreadable = true) }
             catch (_: IllegalArgumentException) { Discovery(app, null, unreadable = true) }
@@ -377,9 +380,9 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
             && componentBase(release.map_base, "space") && componentBase(release.knowledge_base, "knowledge")
             && componentBase(release.search_base, "search")
             && (release.search_stable_base?.let { it != release.search_base && componentBase(it, "search") } ?: true) && componentBase(release.texts_base, "texts")
-        private suspend fun activate(context: Context, release: DataRelease, klass: String?): AcademicRepository {
+        private suspend fun activate(context: Context, release: DataRelease, klass: String?, get: (String) -> ByteArray): AcademicRepository {
             require(validRelease(release))
-            val repository = AcademicRepository(context.applicationContext, release)
+            val repository = AcademicRepository(context.applicationContext, release, get)
             val (term, classes) = coroutineScope {
                 val term = async { repository.term() }
                 val classes = async { repository.classes() }
@@ -399,19 +402,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
                     }, async { repository.exams(klass) }, async { repository.labs(klass) })
                 }
             }
-            val index = activeRelease(context)
-            index.parentFile!!.mkdirs()
-            val pending = File(index.parentFile, "release.${java.util.UUID.randomUUID()}.pending")
-            try {
-                pending.writeText(Json.encodeToString(release))
-                check(pending.renameTo(index))
-            } finally { pending.delete() }
-            // Only the superseded public cache layout is retired. Account,
-            // preferences and tasks live elsewhere and are never touched here.
-            index.parentFile?.listFiles()?.forEach { child ->
-                if (child.isFile && Regex("release-\\d+\\.json").matches(child.name)) child.delete()
-                if (child.isDirectory && "__app" in child.name && child.canonicalPath.startsWith(index.parentFile!!.canonicalPath + File.separator)) child.deleteRecursively()
-            }
+            CampusV5Files(context.filesDir).activate(Json.encodeToString(release))
             top.hicancan.studev.widget.WidgetRefreshWorker.refresh(context)
             return repository
         }
