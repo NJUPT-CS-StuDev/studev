@@ -31,7 +31,7 @@ export function memoryGateway() {
       return { url: 'https://fgws3-ocloud.ihep.ac.cn/test-only-not-a-real-signed-url', method: 'PUT', headers: { 'Content-Type': record.contentType }, expiresAt: Date.now() + 300000 };
     },
     async head(key) { const result = objects.get(key); return result ? { size: result.size, etag: result.etag, contentType: result.contentType } : null; },
-    async copy(source, target) { if (!objects.has(source)) throw new Error('not found'); objects.set(target, structuredClone(objects.get(source))); },
+    async copy(source, target) { if (!objects.has(source)) throw Object.assign(new Error('not found'), { status: 404 }); objects.set(target, structuredClone(objects.get(source))); },
     async delete(key) { objects.delete(key); },
     async presignDownload(record, etag) { return { url: 'https://fgws3-ocloud.ihep.ac.cn/test-only-download', headers: { 'If-Match': etag }, fileName: record.fileName, expiresAt: Date.now() + 60000 }; },
   };
@@ -63,7 +63,9 @@ export function requestClient(handle, env) {
         method, headers: { ...(cookie ? { Cookie: cookie } : {}), ...(method === 'POST' ? { Origin: 'https://studev.test', 'X-CSRF-Token': csrf } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-      const result = await handle({ request, env, eo: { clientIp: 'test-client' } });
+      const background = [];
+      const result = await handle({ request, env, eo: { clientIp: 'test-client' }, waitUntil: (job) => background.push(job) });
+      await Promise.all(background);
       for (const setCookie of result.headers.getSetCookie()) { const pair = setCookie.split(';')[0]; cookies.set(pair.split('=')[0], pair); }
       cookie = [...cookies.values()].join('; ');
       const value = raw ? await result.text() : await result.json(); if (value.csrfToken) csrf = value.csrfToken;

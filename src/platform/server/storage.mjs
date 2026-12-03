@@ -66,9 +66,10 @@ export function oscaGateway(config, now = Date.now) {
       const response = await send('HEAD', objectKey);
       return response && { size: Number(response.headers.get('content-length')), etag: response.headers.get('etag'), contentType: response.headers.get('content-type') };
     },
-    async copy(sourceObjectKey, finalObjectKey, etag) {
+    // OSCA ignores x-amz-copy-source-if-match (measured 2026-12-03), so callers verify the copy they made.
+    async copy(sourceObjectKey, finalObjectKey) {
       const source = `${config.bucket}/${sourceObjectKey}`.split('/').map(encodeURIComponent).join('/');
-      await send('PUT', finalObjectKey, { 'x-amz-copy-source': source, 'x-amz-copy-source-if-match': etag, 'x-amz-metadata-directive': 'COPY' });
+      await send('PUT', finalObjectKey, { 'x-amz-copy-source': source, 'x-amz-metadata-directive': 'COPY' });
     },
     async delete(objectKey, abortSignal) {
       await send('DELETE', objectKey, {}, abortSignal);

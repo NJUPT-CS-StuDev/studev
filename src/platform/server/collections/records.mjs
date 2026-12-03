@@ -33,16 +33,14 @@ export function revisionKey(prefix, revision) {
 export async function locateSubmission(repo, { id, itemId, roundId, userId, studentId: sid }) {
   const key = collectionKeys.locator(id);
   const locator = { itemId, roundId, userId, studentId: sid };
-  try { await repo.putNew(key, locator); }
-  catch (error) {
+  const located = repo.putNew(key, locator).catch(async (error) => {
     if (!isConflict(error)) throw error;
     const existing = await repo.get(key);
     if (!existing || existing.itemId !== itemId || existing.roundId !== roundId || (existing.userId && existing.userId !== userId) || existing.studentId !== sid) throw error;
-  }
-  if (userId) {
-    try { await repo.putNew(collectionKeys.history(userId, itemId, roundId, id), {}); }
-    catch (error) { if (!isConflict(error)) throw error; }
-  }
+  });
+  const listed = userId && repo.putNew(collectionKeys.history(userId, itemId, roundId, id), {})
+    .catch((error) => { if (!isConflict(error)) throw error; });
+  await Promise.all([located, listed]);
 }
 
 export async function mapConcurrent(items, limit, work) {

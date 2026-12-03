@@ -235,8 +235,11 @@ changes to answers. A submission's deadline snapshot keeps its late flag
 stable through review and later changes to round settings. The receipt response
 contains the submission ID, status, late flag and timestamps. Answers,
 identity and attachment names require account authorization. File uploads and
-downloads go directly to OSCA. The backend verifies and freezes uploaded
-content and binds signed downloads to the saved ETag. A replacement commits
+downloads go directly to OSCA. The backend copies each upload to its final
+object and verifies that copy (OSCA ignores copy-source conditions), then
+binds the record and every signed download to the copy's ETag. Bookkeeping and
+cleanup after a saved revision never hold the response; their durable records
+let later requests finish them. A replacement commits
 its latest files before the superseded objects are cleaned up. Files that the
 participant kept and imported objects with unproven ownership stay available.
 
