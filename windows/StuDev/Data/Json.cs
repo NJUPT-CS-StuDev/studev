@@ -28,7 +28,6 @@ namespace StuDev.Data;
 [JsonSerializable(typeof(List<Place>))]
 [JsonSerializable(typeof(Dictionary<string, OpeningRecord>))]
 [JsonSerializable(typeof(CampusModel))]
-[JsonSerializable(typeof(StuDev.Map.ModelIndex))]
 [JsonSerializable(typeof(KnowledgeIndex))]
 [JsonSerializable(typeof(List<CurriculumCourse>))]
 public sealed partial class FactsJson : JsonSerializerContext;

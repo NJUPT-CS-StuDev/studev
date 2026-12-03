@@ -1,221 +1,279 @@
-// The map drawn natively: MapLibre Native renders the campus with Vulkan into a ring of DXGI shared textures, and each
-// frame is copied by Direct3D 11 into a swap chain the window composes; nothing is drawn by a browser. The pointer pans
-// with the left button, turns and tilts with the right (or Ctrl), and the wheel zooms where it points. A frame is made
-// only when the map asks for one.
-using System.Runtime.InteropServices;
-using Maplibre.NativeFfi;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Vortice.Direct3D11;
-using Vortice.DXGI;
 
 namespace StuDev.Map;
 
-public sealed partial class MapSurface : SwapChainPanel
+internal enum CameraUpdateMode { Jump, Ease, Fly }
+internal readonly record struct ScreenPoint(double X, double Y)
 {
-    private static RuntimeHandle? runtime;
-    private MapHandle? map;
-    private VulkanDeviceHandle? vulkan;
-    private RenderSessionHandle? session;
-    private ID3D11Device1? device;
-    private ID3D11DeviceContext? context;
-    private IDXGISwapChain1? chain;
-    private ID3D11Query? done;
-    private readonly Dictionary<long, ID3D11Texture2D> opened = new();
-    private MapProjectionHandle? projection;
-    private Camera? camera;
-    /** The baked buildings drawn over each frame, once they have arrived. */
-    public Models? Models { get; set; }
-    public ID3D11Device1? Device => device;
-    /** The camera of the last frame shown. */
-    public Camera? Shot => camera;
-    private (uint Width, uint Height) logical, physical;
-    private double scale = 1;
-    private volatile bool redraw = true;
-    private bool rendering;
-    private Windows.Foundation.Point? down;
-    private Windows.Foundation.Point last;
-    private bool steering, moved;
-    private TaskCompletionSource ready = new();
+    internal JsonArray Json() => new(X, Y);
+}
+internal sealed record EdgeInsets(double Top, double Right, double Bottom, double Left)
+{
+    internal JsonObject Json() => new() { ["top"] = Top, ["right"] = Right, ["bottom"] = Bottom, ["left"] = Left };
+}
+internal sealed record CameraOptions(double[]? Center = null, double? Zoom = null, double? Bearing = null, double? Pitch = null, EdgeInsets? Padding = null)
+{
+    internal JsonObject Json()
+    {
+        var result = new JsonObject();
+        if (Center is { Length: >= 2 } at) result["center"] = new JsonArray(at[0], at[1]);
+        if (Zoom is { } zoom) result["zoom"] = zoom;
+        if (Bearing is { } bearing) result["bearing"] = bearing;
+        if (Pitch is { } pitch) result["pitch"] = pitch;
+        if (Padding is not null) result["padding"] = Padding.Json();
+        return result;
+    }
+    internal static CameraOptions Read(JsonElement p) => new(
+        [p.GetProperty("center")[0].GetDouble(), p.GetProperty("center")[1].GetDouble()],
+        p.GetProperty("zoom").GetDouble(), p.GetProperty("bearing").GetDouble(), p.GetProperty("pitch").GetDouble(),
+        p.TryGetProperty("padding", out var x) ? new EdgeInsets(x.GetProperty("top").GetDouble(), x.GetProperty("right").GetDouble(),
+            x.GetProperty("bottom").GetDouble(), x.GetProperty("left").GetDouble()) : null);
+}
+internal readonly record struct CameraShot(double Zoom, double Bearing, double Pitch);
+internal readonly record struct MapHit(string Building, string? Room);
+internal readonly record struct MapAnchor(double[] At, double? Height = null, string? Building = null, bool Floor = false)
+{
+    internal JsonObject Json()
+    {
+        var result = new JsonObject { ["at"] = new JsonArray(At[0], At[1]) };
+        if (Height is { } height) result["heightM"] = height;
+        if (Building is not null) result["building"] = Building;
+        if (Floor) result["floor"] = true;
+        return result;
+    }
+}
 
-    /** After each frame is shown: where things now are on screen. */
-    public event Action<MapProjectionHandle>? Shown;
-    /** A tap that did not move the map, at its point in the panel. */
-    public event Action<ScreenPoint>? Tapped2;
-    public MapHandle Map => map ?? throw new InvalidOperationException("地图还没准备好。");
-    public RenderSessionHandle Session => session ?? throw new InvalidOperationException("地图还没准备好。");
-    public Task Ready => ready.Task;
-    public MapProjectionHandle? Projected => projection;
+/** WinUI composition host. All scene coordinates and interaction recognition come from the native renderer. */
+internal sealed partial class MapSurface : SwapChainPanel
+{
+    private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly HashSet<uint> pointers = [];
+    private TwinPanelRenderer? native;
+    private bool pumping;
+    private ulong lastProofFrame;
+    private (string Phase, long At)? proofCapture;
+    internal Task Ready => ready.Task;
+    internal CameraShot? Shot { get; private set; }
+    internal event Action<CameraShot>? Shown;
+    internal event Action<ScreenPoint>? Tapped2;
+    internal event Action<Exception>? Failed;
 
     public MapSurface()
     {
-        Loaded += (_, _) => Start();
-        Unloaded += (_, _) => Stop();
-        SizeChanged += async (_, _) => await Resize();
-        PointerPressed += OnPressed; PointerMoved += OnMoved; PointerReleased += OnReleased; PointerCanceled += (_, _) => down = null;
+        Loaded += (_, _) => { ready.TrySetResult(); Start(); };
+        Unloaded += (_, _) => { CancelInput(); Stop(); };
+        SizeChanged += (_, _) => Resize();
+        CompositionScaleChanged += (_, _) => Resize();
+        PointerPressed += OnPressed;
+        PointerMoved += OnMoved;
+        PointerReleased += OnReleased;
+        PointerCanceled += OnCanceled;
+        PointerCaptureLost += OnCanceled;
         PointerWheelChanged += OnWheel;
-        DoubleTapped += (_, e) => { var at = e.GetPosition(this); Delta(new CameraDelta { Scale = 2, Anchor = new ScreenPoint(at.X, at.Y), Animation = new AnimationOptions { DurationMs = 300 } }); };
-        CompositionScaleChanged += async (_, _) => await Resize();
     }
 
-    private static (uint, uint) Logical(double w, double h) => ((uint)Math.Max(1, Math.Round(w)), (uint)Math.Max(1, Math.Round(h)));
+    internal void Attach(TwinAssets assets, CameraOptions camera, string iso)
+    {
+        Stop();
+        native?.Dispose();
+        native = null;
+        // A valid raw pose for the ABI; the shared map camera replaces it before the first draw.
+        var seed = new TwinPanelRenderer.View { X = -40, Y = -705, Z = 113, Qw = 1, Fov = 45 };
+        native = TwinPanelRenderer.Attach(this, assets.Manifest, assets.Pack, seed, iso);
+        if (MapProof.Enabled)
+        {
+            MapProof.Note("attach", new JsonObject { ["adapter"] = native.Adapter(), ["iso"] = iso });
+            lastProofFrame = 0;
+            ProofCapture("campus");
+        }
+        try
+        {
+            Command(new JsonObject { ["type"] = "configure", ["pose"] = camera.Json(),
+                ["limits"] = new JsonObject { ["minZoom"] = 13.5, ["maxZoom"] = 21, ["minPitch"] = 0, ["maxPitch"] = 72 } });
+            Start();
+        }
+        catch { native.Dispose(); native = null; throw; }
+    }
 
     private void Start()
     {
-        if (map is null) Create();
-        if (!rendering) { CompositionTarget.Rendering += Pump; rendering = true; }
-        redraw = true;
+        if (!pumping && native is not null && IsLoaded) { CompositionTarget.Rendering += Pump; pumping = true; }
     }
-    private void Stop() { if (rendering) { CompositionTarget.Rendering -= Pump; rendering = false; } }
-
-    private void Create()
+    private void Stop()
     {
-        scale = XamlRoot.RasterizationScale;
-        logical = Logical(ActualWidth, ActualHeight);
-        physical = ((uint)Math.Round(logical.Width * scale), (uint)Math.Round(logical.Height * scale));
-        // Direct3D and Vulkan on the same GPU, the faster one, so the shared textures never cross adapters.
-        using var factory = DXGI.CreateDXGIFactory2<IDXGIFactory6>(false);
-        factory.EnumAdapterByGpuPreference(0, GpuPreference.HighPerformance, out IDXGIAdapter1? adapter).CheckError();
-        using (adapter)
+        if (pumping) { CompositionTarget.Rendering -= Pump; pumping = false; }
+    }
+    private void Resize()
+    {
+        if (ActualWidth >= 1 && ActualHeight >= 1 && native is not null) Checked(() => native.Resize(this));
+    }
+    private void Checked(Action work)
+    {
+        try { work(); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            D3D11.D3D11CreateDevice(adapter!, Vortice.Direct3D.DriverType.Unknown, DeviceCreationFlags.BgraSupport, [Vortice.Direct3D.FeatureLevel.Level_11_1], out ID3D11Device base0, out ID3D11DeviceContext context0).CheckError();
-            device = base0.QueryInterface<ID3D11Device1>(); base0.Dispose(); context = context0;
-            var luid = adapter!.Description1.Luid;
-            vulkan = VulkanDeviceHandle.Create(new VulkanDeviceOptions { DeviceLuid = System.Collections.Immutable.ImmutableArray.Create(BitConverter.GetBytes(((long)luid.HighPart << 32) | luid.LowPart)) });
+            Stop();
+            MapProof.Note("presentError", new JsonObject { ["error"] = e.GetType().Name, ["detail"] = e.Message });
+            Failed?.Invoke(e);
         }
-        done = device.CreateQuery(new QueryDescription(QueryType.Event));
-        Chain();
-        runtime ??= RuntimeHandle.Create(new RuntimeOptions(Path.Combine(AppContext.BaseDirectory, "map"), Data.Storage.CacheFor("map.db")));
-        map = runtime.CreateMap(new MapOptions { InitialExtent = new LogicalExtent(logical.Width, logical.Height, scale), MapMode = Maplibre.NativeFfi.MapMode.Continuous });
-        session = map.AttachDxgiSharedTextureRing(new DxgiSharedTextureRingDescriptor(new LogicalSize(logical.Width, logical.Height), 3), vulkan,
-            new RenderSessionAttachOptions { Driver = RenderDriverKind.CoreWorker, ProducerSyncKinds = GpuSyncKindFlag.CpuComplete, RedrawWake = new Wake(() => redraw = true), FrameWake = new Wake(() => redraw = true) });
-        ready.TrySetResult();
     }
-
-    private void Chain()
-    {
-        chain?.Dispose();
-        using var dxgi = device!.QueryInterface<IDXGIDevice>();
-        using var adapter = dxgi.GetAdapter();
-        using var factory = adapter.GetParent<IDXGIFactory2>();
-        chain = factory.CreateSwapChainForComposition(device, new SwapChainDescription1
-        {
-            Width = physical.Width, Height = physical.Height, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, SwapEffect = SwapEffect.FlipSequential,
-            BufferUsage = Usage.RenderTargetOutput, SampleDescription = new SampleDescription(1, 0), AlphaMode = AlphaMode.Ignore, Scaling = Scaling.Stretch,
-        });
-        using (var two = chain.QueryInterface<IDXGISwapChain2>()) two.MatrixTransform = System.Numerics.Matrix3x2.CreateScale((float)(1 / scale));
-        SetSwapChain(chain.NativePointer);
-    }
-
-    /** Hands the swap chain to the panel through ISwapChainPanelNative, by its vtable, as NativeAOT allows. */
-    private unsafe void SetSwapChain(IntPtr swapChain)
-    {
-        var self = ((WinRT.IWinRTObject)this).NativeObject.ThisPtr;
-        var iid = new Guid("63aad0b8-7c24-40ff-85a8-640d944cc325");
-        Marshal.ThrowExceptionForHR(Marshal.QueryInterface(self, in iid, out var native));
-        try { Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)(*(IntPtr**)native)[3])(native, swapChain)); }
-        finally { Marshal.Release(native); }
-    }
-
-    private async Task Resize()
-    {
-        if (map is null || session is null || ActualWidth < 1 || ActualHeight < 1) return;
-        var nextScale = XamlRoot.RasterizationScale;
-        var next = Logical(ActualWidth, ActualHeight);
-        if (next == logical && nextScale == scale) return;
-        logical = next; scale = nextScale;
-        physical = ((uint)Math.Round(logical.Width * scale), (uint)Math.Round(logical.Height * scale));
-        foreach (var texture in opened.Values) texture.Dispose();
-        opened.Clear();
-        chain!.ResizeBuffers(2, physical.Width, physical.Height, Format.B8G8R8A8_UNorm, SwapChainFlags.None).CheckError();
-        using (var two = chain.QueryInterface<IDXGISwapChain2>()) two.MatrixTransform = System.Numerics.Matrix3x2.CreateScale((float)(1 / scale));
-        await session.ResizeAsync(new LogicalSize(logical.Width, logical.Height));
-        projection?.Release(); projection = null;
-        redraw = true;
-    }
-
-    /** Each composition tick: ask for a frame when the map wants one, and show the newest that is ready. */
     private void Pump(object? sender, object e)
     {
-        if (session is null || chain is null) return;
-        if (redraw) { redraw = false; session.DemandFrame(new FrameDemand(FrameDemandFlag.Force, 0)); }
-        MapView? view = null;
-        foreach (var result in session.DrainFrameResults()) { view = result.View; if (result.NeedsRepaint) redraw = true; }
-        if (view is { } latest) camera = latest.Camera;
-        var frame = session.AcquireFrame();
-        if (frame is null) return;
-        try
+        if (native is null || ActualWidth < 1 || ActualHeight < 1) return;
+        Checked(() =>
         {
-            ID3D11Texture2D? source = null;
-            frame.WithDxgiSharedTexture(texture =>
+            if (!native.Present()) return;
+            if (MapProof.Enabled)
             {
-                var handle = (long)texture.Handle.Address;
-                if (!opened.TryGetValue(handle, out source)) opened[handle] = source = device!.OpenSharedResource1<ID3D11Texture2D>((IntPtr)handle);
-            });
-            using var back = chain.GetBuffer<ID3D11Texture2D>(0);
-            var size = source!.Description;
-            if (size.Width == physical.Width && size.Height == physical.Height) context!.CopyResource(back, source);
-            else context!.CopySubresourceRegion(back, 0, 0, 0, 0, source, 0, new Vortice.Mathematics.Box(0, 0, 0, (int)Math.Min(size.Width, physical.Width), (int)Math.Min(size.Height, physical.Height), 1));
-            if (Models is { } models && camera is { } shot) models.Draw(device!, context, back, shot, logical.Width, logical.Height, physical);
-            // The texture goes back to the map only once the copy has finished on the GPU.
-            context.End(done!);
-            context.Flush();
-            while (!context.IsDataAvailable(done!)) Thread.SpinWait(64);
-            chain.Present(1, PresentFlags.None);
-        }
-        finally { frame.Release(new GpuSync(GpuSyncKind.CpuComplete, 0, 0)); }
-        if (view is { } v)
-        {
-            if (projection is null) projection = MapProjectionHandle.Create(v);
-            else projection.SetCamera(v.Camera.ToOptions());
-            Shown?.Invoke(projection);
-        }
+                var stats = native.Stats();
+                if (stats.Frames == 1 || (lastProofFrame < 30 && stats.Frames >= 30))
+                {
+                    lastProofFrame = stats.Frames;
+                    MapProof.Note("frame", new JsonObject { ["frames"] = stats.Frames, ["draws"] = stats.Draws,
+                        ["chunks"] = stats.Chunks, ["triangles"] = stats.Triangles, ["width"] = ActualWidth,
+                        ["height"] = ActualHeight, ["scaleX"] = CompositionScaleX, ["scaleY"] = CompositionScaleY });
+                }
+            }
+            if (MapProof.Enabled && proofCapture is { } capture && Environment.TickCount64 >= capture.At)
+            {
+                proofCapture = null;
+                try { MapProof.Bitmap(capture.Phase, native.Capture(this)); }
+                catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or EntryPointNotFoundException)
+                {
+                    MapProof.Note("captureError", new JsonObject { ["phase"] = capture.Phase, ["detail"] = error.Message });
+                }
+            }
+            var frame = Query("frame");
+            var pose = CameraOptions.Read(frame.GetProperty("camera"));
+            var camera = new CameraShot(pose.Zoom!.Value, pose.Bearing!.Value, pose.Pitch!.Value);
+            Shot = camera;
+            Shown?.Invoke(camera);
+            foreach (var click in frame.GetProperty("clicks").EnumerateArray())
+                Tapped2?.Invoke(new ScreenPoint(click.GetProperty("point")[0].GetDouble(), click.GetProperty("point")[1].GetDouble()));
+        });
     }
 
-    public void Delta(CameraDelta delta) { if (map is not null) _ = map.ApplyCameraDeltaAsync(delta); redraw = true; }
-    public void Move(CameraOptions camera, CameraUpdateMode mode = CameraUpdateMode.Ease, double ms = 900)
+    internal void Move(CameraOptions camera, CameraUpdateMode mode = CameraUpdateMode.Ease, double ms = 900, double? curve = null)
     {
-        if (map is null) return;
-        _ = map.UpdateCameraAsync(new CameraUpdate { Mode = mode, Camera = camera, Animation = mode == CameraUpdateMode.Jump ? new AnimationOptions() : new AnimationOptions { DurationMs = ms } });
-        redraw = true;
+        if (native is null) return;
+        var command = new JsonObject { ["type"] = "move", ["update"] = camera.Json(), ["motion"] = mode.ToString().ToLowerInvariant(), ["durationMs"] = ms };
+        if (curve is { } r) command["curve"] = r;
+        Command(command);
     }
-    public void Redraw() => redraw = true;
+    internal CameraOptions? Fit(double[] lower, double[] upper, EdgeInsets padding, double bearing, double pitch, double? maxZoom = null)
+    {
+        if (native is null) return null;
+        var options = new JsonObject { ["padding"] = padding.Json(), ["bearing"] = bearing, ["pitch"] = pitch };
+        if (maxZoom is { } limit) options["maxZoom"] = limit;
+        var value = Query("fit", new JsonObject { ["corners"] = new JsonArray(new JsonArray(lower[0], lower[1]), new JsonArray(upper[0], upper[1])), ["options"] = options });
+        return value.ValueKind == JsonValueKind.Null ? null : CameraOptions.Read(value);
+    }
+    internal ScreenPoint?[] Project(IReadOnlyList<MapAnchor> points)
+    {
+        if (native is null || points.Count == 0) return new ScreenPoint?[points.Count];
+        return Query("project", new JsonObject { ["points"] = Positions(points) }, points.Count * 96).EnumerateArray()
+            .Select(p => p.ValueKind == JsonValueKind.Null ? (ScreenPoint?)null : new ScreenPoint(p.GetProperty("x").GetDouble(), p.GetProperty("y").GetDouble())).ToArray();
+    }
+    internal (uint Generation, bool[] Visible)? VisibilityForLabels()
+    {
+        if (native is null) return null;
+        var result = Query("visibility");
+        return result.ValueKind == JsonValueKind.Null ? null : (result.GetProperty("generation").GetUInt32(),
+            result.GetProperty("visible").EnumerateArray().Select(x => x.GetBoolean()).ToArray());
+    }
+    internal void CheckVisibility(uint generation, IReadOnlyList<MapAnchor> points)
+    {
+        if (points.Count > 0)
+            Command(new JsonObject { ["type"] = "visibility", ["generation"] = generation, ["points"] = Positions(points) });
+    }
+    private static JsonArray Positions(IReadOnlyList<MapAnchor> points) => new(points.Select(p => (JsonNode?)p.Json()).ToArray());
+    internal MapHit? Pick(ScreenPoint p)
+    {
+        if (native is null) return null;
+        var result = Query("pick", new JsonObject { ["point"] = p.Json() });
+        return result.ValueKind == JsonValueKind.Null ? null : new MapHit(result.GetProperty("building").GetString()!, result.GetProperty("room").GetString());
+    }
+    internal void ProofCapture(string phase)
+    {
+        if (MapProof.Enabled) proofCapture = (phase, Environment.TickCount64 + 1050);
+    }
+    internal void SetTime(string iso)
+    {
+        native?.SetTime(iso);
+        MapProof.Note("time", new JsonObject { ["iso"] = iso });
+    }
+    internal void SetGrade(bool dark) => Command(new JsonObject { ["type"] = "grade", ["dark"] = dark });
+    internal void SetRoomStates(JsonArray states) => Command(new JsonObject { ["type"] = "lights", ["states"] = states });
+    internal void SetPresentation(string? hidden, double flatten)
+        => Command(new JsonObject { ["type"] = "presentation", ["hidden"] = hidden is null ? new JsonArray() : new JsonArray(hidden),
+            ["flatten"] = flatten, ["fade"] = hidden is null ? 0 : 1 });
+    internal void SetFloor(JsonObject? floor) => Command(new JsonObject { ["type"] = "floor", ["input"] = floor });
+    internal void SetFloorView(double lift, double lid) => Command(new JsonObject { ["type"] = "floorView", ["lift"] = lift, ["lid"] = lid });
+    internal void SetRoutes(JsonArray routes, int chosen, JsonObject style)
+        => Command(new JsonObject { ["type"] = "routes", ["input"] = new JsonObject { ["routes"] = routes, ["chosen"] = chosen, ["style"] = style } });
+    private JsonElement Query(string kind, JsonObject? args = null, int capacity = 16384)
+    {
+        args ??= new JsonObject();
+        args["type"] = kind;
+        return native!.Query(args, capacity);
+    }
+    private void Command(JsonObject command) => native?.Command(command);
+    private void Input(JsonObject sample) => Checked(() => Command(new JsonObject { ["type"] = "input", ["event"] = sample }));
+    private void CancelInput()
+    {
+        pointers.Clear();
+        ReleasePointerCaptures();
+        Input(new JsonObject { ["type"] = "cancel" });
+    }
 
     private void OnPressed(object sender, PointerRoutedEventArgs e)
     {
-        var point = e.GetCurrentPoint(this);
-        down = last = point.Position; moved = false;
-        steering = point.Properties.IsRightButtonPressed || e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control);
+        if (native is null || pointers.Count >= 2) return;
+        var p = e.GetCurrentPoint(this);
+        if (p.PointerDeviceType == PointerDeviceType.Mouse && !p.Properties.IsLeftButtonPressed && !p.Properties.IsRightButtonPressed) return;
+        pointers.Add(e.Pointer.PointerId);
         CapturePointer(e.Pointer);
-        Delta(new CameraDelta { GesturePhase = GesturePhase.Begin });
-        e.Handled = true;
+        Pointer(p, e, "down");
     }
     private void OnMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (down is not { } start) return;
-        var at = e.GetCurrentPoint(this).Position;
-        if (!moved && Math.Abs(at.X - start.X) + Math.Abs(at.Y - start.Y) < 4) return;
-        moved = true;
-        var (dx, dy) = (at.X - last.X, at.Y - last.Y);
-        last = at;
-        Delta(steering ? new CameraDelta { Bearing = -dx * .4, Pitch = -dy * .35, GesturePhase = GesturePhase.Update } : new CameraDelta { Offset = new ScreenPoint(dx, dy), GesturePhase = GesturePhase.Update });
-        e.Handled = true;
+        if (pointers.Contains(e.Pointer.PointerId)) Pointer(e.GetCurrentPoint(this), e, "move");
     }
     private void OnReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (down is null) return;
-        var at = e.GetCurrentPoint(this).Position;
-        down = null; ReleasePointerCapture(e.Pointer);
-        Delta(new CameraDelta { GesturePhase = GesturePhase.End });
-        if (!moved) Tapped2?.Invoke(new ScreenPoint(at.X, at.Y));
+        if (!pointers.Remove(e.Pointer.PointerId)) return;
+        Pointer(e.GetCurrentPoint(this), e, "up");
+        ReleasePointerCapture(e.Pointer);
+    }
+    private void OnCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        if (pointers.Remove(e.Pointer.PointerId)) Pointer(e.GetCurrentPoint(this), e, "cancel");
+    }
+    private void Pointer(PointerPoint p, PointerRoutedEventArgs e, string phase)
+    {
+        var device = p.PointerDeviceType switch { PointerDeviceType.Touch => "touch", PointerDeviceType.Pen => "pen", _ => "mouse" };
+        var rotate = p.Properties.IsRightButtonPressed || e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control);
+        Input(new JsonObject { ["type"] = "pointer", ["id"] = e.Pointer.PointerId, ["phase"] = phase,
+            ["device"] = device, ["point"] = new JsonArray(p.Position.X, p.Position.Y), ["modifiers"] = new JsonObject { ["rotate"] = rotate } });
         e.Handled = true;
     }
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
-        var point = e.GetCurrentPoint(this);
-        Delta(new CameraDelta { Scale = Math.Pow(2, point.Properties.MouseWheelDelta / 480.0), Anchor = new ScreenPoint(point.Position.X, point.Position.Y) });
+        if (native is null) return;
+        var p = e.GetCurrentPoint(this);
+        var horizontal = p.Properties.IsHorizontalMouseWheel;
+        var kind = e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control) ? "trackpadPinch" : horizontal ? "trackpadPan" : "wheel";
+        // WHEEL_DELTA units are 120 per detent. The old Windows host used a quarter zoom per detent;
+        // normalize that amount to the core's reference CSS-pixel conversion rather than changing the gesture.
+        var wheel = p.Properties.MouseWheelDelta * (kind == "wheel" ? .25 / (120 * .002) : 1);
+        Input(new JsonObject { ["type"] = "scroll", ["kind"] = kind, ["point"] = new JsonArray(p.Position.X, p.Position.Y),
+            ["delta"] = horizontal ? new JsonArray(wheel, 0) : new JsonArray(0, -wheel) });
         e.Handled = true;
     }
 }

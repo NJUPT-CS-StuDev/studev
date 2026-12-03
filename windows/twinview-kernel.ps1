@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$manifest = Join-Path (Resolve-Path -LiteralPath $RendererCheckout) 'lab/wgpu/windows/Cargo.toml'
+$manifest = Join-Path (Resolve-Path -LiteralPath $RendererCheckout) 'windows/Cargo.toml'
 if (!(Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'The Twinview Windows binding source is missing.' }
 & 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1' -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
 $project = cargo metadata --locked --no-deps --format-version 1 --manifest-path $manifest | ConvertFrom-Json
@@ -16,7 +16,7 @@ $name = 'twinview_native.dll'
 $dll = Join-Path $project.target_directory "x86_64-pc-windows-msvc/release/$name"
 $handle = [Runtime.InteropServices.NativeLibrary]::Load($dll)
 try {
-    foreach ($export in 'twinview_native_abi_version', 'twinview_native_create', 'twinview_native_present', 'twinview_native_destroy') {
+    foreach ($export in 'twinview_native_abi_version', 'twinview_native_create', 'twinview_native_present', 'twinview_native_destroy', 'twinview_native_map_command', 'twinview_native_map_query', 'twinview_native_capture_bgra') {
         [Runtime.InteropServices.NativeLibrary]::GetExport($handle, $export) | Out-Null
     }
 } finally { [Runtime.InteropServices.NativeLibrary]::Free($handle) }

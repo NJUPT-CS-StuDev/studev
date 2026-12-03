@@ -17,7 +17,9 @@ public sealed class Repository
         DefaultRequestVersion = HttpVersion.Version20,
         DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
     };
-    private static readonly string Root = Storage.CacheFor("campus");
+    private static readonly string Root = Storage.CacheFor("campus-v5");
+    private static readonly string LegacyRoot = Storage.CacheFor("campus");
+    internal static Uri CampusEntry => new(new Uri(Product.CampusOrigin), "/campus-release-v5.json");
     private static string ActiveRelease => Path.Combine(Root, "release.json");
     private static string BundledRelease => Path.Combine(AppContext.BaseDirectory, "campus.zip");
     public DataRelease Release { get; }
@@ -27,7 +29,8 @@ public sealed class Repository
     private readonly Dictionary<string, Task<byte[]>> loading = new();
     private readonly SemaphoreSlim searchDownloads = new(12);
 
-    private Repository(DataRelease release) { Release = release; }
+    private readonly bool legacy;
+    private Repository(DataRelease release, bool legacy = false) { Release = release; this.legacy = legacy; }
 
     /** Discovery does not activate a release: the files needed by the selected timetable must be readable first. */
     public static Task<Repository> Open()
@@ -38,7 +41,6 @@ public sealed class Repository
             try {
                 var release = JsonSerializer.Deserialize(File.ReadAllText(kept), FactsJson.Default.DataRelease) ?? throw new InvalidDataException("release manifest");
                 Valid(release);
-                // A release kept by an older StuDev may be in a search format this one does not read: take the latest instead.
                 if (Readable(release)) return Task.FromResult(new Repository(release));
                 File.Delete(kept);
             } catch (Exception error) when (error is IOException or InvalidDataException or JsonException) {
@@ -47,52 +49,62 @@ public sealed class Repository
                 try { File.Delete(kept); } catch (IOException) { }
             }
         }
+        // A 4.5 cache can start the academic views during an offline upgrade. Never rewrite its receipt.
+        try
+        {
+            var previous = Path.Combine(LegacyRoot, "release.json");
+            if (File.Exists(previous))
+            {
+                var release = JsonSerializer.Deserialize(File.ReadAllText(previous), FactsJson.Default.DataRelease)
+                    ?? throw new InvalidDataException("previous release manifest");
+                Valid(release);
+                if (AcademicReadable(release) && release.Twin is null && release.Formats?.Twin is null)
+                    return Task.FromResult(new Repository(release, legacy: true));
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { }
+        return Bundled() is { } bundled ? Task.FromResult(bundled) : Discover();
+    }
+
+    // An offline upgrade may have cached the old academic snapshot. Use the new bundled map without
+    // activating it as the academic release or touching preferences and previous schedules.
+    private static readonly Lazy<Repository?> packaged = new(ReadBundle);
+    private static Repository? Bundled() => packaged.Value;
+    internal Repository ForMap() => StuDev.Map.TwinAssets.DescribedBy(Release) ? this
+        : Bundled() is { } candidate && StuDev.Map.TwinAssets.DescribedBy(candidate.Release) ? candidate : this;
+
+    private static Repository? ReadBundle()
+    {
         try
         {
             using var archive = ZipFile.OpenRead(BundledRelease);
             using var file = archive.GetEntry("release.json")?.Open() ?? throw new InvalidDataException("bundled release manifest");
             var release = JsonSerializer.Deserialize(file, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("bundled release manifest");
             Valid(release);
-            if (Readable(release)) return Task.FromResult(new Repository(release));
+            return Readable(release) ? new Repository(release) : null;
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { }
-        return Discover();
+        catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { return null; }
     }
     public static async Task<Repository> Discover()
     {
-        var runtimeFile = Path.Combine(Root, "app.json");
-        static string Entry(string text) {
-            using var json = JsonDocument.Parse(text);
-            var value = json.RootElement.GetProperty("campus_entry").GetString()!;
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var entry) || entry.Scheme != "https" || entry.UserInfo.Length != 0 || entry.Fragment.Length != 0) throw new InvalidDataException("校园数据地址无效。");
-            return entry.AbsoluteUri;
-        }
-        var entry = $"{Product.CampusOrigin}/campus-release.json";
-        try { if (File.Exists(runtimeFile)) entry = Entry(await File.ReadAllTextAsync(runtimeFile)); } catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException) { }
-        var currentEntry = entry;
-        using var campusCancel = new CancellationTokenSource();
-        var pending = ReadEntry(currentEntry, campusCancel.Token);
-        try {
-            using var runtimeCancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(2500));
-            using var runtimeRequest = Get($"{Site}/app-release.json");
-            runtimeRequest.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
-            using var runtimeResponse = await Http.SendAsync(runtimeRequest, runtimeCancel.Token);
-            runtimeResponse.EnsureSuccessStatusCode();
-            var runtimeText = await runtimeResponse.Content.ReadAsStringAsync(runtimeCancel.Token);
-            entry = Entry(runtimeText); Storage.Write(runtimeFile, runtimeText);
-        } catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException) { }
-        if (entry != currentEntry) campusCancel.Cancel();
-        var text = entry == currentEntry ? await pending : await ReadEntry(entry, CancellationToken.None);
+        // The shared app release and unversioned campus entry still serve the old Windows app.
+        var origin = CampusEntry;
+        var text = await ReadEntry(origin.AbsoluteUri, CancellationToken.None);
         var release = JsonSerializer.Deserialize(text, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("release manifest");
-        var origin = new Uri(entry);
         release = release with { Base = new Uri(origin, release.Base).AbsoluteUri,
             MapBase = new Uri(origin, release.MapBase).AbsoluteUri, KnowledgeBase = new Uri(origin, release.KnowledgeBase).AbsoluteUri,
             SearchBase = new Uri(origin, release.SearchBase).AbsoluteUri,
-            SearchStableBase = release.SearchStableBase is { } stable ? new Uri(origin, stable).AbsoluteUri : null, TextsBase = new Uri(origin, release.TextsBase).AbsoluteUri };
+            SearchStableBase = release.SearchStableBase is { } stable ? new Uri(origin, stable).AbsoluteUri : null, TextsBase = new Uri(origin, release.TextsBase).AbsoluteUri,
+            Twin = release.Twin is { Manifest: { } manifest, Pack: { } pack }
+                ? new TwinArtifacts(ResolveTwinUrl(origin, manifest), ResolveTwinUrl(origin, pack))
+                : release.Twin };
         Valid(release);
         if (!Readable(release)) throw new NotSupportedException("校园数据已经更新，这个版本的 StuDev 读不了，请更新到新版本。");
         return new Repository(release);
     }
+
+    private static TwinAsset ResolveTwinUrl(Uri origin, TwinAsset asset)
+        => Uri.TryCreate(origin, asset.Url, out var address) ? asset with { Url = address.AbsoluteUri } : asset;
 
     private static async Task<string> ReadEntry(string entry, CancellationToken cancellation)
     {
@@ -103,12 +115,14 @@ public sealed class Repository
         return await response.Content.ReadAsStringAsync(cancellation);
     }
 
-    /** Whether this app's search engine reads the release's bundles; a release it cannot is one only a newer app can use. */
-    /** A release in the encodings this app reads: its search engine's bundle and the buildings' packing. */
-    private static bool Readable(DataRelease release) => release.Formats is { } formats
-        && formats.Search == Kernels.Search.WasmSearchNativeMethods.BundleFormat() && formats.Models == Map.Packing.Format;
+    private static bool AcademicReadable(DataRelease release)
+        => release.Formats?.Search == Kernels.Search.WasmSearchNativeMethods.BundleFormat();
+
+    private static bool Readable(DataRelease release) => AcademicReadable(release)
+        && StuDev.Map.TwinAssets.DescribedBy(release);
 
     public void Activate() {
+        if (legacy) return;
         Storage.Write(ActiveRelease, JsonSerializer.Serialize(Release, FactsJson.Default.DataRelease));
         try {
             foreach (var file in Directory.EnumerateFiles(Root, "release-*.json")) File.Delete(file);
@@ -194,8 +208,14 @@ public sealed class Repository
     {
         var file = LocalPath(path);
         if (File.Exists(file)) return await File.ReadAllBytesAsync(file);
+        if (legacy)
+        {
+            var previous = Path.Combine(LegacyRoot, Path.GetRelativePath(Root, file));
+            if (File.Exists(previous)) return await File.ReadAllBytesAsync(previous);
+        }
         // The package holds immutable startup facts under the same versioned paths as the download cache.
-        if (path.EndsWith(".json", StringComparison.Ordinal) && await BundledBytes(file) is { } bundled)
+        if ((path.EndsWith(".json", StringComparison.Ordinal) || path == $"space/{Product.Campus}/twin/twin.pack")
+            && await BundledBytes(file) is { } bundled)
             return bundled;
         var url = Address(path);
         byte[] bytes;
