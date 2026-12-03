@@ -20,10 +20,10 @@ val androidProduct = product["android"] as Map<*, *>
 val productOrigin = product["origin"] as String
 val campusOrigin = product["campusOrigin"] as String
 val compileSdkVersion = providers.gradleProperty("studev.compileSdk").orNull?.toInt() ?: 37
-val twinSmokeScene = providers.gradleProperty("studev.twinSmokeScene")
-val twinSmokeCamera = providers.gradleProperty("studev.twinSmokeCamera")
-val twinSmokeEnabled = twinSmokeScene.isPresent
-check(twinSmokeEnabled == twinSmokeCamera.isPresent) { "Set both studev.twinSmokeScene and studev.twinSmokeCamera." }
+val campusMetadata = providers.gradleProperty("studev.campusManifest")
+    .map { file(it) }.orElse(rootProject.file("../src/data/campus-release.json"))
+val campusReleases = providers.gradleProperty("studev.campusRoot")
+    .map { file(it) }.orElse(rootProject.file("../public/data"))
 
 abstract class DesignTokensTask : DefaultTask() {
     @get:InputFile abstract val tokensFile: RegularFileProperty
@@ -86,9 +86,29 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
         check(version.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid campus release version" }
         val release = releases.get().asFile.resolve(version)
         check(release.resolve("space/仙林").isDirectory) { "Campus package missing. Run npm run data:pull in the repository root." }
+        val twin = release.resolve("space/仙林/twin")
+        val declared = (metadata["formats"] as? Map<*, *>)?.get("twin")
+        check(declared == "njupt-twin/2" && metadata["twin"] != null &&
+            twin.resolve("manifest.json").isFile && twin.resolve("twin.pack").isFile) {
+            "The bundled campus release must contain the versioned twin scene."
+        }
+        val pair = metadata["twin"] as Map<*, *>
+        for ((section,name) in listOf("manifest" to "manifest.json", "pack" to "twin.pack")) {
+            val asset = pair[section] as Map<*, *>
+            val file = twin.resolve(name)
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { stream ->
+                val buffer = ByteArray(65536)
+                while (true) { val bytes = stream.read(buffer); if (bytes < 0) break; digest.update(buffer,0,bytes) }
+            }
+            check(file.length() == (asset["bytes"] as Number).toLong() &&
+                digest.digest().joinToString("") { "%02x".format(it) } == asset["sha256"]) { "Campus scene file does not match its release: $name" }
+        }
         fs.sync {
             from(release)
             into(assetDir.dir("data"))
+            exclude("space/**/basemap.pmtiles", "space/**/style.json", "space/**/models.json",
+                "space/**/models.bin", "space/**/models.bin.gzip", "space/assets/**")
             // The map, search indexes and a small search increment are usable
             // on first launch. Large postings and pages are fetched lazily.
             if (!bundleAllData.get()) {
@@ -115,54 +135,29 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
         assetDir.file("data/version.txt").get().asFile.writeText(release.name)
     }
 }
-abstract class VerifyMapInputsTask : DefaultTask() {
-    @get:Internal abstract val mapDir: DirectoryProperty
+abstract class VerifyNativeInputsTask : DefaultTask() {
     @get:Internal abstract val kernelDir: DirectoryProperty
     @TaskAction fun verify() {
-        val map = mapDir.get().asFile
-        check(map.resolve("fonts").isDirectory && map.resolve("sprites").isDirectory) {
-            "Map assets missing. Run node design/map/generate.mjs in the repository root."
-        }
         val kernels = kernelDir.get().asFile
-        for (abi in listOf("arm64-v8a", "x86_64")) for (kernel in listOf("wasm_search", "wayfind", "docstream")) {
-            check(kernels.resolve("jniLibs/$abi/lib${kernel}_native.so").isFile) {
-                "Native kernels missing. Run pwsh ./kernels.ps1 from android/."
+        val names = listOf("wasm_search", "wayfind", "docstream", "twinview").map { "${it}_native" }
+        for (abi in listOf("arm64-v8a", "x86_64")) for (name in names) {
+            val owner = if (name == "twinview_native") kernels.resolve("twin") else kernels
+            check(owner.resolve("jniLibs/$abi/lib$name.so").isFile) {
+                "Native kernels missing. Run kernels.ps1 and twin-kernel.ps1 from android/."
             }
         }
-        check(kernels.resolve("kotlin").walkTopDown().any { it.extension == "kt" }) {
-            "Generated kernel bindings missing. Run pwsh ./kernels.ps1 from android/."
+        val general = kernels.resolve("kotlin").walkTopDown().filter { it.extension == "kt" }.toList()
+        val twin = kernels.resolve("twin/kotlin/twinview")
+        val binding = twin.resolve("twinview_native.kt")
+        check(general.isNotEmpty() && binding.isFile && twin.resolve("TwinSurfaceHandle.kt").isFile) {
+            "Native Kotlin bindings are not ready."
         }
-        // A binding loads its library by name: one asking for a library the app does not carry crashes when first used.
-        val shipped = listOf("wasm_search", "wayfind", "docstream").map { "${it}_native" }.toSet()
-        kernels.resolve("kotlin").walkTopDown().filter { it.extension == "kt" }.forEach { binding ->
-            val name = Regex("""(?s)private fun findLibraryName\(componentName: String\): String \{.*?return "([^"]+)"""").find(binding.readText())?.groupValues?.get(1)
-                ?: error("${binding.name} names no library to load; the binding generator changed. Read it before building.")
-            check(name in shipped) { "${binding.name} loads lib$name.so, which the app does not carry ($shipped). Run pwsh ./kernels.ps1 from android/." }
-        }
-    }
-}
-abstract class VerifyTwinSmokeInputs : DefaultTask() {
-    @get:Internal abstract val kernelDir: DirectoryProperty
-    @get:InputDirectory abstract val sceneDir: DirectoryProperty
-    @get:InputFile abstract val camera: RegularFileProperty
-    @TaskAction fun verify() {
-        val scene = sceneDir.get().asFile
-        val metadata = JsonSlurper().parse(scene.resolve("manifest.json")) as Map<*, *>
-        check(metadata["format"] == "njupt-twin/2" && metadata["pack"] == "twin.pack" && scene.resolve("twin.pack").isFile) {
-            "The Android smoke fixture requires a compiled twin v2 pair."
-        }
-        val kernels = kernelDir.get().asFile
-        val name = "twinview_native"
-        for (abi in listOf("arm64-v8a", "x86_64")) {
-            check(kernels.resolve("jniLibs/$abi").listFiles { file -> file.extension == "so" }
-                ?.map { it.name }?.toSet() == setOf("lib$name.so")) {
-                "Expected only lib$name.so for $abi; run pwsh ./twin-kernel.ps1 from android/."
+        for (file in general + binding) {
+            val name = Regex("""(?s)private fun findLibraryName\(componentName: String\): String \{.*?return "([^"]+)"""")
+                .find(file.readText())?.groupValues?.get(1)
+            check(name in names && (file != binding || name == "twinview_native")) {
+                "${file.name} must load one of the packaged native libraries."
             }
-        }
-        val binding = kernels.resolve("kotlin/twinview/twinview_native.kt")
-        val bridge = kernels.resolve("kotlin/twinview/TwinSurfaceHandle.kt")
-        check(binding.isFile && bridge.isFile && binding.readText().contains("return \"$name\"")) {
-            "The generated Kotlin binding must load lib$name.so and include the Surface bridge."
         }
     }
 }
@@ -174,8 +169,8 @@ val generateDesignTokens = tasks.register<DesignTokensTask>("generateDesignToken
 }
 val packageCampusData = tasks.register<CampusDataTask>("packageCampusData") {
     bundleAllData.set(providers.gradleProperty("studev.bundleAllData").map(String::toBoolean).orElse(false))
-    releases.set(rootProject.layout.projectDirectory.dir("../public/data"))
-    releaseManifest.set(rootProject.layout.projectDirectory.file("../src/data/campus-release.json"))
+    releases.set(layout.dir(campusReleases))
+    releaseManifest.set(layout.file(campusMetadata))
     assetDir.set(layout.buildDirectory.dir("generated/campus/assets"))
 }
 val packageWorld = tasks.register<WorldTask>("packageWorld") {
@@ -199,28 +194,13 @@ val packageAcademicTestFixtures = tasks.register<Sync>("packageAcademicTestFixtu
     from(manifest) { rename { "release.json" } }
     into(layout.buildDirectory.dir("generated/academic-test/data"))
 }
-val verifyMapInputs = tasks.register<VerifyMapInputsTask>("verifyMapInputs") {
-    mapDir.set(layout.projectDirectory.dir("src/main/assets/map"))
+val verifyNativeInputs = tasks.register<VerifyNativeInputsTask>("verifyNativeInputs") {
     kernelDir.set(rootProject.layout.projectDirectory.dir("kernels"))
 }
-tasks.named("preBuild") { dependsOn(verifyMapInputs) }
+tasks.named("preBuild") { dependsOn(verifyNativeInputs) }
 tasks.matching { it.name in setOf("mergeDebugAndroidTestAssets", "lintAnalyzeDebugAndroidTest", "generateDebugAndroidTestLintModel") }
     .configureEach { dependsOn(packageAcademicTestFixtures) }
 tasks.matching { it.name.contains("UnitTest") && it.name.contains("JavaRes") }.configureEach { dependsOn(packageCampusData, packageAcademicTestFixtures) }
-val packageTwinSmoke = if (twinSmokeEnabled) {
-    val verifyTwin = tasks.register<VerifyTwinSmokeInputs>("verifyTwinSmokeInputs") {
-        kernelDir.set(rootProject.layout.projectDirectory.dir("kernels/twin"))
-        sceneDir.set(file(twinSmokeScene.get()))
-        camera.set(file(twinSmokeCamera.get()))
-    }
-    tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(verifyTwin) }
-    tasks.register<Sync>("packageTwinSmoke") {
-        dependsOn(verifyTwin)
-        from(file(twinSmokeScene.get())) { include("manifest.json", "twin.pack") }
-        from(file(twinSmokeCamera.get())) { rename { "camera.json" } }
-        into(layout.buildDirectory.dir("generated/twinSmoke/assets/twin-smoke"))
-    }
-} else null
 androidComponents.onVariants { variant ->
     variant.sources.kotlin?.addGeneratedSourceDirectory(generateDesignTokens, DesignTokensTask::kotlinDir)
     variant.sources.res?.addGeneratedSourceDirectory(generateDesignTokens, DesignTokensTask::resourceDir)
@@ -288,25 +268,13 @@ android {
     lint { disable += setOf("OldTargetApi", "GradleDependency", "NewerVersionAvailable") }
     buildFeatures { compose = true; buildConfig = true }
     ndkVersion = "28.2.13676358"
-    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
-    androidResources {
-        noCompress += "pmtiles"
-        if (twinSmokeEnabled) noCompress += "pack"
-    }
+    androidResources { noCompress += "pack" }
     sourceSets {
         getByName("main") {
-            kotlin.directories.add(rootProject.file("kernels/kotlin").absolutePath)
-            jniLibs.directories.add(rootProject.file("kernels/jniLibs").absolutePath)
-        }
-        if (twinSmokeEnabled) {
-            getByName("debug") {
-                manifest.srcFile("src/twinSmoke/AndroidManifest.xml")
-                kotlin.directories.add(file("src/twinSmoke/java").absolutePath)
-                kotlin.directories.add(rootProject.file("kernels/twin/kotlin").absolutePath)
-                jniLibs.directories.add(rootProject.file("kernels/twin/jniLibs").absolutePath)
-                assets.directories.add(layout.buildDirectory.dir("generated/twinSmoke/assets").get().asFile.absolutePath)
+            for (root in listOf("kernels","kernels/twin")) {
+                kotlin.directories.add(rootProject.file("$root/kotlin").absolutePath)
+                jniLibs.directories.add(rootProject.file("$root/jniLibs").absolutePath)
             }
-            tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(packageTwinSmoke!!) }
         }
         getByName("test").resources.directories.add(layout.buildDirectory.dir("generated/campus/assets").get().asFile.absolutePath)
         getByName("test").resources.directories.add(layout.buildDirectory.dir("generated/academic-test").get().asFile.absolutePath)
@@ -329,7 +297,6 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation(libs.maplibre)
     implementation(libs.androidx.viewmodel.compose)
     implementation(libs.serialization.json)
     implementation(libs.navigation.compose)

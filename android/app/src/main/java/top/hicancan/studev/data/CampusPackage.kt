@@ -1,8 +1,6 @@
 package top.hicancan.studev.data
 
-import android.content.res.AssetManager
 import android.content.Context
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -78,18 +76,9 @@ fun roomDisplayName(room: String?, byId: Map<String, Place>): String? {
     return title
 }
 
-/** Pure binding: glyph placeholders remain intact for MapLibre. */
-object StyleTokens {
-    const val DATA = "asset://data/space/仙林"
-    const val ASSETS = "asset://data/space/assets"
-    fun resolve(json: String, data: String = DATA, assets: String = ASSETS): String = json.replace("{data}", data).replace("{assets}", assets)
-}
-
 class CampusPackage private constructor(
     val version: String,
     val places: List<Place>,
-    val style: String,
-    val basemapFile: File?,
     val repository: AcademicRepository,
 ) {
     val byId = places.associateBy { it.id }
@@ -99,15 +88,13 @@ class CampusPackage private constructor(
         suspend fun load(context: Context, repository: AcademicRepository? = null): CampusPackage = withContext(Dispatchers.IO) {
             val repo = repository ?: AcademicRepository.open(context)
             suspend fun text(path: String) = repo.bytes(path).decodeToString()
-            val mapFile = repo.localFile("space/仙林/basemap.pmtiles")
             val places = Json.decodeFromString<List<Place>>(text("space/仙林/entities.json"))
             val opening = Json.decodeFromString<Map<String, OpeningRecord>>(text("hours.json"))
             val rooms = repo.rooms().rooms.associateBy { it.id }
-            val data = mapFile?.parentFile?.let { "file://${it.absolutePath}" } ?: StyleTokens.DATA
             CampusPackage(requireNotNull(repo.release.map_version), places.map { place ->
                 val room = rooms[place.id]
                 place.copy(hours = opening[place.id]?.hours, names = (place.names + room?.names.orEmpty()).distinct(), seats = room?.seats, roomKinds = room?.kinds.orEmpty())
-            }, StyleTokens.resolve(text("space/仙林/style.json"), data, repo.mapAssets()), mapFile, repo)
+            }, repo)
         }
     }
 }

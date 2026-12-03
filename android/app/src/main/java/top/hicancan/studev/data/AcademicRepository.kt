@@ -39,14 +39,45 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
     }
     private fun address(path: String): String { val (base, relative) = component(path); return URI(BuildConfig.DATA_HOST).resolve(base).toString() + "/" + relative.split('/').joinToString("/") { encode(it) } }
     private fun local(path: String): File { val (base, relative) = component(path); return File(context.filesDir, "campus${URI(base).path}/$relative") }
-    suspend fun localFile(path: String): File { bytes(path); return local(path) }
-    suspend fun mapAssets(): String {
-        if (URI(release.map_base).path == URI(bundled.map_base).path) return StyleTokens.ASSETS
-        val prefix = URI(release.map_base).path + "/assets/"
-        val assets = release.core.map { URI(it).path }.filter { it.startsWith(prefix) }
-        require(assets.isNotEmpty()) { "地图字体资源未发布" }
-        for (path in assets) bytes("space/assets/" + path.removePrefix(prefix))
-        return File(context.filesDir, "campus${URI(release.map_base).path}/assets").toURI().toString().trimEnd('/')
+    /** Keep the bundled pack in its uncompressed APK slice; updates use the versioned on-disk cache. */
+    internal suspend fun twinFiles(): TwinFiles = withContext(Dispatchers.IO) {
+        require(release.formats.twin == TwinFiles.FORMAT) { "不支持此版本的校园地图" }
+        val resources = requireNotNull(release.twin) { "此版本缺少校园地图" }
+        val map = "space/仙林/twin/"
+        val manifestPath = map + "manifest.json"
+        val packPath = map + "twin.pack"
+        val isBundled = URI(release.map_base).path == URI(bundled.map_base).path
+        fun checked(path: String, resource: TwinResource) {
+            val configured = URI(BuildConfig.DATA_HOST).resolve(URI(release.map_base).let { URI(it.toString().trimEnd('/') + "/") })
+            val location = configured.resolve(resource.url)
+            val expected = URI(address(path))
+            require(location.scheme == expected.scheme && location.host == expected.host && location.port == expected.port &&
+                location.normalize().path == expected.path && location.rawUserInfo == null && location.rawFragment == null && location.rawQuery == null
+                && resource.bytes in 1L..(256 * 1024 * 1024L) && resource.sha256.matches(Regex("[0-9a-f]{64}"))) {
+                "校园地图发布清单无效"
+            }
+        }
+        checked(manifestPath, resources.manifest)
+        checked(packPath, resources.pack)
+        val manifest = if (isBundled) context.assets.open("data/$manifestPath").use { it.readBytes() } else bytes(manifestPath)
+        check(TwinFiles.digest(manifest.inputStream()) == resources.manifest.sha256 && manifest.size.toLong() == resources.manifest.bytes) {
+            "校园地图清单校验失败"
+        }
+        if (isBundled) {
+            val slice = context.assets.openFd("data/$packPath").use { it.length }
+            check(slice == resources.pack.bytes) { "校园地图包长度不符" }
+            TwinFiles(manifest.decodeToString()) { context.assets.openFd("data/$packPath") }
+        } else {
+            val file = local(packPath)
+            if (!file.isFile) bytes(packPath)
+            check(file.length() == resources.pack.bytes &&
+                file.inputStream().use(TwinFiles::digest) == resources.pack.sha256) { "校园地图包校验失败" }
+            TwinFiles(manifest.decodeToString()) {
+                android.content.res.AssetFileDescriptor(
+                    android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY), 0, file.length(),
+                )
+            }
+        }
     }
     /** A knowledge picture, named by its full address on one of the hosts the knowledge release lists; kept on disk. */
     suspend fun media(address: String, hosts: List<String>): ByteArray? = withContext(Dispatchers.IO) {
@@ -344,9 +375,9 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
                 && Regex("/$prefix/[A-Za-z0-9._-]+").matches(uri.path)
         }.getOrDefault(false)
         /** Whether this app's search engine reads the release's bundles; a release it cannot is one only a newer app can use. */
-        /** A release in the encodings this app reads: its search engine's bundle and the buildings' packing. */
+        /** A release the search and scene kernels both understand. */
         private fun readable(release: DataRelease) = release.formats.search == top.hicancan.search.bundleFormat()
-            && release.formats.models == top.hicancan.studev.map.Packing.FORMAT
+            && release.formats.twin == TwinFiles.FORMAT && release.twin != null
         private fun validRelease(release: DataRelease) = Regex("[A-Za-z0-9._-]+").matches(release.version) && runCatching { val base = URI(release.base); base.path == "/data/${release.version}" && (base.scheme == null || base.scheme == "https") && base.rawUserInfo == null && base.rawQuery == null && base.rawFragment == null }.getOrDefault(false)
             && componentBase(release.map_base, "space") && componentBase(release.knowledge_base, "knowledge")
             && componentBase(release.search_base, "search")

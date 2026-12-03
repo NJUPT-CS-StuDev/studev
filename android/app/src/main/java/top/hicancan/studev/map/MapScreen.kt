@@ -38,9 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.Style
+import top.hicancan.studev.data.TwinFiles
 import top.hicancan.studev.BuildConfig
 import top.hicancan.studev.app.*
 import top.hicancan.studev.app.AcademicState
@@ -72,13 +70,16 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     val density = LocalDensity.current.density
     val dark = isSystemInDarkTheme()
     val navigation by runtime.state.collectAsStateWithLifecycle()
-    val controller = remember { CampusMapController() }
+    val controller = remember(campus.repository.release.map_base) { CampusMapController() }
     val model by produceState<CampusModel?>(null, campus.repository.release.map_base) {
         value = withContext(Dispatchers.IO) { Json { ignoreUnknownKeys = true }.decodeFromString<CampusModel>(campus.repository.bytes("space/仙林/model.json").decodeToString()) }
     }
-    var scene by remember { mutableStateOf<Scene?>(null) }
-    var cameraTick by remember { mutableIntStateOf(0) }
-    var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
+    var scene by remember(controller) { mutableStateOf<Scene?>(null) }
+    val files by produceState<TwinFiles?>(null, campus.repository.release.map_base) {
+        try { value = campus.repository.twinFiles() }
+        catch (error: kotlinx.coroutines.CancellationException) { throw error }
+        catch (error: Exception) { android.util.Log.e("CampusMap", "Map files could not be opened", error) }
+    }
     var snap by remember { mutableIntStateOf(0) }
     var closed by remember { mutableStateOf(false) }
     LaunchedEffect(route.place, route.nav) { if (route.place != null || route.nav != null) closed = false }
@@ -100,10 +101,19 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     // Campus activities marked on this phone or received in a link; a long press starts one, a pin opens one.
     var events by remember { mutableStateOf(CampusEvents.load(context)) }
     fun keep(list: List<CampusEvent>) { events = list; CampusEvents.save(context, list) }
-    var draft by remember { mutableStateOf<LatLng?>(null) }
+    var draft by remember { mutableStateOf<MapPoint?>(null) }
     var openEvent by remember { mutableStateOf<CampusEvent?>(null) }
     val (access, requestLocation) = rememberLocationPermission { }
     val moment = route.moment?.let { Moment(it.first, it.second) } ?: now
+    val source = remember(files) { files?.let {
+        val at = opening(campus)
+        SurfaceSource(it, MapPose(listOf(at.longitude,at.latitude)),
+            Sun.at(moment.date,moment.min,at.longitude,at.latitude))
+    } }
+    LaunchedEffect(controller.surface, model) {
+        scene = model?.takeIf { controller.surface != null }?.let { Scene(controller,it) }
+    }
+    DisposableEffect(scene) { val sceneAtStart = scene; onDispose { sceneAtStart?.destroy() } }
     val isNow = route.moment == null
     val rooms = state.rooms
     val reader = remember(state.periods) { if (state.periods.isEmpty()) null else RoomReader(state.periods) }
@@ -142,6 +152,11 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
         }
     }
     LaunchedEffect(scene, moment, settings.theme) { scene?.moment(moment, settings.theme) }
+    LaunchedEffect(scene, day, moment.min, classrooms, reader) {
+        val free = if (day == null || reader == null) emptyList() else classrooms
+            .filter { reader.at(day!!, it.id, moment.min).busy == false }.map { it.id }
+        scene?.lights(free)
+    }
     val screenDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val peek = when {
         picked != null -> 320f
@@ -158,7 +173,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             if (entered != key) {
                 val rows = active.roomsOf(buildingId, floor)
                 val focus = (if (picked != null) rows.filter { it.id == picked.id } else rows).map { it.geometry }
-                active.enter(buildingId, floor, paints, padding, mapRef?.cameraPosition?.tilt ?: 52.0, focus, entered == null)
+                active.enter(buildingId, floor, paints, padding, controller.pose.pitch, focus, entered == null, density)
                 entered = key
             } else active.paintRooms(paints)
         } else {
@@ -174,10 +189,10 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
         }
     }
     LaunchedEffect(navigation.open) { if (!navigation.open) { route.nav = null; route.from = null } }
-    LaunchedEffect(route.event, mapRef) {
+    LaunchedEffect(route.event, controller.surface) {
         val event = route.event ?: return@LaunchedEffect
         openEvent = events.firstOrNull { it.id == event.id } ?: event
-        mapRef?.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(LatLng(event.lat, event.lng), 17.5))
+        controller.move(listOf(event.lng,event.lat), 17.5, duration = 900.0)
     }
     val labels = remember(model, scene, classrooms) {
         val active = model ?: return@remember emptyList<LabelInfo>()
@@ -198,46 +213,55 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     Box(Modifier.fillMaxSize().background(Ink.sunken)) {
         var canvas by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
         Box(Modifier.fillMaxSize().onSizeChanged { canvas = it }) {
-            CampusMap(controller, campus.style, opening(campus), (scene?.night ?: 0f) > .55f, access.granted, onLocationStatus = { status = it },
-                onReady = { map: MapLibreMap, style: Style -> mapRef = map; model?.let { scene?.destroy(); scene = Scene(map, style, it) } },
-                onTap = { point ->
-                    val active = scene
-                    val room = active?.hitRoom(point)
-                    val building = active?.hitBuilding(point, density)
-                    when {
-                        room != null -> { route.place = room; route.floor = null; snap = 1; true }
-                        building != null && campus.byId.containsKey(building) -> { route.place = building; route.floor = null; snap = 0; true }
-                        active?.hitOpenFloor(point) == true -> true
-                        route.place != null -> { route.place = null; route.floor = null; snap = 0; true }
-                        else -> false
+            if (source != null) key(source) {
+                CampusMap(controller, source, (scene?.night ?: 0f) > .55f, access.granted, onLocationStatus = { status = it },
+                    onReady = {}, onTap = { hit ->
+                        if (hit?.room != null && hit.room in campus.byId) {
+                            route.place = hit.room; route.floor = null; snap = 1
+                        } else if (hit?.building != null && hit.building in campus.byId) {
+                            if (scene?.openBuilding != hit.building) { route.place = hit.building; route.floor = null; snap = 0 }
+                        } else if (route.place != null) {
+                            route.place = null; route.floor = null; snap = 0
+                        }
+                    },
+                    onLongPress = { draft = it },
+                    onFailure = { android.util.Log.e("CampusMap","Map surface failed",it) },
+                    routeState = navigation, onRoute = runtime::choose, modifier = Modifier.fillMaxSize())
+            }
+            val visible = remember(events, route.event, now.date) {
+                (events + listOfNotNull(route.event?.takeIf { e -> events.none { it.id == e.id } })).filter { !it.over(now.date) }
+            }
+            val ground = remember(files) { files?.let { groundLabels(it.manifest) }.orEmpty() }
+            val active = scene
+            val open = active?.let { s -> s.openBuilding?.let(s::hasFloors) } == true
+            val rows = if (open && floor != null) active!!.roomsOf(active.openBuilding!!, floor) else emptyList()
+            val cores = if (open && floor != null) active!!.coresOf(active.openBuilding!!, floor) else emptyList()
+            val flatten = if (open) active!!.flatten else 1f
+            val watched = remember(labels, ground, visible, rows, cores, flatten) {
+                buildMap {
+                    for (label in labels) put("label/"+label.id, MapAnchor(label.at.toList(),
+                        if (label.place) null else label.height*flatten, if (label.place) null else label.id))
+                    for (label in ground) put(label.key, MapAnchor(label.at.take(2), label.at[2]))
+                    for (event in visible) put("event/"+event.id, MapAnchor(listOf(event.lng,event.lat)))
+                    fun geometry(key: String, row: kotlinx.serialization.json.JsonObject) {
+                        val box = boundsOf(row)
+                        put(key, MapAnchor(box.centre.toList(), floor = true))
+                        put("$key/lo", MapAnchor(listOf(box.west,box.south), floor = true))
+                        put("$key/hi", MapAnchor(listOf(box.east,box.north), floor = true))
                     }
-                },
-                onLongPress = { draft = it },
-                onCamera = { cameraTick++ }, routeState = navigation, onRoute = runtime::choose, modifier = Modifier.fillMaxSize())
-            LaunchedEffect(model, mapRef) { val map = mapRef; val data = model; if (map != null && data != null && scene == null) map.style?.let { scene = Scene(map, it, data) } }
-            LaunchedEffect(scene, campus.repository.release.map_base) { scene?.let { active -> active.showModels(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Models.load(campus.repository) }) } }
-            // Labels are placed over the model at their real height, so they stay on the roofs when the view tilts.
-            val visible = remember(events, route.event, now.date) { (events + listOfNotNull(route.event?.takeIf { e -> events.none { it.id == e.id } })).filter { !it.over(now.date) } }
-            val placed = remember(cameraTick, scene, labels, freeBy, paints, canvas, day, visible) {
-                val map = mapRef; val active = scene
-                if (map == null || active == null || canvas.width == 0) emptyList() else buildList<Placed> {
-                    val camera = map.cameraPosition
-                    val zoom = camera.zoom
-                    val pitch = camera.tilt * PI / 180
-                    val perMetre = density * 512 * 2.0.pow(zoom) / (40075016.686 * cos(camera.target!!.latitude * PI / 180))
-                    val distance = .5 * canvas.height / tan(36.87 * PI / 360)
-                    val centre = map.projection.toScreenLocation(camera.target!!)
-                    fun project(at: DoubleArray, metres: Double): Pair<Float, Float> {
-                        val point = map.projection.toScreenLocation(LatLng(at[1], at[0]))
-                        val rise = metres * perMetre
-                        val scale = distance / max(1.0, distance - rise * cos(pitch))
-                        return (centre.x + (point.x - centre.x) * scale).toFloat() to (centre.y + (point.y - centre.y) * scale - rise * sin(pitch) * scale).toFloat()
-                    }
-                    val open = active.openBuilding?.let(active::hasFloors) == true
+                    for (row in rows) geometry("room/"+row.id,row.geometry)
+                    for ((index,core) in cores.withIndex()) geometry("core/$index",core.geometry)
+                }
+            }
+            LaunchedEffect(controller.surface,watched) { controller.watchLabels(watched) }
+            val projected = controller.projected
+            val zoom = controller.pose.zoom
+            val placed = remember(projected, zoom, scene, open, labels, freeBy, paints, canvas, day, rows, cores, visible) {
+                if (active == null || canvas.width == 0) emptyList() else buildList<Placed> {
                     val taken = mutableListOf<FloatArray>()
                     for (label in labels) {
                         if (zoom < label.minZoom || (open && (label.id == active.openBuilding || label.place))) continue
-                        val (x, y) = project(label.at, if (open) label.height * active.flatten else label.height)
+                        val (x,y) = projected["label/"+label.id] ?: continue
                         if (x < -40 || x > canvas.width + 40 || y < 0 || y > canvas.height) continue
                         val w = (label.text.length * (if (label.teach) 13 else 11) + if (label.teach) 40 else 8) * density
                         val h = (if (label.teach) 26 else 16) * density
@@ -246,32 +270,33 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                         taken += box
                         add(Placed(label.id, label.text, if (label.teach && day != null) freeBy[label.id]?.first ?: 0 else null, x.toInt(), y.toInt(), if (label.teach) "teach" else if (label.priority >= 3) "minor" else "plain") { route.place = label.id; route.floor = null; snap = 0 })
                     }
+                    fun wide(key: String, limit: Int): Boolean {
+                        val a=projected["$key/lo"] ?: return false
+                        val b=projected["$key/hi"] ?: return false
+                        return hypot(a.x-b.x,a.y-b.y) / density * .62 >= limit && zoom >= 17.4
+                    }
                     if (open && floor != null) {
-                        val building = active.openBuilding!!
                         for (paint in paints) {
-                            val row = active.roomsOf(building, floor).firstOrNull { it.id == paint.id } ?: continue
-                            val box = boundsOf(row.geometry)
-                            val a = map.projection.toScreenLocation(LatLng(box.south, box.west)); val b = map.projection.toScreenLocation(LatLng(box.north, box.east))
-                            if (paint.tier != "picked" && (hypot(a.x - b.x, a.y - b.y) / density * .62 < 20 || zoom < 17.4)) continue
-                            val (x, y) = project(box.centre, active.roomTop)
-                            add(Placed(paint.id, paint.label, null, x.toInt(), y.toInt(), "room-${paint.tier}", null))
+                            val key = "room/"+paint.id
+                            val (x,y) = projected[key] ?: continue
+                            if (paint.tier != "picked" && !wide(key,20)) continue
+                            add(Placed(paint.id,paint.label,null,x.toInt(),y.toInt(),"room-${paint.tier}",null))
                         }
-                        for (core in active.coresOf(building, floor)) {
-                            val box = boundsOf(core.geometry)
-                            val a = map.projection.toScreenLocation(LatLng(box.south, box.west)); val b = map.projection.toScreenLocation(LatLng(box.north, box.east))
-                            if (hypot(a.x - b.x, a.y - b.y) / density * .62 < 22 || zoom < 17.4) continue
-                            val (x, y) = project(box.centre, active.roomTop)
-                            add(Placed(core.kind + box.west, mapOf("stairs" to "楼梯", "wc" to "卫生间", "lift" to "电梯")[core.kind].orEmpty(), null, x.toInt(), y.toInt(), "core", null))
+                        for ((index,core) in cores.withIndex()) {
+                            val key = "core/$index"
+                            val (x,y) = projected[key] ?: continue
+                            if (!wide(key,22)) continue
+                            add(Placed(key,mapOf("stairs" to "楼梯","wc" to "卫生间","lift" to "电梯")[core.kind].orEmpty(),null,x.toInt(),y.toInt(),"core",null))
                         }
                     }
-                    // Activity pins stand on the ground where they were marked, above every other label.
                     for (event in visible) {
-                        val (x, y) = project(doubleArrayOf(event.lng, event.lat), 0.0)
+                        val (x,y) = projected["event/"+event.id] ?: continue
                         if (x < -40 || x > canvas.width + 40 || y < 0 || y > canvas.height) continue
-                        add(Placed("event-" + event.id, event.title, null, x.toInt(), y.toInt(), "event") { openEvent = event })
+                        add(Placed("event-" + event.id,event.title,null,x.toInt(),y.toInt(),"event") { openEvent = event })
                     }
                 }
             }
+            BaseMapMarks(controller, ground, scene?.night ?: 0f)
             val mark = marks()
             val nightScene = (scene?.night ?: 0f) > .55f
             if (route.tab == "map") SystemBarIcons(light = nightScene, restoreLight = dark)
@@ -293,10 +318,10 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                 Column { Plain("拖动小球旋转视角 · 点按回正", 12.5.sp, Ink.paper); Plain("双指也能旋转，上下滑动调俯仰", 12.5.sp, Ink.paper) }
             }
             Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 3.dp, end = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val bearing = cameraTick.let { mapRef?.cameraPosition?.bearing ?: 0.0 }
+                val bearing = controller.pose.bearing
                 val needle = marks().danger
                 val faint = Ink.faint
-                val pitch = cameraTick.let { mapRef?.cameraPosition?.tilt ?: 52.0 }
+                val pitch = controller.pose.pitch
                 MapBall(bearing, pitch, turning || hinting, Ink.paper, Ink.text, faint.copy(alpha = .8f), Ink.muted, needle, Modifier.size(58.dp).pointerInput(Unit) { detectDragGestures(onDragStart = { turning = true }, onDragEnd = { turning = false }, onDragCancel = { turning = false }) { _, drag -> scene?.steer(drag.x / density * .9, -drag.y / density * .5) } }.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { scene?.square() }.testTag("tilt"))
                 if (floors.isNotEmpty()) Column(Modifier.clip(RoundedCornerShape(8.dp)).background(Ink.paper).border(1.dp, Ink.line, RoundedCornerShape(8.dp))) {
                     floors.reversed().forEach { level ->
@@ -351,7 +376,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                     }
                     Box(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                         Panel(route, state, campus, selected, openBuilding, picked, floor, floors, inBuilding, classrooms, roomById, day, moment, reader, freeBy, runtime, scene,
-                            events.filter { !it.over(now.date) }.sortedBy { it.at ?: "~" }, onEvent = { event -> openEvent = event; mapRef?.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(LatLng(event.lat, event.lng), 17.5)) }) { snap = it }
+                            events.filter { !it.over(now.date) }.sortedBy { it.at ?: "~" }, onEvent = { event -> openEvent = event; controller.move(listOf(event.lng,event.lat), 17.5, duration = 900.0) }) { snap = it }
                     }
                 }
             }
@@ -648,10 +673,10 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
  * Where the campus map opens: over the place product.json names, a little to its south-east as the web and Windows open;
  * a map without it is a broken release, not a place to guess.
  */
-private fun opening(campus: top.hicancan.studev.data.CampusPackage): LatLng {
+private fun opening(campus: top.hicancan.studev.data.CampusPackage): MapPoint {
     val opens = top.hicancan.studev.BuildConfig.CAMPUS_OPENS
     val centre = checkNotNull(campus.byId[opens]?.centre) { "the map data has no $opens" }
-    return LatLng(centre[1] - .0002, centre[0] + .0006)
+    return MapPoint(centre[0] + .0006, centre[1] - .0002)
 }
 
 /** When an activity starts, as people say it: 今天 19:00, 明天 14:30, 11月25日 19:00. */
