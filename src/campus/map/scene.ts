@@ -9,7 +9,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import tokens from '../../../design/tokens.json';
 import type { RoomTier } from '@/world/rooms';
-import { modelLayer, type ModelIndex, type ModelLook } from './models';
+import type { CampusRenderer, RoomState as TwinRoomState } from '@njupt/campus-renderer';
 import { campusFrame, polygons, type CampusFrame } from './model/frame';
 import { sunAt } from './model/sun';
 
@@ -27,14 +27,12 @@ export interface SceneHandlers { onBuilding: (id: string) => void; onRoom: (id: 
 
 const NONE = { type: 'FeatureCollection' as const, features: [] };
 const FLAT = 0.14;
-/** The shadow picture's width in pixels; its height follows the campus frame's shape. */
-const SHADOW_WIDTH = 1664;
-const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255];
+/** MapLibre's own ground, buildings and shadow give way to the twin; labels, routes and open floors stay MapLibre's. */
+const TWIN_DRAWS = ['bg', 'campus', 'surfaces', 'greens', 'sports', 'waters', 'roads', 'paths', 'context', 'forms', 'plain'];
 const mix = (a: string, b: string, t: number) => '#' + [1, 3, 5].map(i => {
     const left = parseInt(a.slice(i, i + 2), 16);
     return Math.round(left + (parseInt(b.slice(i, i + 2), 16) - left) * t).toString(16).padStart(2, '0');
 }).join('');
-const merc = (lat: number) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
 const ring = (geometry: Geometry) => polygons(geometry)[0]?.[0] ?? [];
 const bounds = (geometry: Geometry) => {
     let box = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
@@ -75,13 +73,10 @@ export class CampusScene {
     private readonly host: HTMLElement;
     private readonly labelHost: HTMLElement;
     private readonly model: CampusModel;
-    /** Where the campus is, from its footprints: the sun is reckoned for it and its shadows drawn over it. */
+    /** Where the campus is, from its footprints: the sun is reckoned for it. */
     private readonly frame: CampusFrame;
-    private readonly shadowHeight: number;
     private readonly handlers: SceneHandlers;
     private readonly byId: Map<string, CampusModel['buildings'][number]>;
-    private shadowCanvas = document.createElement('canvas');
-    private shadowDraft = document.createElement('canvas');
     private ready = false;
     private queued: (() => void)[] = [];
     private routeColours: Record<'day' | 'night', { line: string; casing: string; alternative: string }> | null = null;
@@ -95,13 +90,12 @@ export class CampusScene {
     private roomLabels: { el: HTMLElement; at: Position; box: [number, number, number, number]; picked: boolean; min: number }[] = [];
     private roomTop = 0;
     private tick = false;
-    private lastShadow = 0;
-    private shadowTimer = 0;
     private me: HTMLElement;
     private meAt: Position | null = null;
     private roomPaint = new Map<string, string>();
-    private modelled: string[] = [];
-    private modelLook: ModelLook = { hidden: null, flatten: 1, night: 0, faded: 0, fadeTo: [0, 0, 0] };
+    /** The campus as the twin draws it, under MapLibre's labels, routes and open floors. */
+    private twin: CampusRenderer | null = null;
+    private moment: { date: string; min: number; appearance: Appearance } | null = null;
 
     constructor(host: HTMLElement, labelHost: HTMLElement, style: StyleSpecification, model: CampusModel, center: Position, pitch: number, handlers: SceneHandlers) {
         if (!protocolAdded) { maplibregl.setWorkerUrl(workerUrl); maplibregl.addProtocol('pmtiles', new Protocol().tile); protocolAdded = true; }
@@ -109,11 +103,8 @@ export class CampusScene {
         this.labelHost = labelHost;
         this.model = model;
         this.frame = campusFrame(model);
-        this.shadowHeight = Math.round(SHADOW_WIDTH * (merc(this.frame.north) - merc(this.frame.south)) / ((this.frame.east - this.frame.west) * Math.PI / 180));
         this.handlers = handlers;
         this.byId = new Map(model.buildings.map(building => [building.id, building]));
-        this.shadowCanvas.width = this.shadowDraft.width = SHADOW_WIDTH;
-        this.shadowCanvas.height = this.shadowDraft.height = this.shadowHeight;
         this.me = document.createElement('div');
         this.me.className = 'you';
         labelHost.appendChild(this.me);
@@ -125,6 +116,7 @@ export class CampusScene {
         this.map.on('load', () => this.onLoad());
         this.map.on('click', event => this.onClick(event.point));
         this.map.on('render', () => {
+            this.syncTwin();
             if (this.tick) return;
             this.tick = true;
             requestAnimationFrame(() => { this.tick = false; this.placeLabels(); handlers.onView(); });
@@ -137,8 +129,6 @@ export class CampusScene {
 
     private onLoad() {
         const map = this.map;
-        map.addSource('shadow', { type: 'canvas', canvas: this.shadowCanvas, coordinates: [[this.frame.west, this.frame.north], [this.frame.east, this.frame.north], [this.frame.east, this.frame.south], [this.frame.west, this.frame.south]], animate: false });
-        map.addLayer({ id: 'shadow', type: 'raster', source: 'shadow', paint: { 'raster-opacity': .16, 'raster-fade-duration': 0 } }, 'context');
         for (const id of ['route', 'sel', 'selshell', 'selcore', 'selrooms']) map.addSource(id, { type: 'geojson', data: NONE });
         this.routeColours = (map.getStyle().metadata as { route: NonNullable<CampusScene['routeColours']> }).route;
         const routeTheme = this.routeColours.day;
@@ -159,39 +149,31 @@ export class CampusScene {
     whenReady(run: () => void) { if (this.ready) run(); else this.queued.push(run); }
     /** Runs once every tile of the current view has arrived, so bulk downloads do not take bandwidth from them. */
     whenSettled(run: () => void) { this.whenReady(() => { if (this.map.areTilesLoaded() && this.map.loaded()) run(); else this.map.once('idle', run); }); }
-    destroy() { clearTimeout(this.shadowTimer); cancelAnimationFrame(this.animation); this.map.remove(); this.labelHost.replaceChildren(); }
+    destroy() { cancelAnimationFrame(this.animation); this.twin?.dispose(); this.map.remove(); this.labelHost.replaceChildren(); }
 
     /** The light of a moment. A chosen appearance holds it at day or night; "auto" follows the sun. */
     setMoment(date: string, min: number, appearance: Appearance) {
         if (!this.ready) return;
+        this.moment = { date, min, appearance };
         const altitude = sunAt(date, min, this.frame).alt;
         const night = appearance === 'dark' ? 1 : appearance === 'light' ? 0 : altitude >= 8 ? 0 : altitude <= -5 ? 1 : (8 - altitude) / 13;
         if (night.toFixed(2) !== this.night.toFixed(2) || !this.painted) {
             this.night = night;
             this.painted = true;
-            this.paintGround();
-            this.paintBuildings();
+            this.paintOverlay();
             this.paintSelectionColours();
         }
-        this.queueShadows(date, appearance === 'light' && altitude < 8 ? 720 : min);
+        this.lightTwin();
     }
     private painted = false;
     private palette() {
         const { day, night } = tokens.scene;
         return Object.fromEntries(Object.keys(day).filter(key => key !== 'room').map(key => [key, mix(day[key as keyof typeof day] as string, night[key as keyof typeof night] as string, this.night)])) as Record<keyof typeof day, string>;
     }
-    private paintGround() {
+    /** What MapLibre still draws over the twin: the map's words and the walking routes. */
+    private paintOverlay() {
         const palette = this.palette();
         const set = (layer: string, property: string, value: string) => this.map.setPaintProperty(layer, property as never, value as never);
-        set('bg', 'background-color', palette.ground);
-        set('campus', 'fill-color', palette.campus);
-        set('surfaces', 'fill-color', palette.surface);
-        set('greens', 'fill-color', palette.green);
-        set('sports', 'fill-color', palette.sport);
-        set('waters', 'fill-color', palette.water);
-        set('roads', 'line-color', palette.road);
-        set('paths', 'line-color', palette.path);
-        set('context', 'fill-extrusion-color', palette.context);
         for (const layer of LABEL_LAYERS) {
             set(layer, 'text-color', palette.label);
             set(layer, 'text-halo-color', palette.halo);
@@ -202,79 +184,47 @@ export class CampusScene {
         set('route', 'line-color', route.line);
         this.labelHost.classList.toggle('scene-night', this.night > .55);
     }
-    /** How free each teaching building is, as a share of its classrooms. */
-    private paintBuildings() {
-        const palette = this.palette();
-        const faded = mix(palette.model, palette.campus, .72);
-        const open = this.building && this.hasFloors(this.building);
-        // The forms carry their own colours, dimmed as the night comes on.
-        const dim = 1 - this.night * .78;
-        const own = ['to-rgba', ['to-color', ['get', 'color']]];
-        const lit = this.night < .01 ? ['to-color', ['get', 'color']] : ['rgba', ['*', ['at', 0, own], dim], ['*', ['at', 1, own], dim], ['*', ['at', 2, own], dim], 1];
-        this.map.setPaintProperty('plain', 'fill-extrusion-color', (open ? faded : lit) as never);
-        this.modelLook = { ...this.modelLook, hidden: open ? this.building : null, night: this.night, faded: open ? 1 : 0, fadeTo: rgb(faded) };
-        this.map.triggerRepaint();
+
+    /** Puts the twin under the map: its canvas below MapLibre's, the replaced layers hidden, the camera shared each frame. */
+    async showTwin(base: string) {
+        const { attach } = await import('@njupt/campus-renderer');
+        const canvas = document.createElement('canvas');
+        canvas.className = 'twin';
+        this.host.prepend(canvas);
+        this.twin = await attach(canvas, { manifestUrl: `${base}/manifest.json`, packUrl: `${base}/twin.pack` });
+        for (const layer of TWIN_DRAWS) this.map.setLayoutProperty(layer, 'visibility', 'none');
+        this.syncTwin();
+        this.lightTwin();
+        this.openTwin();
+        this.twin.setFlatten(this.flatten);
     }
+    private syncTwin() {
+        if (!this.twin) return;
+        const centre = this.map.getCenter();
+        this.twin.setCamera({ center: [centre.lng, centre.lat], zoom: this.map.getZoom(), bearing: this.map.getBearing(), pitch: this.map.getPitch() });
+    }
+    /** The campus is lit by the sun of the shown moment in Beijing time; the site's theme only colours the interface. */
+    private lightTwin() {
+        if (!this.twin || !this.moment) return;
+        const { date, min } = this.moment;
+        this.twin.setTime(new Date(`${date}T${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}:00+08:00`));
+        this.twin.setAppearance('auto');
+    }
+    /** An open building gives way to its floors; the rest of the campus steps back. */
+    private openTwin() {
+        if (!this.twin) return;
+        const open = this.building && this.hasFloors(this.building) ? this.building : null;
+        this.twin.setHidden(open ? [open] : []);
+        this.twin.setFade(open ? 1 : 0);
+    }
+    /** Every classroom's state at the shown moment: busy rooms light their windows. */
+    setRoomStates(states: ReadonlyMap<string, TwinRoomState>) { this.twin?.setRoomStates(states); }
     private paintSelectionColours() {
         const palette = this.palette();
         this.map.setPaintProperty('sel-lower', 'fill-extrusion-color', palette.model);
         this.map.setPaintProperty('sel-upper', 'fill-extrusion-color', palette.model);
         this.map.setPaintProperty('sel-slab', 'fill-extrusion-color', palette.slab);
     }
-    private queueShadows(date: string, min: number) {
-        clearTimeout(this.shadowTimer);
-        const wait = 160 - (performance.now() - this.lastShadow);
-        const draw = () => { this.lastShadow = performance.now(); this.drawShadows(date, min); };
-        if (wait <= 0) draw(); else this.shadowTimer = window.setTimeout(draw, wait);
-    }
-    private drawShadows(date: string, min: number) {
-        const sun = sunAt(date, min, this.frame);
-        const { west, east, north, south } = this.frame, height = this.shadowHeight;
-        const shadowX = (lon: number) => (lon - west) / (east - west) * SHADOW_WIDTH;
-        const shadowY = (lat: number) => (merc(north) - merc(lat)) / (merc(north) - merc(south)) * height;
-        const draft = this.shadowDraft.getContext('2d')!;
-        const out = this.shadowCanvas.getContext('2d')!;
-        draft.clearRect(0, 0, SHADOW_WIDTH, height);
-        out.clearRect(0, 0, SHADOW_WIDTH, height);
-        if (sun.alt > 1.5) {
-            const length = 1 / Math.tan(Math.max(sun.alt, 7) * Math.PI / 180);
-            const azimuth = sun.az * Math.PI / 180;
-            const dLon = -Math.sin(azimuth) * length / (111320 * Math.cos(this.frame.latitude * Math.PI / 180));
-            const dLat = -Math.cos(azimuth) * length / 110574;
-            draft.fillStyle = '#000';
-            for (const { geometry, height } of [...this.model.context, ...this.model.buildings]) {
-                const dx = dLon * height, dy = dLat * height;
-                for (const polygon of polygons(geometry)) {
-                    const edge = polygon[0]!;
-                    draft.beginPath();
-                    edge.forEach((p, i) => { const x = shadowX(p[0]! + dx), y = shadowY(p[1]! + dy); if (i) draft.lineTo(x, y); else draft.moveTo(x, y); });
-                    draft.closePath();
-                    draft.fill();
-                    for (let i = 0; i < edge.length - 1; i++) {
-                        const a = edge[i]!, b = edge[i + 1]!;
-                        draft.beginPath();
-                        draft.moveTo(shadowX(a[0]!), shadowY(a[1]!));
-                        draft.lineTo(shadowX(b[0]!), shadowY(b[1]!));
-                        draft.lineTo(shadowX(b[0]! + dx), shadowY(b[1]! + dy));
-                        draft.lineTo(shadowX(a[0]! + dx), shadowY(a[1]! + dy));
-                        draft.closePath();
-                        draft.fill();
-                    }
-                }
-            }
-            out.filter = 'blur(1.6px)';
-            out.drawImage(this.shadowDraft, 0, 0);
-            out.filter = 'none';
-        }
-        const source = this.map.getSource('shadow') as maplibregl.CanvasSource | undefined;
-        if (source) { source.play(); this.map.triggerRepaint(); requestAnimationFrame(() => requestAnimationFrame(() => source.pause())); }
-        const strength = sun.alt <= 1.5 ? 0 : Math.min(.2, .05 + sun.alt / 60);
-        const opacity = this.building && this.hasFloors(this.building) ? 0 : this.night > .55 ? strength * .9 : strength;
-        this.map.setPaintProperty('shadow', 'raster-opacity', ['interpolate', ['linear'], ['zoom'], 16, opacity, 18.5, opacity * .55]);
-        this.map.setLight({ anchor: 'map', position: [1.25, sun.az, Math.max(16, Math.min(34, 90 - Math.max(sun.alt, 10)))], color: sun.alt < 14 && sun.alt > 0 ? '#FFE3C4' : '#FFFFFF', intensity: this.night > .55 || sun.alt <= 0 ? .26 : .2 });
-    }
-
-    /* ---- floors ---- */
     private floorIds(building: string) { return Object.keys(this.model.floors).filter(id => id.startsWith(`${building}/`)); }
     hasFloors(building: string) { return this.floorIds(building).length > 0; }
     floorsOf(building: string) { return this.floorIds(building).map(id => this.model.floors[id]!.level).sort((a, b) => a - b); }
@@ -295,29 +245,9 @@ export class CampusScene {
         };
         this.animation = requestAnimationFrame(step);
     }
-    /** Puts the baked model in, under the labels; forms stay as the tap target and the plain stand-ins go. */
-    showModels(index: ModelIndex, bytes: ArrayBuffer) {
-        const add = () => {
-            this.modelled = Object.keys(index.buildings);
-            this.setFormsFilter(this.building);
-            const layers = this.map.getStyle().layers.map(layer => layer.id);
-            this.map.addLayer(modelLayer(index, bytes, () => this.modelLook), layers[layers.indexOf('plain') + 1]);
-        };
-        if (this.ready) add(); else this.queued.push(add);
-    }
-    private setFormsFilter(open: string | null) {
-        const other = ['!=', ['get', 'building'], open ?? ''];
-        this.map.setFilter('forms', open ? other as never : null);
-        this.map.setFilter('plain', ['all', other, ['!', ['in', ['get', 'building'], ['literal', this.modelled]]]] as never);
-    }
     private setFlatten(value: number) {
         this.flatten = value;
-        this.modelLook = { ...this.modelLook, flatten: value };
-        for (const layer of ['forms', 'plain']) {
-            this.map.setPaintProperty(layer, 'fill-extrusion-height', ['*', ['get', 'top'], value] as never);
-            this.map.setPaintProperty(layer, 'fill-extrusion-base', ['*', ['get', 'base'], value] as never);
-        }
-        this.map.setPaintProperty('context', 'fill-extrusion-height', ['*', ['coalesce', ['to-number', ['get', 'height_m']], ['*', ['to-number', ['get', 'levels'], 0], 3.4]], value] as never);
+        this.twin?.setFlatten(value);
     }
     private paintLevel(lift: number, lid: number) {
         const building = this.byId.get(this.building!)!;
@@ -354,8 +284,7 @@ export class CampusScene {
         this.floor = level;
         const floorHeight = shape.height / shape.levels;
         const target = (level - 1) * floorHeight;
-        this.setFormsFilter(building);
-        this.paintBuildings();
+        this.openTwin();
         const data = this.model.floors[`${building}/${level}`];
         (this.map.getSource('selshell') as GeoJSONSource).setData({ type: 'Feature', geometry: shape.geometry, properties: {} });
         (this.map.getSource('sel') as GeoJSONSource).setData({ type: 'Feature', geometry: data?.plate ?? shape.geometry, properties: {} });
@@ -410,8 +339,7 @@ export class CampusScene {
         this.building = null;
         this.floor = null;
         this.showSelection(false);
-        this.setFormsFilter(null);
-        this.paintBuildings();
+        this.openTwin();
         this.roomLabels.forEach(label => label.el.remove());
         this.roomLabels = [];
         const start = this.flatten;
@@ -516,8 +444,8 @@ export class CampusScene {
             const room = this.map.queryRenderedFeatures(box, { layers: ['sel-rooms'] })[0];
             if (room) { this.handlers.onRoom(String(room.properties.id)); return; }
         }
-        const building = this.map.queryRenderedFeatures(box, { layers: ['forms'] }).find(feature => feature.properties.building);
-        if (building) { this.handlers.onBuilding(String(building.properties.building)); return; }
+        const building = this.twin?.pick(point.x, point.y).building;
+        if (building) { this.handlers.onBuilding(building); return; }
         if (open && this.map.queryRenderedFeatures(box, { layers: ['sel-lower', 'sel-slab'] }).length) return;
         this.handlers.onEmpty();
     }
