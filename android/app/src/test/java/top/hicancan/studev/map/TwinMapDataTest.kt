@@ -1,10 +1,39 @@
 package top.hicancan.studev.map
 
+import androidx.compose.ui.geometry.Rect
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TwinMapDataTest {
+    @Test fun routeFitUsesSurfaceOriginAndNotTheFullWindow() {
+        val surface = Rect(0f,30f,600f,879f)
+        val fit = routeViewportInsets(surface,326f,465f,1.5f)
+        assertNotNull(fit)
+        val inset = fit!!
+        assertEquals((326.0 - 30.0) / 1.5 + 24.0,inset.top,.01)
+        assertEquals((879.0 - 465.0) / 1.5 + 24.0,inset.bottom,.01)
+        assertTrue(inset.top + inset.bottom < 849 / 1.5)
+        assertTrue((326 + 960 - 465 + 72) > 849)
+    }
+
+    @Test fun overlappingCardsAndTinyGapsCannotCreateInvalidRouteFits() {
+        val surface = Rect(0f,20f,600f,500f)
+        assertNull(routeViewportInsets(surface,300f,295f,1.5f))
+        assertNull(routeViewportInsets(surface,300f,305f,1.5f))
+        assertNull(routeViewportInsets(surface,20f,500f,Float.NaN))
+        assertNull(routeViewportInsets(Rect(0f,20f,7f,500f),20f,500f,1.5f))
+        val tight = routeViewportInsets(surface,260f,290f,1.5f)!!
+        assertEquals(8.0,480.0 / 1.5 - tight.top - tight.bottom,.001)
+        val outside = routeViewportInsets(surface,0f,700f,1.5f)!!
+        assertEquals(24.0,outside.top,0.0)
+        assertEquals(24.0,outside.bottom,0.0)
+    }
+
     @Test fun openingCameraIncludesEveryValueRequiredByTheRenderer() {
         val config = mapJson.parseToJsonElement(encodeCamera(MapPose(listOf(118.925,32.110)))).jsonObject
         assertEquals(15.75,config.getValue("zoom").jsonPrimitive.double,0.0)

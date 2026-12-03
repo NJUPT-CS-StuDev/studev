@@ -2,6 +2,9 @@ package top.hicancan.studev.map
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
@@ -9,6 +12,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.serialization.json.*
+import top.hicancan.studev.BuildConfig
 import top.hicancan.studev.app.Tokens
 import top.hicancan.studev.location.CampusLocation
 import top.hicancan.studev.location.LocationStatus
@@ -26,8 +30,11 @@ internal class CampusMapController(initial3d: Boolean = false, initialFollow: Fo
     var threeD by mutableStateOf(initial3d)
     val bearing get() = pose.bearing
     var navigationFollowing by mutableStateOf(true)
-    var plannerTop by mutableIntStateOf(0)
-    var plannerBottom by mutableIntStateOf(0)
+    internal var surfaceBounds by mutableStateOf<Rect?>(null)
+    internal var plannerTopEdge by mutableStateOf<Float?>(null)
+    internal var plannerBottomEdge by mutableStateOf<Float?>(null)
+    internal var plannerWindowHeight = 0
+    private var fitWitness: List<Any?>? = null
     internal var pose by mutableStateOf(MapPose(listOf(0.0,0.0)))
     internal var projected by mutableStateOf<Map<String, ScreenAnchor>>(emptyMap())
     internal var roomHeight by mutableStateOf<Double?>(null)
@@ -52,6 +59,24 @@ internal class CampusMapController(initial3d: Boolean = false, initialFollow: Fo
     }
 
     internal fun update(action: (TwinRenderer) -> Unit) { surface?.update(action) }
+
+    internal fun noteRouteFit(p: MapPose, anchors: Map<String,ScreenAnchor>, density: Float) {
+        if (!BuildConfig.DEBUG) return
+        if (routeVertices.isEmpty()) { fitWitness = null; return }
+        val bounds = surfaceBounds ?: return
+        val upper = plannerTopEdge ?: return
+        val lower = plannerBottomEdge ?: return
+        val first = anchors["endpoint/0"] ?: return
+        val last = anchors["endpoint/1"] ?: return
+        val fit = routeViewportInsets(bounds,upper,lower,density) ?: return
+        val snapshot = listOf(bounds,upper,lower,p,first,last)
+        if (snapshot == fitWitness) return
+        fitWitness = snapshot
+        val formerInsetPx = plannerWindowHeight - (lower - upper) + 48 * density
+        android.util.Log.d("CampusRouteFit",
+            "surface=$bounds panels=$upper,$lower oldVerticalPx=$formerInsetPx newVerticalDp=${fit.top + fit.bottom}" +
+                " firstRootPx=${bounds.left + first.x},${bounds.top + first.y} lastRootPx=${bounds.left + last.x},${bounds.top + last.y} zoom=${p.zoom}")
+    }
 
     internal fun watchLabels(next: Map<String, MapAnchor>) {
         if (labels != next) { labels = next; refreshAnchors() }
@@ -136,7 +161,7 @@ internal fun CampusMap(
         if (!routeState.active) controller.applyFollow()
     }
     LaunchedEffect(controller.surface, routeState.routes, routeState.selected, routeState.open, dark,
-        controller.plannerTop, controller.plannerBottom) {
+        controller.surfaceBounds, controller.plannerTopEdge, controller.plannerBottomEdge) {
         if (controller.surface != null) controller.routes(routeState, density, true)
     }
     LaunchedEffect(routeState.active) { if (routeState.active) controller.navigationFollowing = true }
@@ -153,9 +178,14 @@ internal fun CampusMap(
             controller.routeVertices.forEachIndexed { i, route -> route.forEachIndexed { j, at -> put("route/$i/$j", at.anchor()) } }
         })
     }
-    DisposableEffect(source,controller) { onDispose { controller.surface = null; controller.projected = emptyMap() } }
+    DisposableEffect(source,controller) { onDispose {
+        controller.surface = null; controller.surfaceBounds = null; controller.projected = emptyMap()
+    } }
     TwinSurface(source, onReady = { controller.attach(it); onReady() },
-        onFrame = { pose, screen, room -> controller.pose = pose; controller.projected = screen; controller.roomHeight = room },
+        onFrame = { pose, screen, room ->
+            controller.pose = pose; controller.projected = screen; controller.roomHeight = room
+            controller.noteRouteFit(pose,screen,density)
+        },
         onGesture = {
             // A hand gesture pauses location following as before, never an animation started by a button.
             controller.navigationFollowing = false
@@ -166,5 +196,6 @@ internal fun CampusMap(
                 if (!routeState.active) controller.routeAt(point, 12 * density)?.let(onRoute)
             } else onTap(hit)
         },
-        onLongPress = { if (!routeState.open) onLongPress(it) }, onFailure = onFailure, modifier = modifier)
+        onLongPress = { if (!routeState.open) onLongPress(it) }, onFailure = onFailure,
+        modifier = modifier.onGloballyPositioned { controller.surfaceBounds = it.boundsInRoot() })
 }
