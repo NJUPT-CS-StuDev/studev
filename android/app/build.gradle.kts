@@ -138,8 +138,14 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
 }
 abstract class VerifyNativeInputsTask : DefaultTask() {
     @get:Internal abstract val kernelDir: DirectoryProperty
+    @get:InputFile abstract val twinviewPin: RegularFileProperty
     @TaskAction fun verify() {
         val kernels = kernelDir.get().asFile
+        val pin = twinviewPin.get().asFile.readText().trim()
+        val builtTwin = kernels.resolve("twin/REVISION")
+        check(pin.matches(Regex("[0-9a-f]{40}")) && builtTwin.isFile && builtTwin.readText().trim() == pin) {
+            "The Android Twinview kernels must be rebuilt at the commit in android/twinview.rev."
+        }
         val names = listOf("wasm_search", "wayfind", "docstream", "twinview").map { "${it}_native" }
         for (abi in listOf("arm64-v8a", "x86_64")) for (name in names) {
             val owner = if (name == "twinview_native") kernels.resolve("twin") else kernels
@@ -196,6 +202,7 @@ val packageAcademicTestFixtures = tasks.register<Sync>("packageAcademicTestFixtu
 }
 val verifyNativeInputs = tasks.register<VerifyNativeInputsTask>("verifyNativeInputs") {
     kernelDir.set(rootProject.layout.projectDirectory.dir("kernels"))
+    twinviewPin.set(rootProject.layout.projectDirectory.file("twinview.rev"))
 }
 tasks.named("preBuild") { dependsOn(verifyNativeInputs) }
 tasks.matching { it.name in setOf("mergeDebugAndroidTestAssets", "lintAnalyzeDebugAndroidTest", "generateDebugAndroidTestLintModel") }

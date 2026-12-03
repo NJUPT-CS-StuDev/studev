@@ -14,7 +14,9 @@ $env:ANDROID_HOME = 'D:\Dev\Android\Sdk'
 npm ci
 npm run digest
 pwsh android/kernels.ps1
-pwsh android/twin-kernel.ps1 -RendererPath <twinview-checkout>
+$twinview = '<path-to-twinview-checkout>'
+git -C $twinview checkout --detach ((Get-Content android/twinview.rev -Raw).Trim())
+pwsh android/twin-kernel.ps1 -RendererPath $twinview
 cd android
 .\gradlew.bat assembleDebug testDebugUnitTest lint
 ```
@@ -24,8 +26,11 @@ campus time zone and initial map presentation to Gradle, the web and release
 scripts. `design/tokens.json` generates Compose colors and launch resources.
 Campus data and native binaries are generated and ignored. The Android map uses the published twin scene, not the older tile, font and 3D model assets.
 Missing inputs produce build errors. `kernels.ps1` uses the wasm-search and
-wayfind checkouts' Android builds and copies their libraries and bindings into
-`android/kernels/`; `-SearchPath` and `-WayfindPath` select other checkouts.
+wayfind and docstream checkouts' Android builds and copies their libraries and
+bindings into `android/kernels/`; `-SearchPath` and `-WayfindPath` select other
+checkouts. Build Twinview last: the local script checks the clean checkout against
+`android/twinview.rev`, and `android/kernels-ci.sh` fetches that same commit and
+builds both ABIs. Gradle requires the matching build receipt.
 
 The release APK carries a baseline profile: the code StuDev runs when it starts
 and opens its tabs, compiled ahead of time on installation (cold start on the
@@ -133,28 +138,20 @@ Remove reverse forwarding after testing.
 `-Pstudev.bundleAllData=true` measures the full-data APK size; normal builds use
 the minimal bundle. No production release or data is changed by these fixtures.
 
-## Embedded renderer first-frame check (debug only)
+## Verify the embedded map
 
-This exercises the shared native renderer in an Android SurfaceView with a
-compiled campus pair. It does not replace the existing map entry and is not
-included in normal debug or release builds. No map controls are tested by this
-activity.
+Install a normal debug APK on a dedicated emulator or device. Open 地图
+from the app's own tabs and check rendered geometry before exercising the
+existing controls:
 
 ```powershell
-# From android/, after the usual data and kernel preparation:
-pwsh ./twin-kernel.ps1 -RendererPath <njupt-map-lab-wgpu-checkout>
-.\gradlew.bat :app:assembleDebug "-Pstudev.twinSmokeScene=<compiled-twin-directory>" "-Pstudev.twinSmokeCamera=<benchmark-camera.json>"
 adb -s <emulator-serial> install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s <emulator-serial> shell am start -W -n top.hicancan.studev.debug/top.hicancan.studev.map.TwinSurfaceSmokeActivity
-adb -s <emulator-serial> logcat -d -s TwinSurfaceSmoke
+adb -s <emulator-serial> shell am start -n top.hicancan.studev.debug/top.hicancan.studev.MainActivity
+adb -s <emulator-serial> logcat -d -s CampusMap
 ```
 
-Use an existing renderer benchmark camera. The two fixture properties are set
-together. The Gradle inputs require both supported debug ABI libraries and
-check that the generated binding loads `libtwinview_native.so` and includes the
-`twinview` Surface bridge. Capture the active
-emulator window to confirm nonblank rendered geometry; `first-present` logs
-the Vulkan present submission rather than display scan-out. On Windows,
-`tooling/twin-surface-smoke.ps1` checks an isolated emulator and saves proof
-of the first frame and reattachment. A fixture APK still
-contains the regular map, so its size is not a replacement-size measurement.
+The debug log's `First native frame` reports presentation submission, not
+display scan-out. Capture the live map to verify a visible frame, then test
+drag, pinch/rotate, two-finger pitch, a building tap, a floor and a room,
+a route, and the time control. No smoke activity or camera fixture is
+bundled in either build variant.
