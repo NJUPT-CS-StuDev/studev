@@ -64,7 +64,10 @@ public sealed class Space(List<Place> places, string network)
         const string root = "space/仙林/";
         var entities = repo.Read(root + "entities.json", FactsJson.Default.ListPlace); var network = repo.Bytes(root + "network.json"); var hours = repo.Read("hours.json", FactsJson.Default.DictionaryStringOpeningRecord); var rooms = repo.Rooms();
         await Task.WhenAll(entities, network, hours, rooms);
-        using var networkDocument = System.Text.Json.JsonDocument.Parse(network.Result);
+        using var networkDocument = JsonDocument.Parse(network.Result);
+        var graph = networkDocument.RootElement.GetProperty("format").GetString();
+        if (repo.Release.Formats?.Wayfind is { } advertised && advertised != graph)
+            throw new InvalidDataException("导航数据与校园发布清单的格式不一致。");
         var targets = networkDocument.RootElement.GetProperty("targets");
         var joined = entities.Result.Select(place =>
         {
@@ -76,6 +79,3 @@ public sealed class Space(List<Place> places, string network)
         return new Space(joined, System.Text.Encoding.UTF8.GetString(network.Result));
     }
 }
-
-/** The baked campus buildings' buffer: its origin, the metres of one unit, and each building's vertex range. */
-public sealed record ModelIndex(double[] Origin, double Scale, Dictionary<string, int[]> Buildings);

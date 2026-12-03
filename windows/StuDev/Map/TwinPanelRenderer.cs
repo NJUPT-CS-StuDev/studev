@@ -1,5 +1,8 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml.Controls;
 
 namespace StuDev.Map;
@@ -81,6 +84,53 @@ internal sealed unsafe partial class TwinPanelRenderer : IDisposable
         fixed (uint* data = rooms) Check(SetLightsNative(handle, data, (nuint)rooms.Length));
     }
 
+    internal void Command(JsonObject command)
+    {
+        var bytes = Encoding.UTF8.GetBytes(command.ToJsonString());
+        fixed (byte* data = bytes) Check(CommandNative(handle, data, (nuint)bytes.Length));
+    }
+
+    internal JsonElement Query(JsonObject query, int capacity)
+    {
+        var bytes = Encoding.UTF8.GetBytes(query.ToJsonString());
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(Math.Clamp(capacity, 16384, 1024 * 1024));
+        try
+        {
+            nuint count;
+            fixed (byte* data = bytes)
+            {
+                fixed (byte* result = buffer) count = QueryNative(handle, data, (nuint)bytes.Length, result, (nuint)buffer.Length);
+                if (count == 0) throw Error();
+                if (count > (nuint)buffer.Length)
+                {
+                    var larger = System.Buffers.ArrayPool<byte>.Shared.Rent(checked((int)count));
+                    System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+                    buffer = larger;
+                    fixed (byte* result = buffer) count = QueryNative(handle, data, (nuint)bytes.Length, result, (nuint)buffer.Length);
+                    if (count == 0 || count > (nuint)buffer.Length) throw Error();
+                }
+            }
+            using var json = JsonDocument.Parse(buffer.AsMemory(0, checked((int)count) - 1));
+            return json.RootElement.Clone();
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    internal byte[] Capture(SwapChainPanel panel)
+    {
+        var (width, height, _, _) = Dimensions(panel);
+        var expected = checked((int)(width * height * 4));
+        if (CaptureNative(handle, null, 0) != (nuint)expected) throw Error();
+        var bitmap = new byte[checked(expected + 54)];
+        fixed (byte* target = bitmap)
+            if (CaptureNative(handle, target + 54, (nuint)expected) != (nuint)expected) throw Error();
+        // A 32-bit top-down DIB in a normal BMP envelope. Only the map viewport is copied.
+        bitmap[0] = (byte)'B'; bitmap[1] = (byte)'M';
+        void Put(int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(bitmap.AsSpan(offset, 4), value);
+        Put(2, bitmap.Length); Put(10, 54); Put(14, 40); Put(18, (int)width); Put(22, -(int)height); Put(26, 1 | (32 << 16)); Put(34, expected);
+        return bitmap;
+    }
+
     internal string Adapter()
     {
         var count = AdapterNative(handle, null, 0);
@@ -128,6 +178,12 @@ internal sealed unsafe partial class TwinPanelRenderer : IDisposable
     private static partial int PickNative(nint renderer, float x, float y, out uint building);
     [LibraryImport(Library, EntryPoint = "twinview_native_stats")]
     private static partial int StatsNative(nint renderer, out FrameStats stats);
+    [LibraryImport(Library, EntryPoint = "twinview_native_map_command")]
+    private static partial int CommandNative(nint renderer, byte* bytes, nuint length);
+    [LibraryImport(Library, EntryPoint = "twinview_native_map_query")]
+    private static partial nuint QueryNative(nint renderer, byte* bytes, nuint length, byte* output, nuint capacity);
+    [LibraryImport(Library, EntryPoint = "twinview_native_capture_bgra")]
+    private static partial nuint CaptureNative(nint renderer, byte* output, nuint capacity);
     [LibraryImport(Library, EntryPoint = "twinview_native_adapter")]
     private static partial nuint AdapterNative(nint renderer, byte* output, nuint capacity);
     [LibraryImport(Library, EntryPoint = "twinview_native_last_error")]

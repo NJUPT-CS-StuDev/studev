@@ -235,11 +235,19 @@ foreach (var test in golden["rooms"]!["cases"]!.AsArray())
     var state = roomReader.At(roomDays.First(day => day.Date == (string)test!["date"]!), (string)test!["room"]!, (int)test["min"]!);
     Equal("room state", new { tier = state.Tier, busy = state.Busy, until = state.Until, minutes = state.Minutes }, new JsonObject { ["tier"] = test["tier"]!.DeepClone(), ["busy"] = test["busy"]!.DeepClone(), ["until"] = test["until"]!.DeepClone(), ["minutes"] = test["minutes"]!.DeepClone() });
 }
-var mapRoot = Path.Combine(repositoryRoot.FullName, "public", "data", (string)golden["source"]!["release"]!, "space", "仙林");
-using (var router = new StuDev.Kernels.Wayfind.Router(File.ReadAllText(Path.Combine(mapRoot, "network.json"))))
+Equal("Windows 5 reads only its own campus entry", StuDev.Data.Repository.CampusEntry.AbsolutePath, JsonValue.Create("/campus-release-v5.json"));
+var nativeRelease = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(repositoryRoot.FullName, "src", "data", "campus-release.json")), StuDev.Data.FactsJson.Default.DataRelease)!;
+Equal("native route graph pin", nativeRelease.Formats?.Wayfind, JsonValue.Create("wayfind-graph/2"));
+var nativeMapPath = new Uri(new Uri(StuDev.Product.CampusOrigin), nativeRelease.MapBase).AbsolutePath.TrimStart('/');
+var nativeGraph = Path.Combine(repositoryRoot.FullName, "public", nativeMapPath, "仙林", "network.json");
+using (var router = new StuDev.Kernels.Wayfind.Router(File.ReadAllText(nativeGraph)))
 {
-    var answer = router.Route("{\"origin\":{\"type\":\"position\",\"position\":[118.9262,32.1146]},\"destination\":{\"type\":\"target\",\"id\":\"仙林/教4\"},\"mode\":\"walk\",\"avoid_steps\":false,\"max_snap_distance_m\":100,\"alternatives\":3}");
-    Equal("native wayfind answers", answer.Contains("\"routes\""), JsonValue.Create(true));
+    var answer = router.Route("""
+        {"origin":{"type":"position","position":[118.9262,32.1146],"level":0},"destination":{"type":"target","id":"仙林/教4"},"mode":"walk","avoid_steps":false,"max_snap_distance_m":100,"alternatives":3}
+        """);
+    var path = JsonNode.Parse(answer)?["routes"]?[0]?["path"]?.AsArray();
+    Equal("native wayfind returns authored heights", path is { Count: >= 2 }
+        && path.All(node => node?["heightM"] is not null && node?["level"] is not null), JsonValue.Create(true));
 }
 var places = Read<List<Place>>(golden["entities"]!); var byId = places.ToDictionary(p => p.Id);
 foreach (var test in golden["routing"]!.AsArray())
