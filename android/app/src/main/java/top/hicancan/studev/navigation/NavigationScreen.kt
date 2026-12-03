@@ -201,7 +201,8 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
             }
         } else {
             Surface(Modifier.align(Alignment.TopCenter).fillMaxWidth().onGloballyPositioned {
-                controller.plannerTop = (it.boundsInRoot().bottom + 24 * density).toInt()
+                controller.plannerTopEdge = it.boundsInRoot().bottom
+                if (BuildConfig.DEBUG) controller.plannerWindowHeight = windowHeight
             }, shape = RoundedCornerShape(10.dp), shadowElevation = 1.dp) {
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -234,7 +235,7 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
                 }
             }
             Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().testTag("route-planner").onGloballyPositioned {
-                controller.plannerBottom = (windowHeight - it.boundsInRoot().top + 24 * density).toInt()
+                controller.plannerBottomEdge = it.boundsInRoot().top
             }, shape = RoundedCornerShape(10.dp), shadowElevation = 1.dp) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when {

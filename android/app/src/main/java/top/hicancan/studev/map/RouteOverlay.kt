@@ -1,6 +1,7 @@
 package top.hicancan.studev.map
 
 import android.graphics.PointF
+import androidx.compose.ui.geometry.Rect
 import kotlinx.serialization.json.*
 import top.hicancan.studev.app.Tokens
 import top.hicancan.studev.navigation.PlannerState
@@ -10,6 +11,21 @@ import kotlin.math.hypot
 
 // Outdoor points use the terrain under the line; indoor points already use the campus vertical datum.
 internal fun RouteVertex.anchor() = MapAnchor(position, heightM.takeIf { level != 0 })
+
+/** The planner cards and native SurfaceView are measured in the same Compose root pixels. */
+internal fun routeViewportInsets(surface: Rect, upperEdge: Float, lowerEdge: Float, density: Float): Insets? {
+    if (!(density > 0) || !density.isFinite() || !surface.height.isFinite() || !surface.width.isFinite() ||
+        !upperEdge.isFinite() || !lowerEdge.isFinite() || surface.height <= 0 || surface.width <= 0) return null
+    val topPx = (upperEdge - surface.top).coerceIn(0f,surface.height)
+    val bottomPx = (surface.bottom - lowerEdge).coerceIn(0f,surface.height)
+    val gap = (surface.height - topPx - bottomPx) / density.toDouble()
+    val width = surface.width / density.toDouble()
+    // If the cards leave no usable space, avoid issuing an invalid camera fit.
+    if (gap < 8.0 || width < 8.0) return null
+    val margin = minOf(24.0,(gap - 8.0) / 2)
+    val side = minOf(36.0,(width - 8.0) / 2)
+    return Insets(topPx / density.toDouble() + margin,side,bottomPx / density.toDouble() + margin,side)
+}
 
 internal fun CampusMapController.routes(state: PlannerState, density: Float, fit: Boolean) {
     val routes = if (state.open) state.routes else emptyList()
@@ -46,12 +62,15 @@ internal fun CampusMapController.routes(state: PlannerState, density: Float, fit
     if (fit && routes.isNotEmpty() && !state.active) {
         stopFollow()
         val points = routeVertices.flatten().map { it.position }.distinct()
-        fun padding(measured: Int, fallback: Double) = if (measured > 0) measured / density.toDouble() else fallback
-        if (points.size==1) move(points.single(),18.0,0.0,0.0,Insets())
+        val surface = surfaceBounds ?: return
+        val upper = plannerTopEdge ?: return
+        val lower = plannerBottomEdge ?: return
+        val insets = routeViewportInsets(surface,upper,lower,density) ?: return
+        if (points.size==1) move(points.single(),18.0,0.0,0.0,insets)
         else if (points.isNotEmpty()) {
             move(bearing = 0.0, pitch = 0.0, padding = Insets())
             fit(Box2(points.minOf { it[0] }, points.minOf { it[1] }, points.maxOf { it[0] }, points.maxOf { it[1] }),
-                Insets(padding(plannerTop,260.0),36.0,padding(plannerBottom,300.0),36.0),0.0,0.0,null,21.0)
+                insets,0.0,0.0,null,21.0)
         }
     }
 }
