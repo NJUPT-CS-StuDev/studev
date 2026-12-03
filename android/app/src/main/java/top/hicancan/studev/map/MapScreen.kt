@@ -275,7 +275,10 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             val visible = remember(events, route.event, now.date) {
                 (events + listOfNotNull(route.event?.takeIf { e -> events.none { it.id == e.id } })).filter { !it.over(now.date) }
             }
-            val ground = remember(files) { files?.let { groundLabels(it.manifest) }.orEmpty() }
+            val ground = remember(files, campus.repository) {
+                files?.takeIf { it.repository === campus.repository }
+                    ?.let { groundLabels(it.files.manifest) }.orEmpty()
+            }
             val active = scene
             val open = active?.let { s -> s.openBuilding?.let(s::hasFloors) } == true
             val rows = if (open && floor != null) active!!.roomsOf(active.openBuilding!!, floor) else emptyList()
