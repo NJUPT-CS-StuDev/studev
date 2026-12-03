@@ -1,8 +1,17 @@
 package top.hicancan.studev.navigation
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import top.hicancan.studev.data.Place
 import top.hicancan.studev.data.WAYFIND_FORMAT
 
@@ -21,12 +30,24 @@ data class RouteRequest(
 @Serializable data class RouteSegment(
     val geometry_start: Int, val geometry_end: Int, val distance_m: Double,
     val duration_s: Double, val edge: Int?, val name: String?, val steps: Boolean,
-    val kind: String, val from_level: Int, val to_level: Int,
+    val kind: String, val from_level: Int, val to_level: Int, val mode: String? = null,
+)
+@Serializable data class RouteModeChange(
+    val geometry_index: Int, val offset_m: Double, val from: String, val to: String,
+    val building: String? = null, val walk_to_entrance_m: Double,
 )
 @Serializable data class Landmark(val name: String, val at: List<Double>, val relation: String)
+@Serializable data class GuidanceChoice(
+    val reference: String, val kind: String, val ordinal: Int, val count: Int, val forward: Boolean,
+    val backward: Boolean = false, val turn_back: Boolean = false, val shared_mouth: Boolean = false,
+)
+@Serializable data class GuidanceAnchor(
+    val position: List<Double>, val level: Int, val bearing_before: Double, val bearing_after: Double,
+)
 @Serializable data class ManeuverAction(
     val kind: String, val modifier: String, val offset_m: Double,
     val way_name: String? = null, val landmark: Landmark? = null,
+    val choice: GuidanceChoice? = null, val anchor: GuidanceAnchor? = null,
 )
 @Serializable data class Maneuver(
     val type: String, val modifier: String, val position: List<Double>,
@@ -35,12 +56,34 @@ data class RouteRequest(
     val landmark: Landmark? = null, val leads_to_arrival: Boolean = false,
     val following_actions: List<ManeuverAction> = emptyList(), val instruction: String,
     val from_level: Int? = null, val to_level: Int? = null, val room: Boolean = false,
+    val target_label: String? = null, val walk_to_entrance_m: Double? = null,
+    val choice: GuidanceChoice? = null, val guidance_level: Int? = null,
 )
-@Serializable data class CampusRoute(
+@Serializable internal data class CampusRouteView(
     val mode: String, val geometry: List<List<Double>>, val geometry_offsets_m: List<Double>,
     val distance_m: Double, val duration_s: Double, val segments: List<RouteSegment>, val maneuvers: List<Maneuver>,
-    val via: String, val path: List<RouteVertex>,
+    val via: String, val path: List<RouteVertex>, val mode_change: RouteModeChange? = null,
+)
+
+/** The typed view is for the app. Native guidance and stored trips use the complete wire object. */
+@Serializable(with = CampusRouteWireSerializer::class)
+class CampusRoute internal constructor(
+    internal val wire: JsonObject, private val view: CampusRouteView,
 ) {
+    val mode get() = view.mode
+    val geometry get() = view.geometry
+    val geometry_offsets_m get() = view.geometry_offsets_m
+    val distance_m get() = view.distance_m
+    val duration_s get() = view.duration_s
+    val segments get() = view.segments
+    val maneuvers get() = view.maneuvers
+    val via get() = view.via
+    val path get() = view.path
+    val mode_change get() = view.mode_change
+
+    override fun equals(other: Any?) = other is CampusRoute && wire == other.wire
+    override fun hashCode() = wire.hashCode()
+
     init {
         require(geometry.isNotEmpty() && geometry.size == path.size && geometry.size == geometry_offsets_m.size)
         require(path.indices.all { path[it].position == geometry[it] })
@@ -51,13 +94,28 @@ data class RouteRequest(
         return path[at].takeIf { it.level == level && it.building != null }
     }
 }
+internal object CampusRouteWireSerializer : KSerializer<CampusRoute> {
+    override val descriptor: SerialDescriptor get() = CampusRouteView.serializer().descriptor
+
+    override fun deserialize(decoder: Decoder): CampusRoute {
+        val source = decoder as? JsonDecoder ?: throw SerializationException("A route requires JSON")
+        val wire = source.decodeJsonElement() as? JsonObject ?: throw SerializationException("A route must be a JSON object")
+        return CampusRoute(wire, WayfindProtocol.json.decodeFromJsonElement<CampusRouteView>(wire))
+    }
+
+    override fun serialize(encoder: Encoder, value: CampusRoute) {
+        val output = encoder as? JsonEncoder ?: throw SerializationException("A route requires JSON")
+        output.encodeJsonElement(value.wire)
+    }
+}
+
 @Serializable data class ManeuverDistance(val maneuver: Maneuver, val distance_m: Double)
 @Serializable data class VoicePrompt(val maneuver_index: Int, val stage: String, val text: String)
 @Serializable data class NavigationUpdate(
     val distance_travelled_m: Double, val distance_remaining_m: Double, val eta_s: Double,
     val matched_position: List<Double>, val matched_distance_m: Double, val matched_level: Int,
     val current: ManeuverDistance, val next: ManeuverDistance?, val voice_prompts: List<VoicePrompt>,
-    val off_route: Boolean, val arrived: Boolean,
+    val off_route: Boolean, val arrived: Boolean, val active_mode: String? = null,
 )
 data class NavFix(val longitude: Double, val latitude: Double, val accuracy: Double,
                   val heading: Double?, val timestamp: Long, val speed: Double = 0.0, val level: Int = 0) {
@@ -92,7 +150,7 @@ class Wayfind(graph: String) : RoutingEngine {
     override fun route(request: RouteRequest) = WayfindProtocol.json.decodeFromString<RouteResponse>(
         router.route(WayfindProtocol.request(request))).routes
     override fun navigate(route: CampusRoute): NavigationSession {
-        val native = top.hicancan.wayfind.Navigator(Json.encodeToString(route))
+        val native = top.hicancan.wayfind.Navigator(route.wire.toString())
         return object : NavigationSession {
             override fun update(fix: NavFix) = WayfindProtocol.json.decodeFromString<NavigationUpdate>(native.update(
                 fix.longitude, fix.latitude, fix.level, fix.accuracy, fix.heading, fix.timestamp.toDouble()))
