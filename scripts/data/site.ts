@@ -3,7 +3,9 @@
 import { cp, mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { offlineRelease } from '../../src/pwa/release.ts';
-import { CAMPUS_POINTER_PATH, campusPointer, type CampusRelease } from '../../src/campus/world/release.ts';
+import { CAMPUS_POINTER_PATH, TWIN_FORMAT, campusPointer, validRelease, type CampusRelease } from '../../src/campus/world/release.ts';
+import { verifyVersionedTwin } from './twin.ts';
+import { verifyGraphFiles } from './space-contract.ts';
 import product from '../../product.json' with { type: 'json' };
 
 export const componentPath = (base: string) => new URL(base, product.campusOrigin).pathname;
@@ -30,6 +32,14 @@ const config = { headers: [
 export async function prepareSite(destination: string, release?: CampusRelease, root = process.cwd()) {
     const snapshot = release ?? await offlineRelease();
     const publicRoot = join(root, 'public'), out = resolve(destination);
+    if (snapshot.twin || snapshot.formats.twin !== undefined) {
+        if (!validRelease(snapshot) || !snapshot.twin || snapshot.formats.twin !== TWIN_FORMAT) throw new Error('invalid declared twin release');
+        if (!Object.values(snapshot.twin).every(asset => snapshot.all?.includes(asset.url))) {
+            throw new Error('site resources omit the declared twin files');
+        }
+        await verifyVersionedTwin(publicRoot, snapshot.twin);
+    }
+    await verifyGraphFiles(publicRoot, snapshot);
     await mkdir(out, { recursive: true });
     const copy = async (base: string, facts = false) => {
         const path = componentPath(base), input = join(publicRoot, path);
@@ -43,7 +53,14 @@ export async function prepareSite(destination: string, release?: CampusRelease, 
         write(join(out, 'campus-release.json'), snapshot),
         write(join(out, CAMPUS_POINTER_PATH), campusPointer(snapshot)),
     ]);
-    await write(join(out, 'edgeone.json'), config);
+    const headers = snapshot.twin ? [...config.headers, {
+        source: snapshot.twin.pack.url,
+        headers: [
+            { key: 'Content-Type', value: 'application/octet-stream' },
+            { key: 'Cache-Control', value: 'public, max-age=31536000, immutable, no-transform' },
+        ],
+    }] : config.headers;
+    await write(join(out, 'edgeone.json'), { headers });
     await writeFile(join(out, 'index.html'), '<!doctype html><meta charset="utf-8"><title>StuDev data</title>');
     await write(join(out, '.edgeone/project.json'), { Name: product.dataProject.name, ProjectId: product.dataProject.id });
     return snapshot;
