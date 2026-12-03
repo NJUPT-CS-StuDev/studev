@@ -34,6 +34,8 @@ interface OpeningRecord { hours: NonNullable<Place['hours']>; sources?: string[]
 export interface Space {
     places: Place[];
     byId: Map<string, Place>;
+    /** entities.json exactly as published, for consumers that read the published file itself (walking). */
+    published: readonly Place[];
 }
 
 export const spaceBase = (campus = CAMPUS) =>
@@ -57,7 +59,7 @@ export async function loadSpace(campus = CAMPUS): Promise<Space> {
             ...(room ? { names: [...new Set([...place.names, ...room.names])], seats: room.seats ?? undefined, room_kinds: room.kinds } : {}),
             ...(record ? { hours: record.hours, sources: [...new Set([...place.sources, ...(record.sources ?? [])])] } : {}) };
     });
-    return { places: joined, byId: new Map(joined.map(p => [p.id, p])) };
+    return { places: joined, byId: new Map(joined.map(p => [p.id, p])), published: places };
 }
 
 const routeNetworks = new WeakMap<Space, Promise<GraphData>>();
