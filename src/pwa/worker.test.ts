@@ -1,9 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildWorker } from './build-worker';
 import { runInNewContext } from 'node:vm';
+import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE, V5_META_CACHE } from '../campus/world/release';
 
 const origin = 'https://campus.example';
 const worker = buildWorker('fixture', origin);
+const mapAsset = '/space/v5-map1/仙林/basemap.pmtiles';
+const release = (version = 'v5-fixture') => {
+    const before = '/space/v5-map1/仙林/twin/';
+    const manifest = { url: before + 'manifest.json', bytes: 100, sha256: 'a'.repeat(64) };
+    const pack = { url: before + 'twin.pack', bytes: 128, sha256: 'b'.repeat(64) };
+    const all = [mapAsset, manifest.url, pack.url];
+    return { version, base: `/data/${version}`, built_at: '2026-11-17T12:00:00Z', teaching: 'fall', rooms: 'fall', exams: null, labs: null,
+        map_base: '/space/v5-map1', knowledge_base: '/knowledge/v5-k1', search_base: '/search/v5-s1', texts_base: '/texts/v5-s1',
+        formats: { search: 'wasm-search-bundle-v6', models: 'models-planes-v1', twin: 'njupt-twin/2', wayfind: 'wayfind-graph/2' },
+        twin: { manifest, pack }, core: all, all };
+};
 
 function harness() {
     const stores = new Map<string, Map<string, Response>>();
@@ -19,7 +31,7 @@ function harness() {
     const fetch = vi.fn(async (input: string | Request) => {
         const path = new URL(typeof input === 'string' ? input : input.url, origin).pathname;
         if (path === '/app-release.json') return new Response(JSON.stringify({ campus_entry: `${origin}/campus-release.json` }), { headers: { 'Content-Type': 'application/json' } });
-        if (path === '/campus-release.json') return new Response(JSON.stringify({ version: 'fixture', base: '/data/fixture', map_base: '/space/map1', knowledge_base: '/knowledge/k1', search_base: '/search/s1', formats: { search: 'wasm-search-bundle-v5', models: 'models-planes-v1' }, texts_base: '/texts/s1', core: ['/space/map1/test/basemap.pmtiles'], all: [] }), { headers: { 'Content-Type': 'application/json' } });
+        if (path === CAMPUS_RELEASE_V5_PATH) return Response.json(release());
         if (path.endsWith('.pmtiles')) return new Response(new Uint8Array([0, 1, 2, 3, 4, 5]), { headers: { 'Content-Type': 'application/octet-stream' } });
         if (path === '/_astro/app.js') return new Response('import "./chunk.js";', { headers: { 'Content-Type': 'application/javascript' } });
         if (path === '/_astro/chunk.js') return new Response('const wasm=`/_astro/kernel.wasm`; const imports={"./kernel_bg.js":{}};', { headers: { 'Content-Type': 'application/javascript' } });
@@ -44,28 +56,28 @@ function harness() {
 describe('offline worker', () => {
     it('warms the shell, its imported chunks/WASM and the entire current campus archive', async () => {
         const app = harness(); await app.dispatch('install');
-        const shell = app.stores.get('studev-shell-fixture')!;
+        const shell = app.stores.get('studev-shell-v5-fixture')!;
         expect(shell.has(`${origin}/map/`)).toBe(true);
         expect(shell.has(`${origin}/_astro/chunk.js`)).toBe(true);
         expect(shell.has(`${origin}/_astro/kernel.wasm`)).toBe(true);
         expect(shell.has(`${origin}/_astro/kernel_bg.js`)).toBe(false);
-        expect(app.stores.get('studev-public-data')?.has(`${origin}/space/map1/test/basemap.pmtiles`)).toBe(true);
-        expect(app.messages).toContainEqual({ type: 'OFFLINE_READY', version: 'fixture', all: false, failed: 0 });
+        expect(app.stores.get(V5_DATA_CACHE)?.has(new URL(mapAsset, origin).href)).toBe(true);
+        expect(app.messages).toContainEqual({ type: 'OFFLINE_READY', version: 'v5-fixture', all: false, failed: 0 });
     });
     it('serves correct PMTiles ranges offline without storing a partial response', async () => {
         const app = harness(); await app.dispatch('install'); app.fetch.mockRejectedValue(new Error('offline'));
-        const response = await app.dispatch('fetch', new Request(`${origin}/space/map1/test/basemap.pmtiles`, { headers: { Range: 'bytes=2-4' } }));
+        const response = await app.dispatch('fetch', new Request(`${origin}${mapAsset}`, { headers: { Range: 'bytes=2-4' } }));
         expect(response?.status).toBe(206);
         expect(response?.headers.get('Content-Range')).toBe('bytes 2-4/6');
         expect([...new Uint8Array(await response!.arrayBuffer())]).toEqual([2, 3, 4]);
-        const invalid = await app.dispatch('fetch', new Request(`${origin}/space/map1/test/basemap.pmtiles`, { headers: { Range: 'bytes=7-' } }));
+        const invalid = await app.dispatch('fetch', new Request(`${origin}${mapAsset}`, { headers: { Range: 'bytes=7-' } }));
         expect(invalid?.status).toBe(416);
-        const cached = await (await app.caches.open('studev-public-data')).match('/space/map1/test/basemap.pmtiles');
+        const cached = await (await app.caches.open(V5_DATA_CACHE)).match(mapAsset);
         expect(cached?.status).toBe(200);
     });
     it('forwards an uncached search range and returns its partial response without fetching or caching the whole pack', async () => {
         const app = harness();
-        const pack = `${origin}/search/s1/pack-0.wsb`;
+        const pack = `${origin}/search/v5-s1/pack-0.wsb`;
         app.fetch.mockImplementation(async input => {
             expect(input).toBeInstanceOf(Request);
             expect((input as Request).headers.get('Range')).toBe('bytes=2-4');
@@ -75,7 +87,7 @@ describe('offline worker', () => {
         expect(response?.status).toBe(206);
         expect([...new Uint8Array(await response!.arrayBuffer())]).toEqual([2, 3, 4]);
         expect(app.fetch).toHaveBeenCalledTimes(1);
-        expect(await (await app.caches.open('studev-public-data')).match(pack)).toBeUndefined();
+        expect(await (await app.caches.open(V5_DATA_CACHE)).match(pack)).toBeUndefined();
     });
     it('does not intercept or cache account, form or submission requests', async () => {
         const app = harness();
@@ -84,39 +96,49 @@ describe('offline worker', () => {
         }
         expect(app.fetch).not.toHaveBeenCalled();
     });
-    it('reads new campus metadata without requiring a new application worker', async () => {
+    it('revalidates only well-formed v5 metadata without requiring a new worker', async () => {
         const app = harness(); await app.dispatch('install');
-        app.fetch.mockResolvedValue(new Response(JSON.stringify({ version: 'next' }), { headers: { 'Content-Type': 'application/json' } }));
-        const response = await app.dispatch('fetch', new Request(`${origin}/campus-release.json`));
-        expect((await response!.json()).version).toBe('next');
+        app.fetch.mockResolvedValue(Response.json(release('v5-next')));
+        const response = await app.dispatch('fetch', new Request(`${origin}${CAMPUS_RELEASE_V5_PATH}`));
+        expect((await response!.json()).version).toBe('v5-next');
+        app.fetch.mockImplementation(async () => Response.json({ ...release(), formats: { wayfind: 'wayfind-graph/1' } }));
+        const fallback = await app.dispatch('fetch', new Request(`${origin}${CAMPUS_RELEASE_V5_PATH}`));
+        expect((await fallback!.json()).version).toBe('v5-next');
         expect(app.messages.some(message => (message as { type: string }).type === 'DATA_UPDATE')).toBe(false);
     });
-    it('installs against the current data revision and refuses an incomplete offline core', async () => {
+    it('installs against the current v5 revision and refuses an incomplete offline core', async () => {
         const newer = harness();
         const original = newer.fetch.getMockImplementation()!;
-        newer.fetch.mockImplementation(async input => new URL(typeof input === 'string' ? input : input.url, origin).pathname === '/campus-release.json'
-            ? new Response(JSON.stringify({ version: 'next', base: '/data/next', core: [], all: [] }), { headers: { 'Content-Type': 'application/json' } }) : original(input));
+        newer.fetch.mockImplementation(async input => new URL(typeof input === 'string' ? input : input.url, origin).pathname === CAMPUS_RELEASE_V5_PATH
+            ? Response.json(release('v5-next')) : original(input));
         await newer.dispatch('install');
-        expect(newer.messages).toContainEqual({ type: 'OFFLINE_READY', version: 'next', all: false, failed: 0 });
+        expect(newer.messages).toContainEqual({ type: 'OFFLINE_READY', version: 'v5-next', all: false, failed: 0 });
         const broken = harness();
         const real = broken.fetch.getMockImplementation()!;
         broken.fetch.mockImplementation(async input => new URL(typeof input === 'string' ? input : input.url, origin).pathname.endsWith('.pmtiles') ? new Response(null, { status: 503 }) : real(input));
         await expect(broken.dispatch('install')).rejects.toThrow('not saved');
-        expect(broken.stores.get('studev-public-data')?.has(`${origin}/__studev_offline_ready__`)).toBe(false);
+        expect(broken.stores.get(V5_DATA_CACHE)?.has(`${origin}/__studev_offline_ready__`)).toBe(false);
     });
-    it('follows a changed data domain from application metadata and keeps its map usable offline', async () => {
+    it('ignores the global legacy app entry and leaves a previously installed 4.5 cache untouched', async () => {
         const app = harness();
-        const original = app.fetch.getMockImplementation()!;
-        app.fetch.mockImplementation(async input => {
-            const url = new URL(typeof input === 'string' ? input : input.url, origin);
-            if (url.pathname === '/app-release.json') return new Response(JSON.stringify({ campus_entry: 'https://new-data.example/campus-release.json' }));
-            if (url.pathname === '/campus-release.json') return new Response(JSON.stringify({ version: 'moved', base: '/data/moved', map_base: '/space/map1', core: ['/space/map1/test/basemap.pmtiles'], all: [] }));
-            return original(input);
-        });
-        await app.dispatch('install');
-        expect(app.fetch.mock.calls.some(([input]) => String(input) === 'https://new-data.example/campus-release.json')).toBe(true);
+        const metadata = await app.caches.open('studev-current-campus');
+        const legacyAssets = await app.caches.open('studev-public-data');
+        const legacyEntry = `${origin}/campus-release.json`;
+        await metadata.put('https://studev.cn/app-release.json', Response.json({ campus_entry: legacyEntry, android: { versionName: '4.5.0' } }));
+        await metadata.put(legacyEntry, new Response('exact-legacy-release'));
+        await legacyAssets.put('/space/legacy/仙林/network.json', new Response('exact-legacy-graph'));
+        await app.caches.open('studev-shell-4.5.0');
+        await app.dispatch('install'); await app.dispatch('activate');
+        const requests = app.fetch.mock.calls.map(([input]) => String(input));
+        expect(requests).toContain(`${origin}${CAMPUS_RELEASE_V5_PATH}`);
+        expect(requests).not.toContain(legacyEntry);
+        expect(requests.some(url => url.endsWith('/app-release.json'))).toBe(false);
+        expect(await (await metadata.match(legacyEntry))?.text()).toBe('exact-legacy-release');
+        expect(await (await legacyAssets.match('/space/legacy/仙林/network.json'))?.text()).toBe('exact-legacy-graph');
+        expect(await app.caches.keys()).toContain('studev-shell-4.5.0');
+        expect(await app.caches.keys()).toContain(V5_META_CACHE);
         app.fetch.mockRejectedValue(new Error('offline'));
-        const response = await app.dispatch('fetch', new Request('https://new-data.example/space/map1/test/basemap.pmtiles', { headers: { Range: 'bytes=0-1' } }));
+        const response = await app.dispatch('fetch', new Request(`${origin}${mapAsset}`, { headers: { Range: 'bytes=0-1' } }));
         expect(response?.status).toBe(206);
     });
     it('shows a saved page at once, saves a new one only with every asset it reaches, and lets go of assets only the old one reached', async () => {
@@ -131,7 +153,7 @@ describe('offline worker', () => {
             return new Response('chunk', { headers: { 'Content-Type': 'application/javascript' } });
         });
         expect(await (await navigate('/forms/'))!.text()).toContain('one.js');
-        const shell = app.stores.get('studev-shell-fixture')!;
+        const shell = app.stores.get('studev-shell-v5-fixture')!;
         expect([...shell.keys()].sort()).toEqual([`${origin}/_astro/one-lazy.js`, `${origin}/_astro/one.js`, `${origin}/forms/`]);
         build = 'two.js';
         app.fetch.mockClear();
@@ -141,11 +163,12 @@ describe('offline worker', () => {
         expect(await (await navigate('/forms/'))!.text()).toContain('two.js');
         expect(await navigate('/never-seen/')).toMatchObject({ type: 'error' });
     });
-    it('keeps only the current snapshot\'s search caches', async () => {
+    it('retires only stale v5 search cache entries', async () => {
         const app = harness();
-        for (const path of ['/search/s0/', '/search/s1/', '/data/old/entities/course-search/', '/data/fixture/entities/course-search/']) await app.caches.open(`wasm-search ${origin}${path}`);
+        const paths = ['/search/s0/', '/data/old/entities/course-search/', '/search/v5-s0/', '/search/v5-s1/', '/data/v5-old/entities/course-search/', '/data/v5-fixture/entities/course-search/'];
+        for (const path of paths) await app.caches.open(`wasm-search ${origin}${path}`);
         await app.dispatch('install');
         const kept = (await app.caches.keys()).filter(name => name.startsWith('wasm-search ')).sort();
-        expect(kept).toEqual([`wasm-search ${origin}/data/fixture/entities/course-search/`, `wasm-search ${origin}/search/s1/`]);
+        expect(kept).toEqual([paths[0], paths[1], paths[3], paths[5]].map(path => `wasm-search ${origin}${path}`).sort());
     });
 });

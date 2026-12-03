@@ -1,75 +1,101 @@
-// One public data site. Stable component directories preserve compiled inputs
-// and client caches; EdgeOne still uploads a complete deployment archive.
-import { cp, mkdir, readdir, stat, writeFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
-import { offlineRelease } from '../../src/pwa/release.ts';
-import { CAMPUS_POINTER_PATH, TWIN_FORMAT, campusPointer, validRelease, type CampusRelease } from '../../src/campus/world/release.ts';
+// v5 staging is additive. A complete deployment archive is not an append-only
+// upload and must never target the existing 4.5 data project.
+import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import {
+    CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, campusPointer, validV5Release, type CampusRelease,
+} from '../../src/campus/world/release.ts';
 import { verifyVersionedTwin } from './twin.ts';
 import { verifyGraphFiles } from './space-contract.ts';
-import product from '../../product.json' with { type: 'json' };
+import { v5Inventory } from './channel-v5.ts';
 
-export const componentPath = (base: string) => new URL(base, product.campusOrigin).pathname;
-const write = async (path: string, value: unknown) => { await mkdir(join(path, '..'), { recursive: true }); await writeFile(path, JSON.stringify(value)); };
-const embedded = ['space', 'knowledge', 'search', 'search-base', 'texts'];
-const config = { headers: [
-    { source: '/*', headers: [
+export function v5SiteHeaders(snapshot: CampusRelease) {
+    if (!validV5Release(snapshot)) throw new Error('invalid v5 headers input');
+    const headers = [
         { key: 'Access-Control-Allow-Origin', value: '*' },
         { key: 'Access-Control-Allow-Methods', value: 'GET, HEAD, OPTIONS' },
         { key: 'Access-Control-Allow-Headers', value: 'Range' },
         { key: 'Access-Control-Expose-Headers', value: 'Accept-Ranges, Content-Length, Content-Range' },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
-        { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
-    ] },
-    // Current locators revalidate; versioned resources stay immutable.
-    ...['/campus-release.json', CAMPUS_POINTER_PATH].map(source => ({
-        source, headers: [{ key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' }],
-    })),
-] };
-
-/** The current pointer and its resources become public in one atomic deployment.
- * Historical observations live upstream; this is not a public file archive. */
-export async function prepareSite(destination: string, release?: CampusRelease, root = process.cwd()) {
-    const snapshot = release ?? await offlineRelease();
-    const publicRoot = join(root, 'public'), out = resolve(destination);
-    if (snapshot.twin || snapshot.formats.twin !== undefined) {
-        if (!validRelease(snapshot) || !snapshot.twin || snapshot.formats.twin !== TWIN_FORMAT) throw new Error('invalid declared twin release');
-        if (!Object.values(snapshot.twin).every(asset => snapshot.all?.includes(asset.url))) {
-            throw new Error('site resources omit the declared twin files');
-        }
-        await verifyVersionedTwin(publicRoot, snapshot.twin);
-    }
-    await verifyGraphFiles(publicRoot, snapshot);
-    await mkdir(out, { recursive: true });
-    const copy = async (base: string, facts = false) => {
-        const path = componentPath(base), input = join(publicRoot, path);
-        await cp(input, join(out, path), { recursive: true,
-            filter: source => !facts || !embedded.includes(relative(input, source).split(/[\\/]/)[0]!) });
-    };
-    await copy(snapshot.base, true);
-    for (const base of [snapshot.map_base, snapshot.knowledge_base, snapshot.search_base, snapshot.texts_base]) await copy(base);
-    if (snapshot.search_stable_base) await copy(snapshot.search_stable_base);
-    await Promise.all([
-        write(join(out, 'campus-release.json'), snapshot),
-        write(join(out, CAMPUS_POINTER_PATH), campusPointer(snapshot)),
-    ]);
-    const headers = snapshot.twin ? [...config.headers, {
-        source: snapshot.twin.pack.url,
-        headers: [
-            { key: 'Content-Type', value: 'application/octet-stream' },
+    ];
+    return { headers: [
+        ...['data', 'space', 'knowledge', 'search', 'texts'].map(component => ({
+            source: `/${component}/v5-*`, headers: [
+                ...headers, { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+            ],
+        })),
+        ...[CAMPUS_RELEASE_V5_PATH, CAMPUS_POINTER_V5_PATH].map(source => ({
+            source, headers: [...headers, { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' }],
+        })),
+        { source: snapshot.twin.pack.url, headers: [
+            ...headers, { key: 'Content-Type', value: 'application/octet-stream' },
             { key: 'Cache-Control', value: 'public, max-age=31536000, immutable, no-transform' },
-        ],
-    }] : config.headers;
-    await write(join(out, 'edgeone.json'), { headers });
-    await writeFile(join(out, 'index.html'), '<!doctype html><meta charset="utf-8"><title>StuDev data</title>');
-    await write(join(out, '.edgeone/project.json'), { Name: product.dataProject.name, ProjectId: product.dataProject.id });
+        ] },
+    ] };
+}
+
+const info = async (path: string) => lstat(path).catch(error => {
+    if (error?.code === 'ENOENT') return undefined;
+    throw error;
+});
+
+async function exactDirectory(root: string, dir: string) {
+    const parts = dir.slice(root.length + 1).split(/[\\/]/).filter(Boolean);
+    let current = root;
+    for (const part of parts) {
+        current = join(current, part);
+        await mkdir(current, { recursive: false }).catch(error => { if (error?.code !== 'EEXIST') throw error; });
+        if (!(await lstat(current)).isDirectory()) throw new Error(`staging path is not a directory: ${current}`);
+    }
+    if (await realpath(dir) !== dir) throw new Error(`staging directory is an alias: ${dir}`);
+}
+
+/** Stage only the two v5 entries and inventoried v5 assets. No legacy entry,
+ * project configuration, or arbitrary sibling file is copied or rewritten. */
+export async function prepareSite(destination: string, release?: CampusRelease, root = process.cwd()) {
+    const snapshot = release ?? await (await import('../../src/pwa/release.ts')).offlineRelease();
+    const paths = v5Inventory(snapshot);
+    const publicRoot = join(root, 'public');
+    await verifyVersionedTwin(publicRoot, snapshot.twin!);
+    await verifyGraphFiles(publicRoot, snapshot);
+    await mkdir(resolve(destination), { recursive: true });
+    const out = await realpath(resolve(destination));
+    const entries = [CAMPUS_RELEASE_V5_PATH, CAMPUS_POINTER_V5_PATH].map(path => join(out, path.slice(1)));
+    for (const entry of entries) {
+        const before = await info(entry);
+        if (before && !before.isFile()) throw new Error(`invalid v5 entry target: ${entry}`);
+    }
+    // Preflight all collisions before writing either entry. Identical assets
+    // are reused without opening the destination for writing.
+    const pending: { source: string; target: string }[] = [];
+    for (const path of paths) {
+        const source = join(publicRoot, path.slice(1)), target = join(out, path.slice(1));
+        const sourceFile = await lstat(source);
+        if (!sourceFile.isFile()) throw new Error(`invalid v5 resource file: ${path}`);
+        await exactDirectory(out, dirname(target));
+        const before = await info(target);
+        if (!before) pending.push({ source, target });
+        else if (!before.isFile() || before.size !== sourceFile.size
+            || !(await readFile(source)).equals(await readFile(target))) {
+            throw new Error(`v5 immutable resource already has different bytes: ${path}`);
+        }
+    }
+    for (const { source, target } of pending) await copyFile(source, target, constants.COPYFILE_EXCL);
+    for (const [entry, value] of [[entries[0]!, snapshot], [entries[1]!, campusPointer(snapshot)]] as const) {
+        const stage = entry + `.pending-${process.pid}`;
+        try {
+            await writeFile(stage, JSON.stringify(value), { flag: 'wx' });
+            await rename(stage, entry);
+        } finally { await rm(stage, { force: true }); }
+    }
     return snapshot;
 }
 
 export async function directoryBytes(folder: string): Promise<number> {
     let bytes = 0;
     for (const entry of await readdir(folder, { withFileTypes: true })) {
-        if (entry.name === '.edgeone') continue;
         const path = join(folder, entry.name);
         bytes += entry.isDirectory() ? await directoryBytes(path) : (await stat(path)).size;
     }

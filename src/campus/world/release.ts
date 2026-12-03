@@ -1,4 +1,12 @@
-export const CAMPUS_POINTER_PATH = '/campus-pointer.json';
+export const LEGACY_CAMPUS_RELEASE_PATH = '/campus-release.json';
+export const LEGACY_CAMPUS_POINTER_PATH = '/campus-pointer.json';
+export const CAMPUS_RELEASE_V5_PATH = '/campus-release-v5.json';
+export const CAMPUS_POINTER_V5_PATH = '/campus-pointer-v5.json';
+export const CAMPUS_POINTER_PATH = CAMPUS_POINTER_V5_PATH;
+export const V5_PATH_PREFIX = 'v5-';
+export const V5_BROWSER_RELEASE_CACHE = 'studev-campus-release-v5';
+export const V5_DATA_CACHE = 'studev-public-v5-data';
+export const V5_META_CACHE = 'studev-current-v5-campus';
 export const TWIN_FORMAT = 'njupt-twin/2';
 export const LEGACY_WAYFIND_FORMAT = 'wayfind-graph/1';
 export type WayfindFormat = typeof LEGACY_WAYFIND_FORMAT | 'wayfind-graph/2';
@@ -70,6 +78,17 @@ export function validRelease(value: unknown): value is CampusRelease {
         && (r.search_stable_base === undefined || (r.search_stable_base !== r.search_base && path(r.search_stable_base, 'search')))
         && !!r.formats && typeof r.formats.search === 'string' && typeof r.formats.models === 'string' && twin
         && (r.formats.wayfind === undefined || typeof r.formats.wayfind === 'string');
+}
+
+/** The v5 entries may only locate their own immutable namespace. */
+export function validV5Release(value: unknown): value is CampusRelease & { twin: TwinRelease } {
+    if (!validRelease(value) || !value.twin || value.formats.twin !== TWIN_FORMAT
+        || value.formats.wayfind !== 'wayfind-graph/2' || !value.version.startsWith(V5_PATH_PREFIX)) return false;
+    return value.map_base.startsWith('/space/' + V5_PATH_PREFIX)
+        && value.knowledge_base.startsWith('/knowledge/' + V5_PATH_PREFIX)
+        && value.search_base.startsWith('/search/' + V5_PATH_PREFIX)
+        && value.texts_base.startsWith('/texts/' + V5_PATH_PREFIX)
+        && (value.search_stable_base === undefined || value.search_stable_base.startsWith('/search/' + V5_PATH_PREFIX));
 }
 
 export function releaseAt<T extends CampusPointer>(release: T, origin: string, local = false): T {

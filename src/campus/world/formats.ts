@@ -1,11 +1,10 @@
 import { SEARCH_BUNDLE_FORMAT } from 'wasm-search';
 import { MODELS_FORMAT } from '../map/model/packing.ts';
-import type { GraphData } from 'wayfind';
 import { LEGACY_WAYFIND_FORMAT, TWIN_FORMAT, type ReleaseFormats, type WayfindFormat } from './release.ts';
 
-// The type changes with the installed router, so upgrading it cannot leave a
-// stale graph gate in place. Native packaging must update in the same release.
-export const WAYFIND_FORMAT: GraphData['format'] = LEGACY_WAYFIND_FORMAT;
+// This default describes the historic reader. The v5 entry checks /2
+// explicitly and packaging probes the actually installed Wayfind binary.
+export const WAYFIND_FORMAT = LEGACY_WAYFIND_FORMAT;
 export interface FormatReader { requireTwin?: boolean; wayfind?: WayfindFormat }
 
 /** The encodings this build reads. A release in any other is one only a newer build can use: the site waits for it,
@@ -18,3 +17,7 @@ export const readsFormats = (formats: ReleaseFormats, { requireTwin = false, way
     formats.search === FORMATS.search && formats.models === FORMATS.models
     && (formats.twin === undefined ? !requireTwin : formats.twin === TWIN_FORMAT)
     && (formats.wayfind ?? LEGACY_WAYFIND_FORMAT) === wayfind;
+
+/** The v5 data channel never falls back to a graph/1 or non-twin snapshot. */
+export const readsV5Formats = (formats: ReleaseFormats) =>
+    readsFormats(formats, { requireTwin: true, wayfind: 'wayfind-graph/2' });

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import product from '../../product.json' with { type: 'json' };
 import manifest from '../../package.json' with { type: 'json' };
-import { validRelease } from '../../src/campus/world/release.ts';
+import { CAMPUS_RELEASE_V5_PATH, validV5Release } from '../../src/campus/world/release.ts';
 
 const token = process.env.DATA_TOKEN || spawnSync('gh', ['auth', 'token'], { encoding: 'utf8' }).stdout?.trim();
 async function latest(repo: string) {
@@ -20,16 +20,16 @@ const [map, knowledge, data] = await Promise.all([
 // its files anew.
 const kernel = (name: 'docstream' | 'wasm-search') => /\/releases\/download\/v([^/]+)\//.exec(manifest.dependencies[name])?.[1] ?? (() => { throw new Error(`${name} must be pinned to a release`); })();
 const values: Record<string, string> = { map, knowledge: knowledge.replace(/^knowledge-/, ''), data: data.replace(/^data-/, ''), docstream: kernel('docstream'), wasm_search: kernel('wasm-search'), previous_map: 'none', previous_search: 'none' };
-const response = await fetch(`${product.campusOrigin}/campus-release.json`, { cache: 'no-cache', signal: AbortSignal.timeout(15_000) });
+const response = await fetch(new URL(CAMPUS_RELEASE_V5_PATH, product.campusOrigin), { cache: 'no-cache', signal: AbortSignal.timeout(15_000) });
 if (response.ok) {
     const previous: unknown = await response.json();
     // A pointer this code cannot read is either damage or the contract this release replaces; only the person who
     // starts a contract change says which (NEW_CONTRACT), and that build starts without the old release's caches.
-    if (validRelease(previous)) {
+    if (validV5Release(previous)) {
         values.previous_map = previous.map_base.split('/').at(-1)!;
         values.previous_search = previous.search_base.split('/').at(-1)!;
         await mkdir('src/data', { recursive: true }); await writeFile('src/data/campus-release.json', JSON.stringify(previous));
-    } else if (process.env.NEW_CONTRACT !== 'true') throw new Error('the current campus pointer is unreadable');
+    } else if (process.env.NEW_CONTRACT !== 'true') throw new Error('the current v5 campus entry is unreadable');
 } else if (response.status !== 404) throw new Error(`reading current campus pointer failed (${response.status})`);
 for (const [name, value] of Object.entries(values)) {
     if (!/^[A-Za-z0-9._-]+$/.test(value)) throw new Error(`unexpected ${name} release name`);
