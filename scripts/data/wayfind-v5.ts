@@ -35,10 +35,17 @@ export async function checkWayfindV5(backend: Backend, wasm: Uint8Array): Promis
 }
 
 type InstalledModule = Awaited<typeof import('wayfind')>;
+async function loadInstalledWayfind() {
+    const wasmFile = new URL('../wasm/wayfind_wasm_bg.wasm', import.meta.resolve('wayfind'));
+    const [module, bytes] = await Promise.all([import('wayfind'), readFile(wasmFile)]);
+    return { module, wasm: new Uint8Array(bytes) };
+}
+let installed: ReturnType<typeof loadInstalledWayfind> | undefined;
+const installedWayfind = () => installed ??= loadInstalledWayfind();
+
 /** Resolve from this checkout, not a global or metadata-only fallback. */
 export async function requireInstalledWayfindV5(): Promise<string> {
-    const imported: InstalledModule = await import('wayfind');
-    const wasm = new URL('../wasm/wayfind_wasm_bg.wasm', import.meta.resolve('wayfind'));
+    const { module: imported, wasm } = await installedWayfind();
     return checkWayfindV5({
         initialize: bytes => imported.initialize(bytes),
         // The dependency's existing types may still model graph/1. The
@@ -49,5 +56,17 @@ export async function requireInstalledWayfindV5(): Promise<string> {
             route(request: unknown) { return this.inner.route(request as Parameters<InstalledModule['Router']['prototype']['route']>[0]); }
             free() { this.inner.free(); }
         },
-    }, new Uint8Array(await readFile(wasm)));
+    }, wasm);
+}
+
+/** Validate the actual archived graph with the same parser the clients use. */
+export async function verifyInstalledGraphV5(graph: string): Promise<void> {
+    const { module, wasm } = await installedWayfind();
+    try {
+        await module.initialize(wasm);
+        const router = new module.Router(graph);
+        router.free();
+    } catch (error) {
+        throw new Error('installed Wayfind rejected the v5 routing graph data', { cause: error });
+    }
 }

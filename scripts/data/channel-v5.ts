@@ -1,25 +1,18 @@
 import { readsV5Formats } from '../../src/campus/world/formats.ts';
-import { validV5Release, type CampusRelease } from '../../src/campus/world/release.ts';
+import { CAMPUS_RELEASE_V5_PATH, validV5Release, v5ResourcePaths, type CampusRelease } from '../../src/campus/world/release.ts';
 
 export function v5Inventory(snapshot: CampusRelease): string[] {
-    if (!validV5Release(snapshot) || !readsV5Formats(snapshot.formats)) throw new Error('v5 requires the graph/2 and twin v2 channel');
-    if (!Array.isArray(snapshot.all) || !snapshot.all.length || !Array.isArray(snapshot.core) || !snapshot.core.length) {
-        throw new Error('the v5 campus release has no complete resource inventory');
-    }
-    const bases = [snapshot.base, snapshot.map_base, snapshot.knowledge_base, snapshot.search_base, snapshot.texts_base, snapshot.search_stable_base]
-        .filter((base): base is string => Boolean(base));
-    const unique = new Set<string>();
-    for (const path of snapshot.all) {
-        if (typeof path !== 'string' || !bases.some(base => path.startsWith(base + '/')) || path.includes('\\')
-            || path.split('/').slice(1).some(part => !part || part === '.' || part === '..') || path.includes('\0') || unique.has(path)) {
-            throw new Error(`invalid v5 resource path: ${path}`);
-        }
-        unique.add(path);
-    }
-    if (!snapshot.core.every(path => unique.has(path)) || !Object.values(snapshot.twin).every(asset => unique.has(asset.url))) {
-        throw new Error('v5 inventory omitted a declared asset');
-    }
-    return [...unique];
+    if (!validV5Release(snapshot) || !readsV5Formats(snapshot.formats)) throw new Error('v5 requires search, graph/2 and twin v2');
+    return v5ResourcePaths(snapshot);
+}
+
+/** The explicit staging destination may be HTTPS or a local test server. */
+export function v5Entry(value: string): string {
+    const url = new URL(value);
+    const local = url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname);
+    if ((url.protocol !== 'https:' && !local) || url.pathname !== CAMPUS_RELEASE_V5_PATH
+        || url.username || url.password || url.search || url.hash) throw new Error('expected an explicit campus v5 entry URL');
+    return url.href;
 }
 
 /** A same-project complete replacement is never a default deployment path. */
