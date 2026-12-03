@@ -4,6 +4,8 @@
   .canvas,.labels,.mapui{position:absolute}
   .canvas{background:var(--surface-sunken)}
   .maplibregl-canvas{outline:0}
+  /* The twin draws the campus underneath; MapLibre keeps the words, routes and open floors on top. */
+  canvas.twin{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
   .labels{pointer-events:none;overflow:hidden;z-index:1}
   .mapui{pointer-events:none;z-index:2}
   .mapui>*{pointer-events:auto}
