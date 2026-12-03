@@ -2,6 +2,8 @@ package top.hicancan.studev.data
 
 import java.io.File
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 /** This edition never writes, reads or retires the older application's campus store. */
@@ -19,7 +21,7 @@ internal class CampusV5Files(filesDir: File) {
         val pending = root.resolve("release.${UUID.randomUUID()}.pending")
         try {
             pending.writeText(receipt)
-            check(pending.renameTo(active))
+            Files.move(pending.toPath(),active.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
         } finally {
             pending.delete()
         }
