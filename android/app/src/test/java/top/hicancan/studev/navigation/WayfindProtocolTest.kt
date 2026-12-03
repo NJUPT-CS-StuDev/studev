@@ -43,4 +43,49 @@ class WayfindProtocolTest {
         val roundTrip = WayfindProtocol.json.decodeFromString<CampusRoute>(WayfindProtocol.json.encodeToString(CampusRoute.serializer(),decoded))
         assertEquals(decoded,roundTrip)
     }
+
+    @Test fun fullGuidanceWireSurvivesPersistedRoundTripAndNativeHandoff() {
+        val old = Json.parseToJsonElement("""{
+          "mode":"bike","geometry":[[118.9,32.1],[118.9001,32.1],[118.9001,32.1]],
+          "geometry_offsets_m":[0,8,9],"distance_m":9,"duration_s":12,"via":"北门",
+          "path":[{"position":[118.9,32.1],"level":0,"heightM":0},
+                  {"position":[118.9001,32.1],"level":0,"heightM":0},
+                  {"position":[118.9001,32.1],"level":1,"heightM":0,"building":"仙林/楼"}],
+          "mode_change":{"geometry_index":1,"offset_m":8,"from":"bike","to":"walk","building":"仙林/楼","walk_to_entrance_m":0},
+          "segments":[{"geometry_start":0,"geometry_end":1,"distance_m":8,"duration_s":5,
+                       "edge":0,"name":null,"steps":false,"kind":"path","from_level":0,"to_level":0,"mode":"bike"},
+                      {"geometry_start":1,"geometry_end":2,"distance_m":1,"duration_s":7,
+                       "edge":1,"name":null,"steps":false,"kind":"door","from_level":0,"to_level":1,"mode":"walk"}],
+          "maneuvers":[{
+            "type":"depart","modifier":"ahead","position":[118.9,32.1],
+            "bearing_before":0,"bearing_after":90,"offset_m":0,"distance_to_next_m":8,
+            "way_name":null,"target_label":"北门","guidance_level":0,
+            "choice":{"reference":"north","kind":"path","ordinal":1,"count":2,"forward":false},
+            "following_actions":[{
+              "kind":"turn","modifier":"right","offset_m":6,
+              "choice":{"reference":"approach","kind":"path","ordinal":2,"count":2,"forward":false,"shared_mouth":true},
+              "anchor":{"position":[118.9001,32.1],"level":0,"bearing_before":90,"bearing_after":0}
+            }],
+            "instruction":"从北门出发，从正北顺时针数第1条支路，走6 米到下一岔口，从左数第2条支路（按分开后的方位）"
+          }],
+          "future_contract":{"keep":[null,"原样保留",2]}
+        }""").jsonObject
+        val reply = WayfindProtocol.json.decodeFromJsonElement<RouteResponse>(
+            buildJsonObject { put("routes", buildJsonArray { add(old) }) })
+        val route = reply.routes.single()
+        val step = route.maneuvers.single()
+        assertEquals(0, step.guidance_level)
+        assertEquals(1, step.choice!!.ordinal)
+        assertEquals(2, step.following_actions.single().choice!!.ordinal)
+        assertTrue(step.following_actions.single().choice!!.shared_mouth)
+        assertEquals(90.0, step.following_actions.single().anchor!!.bearing_before, 0.0)
+        assertEquals("walk", route.mode_change!!.to)
+        assertEquals("bike", route.segments.first().mode)
+        val saved = PersistedNavigationSession(route, "乙室", "bike", false, Endpoint.Target("仙林/楼"))
+        val recovered = Json.decodeFromString<PersistedNavigationSession>(Json.encodeToString(PersistedNavigationSession.serializer(), saved))
+        assertEquals(old, Json.parseToJsonElement(recovered.route.wire.toString()))
+        assertEquals(old, Json.encodeToJsonElement(CampusRoute.serializer(), recovered.route))
+        assertEquals(step.instruction, recovered.route.maneuvers.single().instruction)
+    }
+
 }
