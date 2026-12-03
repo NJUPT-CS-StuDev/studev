@@ -19,7 +19,7 @@ export interface SceneLabel { id: string; text: string; count?: number; at: Posi
 export interface RoomPaint { id: string; tier: RoomTier | 'picked'; label: string; named: boolean }
 export interface SceneHandlers { onBuilding: (id: string) => void; onRoom: (id: string) => void; onPlace: (id: string) => void; onEmpty: () => void; onView: () => void; onWalk: (walk: WalkView | null) => void }
 /** What the page shows while the camera stands at eye height: where the feet are, and the stick being held. */
-export interface WalkView { floor: { building: string; level: number } | null; passage: 'door' | 'stairs' | 'lift' | null; stick: { origin: [number, number]; point: [number, number] } | null }
+export interface WalkView { floor: { building: string; level: number } | null; passage: 'door' | 'stairs' | 'lift' | 'blocked' | null; stick: { origin: [number, number]; point: [number, number] } | null }
 /** The published campus the walking camera stands on: the same files the map already reads. */
 export type WalkSources = Pick<WalkWorldSources, 'entities' | 'model' | 'network'>;
 export type Padding = PaddingOptions;
@@ -149,6 +149,8 @@ export class CampusScene {
     enableWalking(sources: WalkSources) {
         if (!this.ready || this.destroyed) return;
         this.map.setWalkWorld(sources);
+        const network = (typeof sources.network === 'string' ? JSON.parse(sources.network) : sources.network) as { nodes: [number, number, number][] };
+        this.ground = network.nodes.filter(node => node[2] === 0).map(node => [node[0], node[1]]);
         this.map.setMaxZoom(24);
         this.map.setMaxPitch(85);
         this.map.onWalk(state => {
@@ -158,7 +160,7 @@ export class CampusScene {
             const walking = this.walking ? !far : near;
             const support = state.support;
             const floor = walking && support?.kind === 'floor' ? `${support.building}/${support.level}` : '';
-            const passage = state.progress.phase === 'passage' ? state.progress.via : null;
+            const passage = state.progress.phase === 'passage' ? state.progress.via : state.progress.phase === 'blocked' ? 'blocked' : null;
             if (walking === this.walking && floor === this.walkFloor && passage === this.walkPassage) return;
             this.walking = walking;
             this.walkFloor = floor;
@@ -168,14 +170,28 @@ export class CampusScene {
         });
     }
     private walkPassage: WalkView['passage'] = null;
+    /** Outdoor path points: somewhere a body can actually stand. */
+    private ground: [number, number][] = [];
+    private nearestGround(at: [number, number]): [number, number] {
+        const k = Math.cos(at[1] * Math.PI / 180);
+        let best = at, gap = Infinity;
+        for (const point of this.ground) {
+            const d = ((point[0] - at[0]) * k) ** 2 + (point[1] - at[1]) ** 2;
+            if (d < gap) { gap = d; best = point; }
+        }
+        return best;
+    }
     private reportWalk() {
         if (!this.walking) { this.handlers.onWalk(null); return; }
         const slash = this.walkFloor.lastIndexOf('/');
         const floor = this.walkFloor ? { building: this.walkFloor.slice(0, slash), level: Number(this.walkFloor.slice(slash + 1)) } : null;
         this.handlers.onWalk({ floor, passage: this.walkPassage, stick: this.stick });
     }
-    /** Down to eye height where the view is centred; the walking camera picks the surface under it. */
-    walkHere() { this.map.easeTo({ zoom: 24, pitch: 85, duration: 1400, essential: true }); }
+    /** Down to eye height on the path nearest the middle of the view (a roof or a lake is nowhere to stand). */
+    walkHere(at?: [number, number], bearing = this.map.getBearing()) {
+        const center = at ?? this.nearestGround([...this.map.getCenter()] as [number, number]);
+        this.map.easeTo({ center, bearing, zoom: 24, pitch: 85, duration: 1400, essential: true });
+    }
     /** Back up to the map, looking down at the same place. */
     rise() { this.map.stopWalking(); this.map.easeTo({ zoom: 18, pitch: 52, duration: 1100, essential: true }); }
     /** One floor up or down by the stairs or lift at hand; the walking model refuses where there is none. */
@@ -185,7 +201,15 @@ export class CampusScene {
         this.map.input.push({ type: 'key', key, pressed: false });
     }
     /** Walk the chosen route at eye height, the route line ahead. */
-    followRoute(path: RoutePoint[]) { this.map.follow(path, { day: tokens.scene.route.day, night: tokens.scene.route.night }); }
+    followRoute(path: RoutePoint[]) {
+        const start = path[0]?.position, ahead = path[Math.min(path.length - 1, 3)]?.position;
+        if (!start || !ahead) return;
+        const k = Math.cos(start[1] * Math.PI / 180);
+        const bearing = Math.atan2((ahead[0] - start[0]) * k, ahead[1] - start[1]) * 180 / Math.PI;
+        this.walkHere([start[0], start[1]], bearing);
+        // The walk begins once the body stands at the start, not while the camera is still coming down.
+        const off = this.map.on('moveend', () => { off(); this.map.follow(path, { day: tokens.scene.route.day, night: tokens.scene.route.night }); });
+    }
     resize() { if (this.ready && !this.destroyed) this.map.resize(); }
     destroy() {
         this.destroyed = true;

@@ -325,7 +325,7 @@ export default function MapApp() {
         onPlace: id => { set({ place: id, f: null, nav: null }, { push: true }); setSnap(0); },
         onEmpty: () => { if (placeId || navId) set({ place: null, f: null, nav: null }, { push: true }); setSnap(0); },
         onView: () => { if (scene) setNeedle(scene.map.getBearing() * 1e3 + scene.map.getPitch()); },
-        onWalk: setWalk,
+        onWalk: next => { if (next && !walk) setClosed(true); setWalk(next); }, // at eye height the whole screen is the view
     };
     const setMoment = (date: string, min: number) => { set(date === now.date && min === now.min ? { t: null } : { t: momentText({ date, min }) }); };
 
@@ -386,7 +386,7 @@ export default function MapApp() {
             {!routeInfo.withinBuilding && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {visibleRouteText(item.via)}</small></span></button>)}
             {!routeInfo.withinBuilding && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && routeInfo.access.kind === 'building' ? `到达${routeInfo.arrival}` : visibleRouteText(step.instruction)}</li>)}{routeInfo.continuation && <li>{routeInfo.continuation}</li>}</ol>}
             {(routeInfo.withinBuilding || routeInfo.indoorDestination || route) && <div className="btns">
-                {route && <button className="btn go" onClick={() => { scene?.walkHere(); scene?.followRoute(route.path); }}>沿路线走一遍</button>}
+                {route && <button className="btn go" onClick={() => scene?.followRoute(route.path)}>沿路线走一遍</button>}
                 {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <button className="btn" onClick={() => set({ nav: null, from: null, place: destination.id, f: routeInfo.floor ?? null }, { push: true })}>查看楼层</button>}
             </div>}
             {!routeInfo.withinBuilding && !route && !notice && <p className="msum">{origin || me ? '正在规划路线…' : '正在找你的位置…'}</p>}
@@ -509,7 +509,7 @@ export default function MapApp() {
                 </div>
             </div>
             {walk?.stick && <div className="stick" aria-hidden="true" style={{ left: walk.stick.origin[0], top: walk.stick.origin[1] }}><i style={{ transform: `translate(${walk.stick.point[0] - walk.stick.origin[0]}px,${walk.stick.point[1] - walk.stick.origin[1]}px)` }} /></div>}
-            {walk?.passage && <div className="passage" role="status">{walk.passage === 'stairs' ? '走楼梯' : walk.passage === 'lift' ? '乘电梯' : '穿过门'}</div>}
+            {walk?.passage && <div className="passage" role="status">{walk.passage === 'stairs' ? '走楼梯' : walk.passage === 'lift' ? '乘电梯' : walk.passage === 'blocked' ? '前面过不去' : '穿过门'}</div>}
             {closed && <button className="sheetopen" onClick={() => { setClosed(false); setSnap(0); }}><b>{hm(moment.min)}</b></button>}
             <section className={`msheet ${peek !== null ? 'drag' : ''}`} hidden={closed}>
                 <div className="grip" onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} />
