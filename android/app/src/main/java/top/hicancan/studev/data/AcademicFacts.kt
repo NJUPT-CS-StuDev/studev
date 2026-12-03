@@ -9,6 +9,8 @@ import kotlinx.serialization.json.JsonObject
 @Serializable internal data class AppRuntime(val android: AppRelease)
 internal const val CAMPUS_RELEASE_V5 = "campus-release-v5.json"
 internal const val WAYFIND_FORMAT = "wayfind-graph/2"
+internal const val SEARCH_FORMAT = "wasm-search-bundle-v6"
+@Serializable internal data class CampusWireFormat(val format: String)
 /**
  * What a check of the website found: the current app; the newer data, if any could be read; and whether
  * data was published that this app cannot read, which only a newer app can.
@@ -25,10 +27,10 @@ internal fun hasV5Address(version: String, mapBase: String): Boolean = version.s
 @Serializable data class DataRelease(val version: String, val base: String, val built_at: String, val teaching: String, val exams: String? = null, val labs: String? = null, val rooms: String, val map_version: String? = null, val data_version: String? = null, val knowledge_version: String? = null,
     val map_base: String = "", val knowledge_base: String = "", val search_base: String = "", val search_stable_base: String? = null, val texts_base: String = "",
     /** The encodings of the binary resources; a release in others is one only a newer app can use. */
-    val formats: ReleaseFormats = ReleaseFormats(), val core: List<String> = emptyList(),
-    val all: List<String> = emptyList(), val bytes: Long? = null, val twin: TwinRelease? = null)
-@Serializable data class ReleaseFormats(val search: String = "", val models: String = "", val twin: String = "", val wayfind: String = "") {
-    internal fun supportsNativeMap() = twin == TwinFiles.FORMAT && wayfind == WAYFIND_FORMAT
+    val formats: ReleaseFormats, val core: List<String> = emptyList(),
+    val all: List<String> = emptyList(), val bytes: Long? = null, val twin: TwinRelease)
+@Serializable data class ReleaseFormats(val search: String, val twin: String, val wayfind: String) {
+    internal fun supportsNativeV5() = search == SEARCH_FORMAT && twin == TwinFiles.FORMAT && wayfind == WAYFIND_FORMAT
 }
 @Serializable data class TwinRelease(val manifest: TwinResource, val pack: TwinResource)
 @Serializable data class TwinResource(val url: String, val bytes: Long, val sha256: String)

@@ -44,9 +44,12 @@ and without it.
 
 Debug supports arm64 and x86_64; release is arm64 only. The normal map uses the
 Twinview Vulkan presenter in a retained SurfaceView. All map data must come from
-the Android v5 release entry with a `wayfind-graph/2` graph and a checksummed
-`njupt-twin/2` manifest and pack. It never follows the older entry advertised
-in global update metadata.
+the Android v5 release entry with matching search, `wayfind-graph/2` and
+checksummed `njupt-twin/2` data. The map carries only `entities.json`,
+`model.json`, `network.json`, `twin/manifest.json` and `twin/twin.pack`.
+It never follows an older entry advertised in global update metadata.
+When offline, it opens the last validated v5 cache or the app's bundled v5;
+the former edition is neither read nor changed.
 The original controls supply time, room availability, floors and route data to
 the presenter. Its build output stays under `android/kernels/twin`.
 

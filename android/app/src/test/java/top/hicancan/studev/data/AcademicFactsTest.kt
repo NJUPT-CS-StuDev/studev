@@ -9,8 +9,9 @@ import top.hicancan.studev.world.startsAt
 
 class AcademicFactsTest {
     private inline fun <reified T> read(path: String): T = Json.decodeFromString(checkNotNull(javaClass.classLoader?.getResourceAsStream("data/$path")).bufferedReader().use { it.readText() })
+    private fun bundledRelease(): DataRelease = dataJson.decodeFromString(checkNotNull(javaClass.classLoader?.getResourceAsStream("data/release.json")).bufferedReader().use { it.readText() })
     @Test fun decodeTheActualSharedPackageAndCalendarOccurrences() {
-        val release = read<DataRelease>("release.json")
+        val release = bundledRelease()
         val term = read<TeachingTerm>("teaching/${release.teaching}/term.json")
         val periods = read<List<TeachingPeriod>>("teaching/${release.teaching}/periods.json")
         val schedule = read<ClassSchedule>("teaching/${release.teaching}/classes/B240402.json")
@@ -27,11 +28,11 @@ class AcademicFactsTest {
         assertEquals(first.room, occurrence.room)
     }
     @Test fun discoverThePublishedReleaseWithoutDependingOnJavaScriptBundles() {
-        val release = read<DataRelease>("release.json")
+        val release = bundledRelease()
         val manifest = Json.encodeToJsonElement(release).jsonObject.toMutableMap()
         assertEquals(release, AcademicRepository.releaseFromManifest(JsonObject(manifest).toString()))
         assertNull(AcademicRepository.releaseFromManifest("{}"))
-        val next = release.copy(version = "r20261117170000000", base = "/data/r20261117170000000")
+        val next = release.copy(version = "v5-release-fixture", base = "/data/v5-release-fixture")
         assertEquals(next, AcademicRepository.releaseFromManifest(Json.encodeToString(next)))
         manifest["base"] = JsonPrimitive("https://other.invalid/data")
         assertNull(AcademicRepository.releaseFromManifest(JsonObject(manifest).toString()))
@@ -47,7 +48,7 @@ class AcademicFactsTest {
         assertTrue(plans.any { plan -> plan.plans.any { it["college"]?.jsonPrimitive?.content == "计算机学院" && it["grade"]?.jsonPrimitive?.content == "2025" } })
     }
     @Test fun decodeEveryPublishedClassExamAndItsChangesStrictly() {
-        val release = read<DataRelease>("release.json")
+        val release = bundledRelease()
         val index = read<ExamIndex>("exams/${release.exams}/index.json")
         var changes = 0
         for (klass in index.classes) {
@@ -66,9 +67,17 @@ class AcademicFactsTest {
         assertFalse(hasV5Address("v5-test", "/space/map-legacy"))
         assertFalse(hasV5Address("test", "/space/v5-map"))
 
-        assertTrue(ReleaseFormats(twin = "njupt-twin/2", wayfind = "wayfind-graph/2").supportsNativeMap())
-        assertFalse(ReleaseFormats(twin = "njupt-twin/2", wayfind = "wayfind-graph/1").supportsNativeMap())
-        assertFalse(ReleaseFormats(twin = "njupt-twin/2").supportsNativeMap())
-        assertFalse(ReleaseFormats(wayfind = "wayfind-graph/2").supportsNativeMap())
+        assertTrue(ReleaseFormats(SEARCH_FORMAT,"njupt-twin/2","wayfind-graph/2").supportsNativeV5())
+        assertFalse(ReleaseFormats(SEARCH_FORMAT,"njupt-twin/2","wayfind-graph/1").supportsNativeV5())
+        assertFalse(ReleaseFormats(SEARCH_FORMAT,"","wayfind-graph/2").supportsNativeV5())
+        assertFalse(ReleaseFormats("","njupt-twin/2","wayfind-graph/2").supportsNativeV5())
+        val actual = bundledRelease()
+        assertNull(AcademicRepository.releaseFromManifest(dataJson.encodeToString(DataRelease.serializer(),
+            actual.copy(knowledge_base = "/knowledge/old-campus"))))
+        assertNull(AcademicRepository.releaseFromManifest(dataJson.encodeToString(DataRelease.serializer(),
+            actual.copy(search_stable_base = "/search/old-campus"))))
+        assertNull(AcademicRepository.releaseFromManifest(dataJson.encodeToString(DataRelease.serializer(),
+            actual.copy(formats = actual.formats.copy(twin = "njupt-twin/1")))))
+
     }
 }

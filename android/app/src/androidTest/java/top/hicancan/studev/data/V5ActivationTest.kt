@@ -32,9 +32,9 @@ class V5ActivationTest {
             val oldArchive = write("campus/r-4.5__app/untouched.txt",byteArrayOf(0,127,-1))
             val previous = listOf(oldIndex,oldGraph,oldArchive).associateWith(::digest)
             val bundled = base.assets.open("data/release.json").bufferedReader().use { dataJson.decodeFromString<DataRelease>(it.readText()) }
-            assertTrue(bundled.formats.supportsNativeMap())
+            assertTrue(bundled.formats.supportsNativeV5())
             val remoteMap = "/space/v5-online-map"
-            val archivedPair = checkNotNull(bundled.twin)
+            val archivedPair = bundled.twin
             val remote = bundled.copy(version = "v5-online-fixture", base = "/data/v5-online-fixture", map_base = remoteMap,
                 twin = archivedPair.copy(
                     manifest = archivedPair.manifest.copy(url = "$remoteMap/仙林/twin/manifest.json"),
@@ -76,4 +76,44 @@ class V5ActivationTest {
             files.deleteRecursively()
         }
     }
+    @Test fun invalidV5DoesNotReadAValidLookingLegacyReceipt() = runBlocking {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val files = kotlin.io.path.createTempDirectory(base.cacheDir.toPath(),"invalid-v5-").toFile()
+        val ctx = object : ContextWrapper(base) {
+            override fun getFilesDir(): File = files
+            override fun getApplicationContext(): Context = this
+        }
+        try {
+            val packaged = base.assets.open("data/release.json").bufferedReader().use {
+                dataJson.decodeFromString<DataRelease>(it.readText())
+            }
+            val poison = packaged.copy(version = "v5-legacy-poison", base = "/data/v5-legacy-poison")
+            // A format-valid marker in the old directory would be accepted if a fallback probed it.
+            val legacy = files.resolve("campus/release.json").apply {
+                parentFile!!.mkdirs(); writeText(dataJson.encodeToString(DataRelease.serializer(),poison))
+            }
+            val oldBytes = legacy.readBytes()
+            val invalid = dataJson.encodeToString(DataRelease.serializer(),
+                packaged.copy(formats = packaged.formats.copy(wayfind = "wayfind-graph/1")))
+            val discovered = AcademicRepository.discover(ctx,null) { address, _ ->
+                when (URI(address).path) {
+                    "/campus-release-v5.json" -> invalid.toByteArray()
+                    "/app-release.json" -> """{"android":{"versionName":"5.0.0","versionCode":500}}""".toByteArray()
+                    else -> error("No downloads are allowed for invalid v5 input")
+                }
+            }
+            assertEquals(true,discovered?.unreadable)
+            assertNull(discovered?.repository)
+            assertFalse(CampusV5Files(files).active.exists())
+            val rejected = runCatching { AcademicRepository.open(ctx) { invalid } }.exceptionOrNull()
+            assertTrue(rejected is IllegalArgumentException)
+            val bundled = AcademicRepository.open(ctx)
+            assertEquals(packaged.version,bundled.release.version)
+            assertTrue(bundled.bytes("space/仙林/network.json").decodeToString().contains("wayfind-graph/2"))
+            assertArrayEquals(oldBytes,legacy.readBytes())
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
 }
