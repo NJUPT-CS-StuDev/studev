@@ -2,10 +2,14 @@ package top.hicancan.studev.map
 
 import android.content.Context
 import android.graphics.PointF
+import android.graphics.Rect
+import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -15,10 +19,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import top.hicancan.studev.BuildConfig
+import top.hicancan.studev.data.AcademicRepository
 import top.hicancan.studev.data.TwinFiles
 import twinview.PresentedFrame
 import twinview.TwinRenderer
@@ -41,8 +48,16 @@ private val cameraJson = Json(mapJson) { encodeDefaults = true }
 internal fun encodeCamera(pose: MapPose) = cameraJson.encodeToString(pose)
 internal fun Pair<Double, Double>.list() = listOf(first, second)
 
-internal class SurfaceSource(private val files: TwinFiles, private val pose: MapPose,
-    private val solar: Pair<Double, Double>) {
+internal data class WalkingArtifacts(val entities: String, val model: String, val graph: String)
+
+internal class SurfaceSource(private val files: TwinFiles, private val repository: AcademicRepository,
+    private val pose: MapPose, private val solar: Pair<Double, Double>) {
+    suspend fun walkingArtifacts(): WalkingArtifacts = coroutineScope {
+        val entities = async { repository.bytes("space/仙林/entities.json").decodeToString() }
+        val model = async { repository.bytes("space/仙林/model.json").decodeToString() }
+        val network = async { repository.bytes("space/仙林/network.json").decodeToString() }
+        WalkingArtifacts(entities.await(), model.await(), network.await())
+    }
     fun open(): TwinRenderer = files.openPack().use { fd ->
         require(fd.startOffset >= 0 && fd.length > 0) { "校园地图包长度无效" }
         TwinRenderer.openAsset(files.manifest, fd.parcelFileDescriptor.fd, fd.startOffset.toULong(),
@@ -52,7 +67,7 @@ internal class SurfaceSource(private val files: TwinFiles, private val pose: Map
 
 @Composable
 internal fun TwinSurface(source: SurfaceSource, onReady: (CampusSurfaceView) -> Unit,
-    onFrame: (MapPose, Map<String, ScreenAnchor>, Double?) -> Unit,
+    onFrame: (MapPose, Map<String, ScreenAnchor>, Double?, WalkingStatus?) -> Unit,
     onGesture: () -> Unit, onClick: (PointF, MapHit?) -> Unit, onLongPress: (MapPoint) -> Unit,
     onFailure: (Throwable) -> Unit, modifier: Modifier = Modifier) {
     val ready by rememberUpdatedState(onReady)
@@ -62,7 +77,7 @@ internal fun TwinSurface(source: SurfaceSource, onReady: (CampusSurfaceView) -> 
     val hold by rememberUpdatedState(onLongPress)
     val failure by rememberUpdatedState(onFailure)
     AndroidView(
-        factory = { context -> CampusSurfaceView(context, source, { ready(it) }, { a,b,c -> frame(a,b,c) },
+        factory = { context -> CampusSurfaceView(context, source, { ready(it) }, { a,b,c,d -> frame(a,b,c,d) },
             { gesture() }, { a,b -> click(a,b) }, { hold(it) }, { failure(it) }) },
         modifier = modifier, onReset = null, onRelease = CampusSurfaceView::close,
     )
@@ -71,7 +86,7 @@ internal fun TwinSurface(source: SurfaceSource, onReady: (CampusSurfaceView) -> 
 /** Surface lifetime stays on the UI thread; only the worker touches the retained GPU/window. */
 internal class CampusSurfaceView(context: Context, private val source: SurfaceSource,
     private val onReady: (CampusSurfaceView) -> Unit,
-    private val onFrame: (MapPose, Map<String, ScreenAnchor>, Double?) -> Unit,
+    private val onFrame: (MapPose, Map<String, ScreenAnchor>, Double?, WalkingStatus?) -> Unit,
     private val onGesture: () -> Unit,
     private val onClick: (PointF, MapHit?) -> Unit, private val onLongPress: (MapPoint) -> Unit,
     private val onFailure: (Throwable) -> Unit,
@@ -95,8 +110,34 @@ internal class CampusSurfaceView(context: Context, private val source: SurfaceSo
     private var down: PointF? = null
     private var hold: Runnable? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var nearWalking = false
+    private var lastWalkTrace: List<Any?>? = null
+    private val inputManager = context.getSystemService(InputManager::class.java)
+    private var padId = -1
+    private var padBoost = false
+    private var padAxes = FloatArray(4)
+    private val padListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(id: Int) = Unit
+        override fun onInputDeviceChanged(id: Int) = Unit
+        override fun onInputDeviceRemoved(id: Int) {
+            if (id == padId) { padId = -1; padBoost = false; padAxes = FloatArray(4); sendPad() }
+        }
+    }
 
-    init { holder.addCallback(this); isClickable = true; isLongClickable = true; isFocusable = true }
+    init {
+        holder.addCallback(this); isClickable = true; isLongClickable = true
+        isFocusable = true; isFocusableInTouchMode = true
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        inputManager?.registerInputDeviceListener(padListener, main)
+    }
+
+    override fun onDetachedFromWindow() {
+        inputManager?.unregisterInputDeviceListener(padListener)
+        super.onDetachedFromWindow()
+    }
 
     override fun surfaceCreated(holder: SurfaceHolder) { generation.incrementAndGet() }
 
@@ -176,6 +217,7 @@ internal class CampusSurfaceView(context: Context, private val source: SurfaceSo
             }.toMap()
         }
         val room = action["roomHeight"]?.jsonPrimitive?.doubleOrNull
+        val walking = action["walk"]?.takeUnless { it is JsonNull }?.let { mapJson.decodeFromJsonElement<WalkingStatus>(it) }
         val clicked = action["click"]?.takeUnless { it is JsonNull }?.jsonArray?.let {
             val event = it[1].jsonPrimitive.int
             if (event == heldToken) null else {
@@ -191,7 +233,15 @@ internal class CampusSurfaceView(context: Context, private val source: SurfaceSo
                 if (BuildConfig.DEBUG) android.util.Log.i("CampusMap", "First native frame: ${packet.width}x${packet.height}, draws=${packet.draws}, eager=${packet.eagerWireBytes}")
                 onReady(this)
             }
-            onFrame(pose, projections, room)
+            nearWalking = walking?.near == true
+            if (BuildConfig.DEBUG && walking != null) {
+                val trace = listOf(walking.near, walking.firstPersonWeight >= 0.999, walking.support, walking.progress)
+                if (trace != lastWalkTrace) {
+                    lastWalkTrace = trace
+                    android.util.Log.d("CampusWalk", "weight=${walking.firstPersonWeight} eyeM=${walking.eyeOverSupportM} support=${walking.support} progress=${walking.progress}")
+                }
+            }
+            onFrame(pose, projections, room, walking)
             if (action["gesture"]?.jsonPrimitive?.booleanOrNull == true) onGesture()
             clicked?.takeUnless { it.first == heldToken }?.let { onClick(it.second, it.third) }
         }
@@ -205,9 +255,11 @@ internal class CampusSurfaceView(context: Context, private val source: SurfaceSo
             MotionEvent.ACTION_DOWN -> {
                 token++
                 heldToken = -1
+                if (!hasFocus()) requestFocus()
                 down = PointF(event.x, event.y)
                 val id = token; val point = down!!
-                hold = Runnable {
+                // The shared near-ground recognizer owns stationary touch holds.
+                if (!nearWalking) hold = Runnable {
                     if (token != id || closed) return@Runnable
                     heldToken = id
                     performLongClick()
@@ -246,6 +298,60 @@ internal class CampusSurfaceView(context: Context, private val source: SurfaceSo
         update { it.inputEvents(list.toString(), time) }
         if (action == MotionEvent.ACTION_UP) performClick()
         return true
+    }
+
+    private fun sendInput(json: JsonObject, nowMs: Double = SystemClock.uptimeMillis().toDouble()) {
+        update { it.inputEvents(JsonArray(listOf(json)).toString(), nowMs) }
+    }
+
+    private fun sendPad() = sendInput(buildJsonObject {
+        put("type", "controller")
+        fun pair(x: Float, y: Float) = JsonArray(listOf(JsonPrimitive(x), JsonPrimitive(-y)))
+        put("moveAxis", pair(padAxes[0], padAxes[1])); put("lookAxis", pair(padAxes[2], padAxes[3]))
+        put("boost", padBoost)
+    })
+
+    private fun key(code: Int, pressed: Boolean, event: KeyEvent): Boolean {
+        if (code == KeyEvent.KEYCODE_BUTTON_THUMBL) {
+            padId = event.deviceId; padBoost = pressed; sendPad(); return true
+        }
+        val name = when (code) {
+            KeyEvent.KEYCODE_W -> "KeyW"; KeyEvent.KEYCODE_A -> "KeyA"
+            KeyEvent.KEYCODE_S -> "KeyS"; KeyEvent.KEYCODE_D -> "KeyD"
+            KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"; KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"; KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
+            KeyEvent.KEYCODE_Q -> "KeyQ"; KeyEvent.KEYCODE_E -> "KeyE"
+            KeyEvent.KEYCODE_PAGE_UP -> "PageUp"; KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
+            KeyEvent.KEYCODE_SHIFT_LEFT -> "ShiftLeft"; KeyEvent.KEYCODE_SHIFT_RIGHT -> "ShiftRight"
+            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> "ZoomIn"
+            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> "ZoomOut"
+            else -> return false
+        }
+        sendInput(buildJsonObject { put("type", "key"); put("key", name); put("pressed", pressed) }, event.eventTime.toDouble())
+        return true
+    }
+
+    override fun onKeyDown(code: Int, event: KeyEvent): Boolean = key(code, true, event) || super.onKeyDown(code,event)
+    override fun onKeyUp(code: Int, event: KeyEvent): Boolean = key(code, false, event) || super.onKeyUp(code,event)
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.actionMasked == MotionEvent.ACTION_MOVE) {
+            if (padId != event.deviceId) padBoost = false
+            padId = event.deviceId
+            val axes = intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
+            padAxes = FloatArray(4) { event.getAxisValue(axes[it]).takeIf(Float::isFinite)?.coerceIn(-1f, 1f) ?: 0f }
+            sendPad()
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        if (!gainFocus) {
+            padId = -1; padBoost = false; padAxes = FloatArray(4)
+            sendInput(buildJsonObject { put("type", "cancel") })
+        }
     }
 
     override fun performClick(): Boolean { super.performClick(); return true }
