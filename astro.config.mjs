@@ -34,7 +34,7 @@ export default defineConfig({
     // file handles, and on Windows a watched directory cannot be renamed, which breaks the pipeline's atomic swaps.
     server: { watch: { ignored: ['**/.data/**'] } },
     // The campus renderer loads its own wasm beside its modules; pre-bundling would move the modules away from it.
-    optimizeDeps: { exclude: ['@njupt/campus-renderer'] },
+    optimizeDeps: { exclude: ['twinview'] },
   },
   integrations: [react(), webTokens(), searchPreload(), modulePreload(), localFonts(), {
     // EdgeOne reads edgeone.json from the project root; a copy beside the built

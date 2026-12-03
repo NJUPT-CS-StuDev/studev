@@ -14,7 +14,7 @@ import { Back, Chevron, Cross, Magnifier, Sheet } from '@/world/ui';
 import { campusTime, openingLabel, openingStatus, recommendations } from './model/homePolicy';
 import { displayName } from './model/displayName';
 import { labelRule } from './model/labels';
-import { loadNetwork, loadSpace, loadStyle, spaceBase, type Place, type Space } from './model/space';
+import { loadNetwork, loadSpace, spaceBase, type Place, type Space } from './model/space';
 import { formLink } from '@/world/product';
 import { visibleRouteText } from './model/routeText';
 import { CampusScene, type CampusModel, type RoomPaint, type SceneLabel } from './scene';
@@ -40,15 +40,15 @@ const distance = (a: Position, b: Position) => {
     return Math.hypot((b[0]! - a[0]!) * t * Math.cos(a[1]! * t), (b[1]! - a[1]!) * t) * 6371000;
 };
 
-interface World { space: Space; model: CampusModel; style: Awaited<ReturnType<typeof loadStyle>>; rooms: Room[]; roomById: Map<string, Room>; periods: TeachingPeriod[]; term: TeachingTerm; holidays: Map<string, string>; read: ReturnType<typeof makeRoomReader> }
+interface World { space: Space; model: CampusModel; rooms: Room[]; roomById: Map<string, Room>; periods: TeachingPeriod[]; term: TeachingTerm; holidays: Map<string, string>; read: ReturnType<typeof makeRoomReader> }
 
 function useWorld() {
     const [world, setWorld] = useState<World | null>(null);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
-        Promise.all([loadStyle(), loadSpace(), fetchJson<CampusModel>(`${spaceBase()}/model.json`), loadRoomIndex(), loadPeriods(), loadTerm(), loadCalendar()]).then(([style, space, model, index, periods, term, calendar]) => {
+        Promise.all([loadSpace(), fetchJson<CampusModel>(`${spaceBase()}/model.json`), loadRoomIndex(), loadPeriods(), loadTerm(), loadCalendar()]).then(([space, model, index, periods, term, calendar]) => {
             const placedRooms = index.rooms.filter(room => !unplaced(room.id));
-            setWorld({ space, model, style, rooms: placedRooms, roomById: new Map(placedRooms.map(room => [room.id, room])), periods, term, holidays: holidayMap(calendar), read: makeRoomReader(periods) });
+            setWorld({ space, model, rooms: placedRooms, roomById: new Map(placedRooms.map(room => [room.id, room])), periods, term, holidays: holidayMap(calendar), read: makeRoomReader(periods) });
         }).catch(reason => setError(reason instanceof Error ? reason.message : String(reason)));
     }, []);
     return { world, error };
@@ -135,20 +135,13 @@ export default function MapApp() {
         // The campus opens over the place product.json names; a map without it is a broken release, not a place to guess.
         const teach = world.space.byId.get(PRODUCT_CONFIG.CAMPUS.opens)?.centre;
         if (!teach) throw new Error(`the map data has no ${PRODUCT_CONFIG.CAMPUS.opens}`);
-        const instance = new CampusScene(canvas.current, labels.current, world.style, world.model, [teach[0]! + .0006, teach[1]! - .0002], pitch, {
+        const instance = new CampusScene(canvas.current, labels.current, `${spaceBase()}/twin`, world.model, [teach[0]! + .0006, teach[1]! - .0002], pitch, {
             onBuilding: id => handlers.current.onBuilding(id), onRoom: id => handlers.current.onRoom(id),
             onPlace: id => handlers.current.onPlace(id), onEmpty: () => handlers.current.onEmpty(), onView: () => handlers.current.onView(),
         });
         instance.whenReady(() => { if (!cancelled) setScene(instance); });
-        (window as unknown as { __scene: CampusScene }).__scene = instance;
-        // Downloads go in the order they pay off: the first view, then the buildings drawn over it, and only then the
-        // page's bulk downloads for later (the search index), which wait for `studev:settled`.
-        instance.whenSettled(() => {
-            if (cancelled) return;
-            void instance.showTwin(`${spaceBase()}/twin`)
-                .catch(error => { console.error('twin', error); }) // The plain forms keep standing where the twin could not start.
-                .finally(() => { if (!cancelled) window.dispatchEvent(new Event('studev:settled')); });
-        });
+        // The page's bulk downloads for later (the search index) wait for `studev:settled`: the opening view in full detail.
+        instance.whenSettled(() => { if (!cancelled) window.dispatchEvent(new Event('studev:settled')); });
         return () => { cancelled = true; instance.destroy(); setScene(null); };
     }, [world]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -190,7 +183,7 @@ export default function MapApp() {
         if (!scene || !day) return;
         scene.setCounts(new Map([...freeBy].map(([id, row]) => [id, row.free])));
     }, [day, freeBy, scene]);
-    useEffect(() => { scene?.setMoment(moment.date, moment.min, appearance); }, [appearance, moment.date, moment.min, scene]);
+    useEffect(() => { scene?.setMoment(moment.date, moment.min, appearance === 'dark'); }, [appearance, moment.date, moment.min, scene]);
     // Every classroom's state at the shown moment: the twin lights the windows of rooms in use.
     useEffect(() => {
         if (!scene || !world || !day) return;
