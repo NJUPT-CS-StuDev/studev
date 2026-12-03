@@ -2,6 +2,7 @@
 -keep class top.hicancan.search.** { *; }
 -keep class top.hicancan.wayfind.** { *; }
 -keep class top.hicancan.docstream.** { *; }
+-keep class twinview.** { *; }
 -keep class com.sun.jna.** { *; }
 # JNA's optional desktop window helpers are unreachable on Android.
 -dontwarn java.awt.Component

@@ -34,28 +34,30 @@ internal static class SearchTest
         var releaseText = await File.ReadAllTextAsync(Path.Combine(root, "src/data/campus-release.json"));
         var release = JsonSerializer.Deserialize(releaseText, FactsJson.Default.DataRelease)!;
         var searchFolder = Path.Combine(root, "public", release.SearchBase.TrimStart('/'));
-        var activeRelease = Path.Combine(Storage.CacheFor("campus"), "release.json");
+        var activeRelease = Path.Combine(Storage.CacheFor("campus-v5"), "release.json");
+        var previousReceipt = Path.Combine(Storage.CacheFor("campus"), "release.json");
         Storage.Write(activeRelease, """{"version":"retired-public","base":"/data/retired-public"}""");
+        Storage.Write(previousReceipt, "rollback receipt stays intact");
         var bundle = Path.Combine(AppContext.BaseDirectory, "campus.zip");
         using (var file = new FileStream(bundle, FileMode.CreateNew))
         {
             using var zip = new ZipArchive(file, ZipArchiveMode.Create);
-            using var manifestEntry = new StreamWriter(zip.CreateEntry("release.json").Open());
-            manifestEntry.Write(releaseText);
+            using (var manifestEntry = new StreamWriter(zip.CreateEntry("release.json").Open())) manifestEntry.Write(releaseText);
+            var factRoot = release.Base.TrimStart('/');
+            var teaching = $"{factRoot}/teaching/{release.Teaching}";
+            foreach (var fact in new[] { $"{factRoot}/calendar.json", $"{teaching}/term.json", $"{teaching}/periods.json", $"{teaching}/classes.json" })
+                zip.CreateEntryFromFile(Path.Combine(root, "public", fact), fact);
         }
         Repository repository;
         try { repository = await Repository.Open(); }
         finally { File.Delete(bundle); }
-        equal("an obsolete active pointer falls back to the packaged release", repository.Release.Version, JsonValue.Create(release.Version));
-        equal("obsolete active pointer is removed", File.Exists(activeRelease), JsonValue.Create(false));
-        var oldPointer = Path.Combine(Storage.CacheFor("campus"), "release-3.4.1.json");
-        var oldPublic = Path.Combine(Storage.CacheFor("campus"), "old__app3.4.1", "calendar.json");
-        Storage.Write(oldPointer, "retired public pointer"); Storage.Write(oldPublic, "retired public data");
+        equal("an invalid v5 cache receipt falls back to the complete v5 bundle", repository.Release.Version, JsonValue.Create(release.Version));
+        equal("invalid v5 receipt is discarded", File.Exists(activeRelease), JsonValue.Create(false));
         foreach (var name in new[] { "preferences.json", "tasks.json", "account.json" }) Storage.Write(Storage.PathFor(name), "personal state");
         repository.Activate();
-        equal("retired public release pointer removed", File.Exists(oldPointer), JsonValue.Create(false));
-        equal("retired app-bound public directory removed", File.Exists(oldPublic), JsonValue.Create(false));
-        foreach (var name in new[] { "preferences.json", "tasks.json", "account.json" }) equal($"migration preserves {name}", Storage.Read(name), JsonValue.Create("personal state"));
+        equal("activation saves the v5 receipt", File.Exists(activeRelease), JsonValue.Create(true));
+        equal("activation leaves the previous application's receipt unchanged", File.ReadAllText(previousReceipt), JsonValue.Create("rollback receipt stays intact"));
+        foreach (var name in new[] { "preferences.json", "tasks.json", "account.json" }) equal($"activation preserves {name}", Storage.Read(name), JsonValue.Create("personal state"));
         var manifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(searchFolder, "manifest.json")))!;
         var index = manifest["index"]!;
         var pack = manifest["packs"]![(int)index["pack"]!]!.GetValue<string>();
@@ -66,11 +68,17 @@ internal static class SearchTest
         try { await Repository.ReadRange(server.Address + Path.GetFileName(packFile), (long)index["offset"]!, (int)index["bytes"]!); }
         catch (InvalidDataException) { rejected = true; }
         equal("malformed search range is a data error", rejected, JsonValue.Create(true));
+        var requested = server.Requests;
+        server.Redirect = true;
+        rejected = false;
+        try { await Repository.ReadRange(server.Address + Path.GetFileName(packFile), (long)index["offset"]!, (int)index["bytes"]!); }
+        catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.Found) { rejected = true; }
+        equal("search rejects redirects rather than fetching an unapproved data path", rejected && server.Requests == requested + 1, JsonValue.Create(true));
         // The index and complete packs are the actual immutable data snapshot.
         foreach (var component in new[] { release.SearchBase, release.SearchStableBase }.OfType<string>())
         {
             var path = component.TrimStart('/');
-            var cachedSearch = Path.Combine(Storage.CacheFor("campus"), path);
+            var cachedSearch = Path.Combine(Storage.CacheFor("campus-v5"), path);
             Directory.CreateDirectory(cachedSearch);
             foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "public", path)))
                 File.Copy(file, Path.Combine(cachedSearch, Path.GetFileName(file)), true);
@@ -102,6 +110,9 @@ internal static class SearchTest
         private readonly string folder;
         public string Address { get; }
         public volatile bool WrongRange;
+        public volatile bool Redirect;
+        public int Requests => Volatile.Read(ref requestsServed);
+        private int requestsServed;
 
         public Packs(string folder)
         {
@@ -127,6 +138,13 @@ internal static class SearchTest
                 string? line; string? range = null;
                 while (!string.IsNullOrEmpty(line = await reader.ReadLineAsync()))
                     if (line.StartsWith("Range:", StringComparison.OrdinalIgnoreCase)) range = line[6..].Trim();
+                Interlocked.Increment(ref requestsServed);
+                if (Redirect)
+                {
+                    var redirect = $"HTTP/1.1 302 Found\r\nLocation: {Address}unapproved.bin\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(redirect));
+                    return;
+                }
                 var bounds = range![6..].Split('-').Select(long.Parse).ToArray();
                 await using var file = File.OpenRead(Path.Combine(folder, Path.GetFileName(request[1])));
                 var length = checked((int)(bounds[1] - bounds[0] + 1));

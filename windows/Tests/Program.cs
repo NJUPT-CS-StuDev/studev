@@ -21,23 +21,12 @@ void Equal(string label, object? value, JsonNode? expected)
     if (!JsonNode.DeepEquals(actual, expected)) failures.Add($"{label}: expected {expected?.ToJsonString()}, got {actual?.ToJsonString()}");
 }
 // The sun, within a billionth of a degree: each runtime's sine and arctangent may round the last bit differently.
-// Where the campus is, from the footprints of the same model the web read, within a billionth of a degree.
-var repoRoot = new DirectoryInfo(AppContext.BaseDirectory);
-while (!Directory.Exists(Path.Combine(repoRoot.FullName, "public", "data"))) repoRoot = repoRoot.Parent ?? throw new DirectoryNotFoundException("public/data");
-var model = JsonSerializer.Deserialize<StuDev.Map.CampusModel>(File.ReadAllText(Path.Combine(repoRoot.FullName, "public", "data", (string)golden["source"]!["release"]!, "space", "仙林", "model.json")), factsJson)!;
-var campusFrame = StuDev.Map.CampusFrame.Of(model);
-checks++;
-foreach (var (name, got) in new[] { ("west", campusFrame.West), ("south", campusFrame.South), ("east", campusFrame.East), ("north", campusFrame.North), ("longitude", campusFrame.Longitude), ("latitude", campusFrame.Latitude) })
-    if (Math.Abs(got - (double)golden["frame"]![name]!) > 1e-9) failures.Add($"campus frame {name}: expected {golden["frame"]![name]}, got {got}");
-{
-    checks++;
-    var gpu = Convert.FromBase64String((string)golden["modelPacking"]!["gpu"]!);
-    if (!StuDev.Map.Packing.Unpack(Convert.FromBase64String((string)golden["modelPacking"]!["packed"]!)).AsSpan().SequenceEqual(gpu)) failures.Add("model packing: unpacked bytes differ from the web's");
-}
+var longitude = (double)golden["frame"]!["longitude"]!;
+var latitude = (double)golden["frame"]!["latitude"]!;
 foreach (var test in golden["sun"]!.AsArray())
 {
     checks++;
-    var (altitude, azimuth) = Sun.At(Clock.Parse((string)test!["date"]!), (int)test["min"]!, campusFrame.Longitude, campusFrame.Latitude);
+    var (altitude, azimuth) = Sun.At(Clock.Parse((string)test!["date"]!), (int)test["min"]!, longitude, latitude);
     if (Math.Abs(altitude - (double)test["alt"]!) > 1e-9 || Math.Abs(azimuth - (double)test["az"]!) > 1e-9) failures.Add($"sun {test.ToJsonString()}: got {altitude}, {azimuth}");
 }
 object Brief(LineEvent e) => new { kind = e.Kind, name = e.Name, @short = e.Short, start = e.Start, end = e.End, room = e.Room };
@@ -235,11 +224,37 @@ foreach (var test in golden["rooms"]!["cases"]!.AsArray())
     var state = roomReader.At(roomDays.First(day => day.Date == (string)test!["date"]!), (string)test!["room"]!, (int)test["min"]!);
     Equal("room state", new { tier = state.Tier, busy = state.Busy, until = state.Until, minutes = state.Minutes }, new JsonObject { ["tier"] = test["tier"]!.DeepClone(), ["busy"] = test["busy"]!.DeepClone(), ["until"] = test["until"]!.DeepClone(), ["minutes"] = test["minutes"]!.DeepClone() });
 }
-var mapRoot = Path.Combine(repositoryRoot.FullName, "public", "data", (string)golden["source"]!["release"]!, "space", "仙林");
-using (var router = new StuDev.Kernels.Wayfind.Router(File.ReadAllText(Path.Combine(mapRoot, "network.json"))))
+Equal("Windows 5 reads only its own campus entry", StuDev.Data.Repository.CampusEntry.AbsolutePath, JsonValue.Create("/campus-release-v5.json"));
+var nativeRelease = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(repositoryRoot.FullName, "src", "data", "campus-release.json")), StuDev.Data.FactsJson.Default.DataRelease)!;
+Equal("native route graph pin", nativeRelease.Formats.Wayfind, JsonValue.Create("wayfind-graph/2"));
+Equal("native bundle has v5 data and mandatory formats", Repository.Valid(nativeRelease), JsonValue.Create(true));
+var wrongCampusReceipts = new (string, DataRelease)[]
 {
-    var answer = router.Route("{\"origin\":{\"type\":\"position\",\"position\":[118.9262,32.1146]},\"destination\":{\"type\":\"target\",\"id\":\"仙林/教4\"},\"mode\":\"walk\",\"avoid_steps\":false,\"max_snap_distance_m\":100,\"alternatives\":3}");
-    Equal("native wayfind answers", answer.Contains("\"routes\""), JsonValue.Create(true));
+    ("unprefixed data", nativeRelease with { Version = "older", Base = "/data/older" }),
+    ("unprefixed map", nativeRelease with { MapBase = "/space/older" }),
+    ("unprefixed knowledge", nativeRelease with { KnowledgeBase = "/knowledge/older" }),
+    ("unprefixed search", nativeRelease with { SearchBase = "/search/older" }),
+    ("unprefixed stable search", nativeRelease with { SearchStableBase = "/search/older" }),
+    ("unprefixed texts", nativeRelease with { TextsBase = "/texts/older" }),
+    ("absolute resource address", nativeRelease with { MapBase = StuDev.Product.CampusOrigin + nativeRelease.MapBase }),
+    ("wrong search format", nativeRelease with { Formats = nativeRelease.Formats with { Search = "unsupported" } }),
+    ("old route format", nativeRelease with { Formats = nativeRelease.Formats with { Wayfind = "wayfind-graph/1" } }),
+    ("missing scene receipt", nativeRelease with { Twin = null! }),
+    ("different scene path", nativeRelease with { Twin = nativeRelease.Twin with {
+        Pack = nativeRelease.Twin.Pack with { Url = "/space/older/仙林/twin/twin.pack" } } }),
+};
+foreach (var (name, receipt) in wrongCampusReceipts)
+    Equal("Windows v5 rejects " + name, Repository.Valid(receipt), JsonValue.Create(false));
+var nativeMapPath = nativeRelease.MapBase.TrimStart('/');
+var nativeGraph = Path.Combine(repositoryRoot.FullName, "public", nativeMapPath, "仙林", "network.json");
+using (var router = new StuDev.Kernels.Wayfind.Router(File.ReadAllText(nativeGraph)))
+{
+    var answer = router.Route("""
+        {"origin":{"type":"position","position":[118.9262,32.1146],"level":0},"destination":{"type":"target","id":"仙林/教4"},"mode":"walk","avoid_steps":false,"max_snap_distance_m":100,"alternatives":3}
+        """);
+    var path = JsonNode.Parse(answer)?["routes"]?[0]?["path"]?.AsArray();
+    Equal("native wayfind returns authored heights", path is { Count: >= 2 }
+        && path.All(node => node?["heightM"] is not null && node?["level"] is not null), JsonValue.Create(true));
 }
 var places = Read<List<Place>>(golden["entities"]!); var byId = places.ToDictionary(p => p.Id);
 foreach (var test in golden["routing"]!.AsArray())

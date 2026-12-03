@@ -17,6 +17,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
 import top.hicancan.studev.BuildConfig
+import top.hicancan.studev.navigation.Wayfind
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
@@ -25,12 +26,16 @@ import kotlin.coroutines.coroutineContext
 class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (String) -> ByteArray = Companion::download) {
     private val context = context
     private val fetchBytes = fetchBytes
+    private val campus = CampusV5Files(context.filesDir)
     val release = release
     private val checkedRetirement = java.util.concurrent.atomic.AtomicBoolean()
     private fun missing() { if (checkedRetirement.compareAndSet(false, true)) retired.tryEmit(release) }
-    private val bundled: DataRelease by lazy { Json.decodeFromString(context.assets.open("data/release.json").bufferedReader().use { it.readText() }) }
+    private val bundled: DataRelease by lazy { requirePackagedV5(packagedText(context)) }
     private fun component(path: String): Pair<String, String> = when {
-        path.startsWith("space/") -> release.map_base to path.removePrefix("space/")
+        path.startsWith("space/") -> {
+            require(path in V5_MAP_FILES) { "不支持的 v5 地图文件" }
+            release.map_base to path.removePrefix("space/")
+        }
         path.startsWith("knowledge/") -> release.knowledge_base to path.removePrefix("knowledge/")
         path.startsWith("search-base/") -> requireNotNull(release.search_stable_base) to path.removePrefix("search-base/")
         path.startsWith("search/") -> release.search_base to path.removePrefix("search/")
@@ -38,21 +43,53 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         else -> release.base to path
     }
     private fun address(path: String): String { val (base, relative) = component(path); return URI(BuildConfig.DATA_HOST).resolve(base).toString() + "/" + relative.split('/').joinToString("/") { encode(it) } }
-    private fun local(path: String): File { val (base, relative) = component(path); return File(context.filesDir, "campus${URI(base).path}/$relative") }
-    suspend fun localFile(path: String): File { bytes(path); return local(path) }
-    suspend fun mapAssets(): String {
-        if (URI(release.map_base).path == URI(bundled.map_base).path) return StyleTokens.ASSETS
-        val prefix = URI(release.map_base).path + "/assets/"
-        val assets = release.core.map { URI(it).path }.filter { it.startsWith(prefix) }
-        require(assets.isNotEmpty()) { "地图字体资源未发布" }
-        for (path in assets) bytes("space/assets/" + path.removePrefix(prefix))
-        return File(context.filesDir, "campus${URI(release.map_base).path}/assets").toURI().toString().trimEnd('/')
+    private fun local(path: String): File { val (base, relative) = component(path); return campus.resource(base,relative) }
+    /** Keep the bundled pack in its uncompressed APK slice; updates use the versioned on-disk cache. */
+    internal suspend fun twinFiles(): TwinFiles = withContext(Dispatchers.IO) {
+        require(release.formats.twin == TwinFiles.FORMAT) { "不支持此版本的校园地图" }
+        val resources = release.twin
+        val map = "space/仙林/twin/"
+        val manifestPath = map + "manifest.json"
+        val packPath = map + "twin.pack"
+        val isBundled = URI(release.map_base).path == URI(bundled.map_base).path
+        fun checked(path: String, resource: TwinResource) {
+            val configured = URI(BuildConfig.DATA_HOST).resolve(URI(release.map_base).let { URI(it.toString().trimEnd('/') + "/") })
+            val location = configured.resolve(resource.url)
+            val expected = URI(address(path))
+            require(location.scheme == expected.scheme && location.host == expected.host && location.port == expected.port &&
+                location.normalize().path == expected.path && location.rawUserInfo == null && location.rawFragment == null && location.rawQuery == null
+                && resource.bytes in 1L..(256 * 1024 * 1024L) && resource.sha256.matches(Regex("[0-9a-f]{64}"))) {
+                "校园地图发布清单无效"
+            }
+        }
+        checked(manifestPath, resources.manifest)
+        checked(packPath, resources.pack)
+        val manifest = if (isBundled) context.assets.open("data/$manifestPath").use { it.readBytes() } else bytes(manifestPath)
+        require(TwinFiles.digest(manifest.inputStream()) == resources.manifest.sha256 && manifest.size.toLong() == resources.manifest.bytes &&
+            dataJson.decodeFromString<CampusWireFormat>(manifest.decodeToString()).format == TwinFiles.FORMAT) {
+            "校园地图清单校验失败"
+        }
+        if (isBundled) {
+            val slice = context.assets.openFd("data/$packPath").use { it.length }
+            check(slice == resources.pack.bytes) { "校园地图包长度不符" }
+            TwinFiles(manifest.decodeToString()) { context.assets.openFd("data/$packPath") }
+        } else {
+            val file = local(packPath)
+            if (!file.isFile) bytes(packPath)
+            require(file.length() == resources.pack.bytes &&
+                file.inputStream().use(TwinFiles::digest) == resources.pack.sha256) { "校园地图包校验失败" }
+            TwinFiles(manifest.decodeToString()) {
+                android.content.res.AssetFileDescriptor(
+                    android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY), 0, file.length(),
+                )
+            }
+        }
     }
     /** A knowledge picture, named by its full address on one of the hosts the knowledge release lists; kept on disk. */
     suspend fun media(address: String, hosts: List<String>): ByteArray? = withContext(Dispatchers.IO) {
         if (hosts.none { address.startsWith("$it/") }) return@withContext null
         val name = java.security.MessageDigest.getInstance("SHA-256").digest(address.toByteArray()).joinToString("") { "%02x".format(it) }
-        val file = File(context.cacheDir, "knowledge-media/$name")
+        val file = File(context.cacheDir, "campus-v5/knowledge-media/$name")
         if (file.isFile) return@withContext file.readBytes()
         val bytes = try { fetchBytes(address) } catch (e: IOException) { return@withContext null }
         file.parentFile?.mkdirs(); file.writeBytes(bytes)
@@ -259,9 +296,10 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
     companion object {
         internal val retired = kotlinx.coroutines.flow.MutableSharedFlow<DataRelease>(extraBufferCapacity = 1)
         private val locks = Array(64) { Mutex() }
+        private val V5_MAP_FILES = setOf("space/仙林/entities.json","space/仙林/model.json","space/仙林/network.json",
+            "space/仙林/twin/manifest.json","space/仙林/twin/twin.pack")
         /** A gap between two wanted blocks this small is cheaper to read through than to ask for twice. */
         private const val GAP_BYTES = 16L * 1024
-        private fun activeRelease(context: Context) = File(context.filesDir, "campus/release.json")
         private fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
         fun download(address: String, offset: Long? = null, length: Int = 0, connectTimeoutMs: Int = 8_000): ByteArray {
             val url = URI(address).toURL()
@@ -289,42 +327,43 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
                 return body.copyOfRange(offset.toInt(), offset.toInt() + length)
             } finally { connection.disconnect() }
         }
-        suspend fun open(context: Context): AcademicRepository = withContext(Dispatchers.IO) {
-            val saved = activeRelease(context)
-            val release = runCatching { Json.decodeFromString<DataRelease>(saved.readText()).takeIf { validRelease(it) && readable(it) } }.getOrNull() ?: run {
-                Json.decodeFromString(context.assets.open("data/release.json").bufferedReader().use { it.readText() })
-            }
-            require(validRelease(release))
+        private fun packagedText(context: Context) = context.assets.open("data/release.json").bufferedReader().use { it.readText() }
+        private fun requirePackagedV5(text: String): DataRelease =
+            requireNotNull(releaseFromManifest(text)?.takeIf(::readable)) { "缺少可用的 v5 校园数据" }
+
+        suspend fun open(context: Context): AcademicRepository = open(context) { packagedText(context) }
+        internal suspend fun open(context: Context, getPackaged: () -> String): AcademicRepository = withContext(Dispatchers.IO) {
+            val saved = CampusV5Files(context.filesDir).active
+            val release = runCatching { releaseFromManifest(saved.readText())?.takeIf(::readable) }.getOrNull()
+                ?: requirePackagedV5(getPackaged())
             AcademicRepository(context.applicationContext, release)
         }
         suspend fun bundled(context: Context): AcademicRepository = withContext(Dispatchers.IO) {
-            AcademicRepository(context.applicationContext, Json.decodeFromString(context.assets.open("data/release.json").bufferedReader().use { it.readText() }))
+            AcademicRepository(context.applicationContext, requirePackagedV5(packagedText(context)))
         }
         /**
-         * The same stable release manifest used by the website's offline worker. Null when the website cannot be
-         * reached. Data that is published but cannot be decoded is reported, not skipped: it means this app is behind.
+         * Native v5 consumes only its isolated campus release. A mismatched release is reported as unreadable
+         * rather than inheriting the web version's data address or mixing map and routing bundles.
          */
-        suspend fun discover(context: Context, klass: String? = null): Discovery? = coroutineScope {
+        suspend fun discover(context: Context, klass: String? = null): Discovery? =
+            discover(context,klass) { address, timeout -> download(address, connectTimeoutMs = timeout) }
+
+        internal suspend fun discover(context: Context, klass: String?, get: (String,Int) -> ByteArray): Discovery? = coroutineScope {
             // Application updates and campus snapshots have independent lifecycles.
-            val runtimeFile = File(context.filesDir, "campus/app.json")
+            val runtimeFile = CampusV5Files(context.filesDir).runtime
             val cached = withContext(Dispatchers.IO) { runCatching { appRuntime(runtimeFile.readText()) }.getOrNull() }
-            val currentEntry = cached?.campus_entry ?: "${BuildConfig.DATA_HOST}/campus-release.json"
-            fun readEntry(entry: String) = try { download(entry).decodeToString() } catch (_: IOException) { null }
-            val pending = async(Dispatchers.IO) { readEntry(currentEntry) }
+            val entry = campusReleaseEntry(BuildConfig.DATA_HOST)
+            val pending = async(Dispatchers.IO) { try { get(entry,8_000).decodeToString() } catch (_: IOException) { null } }
             val runtime = withContext(Dispatchers.IO) {
                 try {
-                    val fresh = download("${BuildConfig.SITE_ORIGIN}/app-release.json", connectTimeoutMs = 2_500).decodeToString()
+                    val fresh = get("${BuildConfig.SITE_ORIGIN}/app-release.json",2_500).decodeToString()
                     val parsed = appRuntime(fresh)
                     runtimeFile.parentFile?.mkdirs(); runtimeFile.writeText(fresh)
                     parsed
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { cached }
             }
             val app = runtime?.android
-            val entry = runtime?.campus_entry ?: currentEntry
-            val text = if (entry == currentEntry) pending.await() else {
-                pending.cancel()
-                withContext(Dispatchers.IO) { readEntry(entry) }
-            }
+            val text = pending.await()
             if (text == null) return@coroutineScope runtime?.android?.let { Discovery(it, null, unreadable = false) }
             withContext(Dispatchers.IO) { try {
                 val release = releaseFromManifest(text)?.takeIf(::readable) ?: return@withContext Discovery(app, null, unreadable = true)
@@ -332,7 +371,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
                 Discovery(app, activate(context, release.copy(base = at.resolve(release.base).toString(),
                     map_base = at.resolve(release.map_base).toString(), knowledge_base = at.resolve(release.knowledge_base).toString(),
                     search_base = at.resolve(release.search_base).toString(),
-                    search_stable_base = release.search_stable_base?.let { at.resolve(it).toString() }, texts_base = at.resolve(release.texts_base).toString()), klass), unreadable = false)
+                    search_stable_base = release.search_stable_base?.let { at.resolve(it).toString() }, texts_base = at.resolve(release.texts_base).toString()), klass) { address -> get(address,8_000) }, unreadable = false)
             } catch (e: CancellationException) { throw e }
             catch (_: kotlinx.serialization.SerializationException) { Discovery(app, null, unreadable = true) }
             catch (_: IllegalArgumentException) { Discovery(app, null, unreadable = true) }
@@ -341,25 +380,35 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         private fun componentBase(value: String, prefix: String): Boolean = runCatching {
             val uri = URI(value)
             (uri.scheme == null && uri.rawAuthority == null || uri.scheme == "https" && uri.host != null) && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
-                && Regex("/$prefix/[A-Za-z0-9._-]+").matches(uri.path)
+                && Regex("/$prefix/v5-[A-Za-z0-9._-]+").matches(uri.path)
         }.getOrDefault(false)
-        /** Whether this app's search engine reads the release's bundles; a release it cannot is one only a newer app can use. */
-        /** A release in the encodings this app reads: its search engine's bundle and the buildings' packing. */
+        /** The exact v5 formats, including the format advertised by the loaded native search kernel. */
         private fun readable(release: DataRelease) = release.formats.search == top.hicancan.search.bundleFormat()
-            && release.formats.models == top.hicancan.studev.map.Packing.FORMAT
-        private fun validRelease(release: DataRelease) = Regex("[A-Za-z0-9._-]+").matches(release.version) && runCatching { val base = URI(release.base); base.path == "/data/${release.version}" && (base.scheme == null || base.scheme == "https") && base.rawUserInfo == null && base.rawQuery == null && base.rawFragment == null }.getOrDefault(false)
+        private fun validRelease(release: DataRelease) = release.formats.supportsNativeV5()
+            && hasV5Address(release.version,release.map_base) && Regex("v5-[A-Za-z0-9._-]+").matches(release.version) && runCatching { val base = URI(release.base); base.path == "/data/${release.version}" && (base.scheme == null || base.scheme == "https") && base.rawUserInfo == null && base.rawQuery == null && base.rawFragment == null }.getOrDefault(false)
             && componentBase(release.map_base, "space") && componentBase(release.knowledge_base, "knowledge")
             && componentBase(release.search_base, "search")
             && (release.search_stable_base?.let { it != release.search_base && componentBase(it, "search") } ?: true) && componentBase(release.texts_base, "texts")
-        private suspend fun activate(context: Context, release: DataRelease, klass: String?): AcademicRepository {
+        private suspend fun activate(context: Context, release: DataRelease, klass: String?, get: (String) -> ByteArray): AcademicRepository {
             require(validRelease(release))
-            val repository = AcademicRepository(context.applicationContext, release)
+            val repository = AcademicRepository(context.applicationContext, release, get)
             val (term, classes) = coroutineScope {
+                val map = async {
+                    require(dataJson.decodeFromString<CampusWireFormat>(repository.bytes("search/manifest.json").decodeToString()).format == SEARCH_FORMAT) {
+                        "搜索版本与 v5 发布不符"
+                    }
+                    repository.twinFiles().openPack().use { require(it.length == release.twin.pack.bytes) }
+                    try { Wayfind.load(repository).close() }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: IOException) { throw e }
+                    catch (e: Exception) { throw IllegalArgumentException("校园线路数据无效",e) }
+                }
                 val term = async { repository.term() }
                 val classes = async { repository.classes() }
                 awaitAll(async { repository.periods() }, async { repository.rooms() },
                     async { repository.examIndex() }, async { repository.labIndex() },
                     async { repository.coursePlans() }, async { repository.teachingClasses() })
+                map.await()
                 term.await() to classes.await()
             }
             if (klass != null) {
@@ -373,24 +422,12 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
                     }, async { repository.exams(klass) }, async { repository.labs(klass) })
                 }
             }
-            val index = activeRelease(context)
-            index.parentFile!!.mkdirs()
-            val pending = File(index.parentFile, "release.${java.util.UUID.randomUUID()}.pending")
-            try {
-                pending.writeText(Json.encodeToString(release))
-                check(pending.renameTo(index))
-            } finally { pending.delete() }
-            // Only the superseded public cache layout is retired. Account,
-            // preferences and tasks live elsewhere and are never touched here.
-            index.parentFile?.listFiles()?.forEach { child ->
-                if (child.isFile && Regex("release-\\d+\\.json").matches(child.name)) child.delete()
-                if (child.isDirectory && "__app" in child.name && child.canonicalPath.startsWith(index.parentFile!!.canonicalPath + File.separator)) child.deleteRecursively()
-            }
+            CampusV5Files(context.filesDir).activate(Json.encodeToString(release))
             top.hicancan.studev.widget.WidgetRefreshWorker.refresh(context)
             return repository
         }
         internal fun releaseFromManifest(text: String): DataRelease? = runCatching {
-            Json { ignoreUnknownKeys = true }.decodeFromString<DataRelease>(text).takeIf(::validRelease)
+            dataJson.decodeFromString<DataRelease>(text).takeIf(::validRelease)
         }.getOrNull()
     }
 }

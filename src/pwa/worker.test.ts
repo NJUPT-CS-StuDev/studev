@@ -5,15 +5,15 @@ import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE, V5_META_CACHE } from '../campus/
 
 const origin = 'https://campus.example';
 const worker = buildWorker('fixture', origin);
-const mapAsset = '/space/v5-map1/仙林/basemap.pmtiles';
+const mapAsset = '/space/v5-map1/仙林/twin/twin.pack';
 const release = (version = 'v5-fixture') => {
     const before = '/space/v5-map1/仙林/twin/';
     const manifest = { url: before + 'manifest.json', bytes: 100, sha256: 'a'.repeat(64) };
     const pack = { url: before + 'twin.pack', bytes: 128, sha256: 'b'.repeat(64) };
-    const all = [mapAsset, manifest.url, pack.url];
+    const all = ['/entities.json', '/model.json', '/network.json'].map(path => '/space/v5-map1/仙林' + path).concat(manifest.url, pack.url);
     return { version, base: `/data/${version}`, built_at: '2026-11-17T12:00:00Z', teaching: 'fall', rooms: 'fall', exams: null, labs: null,
         map_base: '/space/v5-map1', knowledge_base: '/knowledge/v5-k1', search_base: '/search/v5-s1', texts_base: '/texts/v5-s1',
-        formats: { search: 'wasm-search-bundle-v6', models: 'models-planes-v1', twin: 'njupt-twin/2', wayfind: 'wayfind-graph/2' },
+        formats: { search: 'wasm-search-bundle-v6', twin: 'njupt-twin/2', wayfind: 'wayfind-graph/2' },
         twin: { manifest, pack }, core: all, all };
 };
 
@@ -32,7 +32,7 @@ function harness() {
         const path = new URL(typeof input === 'string' ? input : input.url, origin).pathname;
         if (path === '/app-release.json') return new Response(JSON.stringify({ campus_entry: `${origin}/campus-release.json` }), { headers: { 'Content-Type': 'application/json' } });
         if (path === CAMPUS_RELEASE_V5_PATH) return Response.json(release());
-        if (path.endsWith('.pmtiles')) return new Response(new Uint8Array([0, 1, 2, 3, 4, 5]), { headers: { 'Content-Type': 'application/octet-stream' } });
+        if (path.endsWith('/twin.pack')) return new Response(new Uint8Array([0, 1, 2, 3, 4, 5]), { headers: { 'Content-Type': 'application/octet-stream' } });
         if (path === '/_astro/app.js') return new Response('import "./chunk.js";', { headers: { 'Content-Type': 'application/javascript' } });
         if (path === '/_astro/chunk.js') return new Response('const wasm=`/_astro/kernel.wasm`; const imports={"./kernel_bg.js":{}};', { headers: { 'Content-Type': 'application/javascript' } });
         if (path.startsWith('/_astro/')) return new Response('asset');
@@ -64,7 +64,7 @@ describe('offline worker', () => {
         expect(app.stores.get(V5_DATA_CACHE)?.has(new URL(mapAsset, origin).href)).toBe(true);
         expect(app.messages).toContainEqual({ type: 'OFFLINE_READY', version: 'v5-fixture', all: false, failed: 0 });
     });
-    it('serves correct PMTiles ranges offline without storing a partial response', async () => {
+    it('serves correct Twinview pack ranges offline without storing a partial response', async () => {
         const app = harness(); await app.dispatch('install'); app.fetch.mockRejectedValue(new Error('offline'));
         const response = await app.dispatch('fetch', new Request(`${origin}${mapAsset}`, { headers: { Range: 'bytes=2-4' } }));
         expect(response?.status).toBe(206);
@@ -115,7 +115,7 @@ describe('offline worker', () => {
         expect(newer.messages).toContainEqual({ type: 'OFFLINE_READY', version: 'v5-next', all: false, failed: 0 });
         const broken = harness();
         const real = broken.fetch.getMockImplementation()!;
-        broken.fetch.mockImplementation(async input => new URL(typeof input === 'string' ? input : input.url, origin).pathname.endsWith('.pmtiles') ? new Response(null, { status: 503 }) : real(input));
+        broken.fetch.mockImplementation(async input => new URL(typeof input === 'string' ? input : input.url, origin).pathname.endsWith('/twin.pack') ? new Response(null, { status: 503 }) : real(input));
         await expect(broken.dispatch('install')).rejects.toThrow('not saved');
         expect(broken.stores.get(V5_DATA_CACHE)?.has(`${origin}/__studev_offline_ready__`)).toBe(false);
     });

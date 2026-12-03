@@ -1,5 +1,6 @@
 /* Shell code and public campus snapshots have independent lifecycles. */
-import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE, V5_META_CACHE, resourceAt, validV5Release } from '../campus/world/release.ts';
+import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE, V5_META_CACHE, resourceAt, validV5Release, v5ResourcePaths } from '../campus/world/release.ts';
+import { readsV5Formats } from '../campus/world/formats.ts';
 const SHELL = `studev-shell-v5-${APP_VERSION}`;
 const DATA = V5_DATA_CACHE;
 const META = V5_META_CACHE;
@@ -102,8 +103,8 @@ async function saveFiles(paths, cache, recursive = false) {
 async function readV5(response) {
     if (!response?.ok) throw new Error('v5 release unavailable');
     const release = await response.clone().json();
-    if (!validV5Release(release) || !Array.isArray(release.core) || !release.core.length
-        || !Array.isArray(release.all) || !release.all.length) throw new Error('invalid v5 release');
+    if (!validV5Release(release) || !readsV5Formats(release.formats)) throw new Error('invalid v5 release');
+    v5ResourcePaths(release);
     return release;
 }
 
