@@ -278,6 +278,9 @@ android {
     androidResources { noCompress += "pack" }
     sourceSets {
         getByName("main") {
+            // The shared data pull still stages legacy map assets here for older consumers.
+            // This app's data and world assets are registered explicitly by their generators.
+            assets.setSrcDirs(emptyList<String>())
             for (root in listOf("kernels","kernels/twin")) {
                 kotlin.directories.add(rootProject.file("$root/kotlin").absolutePath)
                 jniLibs.directories.add(rootProject.file("$root/jniLibs").absolutePath)
