@@ -46,7 +46,7 @@ export async function packageSearch(root: string, out: string, version: string, 
         const date = document.updated || document.published;
         (document.source === 'exams' || (date && date >= cutoff) ? recent : stable).push(document);
     }
-    const cache = join(root, '.data', 'search');
+    const cache = join(root, '.data', 'search', 'v5');
     const head = join(out, 'search');
     for (const name of ['search', 'search-base']) await rm(join(out, name), { recursive: true, force: true });
     if (!stable.length || !recent.length) {

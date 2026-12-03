@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
-import { FORMATS } from './formats';
+import { readsFormats } from './formats';
 import { campusPointer, releaseAt, resourceAt, validRelease } from './release';
 
 it('resolves every public component of the actual snapshot against the discovered data entry', async () => {
     const snapshot = JSON.parse(await readFile('src/data/campus-release.json', 'utf8'));
     expect(validRelease(snapshot)).toBe(true);
     // The snapshot this build ships with is in the encodings it reads.
-    expect(snapshot.formats).toEqual(FORMATS);
+    expect(readsFormats(snapshot.formats)).toBe(true);
     expect(validRelease({ ...snapshot, formats: undefined })).toBe(false);
     const resolved = releaseAt(snapshot, 'https://moved-data.example');
     for (const key of ['base', 'map_base', 'knowledge_base', 'search_base', 'texts_base'] as const)

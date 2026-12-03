@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
-import { CAMPUS_POINTER_PATH, campusPointer } from '../../src/campus/world/release.ts';
+import { CAMPUS_POINTER_PATH, V5_BROWSER_RELEASE_CACHE, campusPointer } from '../../src/campus/world/release.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const origin = process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4324';
@@ -23,11 +23,11 @@ const results = [];
 try {
     for (const state of ['unknown', 'in', 'out']) {
         const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-        await context.addInitScript(({ release, entry }) => {
-            localStorage.setItem('studev-campus-release', JSON.stringify({ release, entry }));
+        await context.addInitScript(({ release, entry, cacheKey }) => {
+            localStorage.setItem(cacheKey, JSON.stringify({ release, entry }));
             localStorage.setItem('studev_prefs', JSON.stringify({ campus: '仙林' }));
             localStorage.setItem('studev_ai_model', JSON.stringify({ use: 'own', own: { base: 'https://calendar-inference.test', model: 'test', key: 'test-only' }, runtime: { model: '' } }));
-        }, { release: pointer, entry: new URL(CAMPUS_POINTER_PATH, dataOrigin).href });
+        }, { cacheKey: V5_BROWSER_RELEASE_CACHE, release: pointer, entry: new URL(CAMPUS_POINTER_PATH, dataOrigin).href });
         const page = await context.newPage(), requests = [], privateReads = [];
         let termReads = 0;
         await context.route(`${dataOrigin}/**`, async route => {

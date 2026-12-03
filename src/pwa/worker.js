@@ -1,10 +1,9 @@
 /* Shell code and public campus snapshots have independent lifecycles. */
-import { resourceAt } from '../campus/world/release.ts';
-const SHELL = `studev-shell-${APP_VERSION}`;
-const DATA = 'studev-public-data';
-const META = 'studev-current-campus';
-const ENTRY = `${DATA_ORIGIN}/campus-release.json`;
-const RUNTIME = `${APP_ORIGIN}/app-release.json`;
+import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE, V5_META_CACHE, resourceAt, validV5Release } from '../campus/world/release.ts';
+const SHELL = `studev-shell-v5-${APP_VERSION}`;
+const DATA = V5_DATA_CACHE;
+const META = V5_META_CACHE;
+const ENTRY = new URL(CAMPUS_RELEASE_V5_PATH, DATA_ORIGIN).href;
 const CURRENT = '/__studev_current_release__';
 let knownOrigins;
 const SHELL_PATHS = ['/', '/map/', '/search/'];
@@ -100,41 +99,40 @@ async function saveFiles(paths, cache, recursive = false) {
     return failed;
 }
 
-/** Discover one complete published snapshot, with an offline copy when unreachable. */
+async function readV5(response) {
+    if (!response?.ok) throw new Error('v5 release unavailable');
+    const release = await response.clone().json();
+    if (!validV5Release(release) || !Array.isArray(release.core) || !release.core.length
+        || !Array.isArray(release.all) || !release.all.length) throw new Error('invalid v5 release');
+    return release;
+}
+
+/** Discover one complete v5 snapshot, with a matching offline copy when unreachable. */
 async function ownRelease() {
     const meta = await caches.open(META);
-    let entry = ENTRY;
-    const runtimeEntry = async response => {
-        if (!response?.ok) throw new Error('application configuration unavailable');
-        const value = await response.json();
-        const url = new URL(value.campus_entry);
-        if (url.protocol !== 'https:' || url.username || url.password) throw new Error('invalid campus entry');
-        return url.href;
-    };
-    try { entry = await runtimeEntry(await meta.match(RUNTIME)); } catch { /* first start */ }
-    const currentEntry = entry;
-    const cancel = new AbortController();
-    const pending = fetch(entry, { cache: 'no-cache', signal: cancel.signal }).catch(() => null);
+    let release;
     try {
-        const response = await fetch(RUNTIME, { cache: 'no-cache' });
-        entry = await runtimeEntry(response.clone());
-        await meta.put(RUNTIME, response);
-    } catch { /* Saved runtime configuration remains usable offline. */ }
-    let response;
-    try {
-        if (entry !== currentEntry) cancel.abort();
-        response = entry === currentEntry ? await pending : await fetch(entry, { cache: 'no-cache' });
-        if (!response?.ok) throw new Error('release unavailable');
-        await meta.put(entry, response.clone());
-    } catch (error) { response = await meta.match(entry); if (!response) throw error; }
-    const release = await response.json();
+        const response = await fetch(ENTRY, { cache: 'no-cache' });
+        release = await readV5(response);
+        await meta.put(ENTRY, response);
+    } catch (error) {
+        const cached = await meta.match(ENTRY);
+        if (!cached) throw error;
+        release = await readV5(cached);
+    }
+    const entry = ENTRY;
     const complete = { ...release, core: release.core.map(path => resourceAt(path, entry)), all: release.all.map(path => resourceAt(path, entry)) };
-    for (const key of ['base', 'map_base', 'knowledge_base', 'search_base', 'texts_base']) if (release[key]) complete[key] = new URL(release[key], entry).href;
+    for (const key of ['base', 'map_base', 'knowledge_base', 'search_base', 'search_stable_base', 'texts_base']) if (release[key]) complete[key] = new URL(release[key], entry).href;
     await meta.put(CURRENT, new Response(JSON.stringify(complete), { headers: { 'Content-Type': 'application/json' } }));
     knownOrigins = new Set([complete.base, complete.map_base, complete.knowledge_base, complete.search_base, complete.texts_base].filter(Boolean).map(value => new URL(value).origin));
     // A search engine keeps one cache per bundle it read; only the current snapshot's bundles stay.
     const current = [complete.base, complete.search_base, complete.search_stable_base].filter(Boolean).map(value => `wasm-search ${value}/`);
-    for (const key of await caches.keys()) if (key.startsWith('wasm-search ') && !current.some(prefix => key.startsWith(prefix))) await caches.delete(key);
+    for (const key of await caches.keys()) {
+        if (!key.startsWith('wasm-search ') || current.some(prefix => key.startsWith(prefix))) continue;
+        try {
+            if (/^\/(?:search|data)\/v5-/.test(new URL(key.slice('wasm-search '.length)).pathname)) await caches.delete(key);
+        } catch { /* Keep unknown or legacy caches. */ }
+    }
     return complete;
 }
 
@@ -177,7 +175,7 @@ self.addEventListener('activate', event => {
         // Versioned component URLs remain stable across data updates. Retire the
         // previous app-bound cache mechanism once this worker is active.
         const keys = await caches.keys();
-        await Promise.all(keys.filter(key => (key.startsWith('studev-shell-') || key.startsWith('studev-data-') || key === 'studev-release') && key !== SHELL).map(key => caches.delete(key)));
+        await Promise.all(keys.filter(key => key.startsWith('studev-shell-v5-') && key !== SHELL).map(key => caches.delete(key)));
         await self.clients.claim();
         await announce({ type: 'WORKER_ACTIVE', version: APP_VERSION });
     })());
@@ -208,7 +206,7 @@ async function rangeResponse(response, header) {
 self.addEventListener('fetch', event => {
     const request = event.request;
     const url = new URL(request.url);
-    const publicData = /^\/(data|space|knowledge|search|texts|map)\//.test(url.pathname);
+    const publicData = /^\/(data|space|knowledge|search|texts)\/v5-/.test(url.pathname);
     if (request.method !== 'GET' || (url.origin !== self.location.origin && !publicData && url.href !== ENTRY)) return;
     const path = url.pathname;
     if (url.href === ENTRY) {
@@ -216,7 +214,8 @@ self.addEventListener('fetch', event => {
             const cache = await caches.open(META);
             const cached = await cache.match(ENTRY);
             const refresh = fetch(request, { cache: 'no-cache' }).then(async response => {
-                if (response.ok) await cache.put(ENTRY, response.clone());
+                await readV5(response);
+                await cache.put(ENTRY, response.clone());
                 return response;
             });
             try { return await refresh; } catch { return cached || Response.error(); }
