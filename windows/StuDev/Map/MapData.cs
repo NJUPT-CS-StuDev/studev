@@ -21,23 +21,29 @@ public sealed class Space(List<Place> places, string network)
     public List<Place> Places { get; } = places;
     public Dictionary<string, Place> ById { get; } = places.ToDictionary(p => p.Id);
     public string Network { get; } = network;
-    public static async Task<Space> Load(Repository repo)
+    public static async Task<Space> Load(Repository repo) => (await LoadWithSources(repo)).Space;
+
+    // The walker consumes these same normalized bytes, without reserializing
+    // the view model or downloading a second copy of the map.
+    internal static async Task<(Space Space, byte[] Entities, byte[] Network)> LoadWithSources(Repository repo)
     {
         var root = $"space/{Product.Campus}/";
-        var entities = repo.Read(root + "entities.json", FactsJson.Default.ListPlace); var network = repo.Bytes(root + "network.json"); var hours = repo.Read("hours.json", FactsJson.Default.DictionaryStringOpeningRecord); var rooms = repo.Rooms();
+        var entities = repo.Bytes(root + "entities.json"); var network = repo.Bytes(root + "network.json"); var hours = repo.Read("hours.json", FactsJson.Default.DictionaryStringOpeningRecord); var rooms = repo.Rooms();
         await Task.WhenAll(entities, network, hours, rooms);
         using var networkDocument = JsonDocument.Parse(network.Result);
         if (!networkDocument.RootElement.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.String
             || format.GetString() != TwinAssets.WayfindFormat)
             throw new InvalidDataException("导航数据与校园发布清单的格式不一致。");
         var targets = networkDocument.RootElement.GetProperty("targets");
-        var joined = entities.Result.Select(place =>
+        var places = JsonSerializer.Deserialize(entities.Result, FactsJson.Default.ListPlace)
+            ?? throw new InvalidDataException("地图实体为空。");
+        var joined = places.Select(place =>
         {
             if (place.Routing.GetProperty("type").GetString() != "target" || place.Routing.GetProperty("id").GetString() is not { } target || !targets.TryGetProperty(target, out _)) throw new InvalidDataException("地图缺少真实导航接入点。");
             var room = rooms.Result.Rooms.FirstOrDefault(room => room.Id == place.Id);
             var joined = room is null ? place : place with { Names = place.Names.Concat(room.Names).Distinct().ToList(), Seats = room.Seats, RoomKinds = room.Kinds };
             return hours.Result.TryGetValue(place.Id, out var opening) ? joined with { Hours = opening.Hours } : joined;
         }).ToList();
-        return new Space(joined, System.Text.Encoding.UTF8.GetString(network.Result));
+        return (new Space(joined, System.Text.Encoding.UTF8.GetString(network.Result)), entities.Result, network.Result);
     }
 }

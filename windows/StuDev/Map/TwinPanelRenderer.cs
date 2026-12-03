@@ -84,6 +84,14 @@ internal sealed unsafe partial class TwinPanelRenderer : IDisposable
         fixed (uint* data = rooms) Check(SetLightsNative(handle, data, (nuint)rooms.Length));
     }
 
+    internal void SetWalkWorld(ReadOnlySpan<byte> entities, ReadOnlySpan<byte> model, ReadOnlySpan<byte> network)
+    {
+        fixed (byte* e = entities)
+        fixed (byte* m = model)
+        fixed (byte* n = network)
+            Check(SetWalkWorldNative(handle, e, (nuint)entities.Length, m, (nuint)model.Length, n, (nuint)network.Length));
+    }
+
     internal void Command(JsonObject command)
     {
         var bytes = Encoding.UTF8.GetBytes(command.ToJsonString());
@@ -178,6 +186,8 @@ internal sealed unsafe partial class TwinPanelRenderer : IDisposable
     private static partial int PickNative(nint renderer, float x, float y, out uint building);
     [LibraryImport(Library, EntryPoint = "twinview_native_stats")]
     private static partial int StatsNative(nint renderer, out FrameStats stats);
+    [LibraryImport(Library, EntryPoint = "twinview_native_set_walk_world")]
+    private static partial int SetWalkWorldNative(nint renderer, byte* entities, nuint entitiesLength, byte* model, nuint modelLength, byte* network, nuint networkLength);
     [LibraryImport(Library, EntryPoint = "twinview_native_map_command")]
     private static partial int CommandNative(nint renderer, byte* bytes, nuint length);
     [LibraryImport(Library, EntryPoint = "twinview_native_map_query")]
