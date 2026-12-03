@@ -7,6 +7,10 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
  */
 export default function modulePreload() {
     const graph = new Map();
+    // The map's renderer is imported dynamically (one of two builds is chosen at run time), so the static graph above
+    // never names it. The WebGPU build is the one nearly every visitor runs; fetching it and its WebAssembly with the
+    // page instead of after the page's own scripts start takes a round trip and a compile off the first frame.
+    const renderer = { module: '', wasm: '' };
     return {
         name: 'studev-module-preload',
         hooks: {
@@ -16,6 +20,11 @@ export default function modulePreload() {
                 generateBundle(_options, bundle) {
                     for (const chunk of Object.values(bundle)) {
                         if (chunk.type === 'chunk' && chunk.fileName.startsWith('_astro/')) graph.set('/' + chunk.fileName, chunk.imports.map(path => '/' + path));
+                        if (chunk.type === 'chunk' && chunk.facadeModuleId?.replaceAll('\\', '/').endsWith('twinview/pkg/webgpu-only/twinview.js')) {
+                            renderer.module = '/' + chunk.fileName;
+                            const wasm = [...(chunk.viteMetadata?.importedAssets ?? [])].find(name => name.endsWith('.wasm'));
+                            if (wasm) renderer.wasm = '/' + wasm;
+                        }
                     }
                 },
             }] } }),
@@ -36,7 +45,11 @@ export default function modulePreload() {
                     // Low priority: the graph is fetched as soon as the render-blocking styles and fonts are in, not in
                     // their way (measured on Lighthouse's mobile network: first paint 3.2 s with no preloads, 4.2 s
                     // with preloads at the default priority, 2.1 s at low priority; the largest paint no later).
-                    const links = [...closure].filter(path => !named.has(path)).map(path => `<link rel="modulepreload" fetchpriority="low" href="${path}">`).join('');
+                    let links = [...closure].filter(path => !named.has(path)).map(path => `<link rel="modulepreload" fetchpriority="low" href="${path}">`).join('');
+                    if (renderer.module && entries.some(path => /MapApp\./.test(path))) {
+                        links += `<link rel="modulepreload" href="${renderer.module}">`;
+                        if (renderer.wasm) links += `<link rel="preload" as="fetch" type="application/wasm" crossorigin href="${renderer.wasm}">`;
+                    }
                     if (links) await writeFile(page, html.replace('</head>', links + '</head>'));
                 }
             },
