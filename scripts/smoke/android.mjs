@@ -65,12 +65,17 @@ const start = places.find(place => place.id === '仙林/教1-102');
 if (!opening || floors.length < 2 || !destination || !start) throw new Error('the released map has no opening floors or classroom route');
 const evidence = process.env.STUDEV_SMOKE_DIR ?? 'D:\\Temp\\codex\\studev-android-smoke';
 mkdirSync(evidence, { recursive: true });
-const sleep = ms => new Promise(done => setTimeout(done, ms));
+// Where the time goes: every step line carries the elapsed time; the end reports UI dumps, adb calls and fixed waits.
+const started = Date.now(), spent = { dump: [0, 0], adb: [0, 0], sleep: [0, 0] };
+const clock = () => { const s = Math.round((Date.now() - started) / 1000); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+const timed = (kind, work) => { const t = Date.now(); try { return work(); } finally { spent[kind][0]++; spent[kind][1] += Date.now() - t; } };
+const profile = () => Object.entries(spent).map(([kind, [n, ms]]) => `${kind} ${n}x ${(ms / 1000).toFixed(0)}s`).join(', ');
+const sleep = ms => { spent.sleep[0]++; spent.sleep[1] += ms; return new Promise(done => setTimeout(done, ms)); };
 let serial;
 let startedEmulator = false;
 // A rendered campus screenshot or a full UI dump easily passes Node's 1 MB default.
 const ADB_BUFFER = 64 * 1024 * 1024;
-const adb = (...args) => execFileSync(adbPath, [...(serial ? ['-s', serial] : []), ...args], { encoding: 'utf8', timeout: 120_000, maxBuffer: ADB_BUFFER });
+const adb = (...args) => timed('adb', () => execFileSync(adbPath, [...(serial ? ['-s', serial] : []), ...args], { encoding: 'utf8', timeout: 120_000, maxBuffer: ADB_BUFFER }));
 
 async function device() {
     const online = () => [...adb('devices').matchAll(/^(emulator-\d+)\s+device$/gm)].map(m => m[1]);
@@ -116,43 +121,79 @@ async function seedRelease() {
 }
 
 const decode = text => text.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-function screen() {
-    const dumped = adb('shell', 'uiautomator', 'dump', '/sdcard/smoke.xml');
-    if (!dumped.includes('dumped to: /sdcard/smoke.xml')) return [];
-    const xml = adb('shell', 'cat', '/sdcard/smoke.xml');
+// One connected uiautomator for the whole run (android-screen/Screen.java): the same one-second idle wait and window
+// XML as `uiautomator dump`, without its process start and accessibility connection (about 2 s) on every look.
+let screenServer;
+function startScreen() {
+    const java = process.env.JAVA_HOME ?? 'D:\\Dev\\java\\jdk-21.0.13+9', build = join(evidence, 'android-screen');
+    const source = fileURLToPath(new URL('./android-screen/Screen.java', import.meta.url));
+    execFileSync(join(java, 'bin', 'javac.exe'), ['--release', '11', '-nowarn', '-cp', join(sdk, 'platforms', 'android-36', 'android.jar'), '-d', build, source], { stdio: 'ignore' });
+    execFileSync(join(sdk, 'build-tools', '36.1.0', 'd8.bat'), ['--min-api', '26', '--output', build, join(build, 'Screen.class')], { stdio: 'ignore', shell: true, env: { ...process.env, JAVA_HOME: java } });
+    adb('push', join(build, 'classes.dex'), '/data/local/tmp/screen.dex');
+    const server = spawn(adbPath, ['-s', serial, 'shell', 'CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen /data/local/tmp/screen.xml']);
+    const replies = [];
+    let pending = '', ready;
+    server.stdout.setEncoding('utf8');
+    server.stdout.on('data', chunk => {
+        pending += chunk.replace(/\r/g, '');
+        for (let end; (end = pending.indexOf('\n')) >= 0; ) {
+            const line = pending.slice(0, end); pending = pending.slice(end + 1);
+            if (line === '<<ready>>') ready();
+            else if (line === '<<end>>') replies.shift().resolve(replies.reply ?? '');
+            else replies.reply = line;
+        }
+    });
+    const gone = new Promise(resolve => server.on('exit', resolve));
+    gone.then(() => { for (const reply of replies.splice(0)) reply.resolve(''); });
+    return screenServer = {
+        server, gone, ready: new Promise(resolve => { ready = resolve; }),
+        ask: () => new Promise(resolve => { replies.reply = undefined; replies.push({ resolve }); server.stdin.write('1000\n'); }),
+    };
+}
+async function screenXml() {
+    if (!screenServer || screenServer.server.exitCode !== null) { startScreen(); await screenServer.ready; }
+    const t = Date.now();
+    try {
+        const xml = await screenServer.ask();
+        return xml.startsWith('ERROR:') ? '' : xml;
+    } finally { spent.dump[0]++; spent.dump[1] += Date.now() - t; }
+}
+async function screen() {
+    const xml = await screenXml();
+    if (!xml) return [];
     return [...xml.matchAll(/<node\b[^>]*>/g)].flatMap(([node]) => {
         const attrs = Object.fromEntries([...node.matchAll(/([\w-]+)=(["'])([\s\S]*?)\2/g)].map(([, key, , value]) => [key, decode(value)]));
         const bounds = attrs.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
         return bounds && +bounds[3] > +bounds[1] && +bounds[4] > +bounds[2] ? [{ ...attrs, text: attrs.text ?? '', words: `${attrs.text}|${attrs['content-desc']}`, left: +bounds[1], top: +bounds[2], right: +bounds[3], bottom: +bounds[4], x: (+bounds[1] + +bounds[3]) / 2, y: (+bounds[2] + +bounds[4]) / 2 }] : [];
     });
 }
-function healthy(step, nodes = screen(), quiet = false) {
+async function healthy(step, nodes, quiet = false) {
+    nodes ??= await screen();
     const error = nodes.find(node => /暂时无法加载|暂时打不开|暂时看不了|暂时搜不出结果|没能加载|没能打开|搜索需要联网|搜索数据有误|地图加载失败|无法规划|找不到路线|没有可用路线/.test(node.text));
     if (error) throw new Error(`${step}: ${error.text}`);
     alive(step, quiet);
 }
-function capture(name) {
+async function capture(name) {
     writeFileSync(join(evidence, `${name}.png`), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: ADB_BUFFER }));
-    adb('shell', 'uiautomator', 'dump', '/sdcard/smoke.xml');
-    writeFileSync(join(evidence, `${name}.xml`), adb('shell', 'cat', '/sdcard/smoke.xml'));
+    writeFileSync(join(evidence, `${name}.xml`), await screenXml());
 }
 function alive(step, quiet = false) {
     if (!adb('shell', 'pidof', app).trim()) throw new Error(`the app is gone after: ${step}\n${adb('logcat', '-d', '-b', 'crash')}`);
     const crash = adb('logcat', '-d', '-b', 'crash').trim();
     if (crash.includes(`Process: ${app},`) || crash.includes(`Cmdline: ${app}\n`) || crash.includes(`>>> ${app} <<<`)) throw new Error(`the app crashed during: ${step}\n${crash}`);
-    if (!quiet) console.log(`ok  ${step}`);
+    if (!quiet) console.log(`ok  [${clock()}] ${step}`);
 }
 async function find(match, step, seconds = 20) {
     for (let i = 0; i < seconds * 2; i++) {
-        const nodes = screen();
+        const nodes = (await screen());
         const hit = nodes.find(node => typeof match === 'string' ? node.text === match || node.words.split('|').includes(match) : match(node, nodes));
         if (hit) return hit;
         alive(step, true);
         await sleep(500);
     }
     // Leave what was on screen instead, so a miss can be read without rerunning.
-    capture('missing');
-    const seen = screen().map(node => node.text).filter(Boolean).join(' | ');
+    await capture('missing');
+    const seen = (await screen()).map(node => node.text).filter(Boolean).join(' | ');
     throw new Error(`not on screen after ${seconds}s: ${step}\non screen: ${seen}`);
 }
 async function tap(match, step, seconds) {
@@ -163,11 +204,11 @@ async function tap(match, step, seconds) {
 }
 async function scrollFind(match, step, attempts = 12, direction = 1, distance = .50) {
     for (let i = 0; i < attempts; i++) {
-        const nodes = screen();
+        const nodes = (await screen());
         if (!nodes.length) { await sleep(500); continue; }
         const hit = nodes.find(node => typeof match === 'string' ? node.text === match || node.words.split('|').includes(match) : match(node, nodes));
         if (hit) return hit;
-        healthy(step, nodes, true);
+        await healthy(step, nodes, true);
         const width = Math.max(...nodes.map(node => node.right));
         const height = Math.max(...nodes.map(node => node.bottom));
         const x = String(Math.round(width * .55));
@@ -176,7 +217,7 @@ async function scrollFind(match, step, attempts = 12, direction = 1, distance = 
         adb('shell', 'input', 'swipe', x, start, x, end, '300');
         await sleep(300);
     }
-    throw new Error(`not found while scrolling: ${step}; on screen: ${screen().map(node => node.text).filter(Boolean).join(' | ')}`);
+    throw new Error(`not found while scrolling: ${step}; on screen: ${(await screen()).map(node => node.text).filter(Boolean).join(' | ')}`);
 }
 async function scrollTap(match, step, attempts, direction, distance) {
     const hit = await scrollFind(match, step, attempts, direction, distance);
@@ -228,7 +269,7 @@ async function examHistory() {
     // small header in view between swipes rather than jumping into that list.
     await scrollFind(node => node.text.startsWith(examImpact), 'the released class impact is reported', 26, 1, .24);
     await scrollTap(node => node.text.includes('首次记录'), 'open the original exam baseline');
-    capture('exam-unaffected-baseline');
+    await capture('exam-unaffected-baseline');
     await link(`/?who=${encodeURIComponent(`class:${affectedExam.class}`)}&scale=exam`, 'open the actual affected class exams');
     const version = examIndex.history.find(item => item.id === affectedExam.version);
     const date = version.published.slice(0, 10);
@@ -241,8 +282,8 @@ async function examHistory() {
     await scrollFind(node => node.text.includes(version.files[0].file.replace(/^\d{4}-\d{2}-\d{2}-/, '')), 'the original official filename is visible');
     await scrollFind(node => node.words.includes('官方公告：'), 'the announcement remains directly accessible');
     await scrollFind(node => node.words.includes('官方附件：'), 'the official workbook remains directly accessible');
-    capture('exam-affected-official-sources');
-    healthy('real exam versions, baseline, class impact and official source links');
+    await capture('exam-affected-official-sources');
+    await healthy('real exam versions, baseline, class impact and official source links');
     await link('/', 'return to the personal timetable after exam acceptance');
 }
 async function searchNavigation() {
@@ -261,8 +302,8 @@ async function searchNavigation() {
     await tap(`${examCourse} 考试`, 'open the real exam result', 45);
     await find(examCourse, 'the exam opens its course inside Android');
     await find(node => node.text.includes(navigationExam.start) && node.text.includes(navigationExam.end), 'the exam link retains the actual day and time');
-    capture('native-entity-search-navigation');
-    healthy('class, teacher, course and exam results remain inside Android');
+    await capture('native-entity-search-navigation');
+    await healthy('class, teacher, course and exam results remain inside Android');
     await link('/', 'return to the personal timetable after entity navigation');
 }
 async function search101() {
@@ -270,24 +311,24 @@ async function search101() {
     await find(node => /条结果/.test(node.text), 'search results (the search kernel)', 45);
     await find('教1-101', 'a real classroom result', 30);
     dismissKeyboard();
-    healthy('real search results, without a data or network error');
-    capture('search-results');
+    await healthy('real search results, without a data or network error');
+    await capture('search-results');
 }
 async function knowledgeLinks() {
     await link(`/knowledge/?course=${encodeURIComponent(course.id)}&topic=${encodeURIComponent(topic.id)}`, 'a knowledge topic');
     await find(topic.title, 'the topic explanation', 30);
     // A re-read must remain on the same topic, with no render-triggered navigation.
-    for (let i = 0; i < 3; i++) { await sleep(500); if (!screen().some(node => node.text === topic.title)) throw new Error('knowledge topic changed without input'); }
+    for (let i = 0; i < 3; i++) { await sleep(500); if (!(await screen()).some(node => node.text === topic.title)) throw new Error('knowledge topic changed without input'); }
     await scrollTap(node => node['resource-id'] === `knowledge-reference:${reference.material}#${reference.anchor}`, 'follow the exact topic reference into its actual material');
     await find(reference.heading, 'the exact passage named by the backlink', 30);
     await scrollTap(backlink, 'follow the material knowledge chip back to the topic');
     await find(topic.title, 'the exact topic reached from its material backlink', 30);
     await link(`/knowledge/?course=${encodeURIComponent(course.id)}&material=${encodeURIComponent(reference.material)}#${encodeURIComponent(reference.anchor)}`, 'the same material anchor as a cold deep link');
     await find(reference.heading, 'the exact passage reopened by its URL', 30);
-    healthy('topic/reference/material/backlink and anchored deep link');
+    await healthy('topic/reference/material/backlink and anchored deep link');
     adb('shell', 'input', 'keyevent', '4');
     await find(course.name, 'back to the course outline');
-    if (screen().some(node => node.text === '目录 ▾')) throw new Error('the course homepage repeats its own outline button');
+    if ((await screen()).some(node => node.text === '目录 ▾')) throw new Error('the course homepage repeats its own outline button');
     adb('shell', 'input', 'keyevent', '4');
     await find('搜索课程、代码或章节', 'back to the course list');
     await find(node => node.class === 'android.widget.EditText', 'the course-list search field');
@@ -308,18 +349,18 @@ async function referenceGroups() {
     const expanded = groupToggle('收起');
     await link(`/knowledge/?course=${encodeURIComponent('军事理论')}&topic=${encodeURIComponent(military.id)}`, 'a topic with many references');
     await scrollFind(collapsed, 'the long reference group starts collapsed', 24, 1, .24);
-    if (screen().some(fourth)) throw new Error('the collapsed reference group exposes more than three references');
+    if ((await screen()).some(fourth)) throw new Error('the collapsed reference group exposes more than three references');
     await scrollTap(collapsed, 'expand the complete reference group', 24, 1, .24);
     await find(expanded, 'the selected material’s reference group is expanded');
     // Short drags keep the first newly revealed row between sampled viewports.
     await scrollFind(fourth, 'the fourth exact reference appears after expansion', 18, 1, .12);
     await scrollTap(expanded, 'collapse the complete reference group', 18, -1, .12);
     await find(collapsed, 'the selected material’s reference group can be expanded again');
-    capture('knowledge-reference-group');
+    await capture('knowledge-reference-group');
     await link(`/knowledge/?course=${encodeURIComponent('体育理论')}`, 'a course homepage that is already an outline');
     await find('体育理论', 'the physical-education course homepage');
-    if (screen().some(node => node.text === '目录 ▾')) throw new Error('the course homepage offers a redundant outline menu');
-    healthy('large reference groups and the course homepage');
+    if ((await screen()).some(node => node.text === '目录 ▾')) throw new Error('the course homepage offers a redundant outline menu');
+    await healthy('large reference groups and the course homepage');
 }
 async function pickFilter(label, value) {
     await tap(node => node['content-desc'].startsWith(`${label}：`), `open the ${label} dropdown`);
@@ -329,14 +370,14 @@ async function knowledgeFilters() {
     await link('/knowledge/', 'the compact knowledge catalog');
     const scope = '2024级 · 计算机科学与技术';
     await find(scope, 'the inherited knowledge scope');
-    if (screen().some(node => node.text === '入学年份')) throw new Error('the knowledge homepage exposes advanced filter fields');
+    if ((await screen()).some(node => node.text === '入学年份')) throw new Error('the knowledge homepage exposes advanced filter fields');
     await tap('筛选', 'open the knowledge filter sheet');
     for (const label of ['入学年份', '专业', '学年', '课程类别', '修读要求']) await find(label, `the ${label} filter belongs to the sheet`);
     await pickFilter('学年', '大四');
-    capture('knowledge-filter-sheet');
+    await capture('knowledge-filter-sheet');
     await tap('取消', 'cancel draft knowledge filters');
     await find(scope, 'cancelling retains the inherited knowledge scope');
-    if (screen().some(node => /项筛选$/.test(node.text))) throw new Error('cancelling draft filters applied them');
+    if ((await screen()).some(node => /项筛选$/.test(node.text))) throw new Error('cancelling draft filters applied them');
     await tap('筛选', 'reopen knowledge filters');
     await pickFilter('学年', '大二');
     await tap('应用筛选', 'apply knowledge filter choices together');
@@ -345,9 +386,9 @@ async function knowledgeFilters() {
     await tap('重置', 'reset only the draft to the personal scope');
     await tap('应用筛选', 'apply the reset personal knowledge scope');
     await find(scope, 'reset restores the inherited knowledge scope');
-    if (screen().some(node => /项筛选$/.test(node.text))) throw new Error('reset retains advanced filters');
-    healthy('knowledge filter sheet cancel, apply and reset');
-    capture('knowledge-catalog');
+    if ((await screen()).some(node => /项筛选$/.test(node.text))) throw new Error('reset retains advanced filters');
+    await healthy('knowledge filter sheet cancel, apply and reset');
+    await capture('knowledge-catalog');
 }
 async function managedCourses() {
     await link('/', 'open the personal timetable');
@@ -361,7 +402,7 @@ async function managedCourses() {
     await find('上课安排', 'the course details contain its arrangements');
     await scrollTap('编辑名称', 'open personal course-name editing');
     await fillField('课表中的名称', 'SmokeRenamed', 'rename the public course for this person');
-    capture('course-name-edit');
+    await capture('course-name-edit');
     await scrollTap('保存名称', 'save the personal course name');
     await find('SmokeRenamed', 'the course details show the saved personal name');
     await scrollTap('编辑名称', 'reopen personal name editing');
@@ -375,7 +416,7 @@ async function managedCourses() {
     await fillField('课程名称', 'SmokeCourse', 'name a personal course');
     await fillField('地点', 'SmokeRoom', 'set its place');
     await fillField('教师', 'SmokeTeacher', 'set its teacher');
-    capture('custom-course-form');
+    await capture('custom-course-form');
     await scrollTap('添加课程', 'save the personal course');
     await tap(node => node.class === 'android.widget.EditText', 'clear the course search');
     adb('shell', 'input', 'keyevent', '123', ...Array(80).fill('67'));
@@ -390,9 +431,9 @@ async function managedCourses() {
     await find('SmokeEdited', 'the original detail now shows the edited course');
     await scrollFind(node => node.text.includes('SmokeRoom2'), 'the edited arrangement is shown');
     await scrollTap('删除自定义课程', 'remove the personal course from this isolated test instance');
-    if (screen().some(node => node.text === 'SmokeEdited')) throw new Error('the removed course remains in the course list');
-    healthy('public course rename/hide/restore, independent labs and personal course create/edit/delete');
-    capture('managed-courses');
+    if ((await screen()).some(node => node.text === 'SmokeEdited')) throw new Error('the removed course remains in the course list');
+    await healthy('public course rename/hide/restore, independent labs and personal course create/edit/delete');
+    await capture('managed-courses');
     adb('shell', 'input', 'keyevent', '4');
     await tap('实验安排', 'the experiments belong to timetable settings');
     await find('实验安排', 'the experiment manager');
@@ -406,11 +447,11 @@ async function managedCourses() {
 async function mapFloors() {
     await tap('地图', 'the campus map', 30);
     await find(opening.names[0], `the projected ${opening.names[0]} building label`, 30);
-    healthy('the map has real building labels');
-    capture('map-campus');
+    await healthy('the map has real building labels');
+    await capture('map-campus');
     await link(`/map/?place=${encodeURIComponent(opening.id)}&f=${floors[0]}`, 'unfold the configured opening building');
     await find(`${opening.names[0]} ${floors[0]} 层`, 'the selected building and its actual first floor', 30);
-    const width = Math.max(...screen().map(item => item.right));
+    const width = Math.max(...(await screen()).map(item => item.right));
     await tap(node => node.text === String(floors[1]) && node.x > width * .8, 'change the visible map floor');
     await find(`${opening.names[0]} ${floors[1]} 层`, 'the second floor replaces the first');
     await link(`/map/?place=${encodeURIComponent(destination.id)}`, 'open a real classroom in its floor model');
@@ -418,8 +459,8 @@ async function mapFloors() {
     await find(node => node.text.startsWith(`教1 ${destination.floor} 层`), 'the room belongs to its released building/floor');
     // This short number is the projected room label; the information sheet says 教1-101 instead.
     await find(destination.names[0], 'the selected room label is drawn over its floor', 30);
-    healthy('the building, floor and room scene');
-    capture('map-room');
+    await healthy('the building, floor and room scene');
+    await capture('map-room');
 }
 async function routeDetails() {
     const path = (from, to, mode = 'walk') => `/map/?from=${encodeURIComponent(from)}&nav=${encodeURIComponent(to)}${mode === 'bike' ? '&mode=bike' : ''}`;
@@ -429,7 +470,7 @@ async function routeDetails() {
         // With indoor doors in the graph the app walks the corridor; without them it names the shared building.
         const shared = await find(node => node.text === '同在教1' || node.text === '经教1', 'the same building is presented as indoor movement', 30);
         if (shared.text === '同在教1') {
-            if (screen().some(node => /^\d+(?:\.\d+)?\s*(?:米|公里)$/.test(node.text) || node.text === '开始导航')) throw new Error('indoor-only directions invented a road distance or trip');
+            if ((await screen()).some(node => /^\d+(?:\.\d+)?\s*(?:米|公里)$/.test(node.text) || node.text === '开始导航')) throw new Error('indoor-only directions invented a road distance or trip');
             await find(node => node.text.startsWith('目的地：') && node.text.includes(room), 'the requested room remains the destination');
         } else {
             await find(room, 'the indoor route ends at the requested room');
@@ -437,30 +478,30 @@ async function routeDetails() {
             const metres = parseFloat(length.text) * (length.text.endsWith('公里') ? 1000 : 1);
             if (!(metres > 0 && metres <= 300)) throw new Error(`an indoor route of ${length.text} left the building`);
         }
-        capture(`map-route-${name}`);
+        await capture(`map-route-${name}`);
     }
     await link(path('仙林/教1-101', '仙林/教1/2'), 'navigate to an actual floor entity');
     if ((await find(node => node.text === '同在教1' || node.text === '经教1', 'a floor shares the real building access')).text === '同在教1') {
         await tap('查看楼层', 'open the actual requested floor');
         await find('教1 2 层', 'the floor link opens floor 2 instead of a guessed free floor');
     }
-    capture('map-route-floor');
+    await capture('map-route-floor');
     await link(path('仙林/不存在的起点', '仙林/教1-101'), 'open an invalid explicit origin');
     await find('没有找到出发地。', 'an invalid explicit origin does not silently become GPS');
     await link(path('仙林/教1-101', '仙林/教2-101', 'bike'), 'open a cross-building cycling route');
     await find('先到教2入口', 'the measured road leg ends at the building entrance', 30);
-    if (screen().some(node => node.text === '避开楼梯')) throw new Error('a cycling link was changed back to walking');
+    if ((await screen()).some(node => node.text === '避开楼梯')) throw new Error('a cycling link was changed back to walking');
     await find(node => node.text.includes('进入教2后') && node.text.includes('教2-101'), 'the room position follows the entrance');
     await find(node => /^(?:不到 1|\d+(?:\.\d+)?) 分钟$/.test(node.text), 'a computed road travel time', 30);
     await find(node => /^\d+(?:\.\d+)?\s*(?:米|公里)$/.test(node.text) && parseFloat(node.text) > 0, 'a positive measured cross-building road distance');
     await find('开始导航', 'the route is ready to navigate');
-    healthy('a computed route with both endpoints, length and duration');
-    capture('map-route');
+    await healthy('a computed route with both endpoints, length and duration');
+    await capture('map-route');
     await tap('路线详情', 'the route maneuvers');
     await find('教1-101 → 教2-101', 'route details preserve both requested room endpoints');
     await find(node => /到达|沿|进入|离开|转|前行/.test(node.text) && node.text !== '教1-101 → 教2-101', 'real maneuver instructions');
-    healthy('the route detail instructions');
-    capture('map-route-details');
+    await healthy('the route detail instructions');
+    await capture('map-route-details');
     adb('shell', 'input', 'keyevent', '4');
     await tap('关闭路线规划', 'close the completed route preview');
 }
@@ -475,17 +516,17 @@ async function entryLinks() {
     }
     await link('/ai/', 'open the AI shared address');
     await find('问点什么', 'the AI address reaches the native composer');
-    capture('entry-ai');
+    await capture('entry-ai');
     await link('/knowledge/', 'open the knowledge shared address');
     await find('知识', 'the knowledge page');
     await find('课程目录', 'the native knowledge directory');
-    capture('entry-knowledge');
+    await capture('entry-knowledge');
     await link('/account/', 'open the account shared address');
     await find('登录 StuDev', 'the account link reaches native sign-in');
     await link('/login/', 'open the canonical native sign-in address');
     await find('登录 StuDev', 'the native sign-in address opens the account layer');
-    capture('entry-account');
-    healthy('shared addresses select their native screens and preserve site-only boundaries');
+    await capture('entry-account');
+    await healthy('shared addresses select their native screens and preserve site-only boundaries');
     await tap('返回', 'leave sign-in after entry acceptance');
 }
 async function unknownRoomDay() {
@@ -497,13 +538,13 @@ async function unknownRoomDay() {
     const building = start.id.slice(0, start.id.lastIndexOf('-'));
     await link(`/map/?place=${encodeURIComponent(building)}&f=1&t=${date}T12:00`, 'a building outside the released teaching dates');
     await find('暂无这一天的排课数据', 'missing building occupancy is explicitly unknown', 30);
-    if (screen().some(node => /间空闲|这一层此刻没有空教室/.test(node.text))) throw new Error('unknown building occupancy is presented as zero available rooms');
-    capture('map-unknown-day');
+    if ((await screen()).some(node => /间空闲|这一层此刻没有空教室/.test(node.text))) throw new Error('unknown building occupancy is presented as zero available rooms');
+    await capture('map-unknown-day');
     await link(`/map/?place=${encodeURIComponent(start.id)}&t=${date}T12:00`, 'a room outside the released teaching dates');
     await find('暂无这一天的排课数据', 'missing room occupancy is explicitly unknown', 30);
     await link(`/map/?place=${encodeURIComponent(opening.id)}&f=${floors[0]}`, 'return to the released current-day occupancy');
     await find(node => /\d+\s*\/\s*\d+ 间空闲/.test(node.text), 'known occupancy returns after the unknown date', 30);
-    healthy('unknown room-day data stays distinct from zero availability');
+    await healthy('unknown room-day data stays distinct from zero availability');
 }
 async function conversationWelcome() {
     await tap('AI', 'the AI board');
@@ -512,21 +553,21 @@ async function conversationWelcome() {
     await find('有什么可以帮你？', 'the empty conversation board');
     await find('问点什么', 'the AI composer');
     await find('免费额度', 'the configured provider selector');
-    const greeting = screen();
+    const greeting = (await screen());
     if (greeting.filter(node => node.text === 'AI').length !== 1) throw new Error('the blank conversation repeats the bottom navigation label');
-    capture('ai-welcome');
+    await capture('ai-welcome');
     await tap('找空教室', 'draft a real classroom question');
     await find(node => node.class === 'android.widget.EditText' && node.text === '今天下午哪里有空教室？', 'the suggestion is editable before sending');
     adb('shell', 'input', 'keyevent', '4');
-    healthy('the AI entry, without sending a prompt');
+    await healthy('the AI entry, without sending a prompt');
 }
 async function shareAcceptance() {
     await tap('未登录', 'open the first-level personal menu');
     await scrollFind('分享 StuDev', 'sharing is available in the first-level menu', 8, 1, .28);
     await scrollTap('帮助与关于', 'open about from the first-level menu');
     await find('在浏览器报告问题或提出建议', 'the feedback row describes its browser action');
-    if (screen().some(node => node.text === '分享 StuDev')) throw new Error('the Help page still contains the moved share action');
-    capture('help-back');
+    if ((await screen()).some(node => node.text === '分享 StuDev')) throw new Error('the Help page still contains the moved share action');
+    await capture('help-back');
     await tap('返回', 'return beside the Help page title');
     await scrollFind('分享 StuDev', 'the back arrow restores the personal menu', 8, 1, .28);
     adb('shell', 'input', 'keyevent', '4');
@@ -550,13 +591,13 @@ async function personalViews() {
     await find('帮助与关于', 'the update answer closes back to 我');
     await tap('帮助与关于', 'the about settings');
     await find('意见反馈', 'feedback in the about settings');
-    healthy('personal settings show the selected class, account and released version');
-    capture('personal-settings');
+    await healthy('personal settings show the selected class, account and released version');
+    await capture('personal-settings');
     adb('shell', 'input', 'keyevent', '4');
     await find('课表设置', 'back from about to the personal home');
     await scrollFind('在浏览器打开收集页面', 'collections have a visible browser entry');
     await scrollFind('在浏览器查看成员', 'members have a visible browser entry');
-    capture('collaboration-browser-entries');
+    await capture('collaboration-browser-entries');
     adb('shell', 'input', 'keyevent', '4');
     await find('课表', 'return from personal settings');
 }
@@ -594,7 +635,7 @@ async function aiTrace() {
     await tap('AI', 'open the saved real AI conversation');
     await tap('对话列表', 'open the searchable conversation drawer');
     await find('搜索对话', 'the drawer search');
-    capture('ai-history');
+    await capture('ai-history');
     await tap(messages[0].content, 'open the real recorded conversation from history');
     const summaryId = 'ai-steps:ai-replay-message-0';
     await scrollTap(node => node['resource-id'] === summaryId, 'expand the recorded AI calls', 15, -1);
@@ -606,12 +647,12 @@ async function aiTrace() {
     const expected = JSON.parse(read.function.arguments).id;
     await find(node => node['resource-id'] === 'ai-call-arguments' && node.text.includes(expected), 'raw AI call arguments');
     await find(node => node['resource-id'] === 'ai-call-result' && node.text.includes('TCP'), 'the actual TCP call result');
-    healthy('real AI call details render without sending another prompt');
-    capture('ai-call-details');
+    await healthy('real AI call details render without sending another prompt');
+    await capture('ai-call-details');
     adb('shell', 'input', 'keyevent', '4');
     await scrollTap(node => node['resource-id'] === summaryId, 'collapse the recorded AI calls', 15, -1);
     await scrollTap(node => node['resource-id'] === 'ai-resources:ai-replay-message-0', 'open the compact reference list', 18, 1);
-    capture('ai-references');
+    await capture('ai-references');
     alive('the saved AI call record remains inspectable and can be collapsed');
 }
 
@@ -643,7 +684,7 @@ if (conversations) {
     console.log(`Android room/building/road routing acceptance passed: ${evidence}`);
 } else if (personalOnly) {
     for (let layer = 0; layer < 2; layer++) {
-        const nodes = screen();
+        const nodes = (await screen());
         if (!nodes.some(node => node.text === '课表设置' || node.text === '检查更新')) break;
         adb('shell', 'input', 'keyevent', '4');
         await sleep(900);
@@ -679,7 +720,7 @@ adb('install', '-r', apk);
 adb('shell', 'am', 'force-stop', app);
 adb('shell', 'monkey', '-p', app, '-c', 'android.intent.category.LAUNCHER', '1');
 await sleep(2000);
-if (screen().some(node => node.text === '你在哪个班？')) throw new Error('reinstall lost the selected class');
+if ((await screen()).some(node => node.text === '你在哪个班？')) throw new Error('reinstall lost the selected class');
 await search101();
 alive('search after a cache-preserving signed reinstall');
 
@@ -693,20 +734,20 @@ await sleep(4000);
 await chooseClass();
 for (const [scale, name] of [['天', 'day'], ['周', 'week'], ['学期', 'term'], ['考试', 'exams'], ['任务', 'tasks']]) {
     await tap(scale, `the ${scale} view`);
-    capture(`timetable-${name}`);
+    await capture(`timetable-${name}`);
 }
 await tap('学期', 'open the academic year calendar');
 await tap(node => node.text.startsWith('第一学期'), 'open the published first term');
 await scrollTap(node => node.text.includes('算法与数据结构设计') || node.words.includes('算法与数据结构设计'), 'open the real practice course details');
 await find('课表没有固定时段', 'practice notes match the term');
 await find(node => node['content-desc'] === '陈兴国 的课表', 'the practice teacher links to a timetable');
-capture('practice-detail');
+await capture('practice-detail');
 adb('shell', 'input', 'keyevent', '4');
 await find(node => node.text.startsWith('第一学期'), 'return from practice details');
-capture('timetable-first-term');
+await capture('timetable-first-term');
 await tap(node => node.text.startsWith('第二学期'), 'open the published second term');
 await scrollFind(node => node.text.includes('暑假'), 'the second term has its published summer break');
-capture('timetable-second-term');
+await capture('timetable-second-term');
 await examHistory();
 await searchNavigation();
 await link('/search/?scope=community', 'open the community scope');
@@ -730,7 +771,7 @@ await sleep(150);
 startLink('/search/?q=102');
 await find(node => node.class === 'android.widget.EditText' && node.text === '102', 'the last query replaces the earlier query');
 await find('教1-102', 'the final query produces its own room result', 30);
-healthy('query replacement during a search');
+await healthy('query replacement during a search');
 await search101();
 await routeDetails();
 await knowledgeLinks();
@@ -738,13 +779,14 @@ await knowledgeFilters();
 await referenceGroups();
 await personalViews();
 await aiTrace();
-console.log(`Android smoke passed; map and settings evidence: ${evidence}`);
+console.log(`Android smoke passed in ${clock()} (${profile()}); map and settings evidence: ${evidence}`);
 }
 } catch (error) {
     if (serial) {
-        try { capture('failure'); } catch { /* Preserve the original failure if the app/device is already gone. */ }
+        try { await capture('failure'); } catch { /* Preserve the original failure if the app/device is already gone. */ }
     }
     throw error;
 } finally {
+    screenServer?.server.kill();
     if (startedEmulator && serial) adb('emu', 'kill');
 }
