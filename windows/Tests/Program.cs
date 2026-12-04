@@ -269,13 +269,13 @@ foreach (var test in golden["routing"]!.AsArray())
     Equal("route source access", Routing.AccessId(sourcePlace), test["sourceAccess"]);
     Equal("route target access", Routing.AccessId(targetPlace), test["targetAccess"]);
     Equal("route within building", Routing.SameBuilding(sourcePlace, targetPlace, byId), test["withinBuilding"]);
-    Equal("route indoor destination", Routing.Indoor(targetPlace), test["indoorDestination"]);
+    Equal("route indoor destination", Routing.InBuilding(targetPlace, byId), test["indoorDestination"]);
     Equal("route building", Routing.Name(Routing.Access(targetPlace, byId), byId), test["building"]);
     Equal("route origin floor", Routing.Floor(sourcePlace), test["fromFloor"]);
     Equal("route destination floor", Routing.Floor(targetPlace), test["toFloor"]);
     Equal("route position", Routing.Location(targetPlace, byId), test["location"]);
     Equal("route origin position", Routing.Location(sourcePlace, byId), test["fromLocation"]);
-    Equal("route indoor continuation", Routing.Indoor(targetPlace) ? Routing.Inside(targetPlace, byId) : null, test["continuation"]);
+    Equal("route indoor continuation", Routing.InBuilding(targetPlace, byId) ? Routing.Inside(targetPlace, byId) : null, test["continuation"]);
 }
 foreach (var test in golden["finding"]!["queries"]!.AsArray()) Equal("place query", Find.Places(places, (string)test!["query"]!).Select(p => p.Id), test["found"]);
 foreach (var test in golden["finding"]!["meant"]!.AsArray())

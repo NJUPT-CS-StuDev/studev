@@ -851,8 +851,9 @@ public sealed partial class MapScreen : Screen
             else
             {
                 Title(route is not null ? $"{(mode == "walk" ? "步行" : "骑行")} {Routing.Duration((double)route["duration_s"]!)} · {Metres((double)route["distance_m"]!)}" : name);
-                Meta(Routing.Access(destination, space.ById).Kind == "building" ? $"路线终点为{Routing.Name(Routing.Access(destination, space.ById), space.ById)}入口" : $"到 {name}");
-                if (Routing.Indoor(destination)) Meta(Routing.Inside(destination, space.ById));
+                var entry = Routing.EntersOnFoot(destination, route, space.ById);
+                Meta(entry || destination.Kind == "building" ? $"路线终点为{Routing.Name(Routing.Building(destination, space.ById), space.ById)}入口" : $"到 {name}");
+                if (entry) Meta(Routing.Inside(destination, space.ById));
             }
             // Where from: one's position, or a place typed and picked, found as every place is found (Find.Places).
             var fromName = origin is not null && space.ById.GetValueOrDefault(origin) is { } start ? Routing.Name(start, space.ById) : null;
@@ -893,7 +894,7 @@ public sealed partial class MapScreen : Screen
                 }
                 body.Children.Add(steps);
             }
-            if (Routing.Indoor(destination)) Buttons(("查看楼层", () => { navId = null; routes = []; placeId = destination.Id; floor = Routing.Floor(destination) is { } level && int.TryParse(level, out var number) ? number : null; _ = Scene(); Draw(); }, true));
+            if (Routing.InBuilding(destination, space.ById)) Buttons(("查看楼层", () => { navId = null; routes = []; placeId = destination.Id; floor = Routing.Floor(destination) is { } level && int.TryParse(level, out var number) ? number : null; _ = Scene(); Draw(); }, true));
             Buttons(("结束导航", () => { navId = null; routes = []; _ = Routes(); Draw(); }, false));
         }
         else if (picked is not null && building is not null)

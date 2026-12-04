@@ -13,7 +13,7 @@ import { textKey } from './texts';
 import { searchClient } from './search';
 import { loadCurriculum, loadKnowledge } from './knowledge';
 import { campusConfig } from '../../../campus.config';
-import { placeFloor, routeContext } from './routes';
+import { entersOnFoot, placeFloor, routeContext } from './routes';
 
 /** Where a search looks, by the name a person gives it: the same channels as the search page. */
 const CHANNELS = campusConfig.search.channels as readonly { label: string; sources?: readonly string[]; excluded?: readonly string[] }[];
@@ -91,9 +91,10 @@ export class CampusTools {
         const result = router.route({ origin: from.routing, destination: to.routing, mode, avoid_steps: false, max_snap_distance_m: 100, alternatives: 1 });
         const route = result.routes[0];
         if (!route) throw new Error(`地图里没有从${this.nameOf(from)}到${this.nameOf(to)}的路。`);
-        return { ...identity, ...(context.access.kind === 'building' ? { scope: 'to-entrance', arrival: context.arrival, ...(context.floor ? { floor: context.floor } : {}) } : {}),
+        const entry = entersOnFoot(context, route), arrival = entry ? context.entrance! : context.arrival;
+        return { ...identity, ...(entry || context.access.kind === 'building' ? { scope: 'to-entrance', arrival, ...(context.floor ? { floor: context.floor } : {}) } : {}),
             distance_m: Math.round(route.distance_m), duration_s: Math.round(route.duration_s),
-            steps: [...route.maneuvers.map(step => step.type === 'arrive' && context.access.kind === 'building' ? `到达${context.arrival}` : step.instruction), ...(context.continuation ? [context.continuation] : [])] };
+            steps: [...route.maneuvers.map(step => step.type === 'arrive' && (entry || context.access.kind === 'building') ? `到达${arrival}` : step.instruction), ...(entry ? [context.continuation!] : [])] };
     }
     dispose() { void this.router?.then(router => router.free(), () => {}); }
 }

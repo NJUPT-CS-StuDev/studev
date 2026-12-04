@@ -60578,14 +60578,14 @@
    "sourceAccess": "仙林/教1-102",
    "targetAccess": "仙林/教1-101",
    "withinBuilding": false,
-   "indoorDestination": false,
+   "indoorDestination": true,
    "building": "教1-101",
    "fromFloor": "1",
    "toFloor": "1",
    "arrival": "教1-101",
    "fromLocation": "1 层 · 教1-102",
    "location": "1 层 · 教1-101",
-   "continuation": null
+   "continuation": "进入教1后，前往1 层 · 教1-101"
   },
   {
    "from": "仙林/教1-101",
@@ -60593,14 +60593,14 @@
    "sourceAccess": "仙林/教1-101",
    "targetAccess": "仙林/教1-201",
    "withinBuilding": false,
-   "indoorDestination": false,
+   "indoorDestination": true,
    "building": "教1-201",
    "fromFloor": "1",
    "toFloor": "2",
    "arrival": "教1-201",
    "fromLocation": "1 层 · 教1-101",
    "location": "2 层 · 教1-201",
-   "continuation": null
+   "continuation": "进入教1后，前往2 层 · 教1-201"
   },
   {
    "from": "仙林/教1-101",
@@ -60608,14 +60608,14 @@
    "sourceAccess": "仙林/教1-101",
    "targetAccess": "仙林/教2-101",
    "withinBuilding": false,
-   "indoorDestination": false,
+   "indoorDestination": true,
    "building": "教2-101",
    "fromFloor": "1",
    "toFloor": "1",
    "arrival": "教2-101",
    "fromLocation": "1 层 · 教1-101",
    "location": "1 层 · 教2-101",
-   "continuation": null
+   "continuation": "进入教2后，前往1 层 · 教2-101"
   },
   {
    "from": "仙林/教1-101",
@@ -60638,14 +60638,14 @@
    "sourceAccess": "仙林/教1",
    "targetAccess": "仙林/教1-201",
    "withinBuilding": false,
-   "indoorDestination": false,
+   "indoorDestination": true,
    "building": "教1-201",
    "fromFloor": "2",
    "toFloor": "2",
    "arrival": "教1-201",
    "fromLocation": "教1 2 层",
    "location": "2 层 · 教1-201",
-   "continuation": null
+   "continuation": "进入教1后，前往2 层 · 教1-201"
   }
  ],
  "steps": [
