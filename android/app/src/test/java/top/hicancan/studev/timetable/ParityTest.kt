@@ -512,17 +512,15 @@ class ParityTest {
             val from = byId.getValue(test.getValue("from").jsonPrimitive.content); val to = byId.getValue(test.getValue("to").jsonPrimitive.content)
             assertEquals(test.getValue("sourceAccess").jsonPrimitive.content, routing.accessId(from))
             assertEquals(test.getValue("targetAccess").jsonPrimitive.content, routing.accessId(to))
-            assertEquals(test.getValue("withinBuilding").jsonPrimitive.boolean, routing.sameAccess(from, to))
+            assertEquals(test.getValue("withinBuilding").jsonPrimitive.boolean, routing.sameBuilding(from, to, byId))
             assertEquals(test.getValue("indoorDestination").jsonPrimitive.boolean, routing.indoor(to))
             assertEquals(test.getValue("building").jsonPrimitive.content, routing.name(routing.access(to, byId), byId))
             assertEquals(test["fromFloor"]?.jsonPrimitive?.contentOrNull, routing.floor(from))
             assertEquals(test["toFloor"]?.jsonPrimitive?.contentOrNull, routing.floor(to))
             assertEquals(test.getValue("location").jsonPrimitive.content, routing.location(to, byId))
             assertEquals(test.getValue("fromLocation").jsonPrimitive.content, routing.location(from, byId))
-            assertEquals(test.getValue("continuation").jsonPrimitive.content, routing.inside(to, byId))
+            assertEquals(test["continuation"]?.jsonPrimitive?.contentOrNull, if (routing.indoor(to)) routing.inside(to, byId) else null)
         }
-        val room = byId.values.first { it.kind == "room" }
-        assertTrue(routing.sameAccess(room, room))
     }
     @Test fun stepsAreSaidTheSame() {
         golden.getValue("steps").jsonArray.forEach { item -> val case = item.jsonObject

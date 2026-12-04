@@ -20,6 +20,7 @@ export function labelRule(place: Place, byId: ReadonlyMap<string, Place>, teachi
     const parent = place.parent ? byId.get(place.parent) : undefined;
     const off = !parent;
     let minZoom = PLACE[tier - 1]! + (off ? OFF_CAMPUS : 0);
-    if (parent?.kind === 'building') minZoom = Math.max(minZoom, INSIDE);
+    for (let at = parent; at; at = at.parent ? byId.get(at.parent) : undefined)
+        if (at.kind === 'building') { minZoom = Math.max(minZoom, INSIDE); break; }
     return { minZoom: Math.round(minZoom * 10) / 10, priority: tier + 1 + (off ? 1 : 0) };
 }

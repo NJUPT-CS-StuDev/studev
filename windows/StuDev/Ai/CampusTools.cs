@@ -145,9 +145,9 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
                 var from = Find.Meant(s.Places, s.ById, Text("from")); var to = Find.Meant(s.Places, s.ById, Text("to"));
                 var mode = (string?)args["mode"] ?? "walk";
                 var url = $"/map/?from={Uri.EscapeDataString(from.Id)}&nav={Uri.EscapeDataString(to.Id)}" + (mode == "bike" ? "&mode=bike" : "");
-                if (Map.Routing.SameAccess(from, to))
+                if (from.Id == to.Id || Map.Routing.SameBuilding(from, to, s.ById))
                 {
-                    var within = new JsonObject { ["from"] = NameOf(from), ["to"] = NameOf(to), ["scope"] = "within-building", ["building"] = Map.Routing.Name(Map.Routing.Access(to, s.ById), s.ById), ["steps"] = new JsonArray(Map.Routing.Location(from, s.ById), Map.Routing.Location(to, s.ById)), ["url"] = url };
+                    var within = new JsonObject { ["from"] = NameOf(from), ["to"] = NameOf(to), ["scope"] = "within-building", ["building"] = Map.Routing.Name(Map.Routing.Building(to, s.ById), s.ById), ["steps"] = new JsonArray(Map.Routing.Location(from, s.ById), Map.Routing.Location(to, s.ById)), ["url"] = url };
                     if (Map.Routing.Floor(from) is { } fromFloor) within["from_floor"] = fromFloor;
                     if (Map.Routing.Floor(to) is { } toFloor) within["to_floor"] = toFloor;
                     return within;

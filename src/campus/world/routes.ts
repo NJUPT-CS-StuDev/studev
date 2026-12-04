@@ -13,6 +13,13 @@ export function routingPlace(place: Place, byId: ReadonlyMap<string, Place>): Pl
     return access;
 }
 
+/** The building a place lies in; a room may route to its own door yet still belongs to one. */
+export function buildingOf(place: Place, byId: ReadonlyMap<string, Place>): Place {
+    for (let at: Place | undefined = place; at; at = at.parent ? byId.get(at.parent) : undefined)
+        if (at.kind === 'building') return at;
+    return routingPlace(place, byId);
+}
+
 export function routeLocation(place: Place, byId: ReadonlyMap<string, Place>): string {
     const floor = placeFloor(place);
     return place.kind === 'floor' && floor ? `${routeName(routingPlace(place, byId), byId)} ${floor} 层`
@@ -21,7 +28,7 @@ export function routeLocation(place: Place, byId: ReadonlyMap<string, Place>): s
 
 export function routeContext(from: Place | undefined, to: Place, byId: ReadonlyMap<string, Place>) {
     const access = routingPlace(to, byId), floor = placeFloor(to);
-    const withinBuilding = access.kind === 'building' && from !== undefined && routingPlace(from, byId).id === access.id;
+    const withinBuilding = access.kind === 'building' && from !== undefined && buildingOf(from, byId).id === access.id;
     const indoorDestination = access.kind === 'building' && access.id !== to.id;
     const building = routeName(access, byId), location = routeLocation(to, byId);
     return { access, withinBuilding, indoorDestination, building, floor, location,

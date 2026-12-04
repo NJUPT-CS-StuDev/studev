@@ -27,7 +27,7 @@ object Labels {
         val parent = place.parent?.let(byId::get)
         val off = parent == null
         var minZoom = PLACE[tier - 1] + if (off) OFF_CAMPUS else 0.0
-        if (parent?.kind == "building") minZoom = max(minZoom, INSIDE)
+        if (generateSequence(parent) { it.parent?.let(byId::get) }.any { it.kind == "building" }) minZoom = max(minZoom, INSIDE)
         return Rule((minZoom * 10).roundToInt() / 10.0, tier + 1 + if (off) 1 else 0)
     }
 }

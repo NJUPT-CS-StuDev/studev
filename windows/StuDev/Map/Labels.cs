@@ -10,7 +10,8 @@ public static class LabelRules
         if (place.Kind != "place" || place.Category == "停车场") return null;
         var parent = place.Parent is { } id ? byId.GetValueOrDefault(id) : null; var off = parent is null;
         var zoom = new[] { 15.6, 16.4, 17.0 }[tier - 1] + (off ? .4 : 0);
-        if (parent?.Kind == "building") zoom = Math.Max(zoom, 17.4);
+        for (var at = parent; at is not null; at = at.Parent is { } up ? byId.GetValueOrDefault(up) : null)
+            if (at.Kind == "building") { zoom = Math.Max(zoom, 17.4); break; }
         return new(Math.Round(zoom, 1), tier + 1 + (off ? 1 : 0));
     }
 }
