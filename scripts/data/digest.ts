@@ -134,7 +134,7 @@ async function extractArchive(archive: string, destination: string) {
 }
 
 async function verifyMap(rootDir: string): Promise<{ dir: string; layers: string; version: string; manifest: MapManifest; twin: TwinSource }> {
-    const base = existsSync(join(rootDir, 'manifest.json')) ? rootDir : join(rootDir, 'release');
+    const base = rootDir;
     const manifest = await read<MapManifest>(join(base, 'manifest.json'));
     if (!manifest.map_version?.match(/^map-v\d+\.\d+\.\d+$/)) {
         throw new Error('map manifest has no immutable map_version');
@@ -151,19 +151,14 @@ async function verifyMap(rootDir: string): Promise<{ dir: string; layers: string
         const bytes = await readFile(file);
         if (bytes.length !== expected.bytes || sha256(bytes) !== expected.sha256) throw new Error(`map manifest checksum mismatch: ${label}`);
     }
-    // Upstream archives can retain historical attachments. Only inputs actually
-    // consumed by v5 are opened; the author floors go into model.json.
+    // All artifact receipts use their path relative to this release root.
     for (const name of ['entities.json', 'network.json', 'indoor.json']) {
         const file = `space/${CAMPUS_MAP_ID}/${name}`;
-        await verify(join(base, file), manifest.artifacts?.[file] ?? manifest.artifacts?.[name], name);
+        await verify(join(base, file), manifest.artifacts?.[file], name);
     }
-    const layerCandidates = [
-        join(base, 'map', 'layers'),
-        join(base, '..', 'map', 'layers'),
-        join(base, '..', '..', 'map', 'layers'),
-        join(rootDir, 'map', 'layers'),
-    ];
-    const layersRoot = layerCandidates.find(path => existsSync(path)) ?? layerCandidates[0]!;
+    const paths = new Set(['entities.json', 'network.json', 'indoor.json', 'twin/manifest.json', 'twin/twin.pack'].map(name => `space/${CAMPUS_MAP_ID}/${name}`));
+    for (const path of Object.keys(manifest.artifacts)) if (!paths.has(path)) throw new Error(`unexpected v5 map artifact: ${path}`);
+    const layersRoot = join(base, 'map', 'layers');
     if (!manifest.layers || !Object.keys(manifest.layers).length) throw new Error('map manifest has no layers');
     for (const [name, expected] of Object.entries(manifest.layers)) {
         await verify(join(layersRoot, safeRelative(name)), expected, name);
@@ -188,7 +183,7 @@ async function verifyMap(rootDir: string): Promise<{ dir: string; layers: string
 }
 
 export async function locateMap() {
-    const local = process.env.MAP_DIR?.trim() || process.env.MAP_INPUT?.trim();
+    const local = process.env.MAP_DIR?.trim();
     if (local) {
         const path = local.replace(/^file:\/\//, '');
         if (path.toLowerCase().endsWith('.tar.gz')) {
@@ -227,7 +222,9 @@ export async function locateMap() {
         await extractArchive(archive, versionDir);
         await rm(archive, { force: true });
     }
-    return verifyMap(versionDir);
+    const verified = await verifyMap(versionDir);
+    if (verified.version !== latest.tag_name || (requested && verified.version !== requested)) throw new Error('map archive version disagrees with the requested release');
+    return verified;
 }
 
 /** The knowledge: KNOWLEDGE_DIR (a built njupt-knowledge, for development) or the latest knowledge release. */

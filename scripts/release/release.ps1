@@ -3,11 +3,12 @@
 param(
     [string]$Notes = '',
     [string[]]$GradleArgs = @(),
-    [switch]$Conversations
+    [switch]$Conversations,
+    [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 
-function Wait-PublishedApp([string]$Origin, [string]$Version, [int]$VersionCode) {
+function Wait-PublishedApp([string]$Origin, [string]$CampusOrigin, [string]$Version, [int]$VersionCode) {
     $deadline = [DateTime]::UtcNow.AddMinutes(15)
     $originUrl = $Origin.TrimEnd('/')
     $http = [System.Net.Http.HttpClient]::new()
@@ -42,10 +43,12 @@ function Wait-PublishedApp([string]$Origin, [string]$Version, [int]$VersionCode)
             if ($publishedVersion -ceq $Version -and [int]$runtime.android.versionCode -eq $VersionCode) {
                 try {
                     $entry = [Uri]$runtime.campus_entry
-                    if ($entry.Scheme -ne 'https') { throw 'invalid campus entry' }
+                    $expected = [Uri]::new([Uri]$CampusOrigin, '/campus-release-v5.json')
+                    if ($entry.AbsoluteUri -cne $expected.AbsoluteUri) { throw 'the public application has not switched to its v5 data entry' }
                     $snapshot = Read-Status $entry.AbsoluteUri
                     if ($snapshot.Status -eq 200) {
                         $current = $snapshot.Content | ConvertFrom-Json
+                        if ($current.version -notlike 'v5-*' -or $current.formats.wayfind -cne 'wayfind-graph/2' -or $current.formats.twin -cne 'njupt-twin/2') { throw 'the public v5 data contract is not ready' }
                         $roomsUrl = [Uri]::new($entry, "$($current.base.TrimEnd('/'))/rooms/index.json")
                         $roomsStatus = (Read-Status $roomsUrl.AbsoluteUri).Status
                         $knowledgeUrl = [Uri]::new($entry, "$($current.knowledge_base.TrimEnd('/'))/knowledge.json")
@@ -147,6 +150,12 @@ $fullPortable = Join-Path $tempRoot "studev-$versionName-windows.zip"
 Copy-Item $portable $fullPortable
 $fullUpdate = Join-Path $velopack "top.hicancan.studev-$versionName-full.nupkg"
 if (-not (Test-Path -LiteralPath $fullUpdate)) { throw 'Windows full update package is missing' }
+# Dry runs execute the same signed builds, smoke tests and packaging, stopping
+# before distribution credentials, R2 writes, GitHub changes or update-feed publication.
+if ($DryRun) {
+    Write-Output "Dry run complete for ${versionName}: verified APK, portable ZIP and full update package in $tempRoot. Nothing was uploaded or published."
+    return
+}
 $env:R2_DOWNLOAD_ENDPOINT = "https://$(Get-Secret local.cloudflare.account_id).r2.cloudflarestorage.com"
 $env:R2_DOWNLOAD_BUCKET = 'studev-download'
 $env:R2_DOWNLOAD_ACCESS_KEY = Get-Secret local.cloudflare.r2_access_key
@@ -171,7 +180,7 @@ if ($LASTEXITCODE -ne 0) { throw "GitHub release asset upload failed" }
 & gh release edit $tag --repo $repoName --draft=false --latest
 if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }
 try {
-    Wait-PublishedApp $product.origin $versionName $versionCode
+    Wait-PublishedApp $product.origin $product.campusOrigin $versionName $versionCode
     & node (Join-Path $repo 'scripts/release/put.mjs') (Join-Path $velopack 'releases.win.json') 'windows/releases.win.json'
     if ($LASTEXITCODE -ne 0) { throw 'Windows feed upload failed' }
     & node (Join-Path $PSScriptRoot 'prune.mjs') --apply

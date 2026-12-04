@@ -12,7 +12,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7f52ff?style=flat-square&logo=kotlin&logoColor=white)](https://developer.android.com/compose)
 [![Rust Wasm](https://img.shields.io/badge/Rust-WebAssembly_%26_JNI-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![MapLibre](https://img.shields.io/badge/3D_GIS-MapLibre_GL_%26_PMTiles-396cb2?style=flat-square)](https://maplibre.org/)
+[![Twinview](https://img.shields.io/badge/3D-Twinview-396cb2?style=flat-square)](https://github.com/hicancan/twinview)
 [![Development](https://img.shields.io/badge/History-11_Months_%7C_1%2C150%2B_Commits-10b981?style=flat-square&logo=git&logoColor=white)](https://github.com/NJUPT-CS-StuDev/studev)
 [![Tests](https://img.shields.io/badge/Verification-177_Tests_%7C_36_Golden_Vectors-0d9488?style=flat-square)](#development--verification)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-f59e0b?style=flat-square)](./LICENSE)
@@ -115,7 +115,7 @@ Driven by [`wasm-search`](https://github.com/hicancan/wasm-search), a custom Rus
 flowchart TB
     subgraph Contract["Standardized Spatial-Temporal & Knowledge Contracts"]
         FACTS["Academic & Room Facts<br/>(Terms / Meetings / Exams / Rooms)"]
-        SPACE["3D GIS & Indoor Graph<br/>(PMTiles / Blender 3D Models / Wayfind Graph)"]
+        SPACE["3D GIS & Indoor Graph<br/>(Twinview scene pack / floor plans / Wayfind graph)"]
         INDEX["Content-Addressed Search Shards<br/>(wasm-search Binary Bundles)"]
     end
 
@@ -126,7 +126,7 @@ flowchart TB
     end
 
     subgraph Surfaces["Dual Native Surfaces"]
-        WEB["Web Client<br/>Astro 7 + React 19 Islands + MapLibre GL"]
+        WEB["Web Client<br/>Astro 7 + React 19 Islands + Twinview"]
         ANDROID["Native Android Client<br/>Kotlin + Jetpack Compose + Rust JNI + Home Widget"]
     end
 
@@ -141,7 +141,7 @@ flowchart TB
 | :--- | :--- | :--- |
 | **Web Surface** | Astro 7 · React 19 Islands · TypeScript 6 · Tailwind CSS 4 | Zero-JS static editorial pages, `< 40 KB` initial shell script budget, on-demand interactive islands, offline-capable PWA |
 | **Android Surface** | Kotlin · Jetpack Compose · Material 3 · Glance Widget | 100% native declarative UI, home-screen next-lesson widget, incremental sync with Android `CalendarContract` |
-| **3D GIS & Map** | MapLibre GL · PMTiles · Blender 3D · QGIS | 129 3D campus buildings, 564 indoor room geometries, real-time floor cutaway coloring tied to the timeline |
+| **3D GIS & Map** | Twinview · Wayfind · Blender · QGIS | 117 detailed Xianlin buildings, indoor floors and rooms, timeline-linked cutaway coloring |
 | **On-Device Compute** | Rust · WebAssembly · Android NDK (CMake / JNI) | [`wasm-search`](https://github.com/hicancan/wasm-search) client-side BM25 search & [`wayfind`](https://github.com/hicancan/wayfind) offline pedestrian routing |
 | **Identity & Forms** | Edge Functions · KV / Blob · `@noble/hashes` (`scrypt`) | Optimistic concurrency control (OCC), single-use refresh token rotation, TOTP 2FA, campus NAT-aware rate limiting |
 | **Publishing Pipeline** | docstream · Shiki · `subset-font` | Articles drawn as HTML at build time by docstream, the kernel the AI answers, the knowledge board and the blog share: formulas and Mermaid diagrams as SVG in the colour of the text, per-page glyph extraction into lightweight WOFF2 subsets |
@@ -164,15 +164,15 @@ studev/
 ├── src/
 │   ├── campus/            # Campus spatial-temporal core (Timetable, Map, Search, Me panel)
 │   │   ├── timetable/     # Day / Week / Term views, 12-tone color allocator & ICS export
-│   │   ├── map/           # MapLibre 3D building/floor cutaways, free-room timeline & routing
+│   │   ├── map/           # Twinview 3D building/floor cutaways, free-room timeline & routing
 │   │   ├── search/        # Wasm full-text search client & multi-facet filters
 │   │   └── world/         # Domain contracts (facts.ts), timeline engine & 36 golden vectors (parity/)
 │   ├── platform/          # Identity auth (scrypt / TOTP), form engine & 83 security tests
 │   ├── site/              # Static publishing layout, dual-theme Mermaid, per-page font subsetting
 │   ├── content/           # Markdown collections for Study, Develop, Life, History & About
 │   └── pages/             # Astro routes (including /terms/ and /privacy/)
-├── android/               # Native Android app (Kotlin, Compose, MapLibre Native, Rust JNI, Widget)
-├── design/                # Shared design tokens (tokens.json -> CSS & Kotlin) & map generators
+├── android/               # Native Android app (Kotlin, Compose, Twinview, Rust JNI, Widget)
+├── design/                # Shared design tokens (tokens.json -> CSS & Kotlin)
 ├── campus.config.ts       # Search synonyms, notice categories & study room type rules
 └── product.json           # Site metadata, campus coordinates, filings & client versions
 ```
