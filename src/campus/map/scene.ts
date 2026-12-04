@@ -210,17 +210,6 @@ export class CampusScene {
         this.map.input.push({ type: 'key', key, pressed: true });
         this.map.input.push({ type: 'key', key, pressed: false });
     }
-    /** Walk the chosen route at eye height, the route line ahead. */
-    followRoute(path: RoutePoint[]) {
-        const start = path[0]?.position, ahead = path[Math.min(path.length - 1, 3)]?.position;
-        if (!start || !ahead) return;
-        const k = Math.cos(start[1] * Math.PI / 180);
-        const bearing = Math.atan2((ahead[0] - start[0]) * k, ahead[1] - start[1]) * 180 / Math.PI;
-        void this.walkHere([start[0], start[1]], bearing).then(() => {
-            // The walk begins once the body stands at the start, not while the camera is still coming down.
-            const off = this.map.on('moveend', () => { off(); this.map.follow(path, { day: tokens.scene.route.day, night: tokens.scene.route.night }); });
-        });
-    }
     resize() { if (this.ready && !this.destroyed) this.map.resize(); }
     destroy() {
         this.destroyed = true;
