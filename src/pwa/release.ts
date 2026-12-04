@@ -28,8 +28,13 @@ export async function offlineRelease() {
     const texts = await files(join(publicRoot, local(snapshot.texts_base)), snapshot.texts_base);
     const searchBase = snapshot.search_stable_base ? await files(join(publicRoot, local(snapshot.search_stable_base)), snapshot.search_stable_base) : [];
     const all = [...data, ...map, ...knowledge, ...search, ...searchBase, ...texts];
+    // The map opens only once these campus facts load too, so "ready offline" must include them.
+    const mapNeeds = ['hours.json', 'calendar.json', 'rooms/index.json', `teaching/${snapshot.teaching}/term.json`, `teaching/${snapshot.teaching}/periods.json`]
+        .map(name => `${snapshot.base}/${name}`);
+    const missing = mapNeeds.filter(path => !data.some(file => file.path === path));
+    if (missing.length) throw new Error(`the offline map core is missing ${missing.join(', ')}`);
     const bundled = {
-        ...snapshot, core: map.map(file => file.path), all: all.map(file => file.path),
+        ...snapshot, core: [...map.map(file => file.path), ...mapNeeds], all: all.map(file => file.path),
         bytes: all.reduce((sum, file) => sum + file.bytes, 0),
     };
     v5ResourcePaths(bundled);
