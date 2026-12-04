@@ -1,5 +1,5 @@
 # One release of StuDev: the Android APK and the Windows app, both of the version in product.json, put on the download
-# store and on a GitHub release. Pushing main deploys the site that links to them.
+# store and on a GitHub release. Pushing main deploys the site that links to them. Stage times are printed as [release h:mm:ss].
 param(
     [string]$Notes = '',
     [string[]]$GradleArgs = @(),
@@ -7,6 +7,8 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+function Mark([string]$Stage) { Write-Output ("[release {0:hh\:mm\:ss}] {1}" -f $clock.Elapsed, $Stage) }
 
 function Wait-PublishedApp([string]$Origin, [string]$CampusOrigin, [string]$Version, [int]$VersionCode) {
     $deadline = [DateTime]::UtcNow.AddMinutes(15)
@@ -78,8 +80,8 @@ $tag = "v$versionName"
 $repoName = $product.repository
 $existingRelease = & gh release view $tag --repo $repoName --json isDraft 2>&1
 $hasDraft = $LASTEXITCODE -eq 0
-if ($hasDraft -and -not ($existingRelease | ConvertFrom-Json).isDraft) { throw "$tag is already published; increment the Android version before releasing" }
-if (!$hasDraft -and ($existingRelease | Out-String) -notmatch 'release not found') { throw "Could not check whether $tag is already published" }
+if (!$DryRun -and $hasDraft -and -not ($existingRelease | ConvertFrom-Json).isDraft) { throw "$tag is already published; increment the Android version before releasing" }
+if (!$DryRun -and !$hasDraft -and ($existingRelease | Out-String) -notmatch 'release not found') { throw "Could not check whether $tag is already published" }
 Push-Location $repo
 try { & npm run data:pull; if ($LASTEXITCODE -ne 0) { throw 'reading the published campus snapshot failed' } } finally { Pop-Location }
 $android = Join-Path $repo 'android'
@@ -89,8 +91,14 @@ Import-Module $privateModule
 $tempBase = 'D:\Temp\codex\studev-release'
 $tempRoot = Join-Path $tempBase ([guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+# The two native builds share no input, so the Windows one runs beside the Android build and its emulator smoke test.
+$windowsLog = Join-Path $tempRoot 'windows-build.log'
+$windowsArgs = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'build-windows.ps1'), '-OutputDir', $tempRoot) + @(if ($Conversations) { '-Conversations' })
+$windowsBuild = Start-Process pwsh -ArgumentList $windowsArgs -NoNewWindow -PassThru -RedirectStandardOutput $windowsLog -RedirectStandardError "$windowsLog.err"
+Mark "Windows build started (log $windowsLog)"
 & (Join-Path $PSScriptRoot 'build-android.ps1') -OutputDir $tempRoot -GradleArgs $GradleArgs
 if ($LASTEXITCODE -ne 0) { throw 'signed Android build failed' }
+Mark 'Android signed build done'
 $apk = Join-Path $android 'app\build\outputs\apk\release\app-release.apk'
 if (-not (Test-Path $apk)) { throw 'release APK is missing' }
 $aapt = Join-Path $env:ANDROID_HOME 'build-tools/36.1.0/aapt.exe'
@@ -117,47 +125,34 @@ if (-not $sha1.StartsWith('C1:02:6E:54')) { throw "unexpected release certificat
 $androidScope = @(if ($Conversations) { '--conversations' })
 & node (Join-Path $repo 'scripts/smoke/android.mjs') $apk @androidScope
 if ($LASTEXITCODE -ne 0) { throw 'Android smoke test failed' }
+Mark 'Android smoke test passed'
 
 $fullApk = Join-Path $tempRoot "studev-$versionName.apk"
 Copy-Item $apk $fullApk
 
-# The Windows app: the kernels from their pinned tags, the parity checks, a NativeAOT build, and a Velopack release whose
-# portable zip, packages and feed go to windows/ on Cloudflare R2 (public at dl.hicancan.top, no egress fee).
-$env:DOTNET_ROOT = 'D:\Dev\dotnet'
-$env:Path = "D:\Dev\dotnet;$env:USERPROFILE\.dotnet\tools;$env:Path"
-$windows = Join-Path $repo 'windows'
-& pwsh -NoProfile -File (Join-Path $windows 'kernels.ps1')
-if ($LASTEXITCODE -ne 0) { throw 'Windows kernels failed' }
-& dotnet run --project (Join-Path $windows 'Tests') -c Release
-if ($LASTEXITCODE -ne 0) { throw 'Windows parity checks failed' }
-$publish = Join-Path $tempRoot 'windows-publish'
-& dotnet publish (Join-Path $windows 'StuDev') -c Release -r win-x64 -p:DebugType=none -p:Version=$versionName -o $publish
-if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
-# The Windows app as it ships, used in a home of its own before it is packaged: the same, and a desktop widget opened.
-$windowsScope = @(if ($Conversations) { '-Conversations' })
-& pwsh -NoProfile -File (Join-Path $repo 'scripts/smoke/windows.ps1') -Exe (Join-Path $publish 'StuDev.exe') @windowsScope
-if ($LASTEXITCODE -ne 0) { throw 'Windows smoke test failed' }
-$velopack = Join-Path $tempRoot 'windows-releases'
-New-Item -ItemType Directory -Path $velopack -Force | Out-Null
+$windowsBuild.WaitForExit()
+Get-Content -LiteralPath $windowsLog -Tail 40
+if ($windowsBuild.ExitCode -ne 0) { Get-Content -LiteralPath "$windowsLog.err" -Tail 40; throw "Windows build failed ($($windowsBuild.ExitCode)); see $windowsLog" }
+Mark 'Windows build, parity, smoke test and package done'
 $feed = "$($product.downloadOrigin)/windows"
-# Each Windows release provides one full package, usable directly by every installed version.
-& vpk pack --runtime win-x64 --packId top.hicancan.studev --packVersion $versionName --packDir $publish --mainExe StuDev.exe --packTitle StuDev --packAuthors 'NJUPT StuDev' --delta None `
-    --icon (Join-Path $windows 'StuDev\Assets\StuDev.ico') --shortcuts 'Desktop,StartMenuRoot' --outputDir $velopack
-if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
-$portable = Join-Path $velopack 'top.hicancan.studev-win-Portable.zip'
-if (-not (Test-Path -LiteralPath $portable)) { throw "Windows portable zip is missing: $portable" }
-# Both native builds passed. Verify public downloads before GitHub publication
-# lets the site advertise the release. The updater feed still waits for the site.
+$velopack = Join-Path $tempRoot 'windows-releases'
 $fullPortable = Join-Path $tempRoot "studev-$versionName-windows.zip"
-Copy-Item $portable $fullPortable
 $fullUpdate = Join-Path $velopack "top.hicancan.studev-$versionName-full.nupkg"
-if (-not (Test-Path -LiteralPath $fullUpdate)) { throw 'Windows full update package is missing' }
 # Dry runs execute the same signed builds, smoke tests and packaging, stopping
 # before distribution credentials, R2 writes, GitHub changes or update-feed publication.
 if ($DryRun) {
+    Mark 'dry run done'
     Write-Output "Dry run complete for ${versionName}: verified APK, portable ZIP and full update package in $tempRoot. Nothing was uploaded or published."
     return
 }
+# Unit tests and lint run in CI for the same commit; the release reuses that verdict instead of repeating it.
+$releaseCommit = (& git -C $repo rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the release commit' }
+$ciRun = (& gh run list --repo $repoName --workflow ci.yml --commit $releaseCommit --json databaseId --jq '.[0].databaseId').Trim()
+if (-not $ciRun) { throw "No CI run for $releaseCommit; push it before releasing" }
+& gh run watch $ciRun --repo $repoName --exit-status --interval 20 | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "CI did not pass for $releaseCommit (run $ciRun)" }
+Mark "CI passed for $releaseCommit"
 $env:R2_DOWNLOAD_ENDPOINT = "https://$(Get-Secret local.cloudflare.account_id).r2.cloudflarestorage.com"
 $env:R2_DOWNLOAD_BUCKET = 'studev-download'
 $env:R2_DOWNLOAD_ACCESS_KEY = Get-Secret local.cloudflare.r2_access_key
@@ -166,10 +161,9 @@ $uploads = @($fullApk, "studev-$versionName.apk", $fullPortable, "windows/studev
     $fullUpdate, "windows/$([IO.Path]::GetFileName($fullUpdate))")
 & node (Join-Path $repo 'scripts/release/put.mjs') @uploads
 if ($LASTEXITCODE -ne 0) { throw 'Release upload or public download verification failed' }
+Mark 'downloads uploaded and verified'
 $releaseNotes = if ($Notes) { $Notes } else { "studev $versionName" }
 $assetPaths = @($fullApk, $fullPortable)
-$releaseCommit = (& git -C $repo rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the release commit' }
 if (!$hasDraft) {
     $notesPath = Join-Path $tempRoot 'release-notes.md'
     Set-Content -Path $notesPath -Value $releaseNotes -NoNewline
@@ -181,8 +175,10 @@ if ($LASTEXITCODE -ne 0) { throw "GitHub release asset upload failed" }
 # This event triggers the Web deploy, whose gate independently checks both downloads.
 & gh release edit $tag --repo $repoName --draft=false --latest
 if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }
+Mark 'GitHub release published'
 try {
     Wait-PublishedApp $product.origin $product.campusOrigin $versionName $versionCode
+    Mark 'site serves the release'
     & node (Join-Path $repo 'scripts/release/put.mjs') (Join-Path $velopack 'releases.win.json') 'windows/releases.win.json'
     if ($LASTEXITCODE -ne 0) { throw 'Windows feed upload failed' }
     & node (Join-Path $PSScriptRoot 'prune.mjs') --apply
@@ -197,6 +193,7 @@ Write-Output "release size: $((Get-Item $apk).Length) bytes"
 Write-Output "release signature SHA-1: $sha1"
 Write-Output "Windows portable: $feed/studev-$versionName-windows.zip"
 Write-Output "GitHub release: $releaseUrl"
+Mark 'release done'
 $resolvedTemp = (Resolve-Path -LiteralPath $tempRoot).Path
 if (-not $resolvedTemp.StartsWith($tempBase + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Unsafe temporary directory: $resolvedTemp" }
 Remove-Item -LiteralPath $resolvedTemp -Recurse -Force
