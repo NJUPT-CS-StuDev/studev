@@ -114,7 +114,7 @@ internal sealed partial class MapSurface : SwapChainPanel
         try
         {
             Command(new JsonObject { ["type"] = "configure", ["pose"] = camera.Json(),
-                ["limits"] = new JsonObject { ["minZoom"] = 13.5, ["maxZoom"] = 21, ["minPitch"] = 0, ["maxPitch"] = 72 } });
+                ["limits"] = new JsonObject { ["minZoom"] = 13.5, ["maxZoom"] = 21, ["minPitch"] = 0, ["maxPitch"] = 85 } });
             native.SetWalkWorld(entities, model, network);
             SendFocus();
             Start();

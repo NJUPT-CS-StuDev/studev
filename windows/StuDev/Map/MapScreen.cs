@@ -784,7 +784,7 @@ public sealed partial class MapScreen : Screen
         if (steering is null && surface.Shot is { } shot) steering = (shot.Bearing, shot.Pitch);
         if (steering is not { } at) return;
         var (bearing, pitch) = at;
-        steering = (bearing + turn, Math.Clamp(pitch + lean, 0, openBuilding is not null ? 44 : 72));
+        steering = (bearing + turn, Math.Clamp(pitch + lean, 0, openBuilding is not null ? 44 : 85));
         surface.Move(new CameraOptions { Bearing = steering.Value.Bearing, Pitch = steering.Value.Pitch }, CameraUpdateMode.Jump);
     }
 
