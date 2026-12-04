@@ -20,8 +20,8 @@
     "police": { "number": "苏公网安备32011302323512号", "code": "32011302323512" }
   },
   "android": {
-    "versionName": "5.0.1",
-    "versionCode": 108,
+    "versionName": "5.1.0",
+    "versionCode": 109,
     "minSdk": 26
   },
   "campus": {
