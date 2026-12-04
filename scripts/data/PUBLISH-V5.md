@@ -13,6 +13,8 @@ Publish both versions together on the existing EdgeOne `studev-data` project at 
 
 The only committed 4.5 artifact is [frozen-4.5.manifest.json](./frozen-4.5.manifest.json). Its SHA-256 is `eb50d892caad898440beacb7e04e1fa7dd63676c7a36c41f348ed77db2ff3b2e`. It records 6,274 literal paths totaling 482,580,056 bytes, including the exact 4.5 campus release and pointer. `app-release.json` belongs to the application host: do not capture, upload, or edit it as a data-site file.
 
+Before choosing a cutover window, run `node scripts/data/freeze-45.ts --check-live`. This only reads the current legacy release and pointer and compares both to the pinned, independently verified manifest. A mismatch means the running 4.5 data publisher advanced. Stop: keep the previous audit copy, coordinate a stable window, and obtain owner approval for a new capture and manifest from the **current** live data. Do not loosen the hash check or roll users back to the old snapshot.
+
 Every production run creates a fresh ignored `.data/frozen-4.5-hydrated-*` directory and fetches exactly the pinned paths from the same data origin. This applies both to manual publication and upstream repository dispatch. It checks the manifest digest, checks both live old locators before downloading the remaining files, verifies every raw size/SHA-256 and the known bundled references, and checks both live old locators again before Makers. It refuses redirects, transformed or partial bodies, symlinks, omitted files, edits, and v4/v5 overlap. No saved 4.5 bytes, Actions cache restore, private storage, or fallback deployment is used. The hydrated working copy is temporary; it never enters Git.
 
 The separate offline capture remains available for auditing on the owner's Windows PC:

@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it } from 'vitest';
-import { appendFrozen45, captureFrozen45, verifyFrozen45 } from './frozen-45';
+import { appendFrozen45, captureFrozen45, checkFrozen45Locators, verifyFrozen45 } from './frozen-45';
 import { legacyFixture, startSite } from './test-frozen-45';
 
 const pending: (() => Promise<void>)[] = [];
@@ -26,6 +27,21 @@ it('freezes the complete same-origin inventory once with exact locator and raw a
     const count = requests.length;
     await expect(captureFrozen45(directory, origin)).rejects.toThrow('already exists');
     expect(requests).toHaveLength(count);
+});
+
+it('checks only the live legacy locators against an approved manifest without staging or publishing', async () => {
+    const { base, directory, origin, requests, change, fixture } = await work();
+    await captureFrozen45(directory, origin);
+    const file = join(directory, 'manifest.json');
+    const sha = createHash('sha256').update(await readFile(file)).digest('hex');
+    requests.length = 0;
+    await expect(checkFrozen45Locators(file, origin, '0'.repeat(64))).rejects.toThrow('approved digest');
+    expect(requests).toHaveLength(0);
+    await checkFrozen45Locators(file, origin, sha);
+    expect(requests.map(row => row.path)).toEqual(['/campus-release.json', '/campus-pointer.json']);
+    change(path => path === '/campus-pointer.json' ? { value: fixture.roots[path] + ' ' } : undefined);
+    await expect(checkFrozen45Locators(file, origin, sha)).rejects.toThrow('no longer matches');
+    expect(await readdir(base)).toEqual(['exact-legacy']);
 });
 
 it.each(['redirect', 'transformed', 'stale locator', 'incomplete references'] as const)('rejects %s with no completed snapshot', async issue => {

@@ -379,6 +379,12 @@ export async function appendFrozen45(stage: string, frozen: Awaited<ReturnType<t
     await verifyStoredFiles(stage, frozen.manifest);
 }
 
+/** Read just the two live locators. A drift requires a new owner-approved freeze, never a rollback. */
+export async function checkFrozen45Locators(file: string, origin: string, sha256: string) {
+    const { manifest } = await readFrozenManifest(file, origin, sha256);
+    await verifyLiveLegacyEntries(manifest);
+}
+
 export async function verifyPublishedFrozen45(manifest: Frozen45) {
     const wait = pace();
     await bounded(manifest.files, async (expected, signal) => {
