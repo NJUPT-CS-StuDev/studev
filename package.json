@@ -19,6 +19,7 @@
     "digest": "node scripts/data/digest.ts",
     "data:inputs": "node scripts/data/inputs.ts",
     "data:pull": "node scripts/data/pull.ts",
+    "data:legacy": "node scripts/data/legacy-cutover.ts",
     "data:publish": "node scripts/data/publish.ts",
     "test:campus": "vitest run --exclude scripts/data/package-facts.test.ts",
     "test:data": "vitest run scripts/data/package-facts.test.ts",
