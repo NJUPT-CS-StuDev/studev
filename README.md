@@ -12,7 +12,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7f52ff?style=flat-square&logo=kotlin&logoColor=white)](https://developer.android.com/compose)
 [![Rust Wasm](https://img.shields.io/badge/Rust-WebAssembly_%26_JNI-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![MapLibre](https://img.shields.io/badge/3D_GIS-MapLibre_GL_%26_PMTiles-396cb2?style=flat-square)](https://maplibre.org/)
+[![Twinview](https://img.shields.io/badge/3D-Twinview-396cb2?style=flat-square)](https://github.com/hicancan/twinview)
 [![Development](https://img.shields.io/badge/工程沉淀-11_个月_%7C_1%2C150%2B_Commits-10b981?style=flat-square&logo=git&logoColor=white)](https://github.com/NJUPT-CS-StuDev/studev)
 [![Tests](https://img.shields.io/badge/质量门禁-177_Tests_%7C_36_Golden_Vectors-0d9488?style=flat-square)](#本地开发与质量门禁)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-f59e0b?style=flat-square)](./LICENSE)
@@ -115,7 +115,7 @@ StuDev 用两重身份回应这些问题：学生发展中心的官网与社团�
 flowchart TB
     subgraph Contract["静态时空数据与检索分片"]
         FACTS["教学与空间基础数据<br/>(学期周历 / 排课记录 / 考表 / 教室拓扑)"]
-        SPACE["三维地理与室内路网<br/>(PMTiles 矢量瓦片 / 3D 建筑模型 / Wayfind 路网)"]
+        SPACE["三维地理与室内路网<br/>(Twinview 场景分块 / 楼层与房间 / Wayfind 路网)"]
         INDEX["二进制倒排索引分片<br/>(wasm-search 检索切片)"]
     end
 
@@ -126,7 +126,7 @@ flowchart TB
     end
 
     subgraph Surfaces["Web 与 Android 客户端"]
-        WEB["Web 客户端<br/>Astro 7 + React 19 Islands + MapLibre GL"]
+        WEB["Web 客户端<br/>Astro 7 + React 19 Islands + Twinview"]
         ANDROID["Android 原生客户端<br/>Kotlin + Jetpack Compose + Rust JNI + 桌面小组件"]
     end
 
@@ -141,7 +141,7 @@ flowchart TB
 | :--- | :--- | :--- |
 | **Web 客户端** | Astro 7 · React 19 Islands · TypeScript 6 · Tailwind CSS 4 | 静态内容零 JS 直出，首屏脚本体积严控于 `< 40 KB`；交互视图按需挂载，支持完整离线 PWA |
 | **Android 原生端** | Kotlin · Jetpack Compose · Material 3 · Glance Widget | 原生声明式界面、桌面下一节课小组件、系统日历 `CalendarContract` 增量同步 |
-| **三维空间与地图** | MapLibre GL · PMTiles · Blender 3D · QGIS | 129 栋校园建筑三维模型、564 间教室室内剖面、楼层与时间轴联动染色 |
+| **三维空间与地图** | Twinview · Wayfind · Blender · QGIS | 仙林 117 栋精细建筑、室内楼层与房间，楼层与时间轴联动染色 |
 | **端侧检索与寻路** | Rust · WebAssembly · Android NDK (CMake / JNI) | [`wasm-search`](https://github.com/hicancan/wasm-search) 无后端 BM25 全文检索与 [`wayfind`](https://github.com/hicancan/wayfind) 离线步行寻路 |
 | **社团协作平台** | Edge Functions · KV / Blob · `@noble/hashes` (`scrypt`) | 乐观并发控制、防重放单次轮转刷新令牌、TOTP 双因素认证、校园网共享 NAT 精细化限流 |
 | **出版与编译工具链** | docstream · Shiki · `subset-font` | 文章在构建期由 docstream 排成 HTML，公式与 Mermaid 图表直出随主题变色的 SVG，与 AI 回答、知识板块和博客同一个内核；按页提取字符集生成轻量 WebFont |
@@ -164,15 +164,15 @@ studev/
 ├── src/
 │   ├── campus/            # 校园时空核心（课表、考务、校历、3D 地图、Wasm 搜索、个人面板）
 │   │   ├── timetable/     # 天 / 周 / 学期三级视图、12 色环配色器与 ICS 日历导出
-│   │   ├── map/           # MapLibre 3D 建筑与楼层室内剖面渲染、时间轴空教室与步行导航
+│   │   ├── map/           # Twinview 3D 建筑与楼层室内剖面渲染、时间轴空教室与步行导航
 │   │   ├── search/        # Wasm 全文检索客户端与多维分面筛选器
 │   │   └── world/         # 时空数据接口 (facts.ts)、推演算法与 36 组跨端黄金测试向量 (parity/)
 │   ├── platform/          # 社团身份认证（scrypt / TOTP）、专项表单引擎与 83 项安全测试
 │   ├── site/              # 静态出版布局、双主题 Mermaid 编译、本地字体按页子集化与构建契约测试
 │   ├── content/           # 计软网安学生发展中心学习、开发、生活、历史与关于专栏 Markdown
 │   └── pages/             # Astro 路由入口（含 /terms/ 用户协议与 /privacy/ 隐私政策）
-├── android/               # 原生 Android 客户端（Kotlin, Compose, MapLibre Native, Rust JNI, 桌面小组件）
-├── design/                # 跨端共享设计变量（tokens.json -> CSS & Kotlin）与地图图层生成器
+├── android/               # 原生 Android 客户端（Kotlin, Compose, Twinview, Rust JNI, 桌面小组件）
+├── design/                # 跨端共享设计变量（tokens.json -> CSS & Kotlin）
 ├── campus.config.ts       # 检索同义词词典、频道分类规则与空教室场地类别配置
 └── product.json           # 站点元数据、校区坐标、备案号与双端版本配置
 ```

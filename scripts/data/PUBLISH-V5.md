@@ -2,6 +2,13 @@
 
 Publish both versions together on the existing EdgeOne `studev-data` project at `https://data.studev.cn`. A Makers deployment replaces the entire tree. **Merge this workflow/publisher to main before publishing the upstream `map-v1.0.0` tag.** Tagging first can trigger the old full-tree publisher and would not produce a safe v5 cutover.
 
+## First 5.0 cutover
+
+1. The owner publishes the release of Twinview used by all three clients. Install the **published** tgz with `npm install --save-exact https://github.com/hicancan/twinview/releases/download/v0.1.0/twinview-0.1.0.tgz` and commit its URL and npm integrity in the app lockfile; verify `npm ci` in an empty checkout. Android and Windows must pin the same source revision. A local unpacked renderer is not a release input.
+2. Merge the 5.0 app version, reviewed data publisher, native pins and Web gate together before the new map release. The Web deploy waits for the new Android/Windows downloads. The initial CI data pull can see a 404 until step 3.
+3. Publish the new upstream map archive, then check “Publish campus data” on main. The v5 archive has a root manifest, author layers in `map/layers/`, Graph/2 and five path-keyed artifact receipts. The published map-v0.9.2 archive lacks this contract. Verify both v5 locators, byte ranges and all pinned 4.5 resources before releasing the app. Re-run any CI preflight that occurred before v5 was public.
+4. From the reviewed main commit, use `npm run release -- -DryRun` to run the signed native builds, smoke tests and packaging without uploading or publishing. Only the owner starts the real release. The published-release event unblocks the Web gate; the Windows update feed follows the matching site version and v5 campus entry. A dry run or a local v5 fixture does not establish live delivery.
+
 ## Pinned legacy manifest, no stored archive
 
 The only committed 4.5 artifact is [frozen-4.5.manifest.json](./frozen-4.5.manifest.json). Its SHA-256 is `eb50d892caad898440beacb7e04e1fa7dd63676c7a36c41f348ed77db2ff3b2e`. It records 6,274 literal paths totaling 482,580,056 bytes, including the exact 4.5 campus release and pointer. `app-release.json` belongs to the application host: do not capture, upload, or edit it as a data-site file.
