@@ -128,9 +128,8 @@ class CampusTools(private val context: android.content.Context, private val repo
             val mode = args["mode"]?.jsonPrimitive?.content ?: "walk"
             val url = "/map/?from=${java.net.URLEncoder.encode(from.id, "UTF-8")}&nav=${java.net.URLEncoder.encode(to.id, "UTF-8")}" + if (mode == "bike") "&mode=bike" else ""
             val engine = wayfind ?: Wayfind.load(campus.repository).also { wayfind = it }
-            val inGraph = mode == "walk" && (engine.hasRoomTarget(from.id) || engine.hasRoomTarget(to.id))
-            if (from.id == to.id || !inGraph && access.sameAccess(from, to)) return buildJsonObject {
-                put("from", nameOf(from)); put("to", nameOf(to)); put("scope", "within-building"); put("building", access.name(access.access(to, campus.byId), campus.byId))
+            if (from.id == to.id || access.sameBuilding(from, to, campus.byId) && !(mode == "walk" && engine.hasRoomTarget(to.id))) return buildJsonObject {
+                put("from", nameOf(from)); put("to", nameOf(to)); put("scope", "within-building"); put("building", access.name(access.building(to, campus.byId), campus.byId))
                 access.floor(from)?.let { put("from_floor", it) }; access.floor(to)?.let { put("to_floor", it) }
                 put("steps", JsonArray(listOf(access.location(from, campus.byId), access.location(to, campus.byId)).map(::JsonPrimitive))); put("url", url)
             }

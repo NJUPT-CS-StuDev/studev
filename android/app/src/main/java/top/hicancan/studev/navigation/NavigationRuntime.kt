@@ -22,6 +22,7 @@ import top.hicancan.studev.location.CampusLocation
 data class PlannerState(
     val open: Boolean = false, val origin: Place? = null, val destination: Place? = null,
     val destinationIsMyPosition: Boolean = false,
+    val within: Boolean = false,
     val missingOrigin: Boolean = false,
     val mode: String = "walk", val avoidSteps: Boolean = false,
     val routes: List<CampusRoute> = emptyList(), val selected: Int = 0,
@@ -33,7 +34,7 @@ data class PlannerState(
     val originName get() = originLabel ?: origin?.displayName(emptyMap()) ?: "我的位置"
     val destinationName get() = if (destinationIsMyPosition) "我的位置" else visibleRouteText(destinationLabel ?: destination?.displayName(emptyMap()) ?: "目的地")
     val active get() = trip.phase == TripPhase.Navigating
-    val sameAccess get() = !busy && error == null && routes.isEmpty() && !destinationIsMyPosition && origin != null && destination != null && (origin.id == destination.id || top.hicancan.studev.map.Routing.sameAccess(origin, destination))
+    val sameAccess get() = !busy && error == null && within
     fun swapped() = copy(origin = if (destinationIsMyPosition) null else destination,
         destination = origin, destinationIsMyPosition = origin == null,
         originLabel = if (destinationIsMyPosition) null else destinationLabel, destinationLabel = originLabel)
@@ -192,7 +193,7 @@ class NavigationRuntime private constructor(private val context: Context) {
         val at = location.fix.value?.takeIf { SystemClock.elapsedRealtime() - it.timestamp < 30_000 }
         if ((current.origin == null || current.destinationIsMyPosition) && at == null) {
             // The first fix often arrives moments after the map opens: wait for it before giving up.
-            _state.update { it.copy(routes = emptyList(), busy = true, error = null) }
+            _state.update { it.copy(routes = emptyList(), within = false, busy = true, error = null) }
             planning = scope.launch {
                 val fix = withTimeoutOrNull(FIRST_FIX_MS) { location.fix.first { it != null && SystemClock.elapsedRealtime() - it.timestamp < 30_000 } }
                 if (fix != null) plan()
@@ -203,23 +204,22 @@ class NavigationRuntime private constructor(private val context: Context) {
         }
         val endpoint = if (current.destinationIsMyPosition) Endpoint.Position(at!!.position,at.level) else Endpoint.Target(destination!!.id)
         goal = null
-        _state.update { it.copy(busy = true, error = null, routes = emptyList(), selected = 0, trip = TripState()) }
+        _state.update { it.copy(busy = true, error = null, routes = emptyList(), within = false, selected = 0, trip = TripState()) }
         planning = scope.launch {
             try {
                 val result = native {
                     val router = engine()
                     val source = current.origin?.id?.let(placeIndex::getValue)
                     val target = (endpoint as? Endpoint.Target)?.id?.let(placeIndex::getValue)
-                    val hasIndoors = current.mode == "walk" &&
-                        (source?.let { router.hasRoomTarget(it.id) } == true || target?.let { router.hasRoomTarget(it.id) } == true)
                     if (source != null && target != null && (source.id == target.id ||
-                            !hasIndoors && top.hicancan.studev.map.Routing.sameAccess(source, target))) null
+                            top.hicancan.studev.map.Routing.sameBuilding(source, target, placeIndex) &&
+                            !(current.mode == "walk" && router.hasRoomTarget(target.id)))) null
                     else router.route(RouteRequest(source?.let { router.endpoint(it,current.mode) } ?: Endpoint.Position(at!!.position,at.level),
                         roadEndpoint(router,endpoint,current.mode), current.mode, current.mode == "walk" && current.avoidSteps))
                 }
                 if (version == generation) {
                     goal = if (current.destinationIsMyPosition) endpoint else Endpoint.Target(destination!!.id)
-                    _state.update { it.copy(routes = result.orEmpty(), busy = false,
+                    _state.update { it.copy(routes = result.orEmpty(), within = result == null, busy = false,
                         error = if (result?.isEmpty() == true) "没找到能走的路线，试试换个起点、终点或出行方式。" else null) }
                 }
             } catch (e: CancellationException) { throw e }

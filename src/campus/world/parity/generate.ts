@@ -134,7 +134,7 @@ const routing = [
         arrival: context.arrival, fromLocation: context.fromLocation, location: context.location, continuation: context.continuation };
 });
 // The map's entities as far as naming and finding them needs, for Android to read without the data release.
-const entities = placeRows.filter(place => ['campus', 'building', 'place', 'floor', 'room'].includes(place.kind))
+const entities = placeRows.filter(place => ['campus', 'area', 'building', 'place', 'floor', 'room'].includes(place.kind))
     .map(({ id, kind, parent, names, centre, category, group, tier, floor, sources, routing }) => ({ id, kind, ...(parent ? { parent } : {}), names, ...(centre ? { centre } : {}), ...(category ? { category } : {}), ...(group ? { group } : {}), ...(tier ? { tier } : {}), ...(floor ? { floor } : {}), sources, routing }));
 const labels = placeRows.filter(place => place.kind === 'building' || place.kind === 'place').map(place => ({ id: place.id, rule: labelRule(place, placeById), teaching: place.kind === 'building' ? labelRule(place, placeById, true) : null }));
 // Nearest first from the middle of the campus, as the map reads it when one's own place is not known.

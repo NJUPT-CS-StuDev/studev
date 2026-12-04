@@ -729,7 +729,7 @@ public sealed partial class MapScreen : Screen
             }
             else
             {
-                if (origin is not null && space.ById.GetValueOrDefault(origin) is { } source && (source.Id == destination.Id || Routing.SameAccess(source, destination))) { notice = null; UploadRoutes(); Draw(); return Task.CompletedTask; }
+                if (origin is not null && space.ById.GetValueOrDefault(origin) is { } source && (source.Id == destination.Id || Routing.SameBuilding(source, destination, space.ById))) { notice = null; UploadRoutes(); Draw(); return Task.CompletedTask; }
                 var request = new JsonObject { ["origin"] = from, ["destination"] = JsonNode.Parse(destination.Routing.GetRawText()), ["mode"] = mode, ["avoid_steps"] = false, ["max_snap_distance_m"] = 100, ["alternatives"] = 3 };
                 try { routes = JsonNode.Parse(router.Route(request.ToJsonString()))!["routes"]!.AsArray().Select(r => r!).ToList(); notice = routes.Count > 0 ? null : "没有找到路线。"; }
                 catch (Exception error) when (error is not OutOfMemoryException) { notice = origin is not null ? "没有找到路线。" : "当前位置离校园道路较远，请选择出发地。"; }
@@ -841,7 +841,7 @@ public sealed partial class MapScreen : Screen
         {
             var name = destination.Kind == "room" ? Names.Room(destination.Id) : Places.DisplayName(destination, space.ById);
             var route = routes.Count > chosen ? routes[chosen] : null;
-            var sameAccess = origin is not null && space.ById.GetValueOrDefault(origin) is { } source && (source.Id == destination.Id || Routing.SameAccess(source, destination));
+            var sameAccess = origin is not null && space.ById.GetValueOrDefault(origin) is { } source && (source.Id == destination.Id || Routing.SameBuilding(source, destination, space.ById));
             if (sameAccess)
             {
                 Title($"同在{Routing.Name(Routing.Building(destination, space.ById), space.ById)}");
