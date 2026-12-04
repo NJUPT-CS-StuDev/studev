@@ -46,7 +46,8 @@ jobs:
 
   deploy:
     needs: [distribution, settle]
-    runs-on: ubuntu-latest
+    # The production map render test needs a Chromium that Playwright supports on the runner's system.
+    runs-on: ubuntu-24.04
     concurrency:
       group: deploy
     env:
