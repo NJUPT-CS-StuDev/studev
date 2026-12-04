@@ -310,6 +310,113 @@ async function observeRange(responses, origin, data) {
     return range.headers()['content-range'];
 }
 
+// Script serialized into the real page. It observes the selected module Worker
+// without replacing its code, message objects, transfer lists, or scheduling.
+export function observeGeometryWorkers() {
+    const workers = [], NativeWorker = window.Worker, maxStride = 256 * 1024;
+    Object.defineProperty(window, '__mapProductionDetail', { value: workers });
+
+    function packetBytes(message, count) {
+        const { header, fields, strides } = message;
+        if (typeof header !== 'string' || !Array.isArray(fields) ||
+            fields.length !== count || strides?.length !== count) return null;
+        const bytes = Array.from(fields, (field, i) => {
+            const stride = strides[i];
+            return field instanceof Uint8Array && Number.isSafeInteger(stride) && stride > 0 &&
+                stride <= maxStride && field.byteLength % stride === 0 ? field.byteLength : -1;
+        });
+        if (bytes.some(n => n < 0)) return null;
+        // A packet with correctly aligned buffers can still be incomplete.
+        // Match every field to its size in the backend-neutral WASM header.
+        try {
+            const h = JSON.parse(header);
+            let sizes = h.lengths;
+            if (count === 11) {
+                if (h.abi !== 1 || h.world.lengths.length !== 5 || h.lamps.lengths.length !== 5 ||
+                    h.lamp_size.length !== 2 || h.terrain_lengths.length !== 2 ||
+                    !h.lamp_size.every(n => Number.isSafeInteger(n) && n >= 1 && n <= 2048)) return null;
+                sizes = [...h.world.lengths, ...h.lamps.lengths.slice(0, 2), h.lamp_size[0] * h.lamp_size[1],
+                    ...h.terrain_lengths, h.dry_bytes];
+            }
+            return Array.isArray(sizes) && sizes.length === count && bytes.every((n, i) => n === sizes[i])
+                ? bytes.reduce((total, n) => total + n, 0) : null;
+        } catch { return null; }
+    }
+
+    const observed = new WeakMap();
+    window.Worker = class extends NativeWorker {
+        constructor(url, options) {
+            super(url, options);
+            const path = new URL(url, location.href).pathname;
+            const variant = /\/bake-(webgpu-only|dual)\.worker[.-]/.exec(path)?.[1];
+            if (!variant) return;
+            const rec = { path, variant, module: false, bound: false, eagerFields: 0, eagerInput: 0,
+                eagerBytes: 0, palette: false, paletteInput: 0, prepared: 0, installed: 0,
+                installedGeometry: 0, error: '' };
+            let phase = 'new';
+            const requested = new Set(), prepared = new Map(), installed = new Set();
+            const fail = message => { if (!rec.error) rec.error = message; };
+            this.addEventListener('error', e => fail(e.message || 'Geometry Worker load/compile error'));
+            this.addEventListener('messageerror', () => fail('Invalid structured-clone Geometry Worker response'));
+            this.addEventListener('message', ({ data }) => {
+                if (rec.error) return;
+                if (data?.kind === 'error' || data?.error) return fail(data.error || 'Geometry Worker error');
+                if (data?.kind === 'bound' && phase === 'binding') {
+                    rec.bound = true; phase = 'bound'; return;
+                }
+                if (data?.kind === 'eager' && phase === 'preparing-eager') {
+                    const bytes = packetBytes(data, 11);
+                    if (!bytes) return fail('Invalid prepared eager packet (expected 11 complete aligned fields)');
+                    rec.eagerFields = data.fields.length; rec.eagerBytes = bytes; phase = 'eager-prepared'; return;
+                }
+                if (data?.kind === 'palette' && phase === 'setting-palette') {
+                    rec.palette = true; phase = 'streaming'; return;
+                }
+                if (data?.kind === 'detail' && phase === 'streaming' && requested.has(data.id) &&
+                    !prepared.has(data.id) && !installed.has(data.id)) {
+                    const bytes = packetBytes(data, 5);
+                    if (bytes === null) return fail('Invalid prepared detail packet ' + data.id);
+                    prepared.set(data.id, bytes); rec.prepared++; return;
+                }
+                fail('Unexpected Geometry Worker response ' + data?.kind + ' while ' + phase);
+            });
+            observed.set(this, (message, transfers) => {
+                if (rec.error) return;
+                const input = message?.bytes;
+                const hasTransferredInput = () => input instanceof Uint8Array && input.byteLength > 0 &&
+                    (Array.isArray(transfers) ? transfers : transfers?.transfer)?.includes(input.buffer);
+                if (message?.kind === 'bind' && phase === 'new' && message.module instanceof WebAssembly.Module) {
+                    rec.module = true; phase = 'binding'; return;
+                }
+                if (message?.kind === 'eager' && phase === 'bound' && typeof message.raw === 'string' &&
+                    message.raw.length && hasTransferredInput()) {
+                    rec.eagerInput = input.byteLength; phase = 'preparing-eager'; return;
+                }
+                if (message?.kind === 'palette' && phase === 'eager-prepared' && hasTransferredInput()) {
+                    rec.paletteInput = input.byteLength; phase = 'setting-palette'; return;
+                }
+                if (message?.kind === 'run' && phase === 'streaming' && hasTransferredInput() &&
+                    Array.isArray(message.ids) && message.ids.length && new Set(message.ids).size === message.ids.length &&
+                    message.ids.every(id => Number.isSafeInteger(id) && id >= 0 && !requested.has(id))) {
+                    for (const id of message.ids) requested.add(id);
+                    return;
+                }
+                if (message?.kind === 'ack' && phase === 'streaming' && prepared.has(message.id)) {
+                    // The released runtime sends this exact tile ID only after finish_detail().
+                    if (prepared.get(message.id) > 0) rec.installedGeometry++;
+                    rec.installed++; prepared.delete(message.id); installed.add(message.id); return;
+                }
+                fail('Unexpected Geometry Worker request ' + message?.kind + ' while ' + phase);
+            });
+            workers.push(rec);
+        }
+        postMessage(...args) {
+            observed.get(this)?.(...args);
+            return super.postMessage(...args);
+        }
+    };
+}
+
 export async function smokeProductionMap(repo, options = {}) {
     const dist = await realpath(join(repo, 'dist')).catch(cause => { throw new Error('Run npm run build first; Astro dev does not exercise the deployed assets.', { cause }); });
     assert((await stat(join(dist, 'map/index.html'))).isFile(), 'Missing actual built map page');
@@ -359,6 +466,7 @@ export async function smokeProductionMap(repo, options = {}) {
                         await route.abort().catch(() => {});
                     }
                 });
+                await context.addInitScript(observeGeometryWorkers);
                 await context.addInitScript(({ scenario }) => {
                     // Force real WebGL2 fallback by withholding only the browser's WebGPU capability.
                     if (scenario === 'no-webgpu') Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined });
@@ -379,33 +487,6 @@ export async function smokeProductionMap(repo, options = {}) {
                             return adapter;
                         } });
                     }
-                    // Observe the packaged Worker without replacing its code, scheduling, messages or their buffers.
-                    // A real prepared detail + the runtime's acknowledgement distinguishes a working stream from coarse-only pixels.
-                    const detail = [];
-                    Object.defineProperty(window, '__mapProductionDetail', { value: detail });
-                    const records = new WeakMap(), NativeWorker = window.Worker;
-                    window.Worker = class extends NativeWorker {
-                        constructor(url, options) {
-                            super(url, options);
-                            const path = new URL(url, location.href).pathname;
-                            if (!/\/bake-(?:webgpu-only|dual)\.worker[.-]/.test(path)) return;
-                            const rec = { path, module: false, ready: false, prepared: false, installed: 0, error: '' };
-                            records.set(this, rec);
-                            detail.push(rec);
-                            this.addEventListener('error', e => { rec.error = e.message || 'Worker load/compile error'; });
-                            this.addEventListener('message', ({ data }) => {
-                                if (data?.error) rec.error = data.error;
-                                if (data?.ready === true) rec.ready = true;
-                                if (Number.isInteger(data?.id) && data.fields?.some(b => b?.byteLength > 0)) rec.prepared = true;
-                            });
-                        }
-                        postMessage(...args) {
-                            const rec = records.get(this);
-                            if (rec && args[0]?.kind === 'init') rec.module = args[0].module instanceof WebAssembly.Module;
-                            if (rec && args[0]?.kind === 'ack') rec.installed++;
-                            return super.postMessage(...args);
-                        }
-                    };
                     const calls = [];
                     Object.defineProperty(window, '__mapProductionContexts', { value: calls });
                     const original = HTMLCanvasElement.prototype.getContext;
@@ -439,7 +520,7 @@ export async function smokeProductionMap(repo, options = {}) {
                     assert.equal(errors.length, 0, 'Production page or snapshot errors: ' + errors.slice(0, 3).join(' | '));
                     const driver = await page.evaluate(() => window.__mapProductionDriver);
                     assertDriver(driver, profile, contextType, name);
-                    await page.waitForFunction(() => window.__mapProductionDetail?.some(w => w.error || w.installed > 0),
+                    await page.waitForFunction(() => window.__mapProductionDetail?.some(w => w.error || w.installedGeometry > 0),
                         null, { timeout: 25_000 }).catch(async error => {
                             throw new Error('No installed detail from the production Worker: ' +
                                 JSON.stringify(await page.evaluate(() => window.__mapProductionDetail)), { cause: error });
@@ -447,9 +528,15 @@ export async function smokeProductionMap(repo, options = {}) {
                     const workers = await page.evaluate(() => window.__mapProductionDetail);
                     assert.equal(workers.length, 1, 'Exactly the selected detail Worker must start');
                     const [worker] = workers;
-                    assert.match(worker.path, contextType === 'webgpu' ? /bake-webgpu-only\.worker/ : /bake-dual\.worker/);
-                    assert(!worker.error && worker.module && worker.ready && worker.prepared && worker.installed > 0,
-                        'The production Worker never installed rendered detail: ' + JSON.stringify(worker));
+                    // A refused WebGPU adapter changes the renderer, not an already prepared Worker.
+                    const geometryVariants = name === 'adapter-unavailable' ? ['webgpu-only', 'dual'] :
+                        contextType === 'webgpu' ? ['webgpu-only'] : ['dual'];
+                    assert(geometryVariants.includes(worker.variant), 'Wrong geometry Worker: ' + worker.path);
+                    assert(!worker.error && worker.module && worker.bound && worker.eagerFields === 11 &&
+                        worker.eagerBytes > 0 && worker.palette && worker.prepared >= worker.installed &&
+                        worker.installedGeometry > 0, 'The production Worker never installed rendered detail: ' + JSON.stringify(worker));
+                    assert.equal(worker.eagerInput, data.manifest.eager.length, 'Wrong packed eager byte span sent to the Worker');
+                    assert.equal(worker.paletteInput, data.manifest.palette.length, 'Wrong packed palette byte span sent to the Worker');
                     const loaded = await observeRenderer(responses, app.origin, pairs, variants);
                     // These are completed bodies observed on the local static server, not resource-timing rows.
                     const wire = transfers.slice(transferStart);
