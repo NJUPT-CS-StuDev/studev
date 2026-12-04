@@ -62,10 +62,12 @@ it('drains cancelled requests and pending writes before adopting a newer complet
     const work = await workspace(), old = await pointer('old'), current = await pointer('current');
     const shared = old.all[0]!, missing = `${old.base}/rooms/retired.json`, blocked = `${old.base}/rooms/blocked.json`;
     old.all = [shared!, missing, blocked, ...old.all.slice(1)];
-    let opened!: () => void, release!: () => void, missingReturned!: () => void;
+    let opened!: () => void, release!: () => void, missingReturned!: () => void, blockedSent!: () => void;
     const writing = new Promise<void>(resolve => { opened = resolve; });
     const hold = new Promise<void>(resolve => { release = resolve; });
     const retired = new Promise<void>(resolve => { missingReturned = resolve; });
+    // The retired attempt fails only once the blocked request is in flight, so its cancellation is what gets drained.
+    const inFlight = new Promise<void>(resolve => { blockedSent = resolve; });
     let pending = 0, reads = 0, aborted = 0;
     writes.after = async file => {
         if (file === join(work, 'public', shared) + `.pending-${process.pid}`) {
@@ -84,8 +86,9 @@ it('drains cancelled requests and pending writes before adopting a newer complet
             }
             return Response.json(reads === 1 ? old : current);
         }
-        if (path === missing) { await writing; missingReturned(); return new Response(null, { status: 404 }); }
+        if (path === missing) { await Promise.all([writing, inFlight]); missingReturned(); return new Response(null, { status: 404 }); }
         if (path === blocked) return await new Promise<Response>((_, reject) => {
+            blockedSent();
             init!.signal!.addEventListener('abort', () => { aborted++; reject(init!.signal!.reason); }, { once: true });
         });
         return resource(path);
