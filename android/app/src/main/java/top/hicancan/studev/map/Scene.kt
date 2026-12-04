@@ -199,7 +199,7 @@ internal class Scene(private val map: CampusMapController, val model: CampusMode
 
     fun focus(at: DoubleArray, instant: Boolean) = map.move(at.toList(), max(map.pose.zoom,17.4),
         duration = if (instant) 0.0 else 900.0)
-    private fun pitchLimit() = if (openBuilding != null) 44.0 else 60.0
+    private fun pitchLimit() = if (openBuilding != null) 44.0 else 85.0
 
     fun steer(turn: Double, lean: Double) = map.update { it.steer(turn, lean, pitchLimit(), 0.0) }
     fun nudge(by: Double, ms: Int) = map.update { it.steer(by, 0.0, pitchLimit(), ms.toDouble()) }

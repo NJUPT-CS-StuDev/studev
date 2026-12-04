@@ -108,7 +108,7 @@ export class CampusScene {
         canvas.className = 'twin';
         host.appendChild(canvas);
         const camera: CameraUpdate = { center: center as [number, number], zoom: innerWidth >= 1000 ? 16.05 : 15.75, pitch, bearing: -24 };
-        void attach(canvas, { manifestUrl: `${base}/manifest.json`, packUrl: `${base}/twin.pack`, camera, cameraLimits: { minZoom: 13.5, maxZoom: 21, maxPitch: 72 } }).then(map => {
+        void attach(canvas, { manifestUrl: `${base}/manifest.json`, packUrl: `${base}/twin.pack`, camera, cameraLimits: { minZoom: 13.5, maxZoom: 21, maxPitch: 85 } }).then(map => {
             if (this.destroyed) { map.dispose(); return; }
             this.map = map;
             map.on('move', () => this.viewChanged());
@@ -161,7 +161,6 @@ export class CampusScene {
         const network = (typeof sources.network === 'string' ? JSON.parse(sources.network) : sources.network) as { nodes: [number, number, number][] };
         this.ground = network.nodes.filter(node => node[2] === 0).map(node => [node[0], node[1]]);
         this.map.setMaxZoom(24);
-        this.map.setMaxPitch(85);
         this.map.onWalk(state => {
             // Entered only once truly at eye height, left only well above it, so the controls never flicker at the edge.
             const near = state.support !== null && state.firstPersonWeight >= 0.98 && state.eyeOverSupportM <= EYE + 0.2;
@@ -351,7 +350,7 @@ export class CampusScene {
     }
     /** Turn the camera directly under a pointer; bearing is unbounded, pitch stays within what the scene can show. */
     steer(turn: number, lean: number) {
-        this.map.jumpTo({ bearing: this.map.getBearing() + turn, pitch: Math.max(0, Math.min(this.building ? 44 : 72, this.map.getPitch() + lean)) });
+        this.map.jumpTo({ bearing: this.map.getBearing() + turn, pitch: Math.max(0, Math.min(this.building ? 44 : 85, this.map.getPitch() + lean)) });
     }
     /** Back to north, seen from straight above; from there, back to the raised view. Returns the pitch it heads for. */
     square() {
