@@ -2,7 +2,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } fro
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it, vi } from 'vitest';
-import { captureFrozen45 } from './frozen-45';
+import { FROZEN_45_FORMAT } from './frozen-45';
 import { publishFullV5 } from './publish';
 import { startSite } from './test-frozen-45';
 import { v5Fixture } from './test-v5-fixture';
@@ -16,7 +16,13 @@ async function work() {
     const network = await startSite();
     pending.push(network.close);
     const frozenDirectory = join(base, 'frozen'), root = join(base, 'source');
-    const legacy = await captureFrozen45(frozenDirectory, network.origin);
+    // CI checks out a pinned manifest, not the historical payload. Build those
+    // receipts independently; the capture code itself has a dedicated suite.
+    const bodies: Record<string, string | Buffer> = { ...network.fixture.files, ...network.fixture.roots };
+    const legacy = { format: FROZEN_45_FORMAT, origin: network.origin,
+        files: Object.keys(bodies).sort().map(path => ({ path, ...assetReceipt(Buffer.from(bodies[path]!)) })) };
+    await mkdir(frozenDirectory);
+    await writeFile(join(frozenDirectory, 'manifest.json'), JSON.stringify(legacy) + '\n');
     const { files, snapshot } = v5Fixture('publish');
     const input = { ...files, [`${snapshot.search_base}/manifest.json`]: '{}', [`${snapshot.knowledge_base}/knowledge.json`]: '{}' };
     snapshot.all = Object.keys(input);
@@ -43,8 +49,6 @@ async function work() {
     });
     const frozenManifestFile = join(frozenDirectory, 'manifest.json');
     const frozenManifestSha256 = assetReceipt(await readFile(frozenManifestFile)).sha256;
-    // Simulate a checkout with only the tracked metadata, never local 4.5 asset bodies.
-    await rm(join(frozenDirectory, 'site'), { recursive: true });
     const options = { snapshot, root, frozenManifestFile, tempBase: join(base, 'pending-build'),
         origin: network.origin, frozenManifestSha256, deploy };
     return { ...network, options, deploy, legacy };
