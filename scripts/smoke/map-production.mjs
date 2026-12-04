@@ -197,16 +197,18 @@ function assertDriver(info, profile, backend, scenario) {
 async function renderedPixels(page, expectedType, responseEvidence, capture) {
     const canvas = page.locator('canvas.twin');
     let last;
-    for (const until = Date.now() + 30_000; Date.now() < until;) {
+    // A software GPU on a CI runner can take seconds per frame: a slow frame is retried, only no frame at all fails.
+    for (const until = Date.now() + 90_000; Date.now() < until;) {
         const broken = responseEvidence.find(res => res.status() >= 400 &&
             /(?:twinview[^/]*\.(?:js|wasm)|\/pkg\/(?:dual|webgpu-only)\/)/i.test(pathOf(res.url())));
         if (broken) throw new Error('Renderer resource HTTP ' + broken.status() + ': ' + new URL(broken.url()).pathname);
         const contexts = await page.evaluate(() => window.__mapProductionContexts ?? []);
         if (contexts.includes(expectedType) && await canvas.isVisible()) {
-            const screenshot = await canvas.screenshot({ timeout: 5_000,
+            const screenshot = await canvas.screenshot({ timeout: 15_000, animations: 'allow',
                 // Leave the real renderer, layout and dimensions intact; labels/UI cannot count as rendered geometry.
                 style: '* {visibility: hidden !important} canvas.twin {visibility: visible !important; background: transparent !important}',
-            });
+            }).catch(error => { if (error?.name === 'TimeoutError') return null; throw error; });
+            if (!screenshot) continue;
             const width = 120, height = 80;
             last = scoreFrame(await sharp(screenshot).resize(width, height, { fit: 'fill' }).toColourspace('srgb').removeAlpha().raw().toBuffer(), width, height);
             if (last.accepted) {
