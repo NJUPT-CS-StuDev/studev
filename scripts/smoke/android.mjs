@@ -68,7 +68,9 @@ mkdirSync(evidence, { recursive: true });
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 let serial;
 let startedEmulator = false;
-const adb = (...args) => execFileSync(adbPath, [...(serial ? ['-s', serial] : []), ...args], { encoding: 'utf8', timeout: 120_000 });
+// A rendered campus screenshot or a full UI dump easily passes Node's 1 MB default.
+const ADB_BUFFER = 64 * 1024 * 1024;
+const adb = (...args) => execFileSync(adbPath, [...(serial ? ['-s', serial] : []), ...args], { encoding: 'utf8', timeout: 120_000, maxBuffer: ADB_BUFFER });
 
 async function device() {
     const online = () => [...adb('devices').matchAll(/^(emulator-\d+)\s+device$/gm)].map(m => m[1]);
@@ -130,7 +132,7 @@ function healthy(step, nodes = screen(), quiet = false) {
     alive(step, quiet);
 }
 function capture(name) {
-    writeFileSync(join(evidence, `${name}.png`), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p']));
+    writeFileSync(join(evidence, `${name}.png`), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: ADB_BUFFER }));
     adb('shell', 'uiautomator', 'dump', '/sdcard/smoke.xml');
     writeFileSync(join(evidence, `${name}.xml`), adb('shell', 'cat', '/sdcard/smoke.xml'));
 }
