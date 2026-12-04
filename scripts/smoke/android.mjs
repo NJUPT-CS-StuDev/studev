@@ -150,7 +150,10 @@ async function find(match, step, seconds = 20) {
         alive(step, true);
         await sleep(500);
     }
-    throw new Error(`not on screen after ${seconds}s: ${step}`);
+    // Leave what was on screen instead, so a miss can be read without rerunning.
+    capture('missing');
+    const seen = screen().map(node => node.text).filter(Boolean).join(' | ');
+    throw new Error(`not on screen after ${seconds}s: ${step}\non screen: ${seen}`);
 }
 async function tap(match, step, seconds) {
     const hit = await find(match, step, seconds);
@@ -422,16 +425,25 @@ async function routeDetails() {
     const path = (from, to, mode = 'walk') => `/map/?from=${encodeURIComponent(from)}&nav=${encodeURIComponent(to)}${mode === 'bike' ? '&mode=bike' : ''}`;
     for (const [from, to, name] of [['仙林/教1-102', '仙林/教1-101', 'same-floor'], ['仙林/教1-101', '仙林/教1-201', 'same-building'], ['仙林/教1-101', '仙林/教1-101', 'same-room']]) {
         await link(path(from, to), `open the ${name} navigation link with both endpoints`);
-        await find('同在教1', 'shared building access is presented as indoor locations', 30);
-        const nodes = screen();
-        if (nodes.some(node => /^\d+(?:\.\d+)?\s*(?:米|公里)$/.test(node.text) || node.text === '开始导航')) throw new Error('indoor-only directions invented a road distance or trip');
-        await find(node => node.text.startsWith('目的地：') && node.text.includes(to.slice(to.indexOf('/') + 1)), 'the requested room remains the destination');
+        const room = to.slice(to.indexOf('/') + 1);
+        // With indoor doors in the graph the app walks the corridor; without them it names the shared building.
+        const shared = await find(node => node.text === '同在教1' || node.text === '经教1', 'the same building is presented as indoor movement', 30);
+        if (shared.text === '同在教1') {
+            if (screen().some(node => /^\d+(?:\.\d+)?\s*(?:米|公里)$/.test(node.text) || node.text === '开始导航')) throw new Error('indoor-only directions invented a road distance or trip');
+            await find(node => node.text.startsWith('目的地：') && node.text.includes(room), 'the requested room remains the destination');
+        } else {
+            await find(room, 'the indoor route ends at the requested room');
+            const length = await find(node => /^\d+(?:\.\d+)?\s*(?:米|公里)$/.test(node.text), 'the indoor route has a measured length');
+            const metres = parseFloat(length.text) * (length.text.endsWith('公里') ? 1000 : 1);
+            if (!(metres > 0 && metres <= 300)) throw new Error(`an indoor route of ${length.text} left the building`);
+        }
         capture(`map-route-${name}`);
     }
     await link(path('仙林/教1-101', '仙林/教1/2'), 'navigate to an actual floor entity');
-    await find('同在教1', 'a floor shares the real building access');
-    await tap('查看楼层', 'open the actual requested floor');
-    await find('教1 2 层', 'the floor link opens floor 2 instead of a guessed free floor');
+    if ((await find(node => node.text === '同在教1' || node.text === '经教1', 'a floor shares the real building access')).text === '同在教1') {
+        await tap('查看楼层', 'open the actual requested floor');
+        await find('教1 2 层', 'the floor link opens floor 2 instead of a guessed free floor');
+    }
     capture('map-route-floor');
     await link(path('仙林/不存在的起点', '仙林/教1-101'), 'open an invalid explicit origin');
     await find('没有找到出发地。', 'an invalid explicit origin does not silently become GPS');
