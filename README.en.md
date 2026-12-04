@@ -95,7 +95,7 @@ Enter a class code—or jump directly from search to any instructor, course, or 
 
 ### 3. Digital Twin: 3D Campus Map, Free Classrooms & Walking Navigation (`/map/`)
 
-A full-scale digital twin built on vector tiles, 129 hand-modeled Blender 3D buildings, and the spatial topology of 564 classrooms.
+A full-scale digital twin rendered by the in-house twinview engine, built from 129 hand-modeled Blender 3D buildings, and the spatial topology of 564 classrooms.
 
 - **Indoor Floor Cutaways at Any Timestamp**: Scrub the `07:00–22:00` time ruler to inspect floor-by-floor room availability in 3D, with exact seat counts and next-occupied times.
 - **On-Device Pedestrian Routing & Voice Guidance**: Powered by [`wayfind`](https://github.com/hicancan/wayfind), a stateless Rust routing kernel running via WebAssembly on Web and CMake/JNI on Android, supporting cross-building, cross-floor pathfinding, off-route recalculation, and background voice prompts.
