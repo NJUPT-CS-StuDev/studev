@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
-import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -9,8 +9,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { LEGACY_CAMPUS_POINTER_PATH, LEGACY_CAMPUS_RELEASE_PATH, resourceAt } from '../../src/campus/world/release.ts';
 
 export const FROZEN_45_FORMAT = 'studev-frozen-4.5/1';
-export const APPROVED_FROZEN_45_SHA256 = 'eb50d892caad898440beacb7e04e1fa7dd63676c7a36c41f348ed77db2ff3b2e';
+const MAX_LOCATOR_BYTES = 8 * 1024 * 1024;
+const MAX_ASSET_BYTES = 256 * 1024 * 1024;
+const MAX_TREE_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_FILES = 25_000;
 const roots = [LEGACY_CAMPUS_RELEASE_PATH, LEGACY_CAMPUS_POINTER_PATH] as const;
+type LegacyPath = typeof roots[number];
+export type LegacyAnchors = Readonly<Pick<Frozen45, 'origin' | 'files'>>;
+type LegacyEntry = FrozenFile & { body: Buffer };
 const components = { base: 'data', map_base: 'space', knowledge_base: 'knowledge',
     search_base: 'search', texts_base: 'texts', search_stable_base: 'search' } as const;
 const pointerKeys = ['version', 'built_at', 'teaching', 'exams', 'labs', 'rooms', 'map_version', 'data_version', 'knowledge_version',
@@ -36,8 +42,8 @@ function literalPath(path: string) {
     // Keep the exact Unicode and literal # or % spelling for the manifest and HTTP
     // encoder. Disallow traversal, platform aliases and the app-host locator.
     const segments = path.split('/').slice(1);
-    if (!path.startsWith('/') || path.toLowerCase() === '/app-release.json' || !segments.length
-        || segments.some(piece => !piece || /[\\<>:"|?*\x00-\x1f]/.test(piece) || /[ .]$/.test(piece)
+    if (!path.startsWith('/') || path.toLowerCase() === '/app-release.json' || path.length > 4096 || !segments.length
+        || segments.some(piece => !piece || Buffer.byteLength(piece) > 255 || /[\\<>:"|?*\x00-\x1f]/.test(piece) || /[ .]$/.test(piece)
             || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(piece))) {
         throw new Error(`unsafe frozen 4.5 path: ${path}`);
     }
@@ -56,11 +62,17 @@ function exactUnique(paths: string[]) {
 
 function legacyPaths(release: unknown, pointer: unknown): LegacyPaths {
     if (!object(release) || !object(pointer) || typeof release.version !== 'string'
-        || !/^[A-Za-z0-9._-]+$/.test(release.version) || release.version.startsWith('v5-') || release.base !== '/data/' + release.version
+        || !/^[A-Za-z0-9._-]+$/.test(release.version) || /^v5-/i.test(release.version) || release.base !== '/data/' + release.version
         || !object(release.formats) || release.formats.models !== 'models-planes-v1'
-        || !stringList(release.all) || !release.all.length || !stringList(release.core)
-        || !pointerKeys.every(key => isDeepStrictEqual(release[key], pointer[key]))) {
-        throw new Error('the frozen root release and pointer do not describe the same legacy 4.5 snapshot');
+        || release.formats.search !== 'wasm-search-bundle-v6' || release.formats.twin !== undefined || release.formats.wayfind !== undefined
+        || release.twin !== undefined || typeof release.built_at !== 'string' || !Number.isFinite(Date.parse(release.built_at))
+        || ![release.map_version, release.data_version, release.knowledge_version]
+            .every(value => typeof value === 'string' && /^[A-Za-z0-9._-]+$/.test(value))
+        || !stringList(release.all) || !release.all.length || release.all.length > MAX_FILES || !stringList(release.core)) {
+        throw new Error('the release is not a valid legacy 4.5 snapshot');
+    }
+    if (!pointerKeys.every(key => isDeepStrictEqual(release[key], pointer[key]))) {
+        throw new LegacyDrift('the frozen root release and pointer do not describe the same legacy 4.5 snapshot');
     }
     const entries = Object.entries(components).map(([key, group]) => {
         const path = release[key];
@@ -78,7 +90,7 @@ function legacyPaths(release: unknown, pointer: unknown): LegacyPaths {
         || !all.every(path => values.some(base => path.startsWith(base + '/'))) || !release.core.every(path => listed.has(path))) {
         throw new Error('incomplete or outside frozen 4.5 component inventory');
     }
-    if (release.bytes !== undefined && (typeof release.bytes !== 'number' || !Number.isSafeInteger(release.bytes) || release.bytes <= 0)) {
+    if (release.bytes !== undefined && (typeof release.bytes !== 'number' || !Number.isSafeInteger(release.bytes) || release.bytes <= 0 || release.bytes > MAX_TREE_BYTES)) {
         throw new Error('invalid frozen 4.5 declared byte count');
     }
     return { all, size: release.bytes as number | undefined, bases };
@@ -170,17 +182,20 @@ export async function exactTree(folder: string, prefix = ''): Promise<string[]> 
     return found.sort();
 }
 
-export async function bounded<T>(values: Iterable<T>, work: (item: T, signal: AbortSignal) => Promise<void>, concurrency = 6) {
+export async function bounded<T>(values: Iterable<T>, work: (item: T, signal: AbortSignal) => Promise<void>, concurrency = 6, parent?: AbortSignal) {
+    parent?.throwIfAborted();
     const queue = Array.from(values), abort = new AbortController();
+    const signal = parent ? AbortSignal.any([abort.signal, parent]) : abort.signal;
     let cursor = 0;
     let failure: unknown;
     await Promise.allSettled(Array.from({ length: concurrency }, async () => {
         try {
-            while (!abort.signal.aborted && cursor < queue.length) await work(queue[cursor++]!, abort.signal);
+            while (!signal.aborted && cursor < queue.length) await work(queue[cursor++]!, signal);
         } catch (error) {
             if (!abort.signal.aborted) { failure = error; abort.abort(error); }
         }
     }));
+    parent?.throwIfAborted();
     if (abort.signal.aborted) throw failure;
 }
 
@@ -191,52 +206,76 @@ const expectedOrigin = (origin: string) => {
     return origin;
 };
 
+export class IdentityReadError extends Error {
+    readonly status: number;
+    readonly plainStatus: boolean;
+    constructor(status: number, path: string, plainStatus: boolean) {
+        super('expected same-origin identity HTTP 200 for ' + path + ' (got ' + status + ')');
+        this.status = status;
+        this.plainStatus = plainStatus;
+    }
+}
+class LegacyDrift extends Error {}
+class LegacyTransferError extends Error {}
+
 export async function identityResponse(origin: string, path: string, signal?: AbortSignal) {
-    const url = resourceAt(path, expectedOrigin(origin));
+    const url = resourceAt(literalPath(path), expectedOrigin(origin));
+    if (new URL(url).origin !== origin) throw new Error('campus read left the configured data origin');
     const timeout = AbortSignal.timeout(120_000);
     const response = await fetch(url, {
         redirect: 'manual', cache: 'no-cache', credentials: 'omit',
         headers: { 'Accept-Encoding': 'identity', 'Cache-Control': 'no-cache' },
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    if (response.status !== 200 || !response.body || (response.url && response.url !== url)
-        || response.headers.has('Content-Range') || ![null, 'identity'].includes(response.headers.get('Content-Encoding'))) {
+    const sameOrigin = response.url === url && !response.redirected;
+    const identity = !response.headers.has('Content-Range') && [null, 'identity'].includes(response.headers.get('Content-Encoding'));
+    if (response.status !== 200 || !response.body || !sameOrigin || !identity) {
         await response.body?.cancel();
-        throw new Error(`expected same-origin identity HTTP 200 for ${path} (got ${response.status})`);
+        // Some hosts transform just their 404 error page. It cannot vouch for
+        // the presence of an asset; no URL redirect, range or body is followed.
+        throw new IdentityReadError(response.status, path, sameOrigin && !response.headers.has('Content-Range'));
     }
     return response;
 }
 
-async function fileDigest(path: string, source: Readable, target?: string): Promise<FrozenFile> {
+async function fileDigest(path: string, source: Readable, target?: string,
+    observe?: (bytes: number) => void, limit = Infinity): Promise<FrozenFile> {
     const digest = createHash('sha256');
     let bytes = 0;
-    const account = (chunk: Buffer) => { digest.update(chunk); bytes += chunk.length; };
+    const account = (chunk: Buffer) => {
+        bytes += chunk.length;
+        if (bytes > limit) throw new Error('frozen 4.5 asset exceeds byte limit: ' + path);
+        observe?.(chunk.length);
+        digest.update(chunk);
+    };
     if (target) {
         await pipeline(source, new Transform({
-            transform(chunk: Buffer, _, done) { account(chunk); done(null, chunk); },
+            transform(chunk: Buffer, _, done) {
+                try { account(chunk); done(null, chunk); }
+                catch (error) { done(error as Error); }
+            },
         }), createWriteStream(target, { flags: 'wx' }));
     } else for await (const chunk of source) account(chunk);
     return { path, bytes, sha256: digest.digest('hex') };
 }
 
-async function download(origin: string, path: string, signal?: AbortSignal, into?: string) {
+async function download(origin: string, path: string, signal?: AbortSignal, into?: string,
+    observe?: (bytes: number) => void) {
     // Install stream error handlers synchronously after adapting the response.
     // Another concurrent receipt can abort this fetch while opening its directory.
     if (into) await mkdir(dirname(into), { recursive: true });
     const response = await identityResponse(origin, path, signal);
     const stream = Readable.fromWeb(response.body as unknown as import('node:stream/web').ReadableStream<Uint8Array>);
-    const result = await fileDigest(path, stream, into);
+    const result = await fileDigest(path, stream, into, observe, MAX_ASSET_BYTES);
     const length = response.headers.get('Content-Length');
-    if (length !== null && length !== String(result.bytes)) throw new Error(`frozen HTTP byte count mismatch: ${path}`);
+    if (length !== null && length !== String(result.bytes)) throw new LegacyTransferError(`frozen HTTP byte count mismatch: ${path}`);
     return result;
 }
 
 const matches = (actual: FrozenFile, expected: FrozenFile) =>
     actual.bytes === expected.bytes && actual.sha256 === expected.sha256;
 
-/** One atomic capture per destination. The production command is owner-run. */
-export async function captureFrozen45(directory: string, origin: string): Promise<Frozen45> {
-    origin = expectedOrigin(origin);
+async function atomicCapture(directory: string, origin: string, capture: (site: string) => Promise<Frozen45>, signal?: AbortSignal) {
     directory = resolve(directory);
     await mkdir(dirname(directory), { recursive: true });
     if (await exists(directory)) throw new Error('frozen 4.5 snapshot already exists; do not replace it');
@@ -247,25 +286,141 @@ export async function captureFrozen45(directory: string, origin: string): Promis
         if (await exists(directory)) throw new Error('frozen 4.5 snapshot already exists; do not replace it');
         const pending = staged = await mkdtemp(directory + '.pending-');
         const site = join(pending, 'site');
-        const files = new Map<string, FrozenFile>();
-        await bounded(roots, async (path, signal) => { files.set(path, await download(origin, path, signal, disk(site, path))); });
-        const legacy = legacyPaths(json(await readFile(disk(site, roots[0])), roots[0]), json(await readFile(disk(site, roots[1])), roots[1]));
-        await bounded(legacy.all, async (path, signal) => { files.set(path, await download(origin, path, signal, disk(site, path))); });
-        if (legacy.size !== undefined && legacy.all.reduce((sum, path) => sum + files.get(path)!.bytes, 0) !== legacy.size) {
-            throw new Error('the frozen 4.5 byte total does not match the release');
-        }
-        await checkReferences(site, legacy, origin);
-        for (const path of roots) if (!matches(await download(origin, path), files.get(path)!)) throw new Error('legacy release changed while capturing; no freeze was saved');
-        const manifest: Frozen45 = { format: FROZEN_45_FORMAT, origin, files: [...files.keys()].sort().map(path => files.get(path)!) };
+        await mkdir(site);
+        const manifest = await capture(site);
+        signal?.throwIfAborted();
         await writeFile(join(pending, 'manifest.json'), JSON.stringify(manifest) + '\n', { flag: 'wx' });
         await verifyFrozen45(pending, origin);
+        signal?.throwIfAborted();
         if (await exists(directory)) throw new Error('frozen 4.5 snapshot already exists; do not replace it');
         await rename(pending, directory);
         staged = undefined;
         return manifest;
     } finally {
         if (staged) await rm(staged, { recursive: true, force: true });
-        await rm(lock, { recursive: true, force: true });
+        await rmdir(lock);
+    }
+}
+
+const receipt = (path: string, body: Buffer): LegacyEntry =>
+    ({ path, bytes: body.length, sha256: createHash('sha256').update(body).digest('hex'), body });
+const excludeBody = ({ path, bytes, sha256 }: LegacyEntry): FrozenFile => ({ path, bytes, sha256 });
+
+export async function readIdentityBody(origin: string, path: string, signal?: AbortSignal) {
+    const response = await identityResponse(origin, path, signal);
+    const buffers: Buffer[] = [];
+    let bytes = 0;
+    for await (const chunk of Readable.fromWeb(response.body as unknown as import('node:stream/web').ReadableStream<Uint8Array>)) {
+        bytes += chunk.length;
+        if (bytes > MAX_LOCATOR_BYTES) throw new Error('campus locator exceeds byte limit: ' + path);
+        buffers.push(chunk);
+    }
+    const length = response.headers.get('Content-Length');
+    if (length !== null && length !== String(bytes)) throw new LegacyTransferError('campus locator did not transfer completely: ' + path);
+    return Buffer.concat(buffers, bytes);
+}
+
+async function legacyEntries(read: (path: LegacyPath) => Promise<Buffer>) {
+    const release = receipt(roots[0], await read(roots[0]));
+    const pointer = receipt(roots[1], await read(roots[1]));
+    return { files: [release, pointer], legacy: legacyPaths(json(release.body, release.path), json(pointer.body, pointer.path)) };
+}
+
+/** Validate the staged original 4.5 publisher output before any live write. */
+export async function inspectStagedLegacy45(site: string, origin: string): Promise<LegacyAnchors> {
+    origin = expectedOrigin(origin);
+    const { files, legacy } = await legacyEntries(path => readFile(disk(site, path)));
+    const allowed = exactUnique([...roots, ...legacy.all, '/.edgeone/project.json', '/edgeone.json', '/index.html']);
+    if (!isDeepStrictEqual(await exactTree(site), allowed)) throw new Error('the 4.5 baseline publisher staged a different inventory');
+    let bytes = 0;
+    await bounded(legacy.all, async path => {
+        const info = await lstat(disk(site, path));
+        if (!info.isFile() || info.size > MAX_ASSET_BYTES) throw new Error('invalid staged 4.5 asset: ' + path);
+        bytes += info.size;
+    });
+    if (bytes > MAX_TREE_BYTES || legacy.size !== undefined && legacy.size !== bytes) {
+        throw new Error('the staged 4.5 baseline byte total disagrees');
+    }
+    await checkReferences(site, legacy, origin);
+    return { origin, files: files.map(excludeBody) };
+}
+
+interface ReadLegacyOptions {
+    rate: number;
+    required?: LegacyAnchors;
+    signal?: AbortSignal;
+}
+async function legacyPass(origin: string, site: string | undefined, options: ReadLegacyOptions): Promise<Frozen45> {
+    const { required, signal } = options;
+    signal?.throwIfAborted();
+    const wait = pace(options.rate);
+    const { files: anchors, legacy } = await legacyEntries(async path => {
+        await wait(signal);
+        return readIdentityBody(origin, path, signal);
+    });
+    if (required && (required.origin !== origin || !anchors.every(actual => {
+        const expected = required.files.find(file => file.path === actual.path);
+        return expected !== undefined && matches(actual, expected);
+    }))) throw new LegacyDrift('the public 4.5 locators do not name the 4.5 publication from this run');
+    if (site) for (const anchor of anchors) await writeFile(disk(site, anchor.path), anchor.body, { flag: 'wx' });
+    const receipts = new Map(anchors.map(anchor => [anchor.path, excludeBody(anchor)]));
+    let bytes = 0;
+    await bounded(legacy.all, async (path, itemSignal) => {
+        await wait(itemSignal);
+        const result = await download(origin, path, itemSignal, site && disk(site, path), written => {
+            bytes += written;
+            if (bytes > (legacy.size ?? MAX_TREE_BYTES)) throw new LegacyDrift('legacy 4.5 assets exceed the published byte total');
+        });
+        receipts.set(path, result);
+    }, 6, signal);
+    if (legacy.size !== undefined && bytes !== legacy.size) throw new LegacyDrift('the frozen 4.5 byte total does not match the release');
+    for (const entry of anchors) {
+        await wait(signal);
+        if (!matches(receipt(entry.path, await readIdentityBody(origin, entry.path, signal)), entry)) {
+            throw new LegacyDrift('legacy release changed while capturing; no freeze was saved');
+        }
+    }
+    if (site) await checkReferences(site, legacy, origin);
+    return { format: FROZEN_45_FORMAT, origin, files: [...receipts.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0) };
+}
+
+/** An explicit operator capture is for offline inspection, never a publication input. */
+export async function captureFrozen45(directory: string, origin: string) {
+    origin = expectedOrigin(origin);
+    return atomicCapture(directory, origin, site => legacyPass(origin, site, { rate: Infinity }));
+}
+
+function retryable(error: unknown) {
+    return error instanceof LegacyDrift || error instanceof LegacyTransferError
+        || error instanceof IdentityReadError && error.plainStatus && [404, 408, 429, 500, 502, 503, 504].includes(error.status)
+        || error instanceof Error && (error.name === 'TimeoutError' || error instanceof TypeError && ['fetch failed', 'terminated'].includes(error.message));
+}
+
+interface StableLegacyOptions extends Partial<ReadLegacyOptions> {
+    attempts?: number;
+    delayMs?: number;
+    onRetry?: (attempt: number) => void;
+}
+export async function captureStableLegacy45(directory: string, origin: string, options: StableLegacyOptions = {}) {
+    origin = expectedOrigin(origin);
+    const { attempts = 3, delayMs = 3000, rate = 24, required, onRetry, signal } = options;
+    if (!Number.isInteger(attempts) || attempts < 1 || attempts > 3) throw new Error('invalid 4.5 retry budget');
+    for (let attempt = 1; ; attempt++) {
+        signal?.throwIfAborted();
+        try {
+            return await atomicCapture(directory, origin, async site => {
+                const first = await legacyPass(origin, site, { rate, required, signal });
+                const second = await legacyPass(origin, undefined, { rate, required, signal });
+                if (!isDeepStrictEqual(first, second)) throw new LegacyDrift('two independent 4.5 reads disagreed on paths or SHA-256');
+                signal?.throwIfAborted();
+                return first;
+            }, signal);
+        } catch (error) {
+            signal?.throwIfAborted();
+            if (!retryable(error) || attempt === attempts) throw error;
+            onRetry?.(attempt);
+            await sleep(delayMs, undefined, { signal });
+        }
     }
 }
 
@@ -274,14 +429,14 @@ async function readFrozenManifest(manifestPath: string, origin: string, manifest
     if (!(await exists(manifestPath))?.isFile()) throw new Error('missing exact frozen 4.5 manifest.json');
     const bytes = await readFile(manifestPath);
     if (manifestSha256 !== undefined && createHash('sha256').update(bytes).digest('hex') !== manifestSha256) {
-        throw new Error('frozen 4.5 manifest does not match the approved digest');
+        throw new Error('frozen 4.5 manifest no longer matches this run’s captured digest');
     }
     const value = json(bytes, 'manifest.json');
-    if (!object(value) || value.format !== FROZEN_45_FORMAT || value.origin !== origin || !Array.isArray(value.files)) {
+    if (!object(value) || value.format !== FROZEN_45_FORMAT || value.origin !== origin || !Array.isArray(value.files) || value.files.length < roots.length || value.files.length > MAX_FILES + roots.length) {
         throw new Error('invalid frozen 4.5 manifest or origin');
     }
     for (const file of value.files as unknown[]) if (!object(file) || typeof file.path !== 'string'
-        || typeof file.bytes !== 'number' || !Number.isSafeInteger(file.bytes) || file.bytes < 0
+        || typeof file.bytes !== 'number' || !Number.isSafeInteger(file.bytes) || file.bytes < 0 || file.bytes > MAX_ASSET_BYTES
         || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error('invalid frozen 4.5 file receipt');
     const manifest = value as unknown as Frozen45;
     const paths = names(manifest.files);
@@ -310,49 +465,15 @@ export async function verifyFrozen45(directory: string, origin: string, manifest
     return { manifest, site };
 }
 
-// At most 24 request starts per second, matching the verified snapshot capture.
-function pace() {
+// Production reads are paced instead of launching thousands of concurrent requests.
+function pace(perSecond = 24) {
     let next = 0;
     return async (signal?: AbortSignal) => {
+        signal?.throwIfAborted();
         const now = performance.now(), start = Math.max(now, next);
-        next = start + 1000 / 24;
+        next = start + 1000 / perSecond;
         if (start > now) await sleep(Math.ceil(start - now), undefined, { signal });
     };
-}
-
-/** Assemble a new snapshot from the pinned public bytes on every invocation.
- * No existing capture, cached file, redirect or alternative host is used. */
-export async function hydrateFrozen45(wrapper: string, origin: string, manifestFile: string, manifestSha256: string) {
-    const { manifest, bytes, ordered } = await readFrozenManifest(manifestFile, origin, manifestSha256);
-    const byName = new Map(manifest.files.map(file => [file.path, file]));
-    const directory = await mkdtemp(join(wrapper, 'frozen-4.5-hydrated-'));
-    const site = join(directory, 'site');
-    const wait = pace();
-    const fetchExact = async (expected: FrozenFile, signal?: AbortSignal) => {
-        await wait(signal);
-        if (!matches(await download(origin, expected.path, signal, disk(site, expected.path)), expected)) {
-            throw new Error(`live 4.5 source differs from the approved frozen receipt: ${expected.path}`);
-        }
-    };
-    try {
-        // Do not open any of the 6,272 resource requests until both live locators
-        // match the actual release from which their immutable names were frozen.
-        for (const path of roots) {
-            const expected = byName.get(path);
-            if (!expected) throw new Error(`missing approved legacy locator: ${path}`);
-            await fetchExact(expected);
-        }
-        const legacy = legacyPaths(json(await readFile(disk(site, roots[0])), roots[0]), json(await readFile(disk(site, roots[1])), roots[1]));
-        if (!isDeepStrictEqual([...roots, ...legacy.all].sort(), ordered)) {
-            throw new Error('approved frozen paths differ from the legacy release inventory');
-        }
-        await bounded(legacy.all, async (path, signal) => fetchExact(byName.get(path)!, signal));
-        await writeFile(join(directory, 'manifest.json'), bytes, { flag: 'wx' });
-        return { directory, ...await verifyFrozen45(directory, origin, manifestSha256) };
-    } catch (error) {
-        await rm(directory, { recursive: true, force: true });
-        throw error;
-    }
 }
 
 export async function verifyStoredFiles(folder: string, manifest: Frozen45) {
@@ -381,8 +502,8 @@ export async function appendFrozen45(stage: string, frozen: Awaited<ReturnType<t
     await verifyStoredFiles(stage, frozen.manifest);
 }
 
-/** Read just the two live locators. A drift requires a new owner-approved freeze, never a rollback. */
-export async function checkFrozen45Locators(file: string, origin: string, sha256: string) {
+/** Offline audit helper; production uses the manifest from the same run. */
+export async function checkFrozen45Locators(file: string, origin: string, sha256?: string) {
     const { manifest } = await readFrozenManifest(file, origin, sha256);
     await verifyLiveLegacyEntries(manifest);
 }
@@ -397,13 +518,13 @@ export async function verifyPublishedFrozen45(manifest: Frozen45) {
     });
 }
 
-/** Avoid replacing a newer live legacy snapshot with the older offline copy. */
-export async function verifyLiveLegacyEntries(manifest: Frozen45) {
-    const receipts = new Map(manifest.files.map(file => [file.path, file]));
+/** Replace neither a concurrently updated release nor a stale pointer. */
+export async function verifyLiveLegacyEntries(anchors: LegacyAnchors, signal?: AbortSignal) {
+    const receipts = new Map(anchors.files.map(file => [file.path, file]));
     for (const path of roots) {
-        const receipt = receipts.get(path);
-        if (!receipt || !matches(await download(manifest.origin, path), receipt)) {
-            throw new Error(`live legacy locator no longer matches the frozen snapshot: ${path}`);
+        const expected = receipts.get(path);
+        if (!expected || !matches(receipt(path, await readIdentityBody(anchors.origin, path, signal)), expected)) {
+            throw new LegacyDrift('live legacy locator no longer matches the captured snapshot: ' + path);
         }
     }
 }

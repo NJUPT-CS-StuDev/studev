@@ -2,11 +2,11 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-export function legacyFixture() {
-    const base = '/data/r4', map_base = '/space/map-v4', knowledge_base = '/knowledge/k4';
+export function legacyFixture(version = 'r4') {
+    const base = '/data/' + version, map_base = '/space/map-v4', knowledge_base = '/knowledge/k4';
     const search_base = '/search/s4', search_stable_base = '/search/s4-base', texts_base = '/texts/s4';
     const pointer = {
-        version: 'r4', built_at: '2026-11-22T01:02:03Z', teaching: 'fall', exams: null, labs: null, rooms: 'fall',
+        version, built_at: '2026-11-22T01:02:03Z', teaching: 'fall', exams: null, labs: null, rooms: 'fall',
         map_version: 'map-v0.9.2', data_version: 'd1', knowledge_version: 'k4',
         base, map_base, knowledge_base, search_base, search_stable_base, texts_base,
         formats: { models: 'models-planes-v1', search: 'wasm-search-bundle-v6' },
