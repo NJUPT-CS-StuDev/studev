@@ -42,9 +42,11 @@ function Wait-PublishedApp([string]$Origin, [string]$CampusOrigin, [string]$Vers
             $roomsStatus = $knowledgeStatus = 'waiting'
             if ($publishedVersion -ceq $Version -and [int]$runtime.android.versionCode -eq $VersionCode) {
                 try {
-                    $entry = [Uri]$runtime.campus_entry
-                    $expected = [Uri]::new([Uri]$CampusOrigin, '/campus-release-v5.json')
-                    if ($entry.AbsoluteUri -cne $expected.AbsoluteUri) { throw 'the public application has not switched to its v5 data entry' }
+                    # campus_entry stays on the 4.5 channel for installed 4.x clients;
+                    # every 5.x client derives its own entry from the campus origin.
+                    $legacy = [Uri]::new([Uri]$CampusOrigin, '/campus-release.json')
+                    if (([Uri]$runtime.campus_entry).AbsoluteUri -cne $legacy.AbsoluteUri) { throw 'the public application moved the 4.x data entry' }
+                    $entry = [Uri]::new([Uri]$CampusOrigin, '/campus-release-v5.json')
                     $snapshot = Read-Status $entry.AbsoluteUri
                     if ($snapshot.Status -eq 200) {
                         $current = $snapshot.Content | ConvertFrom-Json
