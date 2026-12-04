@@ -21,7 +21,7 @@ import { fetchJson } from '@/world/fetch';
 import { holidayMap } from '@/world/events';
 import { readAppearance } from '@/world/appearance';
 import { orientationBall } from './ball';
-import { routeContext, routeDuration } from '@/world/routes';
+import { entersOnFoot, routeContext, routeDuration } from '@/world/routes';
 import '../campus.css';
 
 /** A photo of a place, sent with where it is: its name, its id on the map and, where the map has one, its centre. */
@@ -366,9 +366,11 @@ export default function MapApp() {
     if (world && destination && routeInfo) {
         const route = routes[chosen] ?? routes[0];
         const name = destination.kind === 'room' ? roomLabel(destination.id) : displayName(destination, world.space.byId);
+        const entry = route ? entersOnFoot(routeInfo, route) : routeInfo.indoorDestination && routeInfo.access.kind === 'building';
+        const arrival = entry ? routeInfo.entrance! : routeInfo.arrival;
         body = <>
             <div className="card-h top"><h2>{routeInfo.withinBuilding ? `同在${routeInfo.building}` : route ? `${mode === 'walk' ? '步行' : '骑行'} ${routeDuration(route.duration_s)} · ${metres(route.distance_m)}` : name}</h2></div>
-            <div className="meta">{routeInfo.withinBuilding ? `${routeInfo.fromLocation} → ${routeInfo.location}` : `到 ${routeInfo.arrival}`}</div>
+            <div className="meta">{routeInfo.withinBuilding ? `${routeInfo.fromLocation} → ${routeInfo.location}` : `到 ${arrival}`}</div>
             {!routeInfo.withinBuilding && routeInfo.indoorDestination && <div className="meta">目的地：{routeInfo.location}</div>}
             <label className="from">从
                 <select value={origin} onChange={event => set({ from: event.target.value || null })}>
@@ -379,7 +381,7 @@ export default function MapApp() {
             </label>
             {!routeInfo.withinBuilding && <div className="tabs slim">{(['walk', 'bike'] as const).map(item => <button key={item} aria-pressed={mode === item} className={mode === item ? 'on' : ''} onClick={() => set({ mode: item === 'bike' ? item : null })}>{item === 'walk' ? '步行' : '骑行'}</button>)}</div>}
             {!routeInfo.withinBuilding && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {item.via}</small></span></button>)}
-            {!routeInfo.withinBuilding && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && routeInfo.access.kind === 'building' ? `到达${routeInfo.arrival}` : step.instruction}</li>)}{routeInfo.continuation && <li>{routeInfo.continuation}</li>}</ol>}
+            {!routeInfo.withinBuilding && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && (entry || routeInfo.access.kind === 'building') ? `到达${arrival}` : step.instruction}</li>)}{entry && <li>{routeInfo.continuation}</li>}</ol>}
             {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <div className="btns">
                 <button className="btn" onClick={() => set({ nav: null, from: null, place: destination.id, f: routeInfo.floor ?? null }, { push: true })}>查看楼层</button>
             </div>}

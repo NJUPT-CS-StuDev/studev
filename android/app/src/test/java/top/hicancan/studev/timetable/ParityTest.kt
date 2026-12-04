@@ -513,13 +513,13 @@ class ParityTest {
             assertEquals(test.getValue("sourceAccess").jsonPrimitive.content, routing.accessId(from))
             assertEquals(test.getValue("targetAccess").jsonPrimitive.content, routing.accessId(to))
             assertEquals(test.getValue("withinBuilding").jsonPrimitive.boolean, routing.sameBuilding(from, to, byId))
-            assertEquals(test.getValue("indoorDestination").jsonPrimitive.boolean, routing.indoor(to))
+            assertEquals(test.getValue("indoorDestination").jsonPrimitive.boolean, routing.inBuilding(to, byId))
             assertEquals(test.getValue("building").jsonPrimitive.content, routing.name(routing.access(to, byId), byId))
             assertEquals(test["fromFloor"]?.jsonPrimitive?.contentOrNull, routing.floor(from))
             assertEquals(test["toFloor"]?.jsonPrimitive?.contentOrNull, routing.floor(to))
             assertEquals(test.getValue("location").jsonPrimitive.content, routing.location(to, byId))
             assertEquals(test.getValue("fromLocation").jsonPrimitive.content, routing.location(from, byId))
-            assertEquals(test["continuation"]?.jsonPrimitive?.contentOrNull, if (routing.indoor(to)) routing.inside(to, byId) else null)
+            assertEquals(test["continuation"]?.jsonPrimitive?.contentOrNull, if (routing.inBuilding(to, byId)) routing.inside(to, byId) else null)
         }
     }
     @Test fun stepsAreSaidTheSame() {

@@ -16,9 +16,14 @@ public static class Routing
     /// <summary>A destination without its own routing target is reached once the traveller is inside its building.</summary>
     public static bool SameBuilding(Place from, Place to, IReadOnlyDictionary<string, Place> places) =>
         (to.Kind == "building" || Indoor(to)) && Building(from, places).Id == Building(to, places).Id;
-    public static string Name(Place place, IReadOnlyDictionary<string, Place> places) => place.Kind switch { "room" => World.Names.Room(place.Id), "floor" => $"{Places.DisplayName(Access(place, places), places)} {Floor(place)} 层", _ => Places.DisplayName(place, places) };
+    /// <summary>Whether a place lies inside a building, to be walked to from its entrance when a route stops short of it.</summary>
+    public static bool InBuilding(Place place, IReadOnlyDictionary<string, Place> places) => Building(place, places) is { Kind: "building" } home && home.Id != place.Id;
+    /// <summary>Whether a route leaves the traveller at the building entrance with the destination still ahead inside.</summary>
+    public static bool EntersOnFoot(Place destination, System.Text.Json.Nodes.JsonNode? route, IReadOnlyDictionary<string, Place> places) =>
+        InBuilding(destination, places) && route?["maneuvers"]?.AsArray().LastOrDefault()?["room"]?.GetValue<bool>() != true;
+    public static string Name(Place place, IReadOnlyDictionary<string, Place> places) => place.Kind switch { "room" => World.Names.Room(place.Id), "floor" => $"{Places.DisplayName(Building(place, places), places)} {Floor(place)} 层", _ => Places.DisplayName(place, places) };
     public static string? Floor(Place place) => place.Floor ?? (place.Kind == "floor" ? place.Id[(place.Id.LastIndexOf('/') + 1)..] : null);
     public static string Location(Place place, IReadOnlyDictionary<string, Place> places) => (place.Kind != "floor" && Floor(place) is { } floor ? $"{floor} 层 · " : "") + Name(place, places);
-    public static string Inside(Place place, IReadOnlyDictionary<string, Place> places) => $"进入{Name(Access(place, places), places)}后，前往{Location(place, places)}";
+    public static string Inside(Place place, IReadOnlyDictionary<string, Place> places) => $"进入{Name(Building(place, places), places)}后，前往{Location(place, places)}";
     public static string Duration(double seconds) => seconds < 60 ? "不到 1 分钟" : $"{(int)Math.Ceiling(seconds / 60)} 分钟";
 }

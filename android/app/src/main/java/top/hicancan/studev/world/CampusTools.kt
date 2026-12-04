@@ -135,8 +135,8 @@ class CampusTools(private val context: android.content.Context, private val repo
             }
             val route = engine.route(RouteRequest(engine.endpoint(from,mode), engine.endpoint(to,mode), mode, alternatives = 1)).firstOrNull() ?: error("地图里没有从${nameOf(from)}到${nameOf(to)}的路。")
             val roomArrival = route.maneuvers.lastOrNull()?.room == true
-            return buildJsonObject { put("from", nameOf(from)); put("to", nameOf(to)); put("distance_m", kotlin.math.round(route.distance_m).toLong()); put("duration_s", kotlin.math.round(route.duration_s).toLong()); put("steps", JsonArray((route.maneuvers.map { it.instruction } + if (!roomArrival && access.indoor(to)) listOf(access.inside(to, campus.byId)) else emptyList()).map(::JsonPrimitive))); put("url", url)
-                if (!roomArrival && access.access(to, campus.byId).kind == "building") { put("scope", "to-entrance"); put("arrival", access.name(access.access(to, campus.byId), campus.byId) + "入口"); access.floor(to)?.let { put("floor", it) } }
+            return buildJsonObject { put("from", nameOf(from)); put("to", nameOf(to)); put("distance_m", kotlin.math.round(route.distance_m).toLong()); put("duration_s", kotlin.math.round(route.duration_s).toLong()); put("steps", JsonArray((route.maneuvers.map { it.instruction } + if (!roomArrival && access.inBuilding(to, campus.byId)) listOf(access.inside(to, campus.byId)) else emptyList()).map(::JsonPrimitive))); put("url", url)
+                if (!roomArrival && (access.inBuilding(to, campus.byId) || to.kind == "building")) { put("scope", "to-entrance"); put("arrival", access.name(access.building(to, campus.byId), campus.byId) + "入口"); access.floor(to)?.let { put("floor", it) } }
             }
         }
         val current = line() ?: error("请先选择班级，等待课表读取完成。")
