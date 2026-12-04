@@ -10,6 +10,9 @@ object Routing {
     fun indoor(place: Place) = accessId(place) != place.id
     fun sameAccess(from: Place, to: Place) = (to.kind == "building" || indoor(to)) && accessId(from) == accessId(to)
     fun access(place: Place, places: Map<String, Place>) = places.getValue(accessId(place))
+    /** The building a place lies in; a room may route to its own door yet still belongs to one. */
+    fun building(place: Place, places: Map<String, Place>) =
+        generateSequence(place) { it.parent?.let(places::get) }.firstOrNull { it.kind == "building" } ?: access(place, places)
     fun name(place: Place, places: Map<String, Place>) = when (place.kind) { "room" -> roomDisplayName(place.id, places)!!; "floor" -> "${access(place, places).displayName(places)} ${floor(place)} 层"; else -> place.displayName(places) }
     fun floor(place: Place) = place.floor ?: place.id.substringAfterLast('/').takeIf { place.kind == "floor" }
     fun location(place: Place, places: Map<String, Place>) = (floor(place)?.takeUnless { place.kind == "floor" }?.let { "$it 层 · " } ?: "") + name(place, places)

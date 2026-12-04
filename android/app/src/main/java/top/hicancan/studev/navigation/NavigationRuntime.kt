@@ -33,7 +33,7 @@ data class PlannerState(
     val originName get() = originLabel ?: origin?.displayName(emptyMap()) ?: "我的位置"
     val destinationName get() = if (destinationIsMyPosition) "我的位置" else visibleRouteText(destinationLabel ?: destination?.displayName(emptyMap()) ?: "目的地")
     val active get() = trip.phase == TripPhase.Navigating
-    val sameAccess get() = !busy && error == null && routes.isEmpty() && !destinationIsMyPosition && origin != null && destination != null && top.hicancan.studev.map.Routing.sameAccess(origin, destination)
+    val sameAccess get() = !busy && error == null && routes.isEmpty() && !destinationIsMyPosition && origin != null && destination != null && (origin.id == destination.id || top.hicancan.studev.map.Routing.sameAccess(origin, destination))
     fun swapped() = copy(origin = if (destinationIsMyPosition) null else destination,
         destination = origin, destinationIsMyPosition = origin == null,
         originLabel = if (destinationIsMyPosition) null else destinationLabel, destinationLabel = originLabel)

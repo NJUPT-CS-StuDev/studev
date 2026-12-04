@@ -240,7 +240,7 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when {
                         state.sameAccess -> {
-                            Text("同在${Routing.name(Routing.access(state.destination!!, places), places)}", style = MaterialTheme.typography.titleLarge)
+                            Text("同在${Routing.name(Routing.building(state.destination!!, places), places)}", style = MaterialTheme.typography.titleLarge)
                             Text("起点：${Routing.location(state.origin!!, places)}")
                             Text("目的地：${Routing.location(state.destination!!, places)}")
                             Button(onClick = { viewFloor(state.destination!!) }, Modifier.fillMaxWidth()) { Text("查看楼层") }
