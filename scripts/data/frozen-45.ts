@@ -212,7 +212,6 @@ async function fileDigest(path: string, source: Readable, target?: string): Prom
     let bytes = 0;
     const account = (chunk: Buffer) => { digest.update(chunk); bytes += chunk.length; };
     if (target) {
-        await mkdir(dirname(target), { recursive: true });
         await pipeline(source, new Transform({
             transform(chunk: Buffer, _, done) { account(chunk); done(null, chunk); },
         }), createWriteStream(target, { flags: 'wx' }));
@@ -221,6 +220,9 @@ async function fileDigest(path: string, source: Readable, target?: string): Prom
 }
 
 async function download(origin: string, path: string, signal?: AbortSignal, into?: string) {
+    // Install stream error handlers synchronously after adapting the response.
+    // Another concurrent receipt can abort this fetch while opening its directory.
+    if (into) await mkdir(dirname(into), { recursive: true });
     const response = await identityResponse(origin, path, signal);
     const stream = Readable.fromWeb(response.body as unknown as import('node:stream/web').ReadableStream<Uint8Array>);
     const result = await fileDigest(path, stream, into);
