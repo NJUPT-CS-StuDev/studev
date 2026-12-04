@@ -204,6 +204,8 @@ function Find($root, $condition, [scriptblock]$match, [string]$step, [int]$secon
         if ($root) { foreach ($e in $root.FindAll($Tree::Descendants, $condition)) { try { if (-not $match -or (& $match $e)) { return $e } } catch {} } }
         Start-Sleep -Milliseconds 500
     }
+    # What the window showed when the step was missed outlives the isolated home, which is removed with the run.
+    try { Capture 'missed'; Copy-Item -LiteralPath (Join-Path $home_ 'screenshots\missed.png') -Destination (Join-Path $tempBase 'missed.png') -Force } catch {}
     throw "not found after ${seconds}s: $step"
 }
 function Press($root, $what, [string]$step, [int]$seconds = 20) {

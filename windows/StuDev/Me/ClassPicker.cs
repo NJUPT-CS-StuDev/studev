@@ -11,7 +11,11 @@ public static class ClassPicker
 {
     private static string Fold(string value) => System.Text.RegularExpressions.Regex.Replace(value.Normalize(System.Text.NormalizationForm.FormKC).ToUpperInvariant(), @"\s+", "");
 
-    public static FrameworkElement Make(List<TeachingClass> classes, Action<TeachingClass> picked, bool heading = true, string query = "", Action<string>? queryChanged = null)
+    /** The picker and how to show its matches again when the class list it reads is replaced. */
+    public sealed record Picker(FrameworkElement View, Action Refresh);
+
+    /** One picker for as long as a class is being chosen: a newer class list is read in place, so what was typed stays. */
+    public static Picker Make(Func<List<TeachingClass>> classes, Action<TeachingClass> picked, bool heading = true)
     {
         var column = new StackPanel { Spacing = 0, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Stretch };
         if (heading)
@@ -20,7 +24,7 @@ public static class ClassPicker
             var lead = Kit.Text("按班号或专业搜索，选择后即可查看本班课表、考试和校历。", Role.Body, "muted", wrap: true); lead.Margin = new Thickness(0, 6, 0, 18);
             column.Children.Add(lead);
         }
-        var box = Kit.Field(query, "例如 B240402", "班号或专业");
+        var box = Kit.Field("", "例如 B240402", "班号或专业");
         column.Children.Add(Kit.SearchField(box));
         var results = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         column.Children.Add(results);
@@ -29,7 +33,7 @@ public static class ClassPicker
             results.Children.Clear();
             var needle = Fold(box.Text);
             if (needle.Length == 0) return;
-            var matches = classes.Where(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)).Take(30).ToList();
+            var matches = classes().Where(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)).Take(30).ToList();
             if (matches.Count == 0) { var none = Kit.Text("没有找到匹配的班级", Role.Body, "muted"); none.Margin = new Thickness(0, 16, 0, 0); results.Children.Add(none); return; }
             foreach (var item in matches)
             {
@@ -42,15 +46,16 @@ public static class ClassPicker
                 results.Children.Add(tap);
             }
         }
-        box.TextChanged += (_, _) => { queryChanged?.Invoke(box.Text); Show(); };
+        box.TextChanged += (_, _) => Show();
         box.KeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Enter) return;
             var needle = Fold(box.Text);
-            var exact = classes.FirstOrDefault(c => Fold(c.Name) == needle) ?? (classes.Count(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)) == 1 ? classes.First(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)) : null);
+            var all = classes();
+            var exact = all.FirstOrDefault(c => Fold(c.Name) == needle) ?? (all.Count(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)) == 1 ? all.First(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)) : null);
             if (exact is not null) picked(exact);
         };
         Show();
-        return column;
+        return new Picker(column, Show);
     }
 }

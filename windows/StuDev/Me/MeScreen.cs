@@ -152,7 +152,7 @@ public sealed partial class MeScreen : Screen
     {
         var column = new StackPanel { Padding = new Thickness(20, 18, 16, 20), Spacing = 12 };
         column.Children.Add(Pages.SheetHead(Pages.SheetTitle("选择班级"), () => App.Window?.Close()));
-        column.Children.Add(ClassPicker.Make(campus.Classes, c => { campus.Preferences.SetClass(c.Id); App.Window?.Close(); }, false));
+        column.Children.Add(ClassPicker.Make(() => campus.Classes, c => { campus.Preferences.SetClass(c.Id); App.Window?.Close(); }, false).View);
         App.Window?.Sheet(column, 480);
     }
     private void Layering(IReadOnlyList<string> order)

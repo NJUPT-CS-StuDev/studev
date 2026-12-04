@@ -37,8 +37,7 @@ public sealed partial class TimetableScreen : Screen
     private List<Data.TeachingMeeting>? previewRows;
     private string? previewError;
     /** The class picker while one is being chosen: kept across redraws, so what is typed in it stays. */
-    private (List<Data.TeachingClass> Classes, FrameworkElement View)? picker;
-    private string pickerQuery = "";
+    private (List<Data.TeachingClass> Classes, FrameworkElement View, Action Refresh)? picker;
 
     public TimetableScreen()
     {
@@ -184,17 +183,17 @@ public sealed partial class TimetableScreen : Screen
         if (campus.Repository is null) return;
         if (campus.Preferences.Class is null || campus.Line is null && campus.Classes.All(c => c.Id != campus.Preferences.Class))
         {
-            if (picker is not { } kept || kept.Classes != campus.Classes)
+            if (picker is not { } kept)
             {
-                var made = Me.ClassPicker.Make(campus.Classes, c => campus.Preferences.SetClass(c.Id), query: pickerQuery, queryChanged: value => pickerQuery = value);
-                made.Margin = new Thickness(0, 48, 0, 0);
-                picker = (campus.Classes, Pages.Frame(made));
+                var made = Me.ClassPicker.Make(() => campus.Classes, c => campus.Preferences.SetClass(c.Id));
+                made.View.Margin = new Thickness(0, 48, 0, 0);
+                picker = (campus.Classes, Pages.Frame(made.View), made.Refresh);
             }
+            else if (kept.Classes != campus.Classes) { kept.Refresh(); picker = kept with { Classes = campus.Classes }; }
             Children.Add(picker.Value.View);
             return;
         }
         picker = null;
-        pickerQuery = "";
         if (who is { } other)
         {
             if (othersError is { } message) { Children.Add(Pages.Frame(Pages.Empty(message, Kit.TextAction("重试", () => { othersError = null; Gather(other); Draw(); }, Icons.Again)))); return; }
