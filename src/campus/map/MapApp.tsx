@@ -378,9 +378,8 @@ export default function MapApp() {
             {!routeInfo.withinBuilding && <div className="tabs slim">{(['walk', 'bike'] as const).map(item => <button key={item} aria-pressed={mode === item} className={mode === item ? 'on' : ''} onClick={() => set({ mode: item === 'bike' ? item : null })}>{item === 'walk' ? '步行' : '骑行'}</button>)}</div>}
             {!routeInfo.withinBuilding && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {item.via}</small></span></button>)}
             {!routeInfo.withinBuilding && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && routeInfo.access.kind === 'building' ? `到达${routeInfo.arrival}` : step.instruction}</li>)}{routeInfo.continuation && <li>{routeInfo.continuation}</li>}</ol>}
-            {(routeInfo.withinBuilding || routeInfo.indoorDestination || route) && <div className="btns">
-                {route && <button className="btn go" onClick={() => scene?.followRoute(route.path)}>沿路线走一遍</button>}
-                {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <button className="btn" onClick={() => set({ nav: null, from: null, place: destination.id, f: routeInfo.floor ?? null }, { push: true })}>查看楼层</button>}
+            {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <div className="btns">
+                <button className="btn" onClick={() => set({ nav: null, from: null, place: destination.id, f: routeInfo.floor ?? null }, { push: true })}>查看楼层</button>
             </div>}
             {!routeInfo.withinBuilding && !route && !notice && <p className="msum">{origin || me ? '正在规划路线…' : '正在找你的位置…'}</p>}
         </>;

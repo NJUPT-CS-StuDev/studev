@@ -58,7 +58,7 @@ flowchart TB
 | 开源仓库 | 核心技术栈 | 架构职责与工程边界 | 源码与在线入口 |
 | :--- | :--- | :--- | :--- |
 | **[`studev`](https://github.com/NJUPT-CS-StuDev/studev)** | Astro 7 · React 19 · Kotlin Compose · C++ OpenGL ES | 时空联动的高校数字孪生与开源数字校园平台，单源模型同时驱动 Web 与原生 Android 客户端 | [GitHub ↗](https://github.com/NJUPT-CS-StuDev/studev) · [站内架构手记 →](/develop/platform-studev-core/) |
-| **[`njupt-map`](https://github.com/hicancan/njupt-map)** | QGIS · Blender 3D · Python · PMTiles | 校园空间唯一真值源：仙林、三牌楼、锁金村三校区矢量底图、129 栋三维建筑模型与 564 个室内空间拓扑 | [GitHub ↗](https://github.com/hicancan/njupt-map) · [三维地图 /map/ →](/map/) |
+| **[`njupt-map`](https://github.com/hicancan/njupt-map)** | QGIS · Blender 3D · Python | 校园空间唯一真值源：仙林、三牌楼、锁金村三校区矢量底图、129 栋三维建筑模型与 564 个室内空间拓扑 | [GitHub ↗](https://github.com/hicancan/njupt-map) · [三维地图 /map/ →](/map/) |
 | **[`wasm-search`](https://github.com/hicancan/wasm-search)** | Rust · WebAssembly · Android NDK JNI | 零后端静态全文检索内核：编译期生成内容寻址二进制倒排分片，端侧 `< 1 ms` 完成分词、BM25 打分与摘要高亮 | [GitHub ↗](https://github.com/hicancan/wasm-search) · [全校搜索 /search/ →](/search/) |
 | **[`wayfind`](https://github.com/hicancan/wayfind)** | Rust · TypeScript · Android NDK JNI | 室内外一体化步行与骑行寻路引擎：跨楼栋、跨出入口、跨楼层楼梯与无障碍电梯拓扑路由及转向引导 | [GitHub ↗](https://github.com/hicancan/wayfind) |
 | **[`sitegraph`](https://github.com/hicancan/sitegraph)** | Rust · TypeScript · Office/PDF 解析 | 声明式校园站点抓取与非结构化附件解构器，将公文通知、Word/Excel/PDF 附件与社区手册编译为标准语料包 | [GitHub ↗](https://github.com/hicancan/sitegraph) |
@@ -78,7 +78,7 @@ flowchart TB
 
 1. **统一空间身份与层级拓扑**：每一处空间实体均拥有稳定的规范化标识（如 `仙林/教3`、`仙林/教3/4`、`仙林/教3-401`），严格遵循“校区 → 楼栋 → 楼层 → 房间单元”的四级包含关系，改名或装修不破坏历史空间引用；
 2. **Blender 129 栋建筑精细建模**：我们在 Blender 中基于局部米制坐标为校区手工构建了 **129 栋三维建筑资产**，涵盖建筑体块、屋顶结构、水景地貌以及教学楼、图书馆的分层室内剖面；
-3. **面向端侧 GPU 的极简产物分发**：地图构建流水线自动将矢量底图打包为单文件 `basemap.pmtiles`，并将三维建筑几何烘焙为紧凑的二进制顶点缓冲，让浏览器 WebGL 2 与 Android 原生 OpenGL ES 3.0 无需任何三维模型加载器即可在首帧直接绘制。
+3. **面向端侧 GPU 的极简产物分发**：地图构建流水线把底图、建筑与室内统一编译为单个按楼栋分块的 `twin.pack` 与清单，由 [`twinview`](https://github.com/hicancan/twinview) 在浏览器（WebGPU / WebGL 2）、Android 与 Windows 上用同一套内核直接绘制，无需任何三维模型加载器。
 
 ![图书馆三层室内布局剖切](./images/campus-open-source-matrix/library-cutaway.jpg)
 *南邮图书馆三层空间的数字孪生切面：自习区、走廊与柱网布局在统一空间坐标下被精准重构。*

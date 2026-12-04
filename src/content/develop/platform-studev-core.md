@@ -52,7 +52,7 @@ flowchart TB
 
     subgraph Web["Web 端 · Astro 7 + React 19 Islands"]
         TS_WORLD["TypeScript 时空领域核心<br/>(src/campus/world/)"]
-        WEB_UI["课表日历 · MapLibre 3D 地图 · Wasm 检索 · 社团门户"]
+        WEB_UI["课表日历 · twinview 三维孪生 · Wasm 检索 · 社团门户"]
     end
 
     subgraph Android["Android 原生端 · Kotlin + Jetpack Compose"]
@@ -91,9 +91,10 @@ flowchart TB
 
 要在浏览器与手机端同时流畅渲染仙林、三牌楼、锁金村三校区 **129 栋三维建筑模型** 与教学楼室内分层平面，传统的运行时 glTF 解析器会带来巨大的包体积与首屏解析延迟。
 
-StuDev 采用了**编译期几何烘焙 + 原生图形管线直绘**方案：
+StuDev 采用了**编译期几何烘焙 + 统一渲染内核直绘**方案：
 
-- **零解析开销的 `models.bin` 顶点缓冲**：在构建期将全校三维建筑网格直接烘焙为紧凑的二进制顶点与法线缓冲；Web 端通过 MapLibre GL 5 自定义 WebGL 2 图层直接送入 GPU，Android 端则通过 `android/app/src/main/cpp/` 下的 C++ OpenGL ES 3.0 原生着色器与地图相机矩阵同帧绘制；
+- **单一孪生包 `twin.pack`**：构建期把全校建筑、地面与室内编译成一份按楼栋分块的二进制包和一份清单，首屏只取远景粗模，拉近后再按 HTTP Range 取对应楼栋细节；三端共用 Rust 渲染内核 [`twinview`](https://github.com/hicancan/twinview)（wgpu），Web 端优先 WebGPU、不支持时回落 WebGL 2，Android 与 Windows 原生端调用同一内核；
+- **游戏级第一人称**：双指拉近到地面即进入 1.6 米视高步行，摇杆或键盘移动，自动识别门、楼梯与电梯，可上下楼层；
 - **1F–6F 教学楼剖切与时空咬合**：点击任意教学楼即可切换楼层剖面，实时渲染每间教室的当前占用详情（课程名称、任课教师、上课班级、节次时段）或全天各节次空闲绿标；
 - **跨楼层无障碍步行寻路**：由底层 Rust 寻路内核 [`wayfind`](https://github.com/hicancan/wayfind) 驱动，将室外校园路网、教学楼出入口与室内走廊、楼梯、电梯统一建模为三维连通图，支持一键开启“无障碍电梯优先”跨楼层导航。
 

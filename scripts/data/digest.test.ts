@@ -9,7 +9,7 @@ import { TWIN_FORMAT, WAYFIND_FORMAT } from '../../src/campus/world/release';
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 function unavailable() {
-    vi.stubEnv('MAP_DIR', ''); vi.stubEnv('MAP_INPUT', ''); vi.stubEnv('KNOWLEDGE_DIR', '');
+    vi.stubEnv('MAP_DIR', ''); vi.stubEnv('KNOWLEDGE_DIR', '');
     vi.stubEnv('DATA_TOKEN', '');
     const fetch = vi.fn(async (_input: string | URL | Request) => new Response(null, { status: 503 }));
     vi.stubGlobal('fetch', fetch);

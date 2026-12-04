@@ -95,6 +95,8 @@ jobs:
       - run: npm run test:campus
       - run: npm run test:platform
       - run: npm run build
+      - name: Install Chromium for the production map render test
+        run: npx --no-install playwright-core install --with-deps chromium
       - run: npm run test:site
       # A build identical to the live site is not deployed again.
       - id: identity
