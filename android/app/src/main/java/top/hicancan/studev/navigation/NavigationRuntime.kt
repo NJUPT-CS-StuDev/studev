@@ -149,7 +149,7 @@ class NavigationRuntime private constructor(private val context: Context) {
     }
     private fun roadEndpoint(router: RoutingEngine, requested: Endpoint, mode: String): Endpoint = when (requested) {
         is Endpoint.Position -> requested
-        is Endpoint.Target -> router.endpoint(placeIndex.getValue(requested.id), mode)
+        is Endpoint.Target -> router.endpoint(placeIndex.getValue(requested.id), mode, placeIndex)
     }
     private fun placeLabel(place: Place): String = if (placeIndex.containsKey(top.hicancan.studev.map.Routing.accessId(place))) top.hicancan.studev.map.Routing.name(place, placeIndex) else if (place.kind == "room") roomDisplayName(place.id, placeIndex + (place.id to place)).orEmpty() else place.displayName(placeIndex)
     /** How long the kernel says it takes to walk between two points. */
@@ -157,7 +157,7 @@ class NavigationRuntime private constructor(private val context: Context) {
         val router = engine()
         val target = placeIndex.getValue(to.id)
         val access = top.hicancan.studev.map.Routing.access(target, placeIndex)
-        router.route(RouteRequest(from, router.endpoint(target,"walk"), "walk", false, 100.0, 1)).firstOrNull()?.let { WalkEstimate(it.duration_s, top.hicancan.studev.map.Routing.name(access, placeIndex) + if (access.kind == "building") "入口" else "") }
+        router.route(RouteRequest(from, router.endpoint(target, "walk", placeIndex), "walk", false, 100.0, 1)).firstOrNull()?.let { WalkEstimate(it.duration_s, top.hicancan.studev.map.Routing.name(access, placeIndex) + if (access.kind == "building") "入口" else "") }
     }
     fun open(destination: Place, origin: Place? = null, missingOrigin: Boolean = false, mode: String = "walk") {
         if (state.value.active) return
@@ -214,7 +214,7 @@ class NavigationRuntime private constructor(private val context: Context) {
                     if (source != null && target != null && (source.id == target.id ||
                             top.hicancan.studev.map.Routing.sameBuilding(source, target, placeIndex) &&
                             !(current.mode == "walk" && router.hasRoomTarget(target.id)))) null
-                    else router.route(RouteRequest(source?.let { router.endpoint(it,current.mode) } ?: Endpoint.Position(at!!.position,at.level),
+                    else router.route(RouteRequest(source?.let { router.endpoint(it, current.mode, placeIndex) } ?: Endpoint.Position(at!!.position,at.level),
                         roadEndpoint(router,endpoint,current.mode), current.mode, current.mode == "walk" && current.avoidSteps))
                 }
                 if (version == generation) {

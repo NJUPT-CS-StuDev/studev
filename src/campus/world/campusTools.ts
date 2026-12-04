@@ -13,7 +13,7 @@ import { textKey } from './texts';
 import { searchClient } from './search';
 import { loadCurriculum, loadKnowledge } from './knowledge';
 import { campusConfig } from '../../../campus.config';
-import { entersOnFoot, placeFloor, routeContext } from './routes';
+import { entersOnFoot, placeFloor, routeContext, routeEndpoint } from './routes';
 
 /** Where a search looks, by the name a person gives it: the same channels as the search page. */
 const CHANNELS = campusConfig.search.channels as readonly { label: string; sources?: readonly string[]; excluded?: readonly string[] }[];
@@ -88,7 +88,7 @@ export class CampusTools {
             this.router = undefined;
             throw error;
         }));
-        const result = router.route({ origin: from.routing, destination: to.routing, mode, avoid_steps: false, max_snap_distance_m: 100, alternatives: 1 });
+        const result = router.route({ origin: routeEndpoint(from, mode, space.byId), destination: routeEndpoint(to, mode, space.byId), mode, avoid_steps: false, max_snap_distance_m: 100, alternatives: 1 });
         const route = result.routes[0];
         if (!route) throw new Error(`地图里没有从${this.nameOf(from)}到${this.nameOf(to)}的路。`);
         const entry = entersOnFoot(context, route), arrival = entry ? context.entrance! : context.arrival;

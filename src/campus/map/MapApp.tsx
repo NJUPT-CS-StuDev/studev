@@ -21,7 +21,7 @@ import { fetchJson } from '@/world/fetch';
 import { holidayMap } from '@/world/events';
 import { readAppearance } from '@/world/appearance';
 import { orientationBall } from './ball';
-import { entersOnFoot, routeContext, routeDuration } from '@/world/routes';
+import { entersOnFoot, routeContext, routeDuration, routeEndpoint } from '@/world/routes';
 import '../campus.css';
 
 /** A photo of a place, sent with where it is: its name, its id on the map and, where the map has one, its centre. */
@@ -276,11 +276,12 @@ export default function MapApp() {
     }, [routeSpace]);
     const planned = useMemo<{ routes: Route[]; notice: string | null }>(() => {
         if (!destination || !world || routeInfo?.withinBuilding) return { routes: [], notice: null };
-        const from = origin ? world.space.byId.get(origin)?.routing : me ? { position: me as [number, number], level: 0 } : null;
+        const start = origin ? world.space.byId.get(origin) : undefined;
+        const from = start ? routeEndpoint(start, mode, world.space.byId) : origin ? undefined : me ? { position: me as [number, number], level: 0 } : null;
         if (!from) return { routes: [], notice: origin ? '没有找到出发地。' : null };
         if (!routing || routing === 'unavailable') return { routes: [], notice: routing ? '暂时无法规划路线。' : null };
         try {
-            const answer = routing.route({ origin: from, destination: destination.routing, mode, avoid_steps: false, max_snap_distance_m: 100, alternatives: 3 });
+            const answer = routing.route({ origin: from, destination: routeEndpoint(destination, mode, world.space.byId), mode, avoid_steps: false, max_snap_distance_m: 100, alternatives: 3 });
             return { routes: answer.routes, notice: answer.routes.length ? null : '没有找到路线。' };
         } catch {
             return { routes: [], notice: origin ? '没有找到路线。' : '你现在不在校园路网附近，请选一个出发地。' };

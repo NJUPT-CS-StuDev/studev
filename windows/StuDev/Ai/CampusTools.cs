@@ -153,7 +153,7 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
                     return within;
                 }
                 router ??= new Kernels.Wayfind.Router(s.Network);
-                var request = new JsonObject { ["origin"] = JsonNode.Parse(from.Routing.GetRawText()), ["destination"] = JsonNode.Parse(to.Routing.GetRawText()), ["mode"] = mode, ["avoid_steps"] = false, ["max_snap_distance_m"] = 100, ["alternatives"] = 1 };
+                var request = new JsonObject { ["origin"] = Map.Routing.Endpoint(from, mode, s.ById), ["destination"] = Map.Routing.Endpoint(to, mode, s.ById), ["mode"] = mode, ["avoid_steps"] = false, ["max_snap_distance_m"] = 100, ["alternatives"] = 1 };
                 var routes = JsonNode.Parse(router.Route(request.ToJsonString()))!["routes"]!.AsArray();
                 if (routes.Count == 0) throw new ArgumentException($"地图里没有从{NameOf(from)}到{NameOf(to)}的路。");
                 var route = routes[0]!;
