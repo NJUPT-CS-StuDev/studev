@@ -174,14 +174,6 @@ public sealed class Repository
         VersionPolicy = Http.DefaultVersionPolicy,
     };
 
-    /** Native readers of archives use the same downloaded file as other release reads. */
-    public async Task<string> LocalFile(string path)
-    {
-        var file = LocalPath(path);
-        if (!File.Exists(file)) await Bytes(path);
-        return file;
-    }
-
     private async Task<byte[]> Fetch(string path)
     {
         var file = LocalPath(path);
