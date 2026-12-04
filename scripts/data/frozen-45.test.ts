@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } f
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it } from 'vitest';
-import { appendFrozen45, captureFrozen45, checkFrozen45Locators, verifyFrozen45 } from './frozen-45';
+import { appendFrozen45, captureFrozen45, captureStableLegacy45, checkFrozen45Locators, verifyFrozen45 } from './frozen-45';
 import { legacyFixture, startSite } from './test-frozen-45';
 
 const pending: (() => Promise<void>)[] = [];
@@ -35,13 +35,62 @@ it('checks only the live legacy locators against an approved manifest without st
     const file = join(directory, 'manifest.json');
     const sha = createHash('sha256').update(await readFile(file)).digest('hex');
     requests.length = 0;
-    await expect(checkFrozen45Locators(file, origin, '0'.repeat(64))).rejects.toThrow('approved digest');
+    await expect(checkFrozen45Locators(file, origin, '0'.repeat(64))).rejects.toThrow('this run’s captured digest');
     expect(requests).toHaveLength(0);
     await checkFrozen45Locators(file, origin, sha);
     expect(requests.map(row => row.path)).toEqual(['/campus-release.json', '/campus-pointer.json']);
     change(path => path === '/campus-pointer.json' ? { value: fixture.roots[path] + ' ' } : undefined);
     await expect(checkFrozen45Locators(file, origin, sha)).rejects.toThrow('no longer matches');
     expect(await readdir(base)).toEqual(['exact-legacy']);
+});
+
+it('restarts both complete reads after an equal-length drift then compares all hashes', async () => {
+    const { base, directory, origin, requests, change, fixture } = await work();
+    const asset = fixture.release.all.at(-1)!;
+    const retry: number[] = [];
+    change((path, count) => path === asset && count === 2 ? { value: Buffer.alloc(Buffer.byteLength(fixture.files[asset]!), 90) } : undefined);
+    const stable = await captureStableLegacy45(directory, origin, { attempts: 2, delayMs: 0, rate: Infinity, onRetry: value => retry.push(value) });
+    expect(retry).toEqual([1]);
+    for (const path of fixture.release.all) expect(requests.filter(row => row.path === path)).toHaveLength(4);
+    expect(await readFile(join(directory, 'site', asset))).toEqual(Buffer.from(fixture.files[asset]!));
+    expect(stable).toEqual((await verifyFrozen45(directory, origin)).manifest);
+    expect(await readdir(base)).toEqual(['exact-legacy']);
+});
+
+it('fails closed when every complete pair drifts', async () => {
+    const { base, directory, origin, requests, change, fixture } = await work();
+    const asset = fixture.release.all.at(-1)!;
+    change((path, count) => path === asset && count % 2 === 0 ? { value: Buffer.alloc(Buffer.byteLength(fixture.files[asset]!), 90) } : undefined);
+    await expect(captureStableLegacy45(directory, origin, { attempts: 2, delayMs: 0, rate: Infinity })).rejects.toThrow('independent 4.5 reads disagreed');
+    expect(requests.filter(row => row.path === asset)).toHaveLength(4);
+    expect(await readdir(base)).toEqual([]);
+});
+
+it('aborts in-flight reads and removes an incomplete output without publishing', async () => {
+    const { base, directory, origin, change, fixture } = await work();
+    const abort = new AbortController();
+    const asset = fixture.release.all[0]!;
+    const retries: number[] = [];
+    change(path => {
+        if (path === asset) abort.abort(new Error('capture cancelled by runner'));
+        return undefined;
+    });
+    await expect(captureStableLegacy45(directory, origin, { attempts: 2, delayMs: 0, rate: Infinity,
+        signal: abort.signal, onRetry: value => retries.push(value) })).rejects.toThrow('capture cancelled by runner');
+    expect(await readdir(base)).toEqual([]);
+    expect(retries).toEqual([]);
+});
+
+it('never requests a resource outside the legacy release roots', async () => {
+    const { base, directory, origin, requests, change, fixture } = await work();
+    const outside = ['/app-release.json', '/space/v5-other/file.json', '/data/r4/../private', '/.env'];
+    for (const path of outside) {
+        change(name => name === '/campus-release.json'
+            ? { value: JSON.stringify({ ...fixture.release, all: [...fixture.release.all, path] }) } : undefined);
+        await expect(captureStableLegacy45(directory, origin, { attempts: 1, rate: Infinity })).rejects.toThrow(/unsafe frozen|outside frozen/);
+        expect(await readdir(base)).toEqual([]);
+    }
+    expect(requests.every(row => row.path === '/campus-release.json' || row.path === '/campus-pointer.json')).toBe(true);
 });
 
 it.each(['redirect', 'transformed', 'stale locator', 'incomplete references'] as const)('rejects %s with no completed snapshot', async issue => {
