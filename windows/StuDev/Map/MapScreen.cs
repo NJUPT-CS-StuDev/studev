@@ -719,7 +719,7 @@ public sealed partial class MapScreen : Screen
         if (navId is not null && space?.ById.GetValueOrDefault(navId) is { } destination && router is not null)
         {
             if (origin is not null && !space.ById.ContainsKey(origin)) { notice = "没有找到出发地。"; UploadRoutes(); Draw(); return Task.CompletedTask; }
-            JsonNode? from = origin is not null ? JsonNode.Parse(space.ById[origin].Routing.GetRawText()) : me is not null ? new JsonObject { ["type"] = "position", ["position"] = new JsonArray(me[0], me[1]), ["level"] = 0 } : null;
+            JsonNode? from = origin is not null ? Routing.Endpoint(space.ById[origin], mode, space.ById) : me is not null ? new JsonObject { ["type"] = "position", ["position"] = new JsonArray(me[0], me[1]), ["level"] = 0 } : null;
             if (from is null)
             {
                 notice = "请输入出发地，或点击定位按钮使用当前位置。";
@@ -730,7 +730,7 @@ public sealed partial class MapScreen : Screen
             else
             {
                 if (origin is not null && space.ById.GetValueOrDefault(origin) is { } source && (source.Id == destination.Id || Routing.SameBuilding(source, destination, space.ById))) { notice = null; UploadRoutes(); Draw(); return Task.CompletedTask; }
-                var request = new JsonObject { ["origin"] = from, ["destination"] = JsonNode.Parse(destination.Routing.GetRawText()), ["mode"] = mode, ["avoid_steps"] = false, ["max_snap_distance_m"] = 100, ["alternatives"] = 3 };
+                var request = new JsonObject { ["origin"] = from, ["destination"] = Routing.Endpoint(destination, mode, space.ById), ["mode"] = mode, ["avoid_steps"] = false, ["max_snap_distance_m"] = 100, ["alternatives"] = 3 };
                 try { routes = JsonNode.Parse(router.Route(request.ToJsonString()))!["routes"]!.AsArray().Select(r => r!).ToList(); notice = routes.Count > 0 ? null : "没有找到路线。"; }
                 catch (Exception error) when (error is not OutOfMemoryException) { notice = origin is not null ? "没有找到路线。" : "当前位置离校园道路较远，请选择出发地。"; }
                 chosen = Math.Min(chosen, Math.Max(0, routes.Count - 1));

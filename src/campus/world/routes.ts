@@ -40,6 +40,12 @@ export function routeContext(from: Place | undefined, to: Place, byId: ReadonlyM
         viewUrl: `/map/?place=${encodeURIComponent(to.id)}${floor ? `&f=${encodeURIComponent(floor)}` : ''}` };
 }
 
+/** Where a trip starts or ends on the network: a bicycle is left at the entrance of the building a place lies in. */
+export function routeEndpoint(place: Place, mode: 'walk' | 'bike', byId: ReadonlyMap<string, Place>): Place['routing'] {
+    const home = buildingOf(place, byId);
+    return mode === 'bike' && home.kind === 'building' && home.id !== place.id ? home.routing : place.routing;
+}
+
 /** Whether a route leaves the traveller at the building entrance with the destination still to be walked to inside. */
 export const entersOnFoot = (context: ReturnType<typeof routeContext>, route: { maneuvers: readonly { room: boolean }[] }) =>
     context.indoorDestination && route.maneuvers.at(-1)?.room !== true;

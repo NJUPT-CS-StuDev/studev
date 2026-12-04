@@ -127,8 +127,12 @@ interface RoutingEngine : AutoCloseable {
     fun route(request: RouteRequest): List<CampusRoute>
     fun navigate(route: CampusRoute): NavigationSession
     fun hasRoomTarget(id: String): Boolean = false
-    fun endpoint(place: Place, mode: String): Endpoint =
-        if (mode == "walk" && hasRoomTarget(place.id)) Endpoint.Target(place.id) else place.routing
+    /** Where a trip starts or ends on the network: a bicycle is left at the entrance of the building a place lies in. */
+    fun endpoint(place: Place, mode: String, places: Map<String, Place>): Endpoint = when {
+        mode == "walk" && hasRoomTarget(place.id) -> Endpoint.Target(place.id)
+        mode == "bike" && top.hicancan.studev.map.Routing.inBuilding(place, places) -> top.hicancan.studev.map.Routing.building(place, places).routing
+        else -> place.routing
+    }
 }
 @Serializable private data class GraphContract(val format: String, val room_targets: Set<String> = emptySet())
 

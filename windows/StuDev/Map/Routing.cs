@@ -18,6 +18,9 @@ public static class Routing
         (to.Kind == "building" || Indoor(to)) && Building(from, places).Id == Building(to, places).Id;
     /// <summary>Whether a place lies inside a building, to be walked to from its entrance when a route stops short of it.</summary>
     public static bool InBuilding(Place place, IReadOnlyDictionary<string, Place> places) => Building(place, places) is { Kind: "building" } home && home.Id != place.Id;
+    /// <summary>Where a trip starts or ends on the network: a bicycle is left at the entrance of the building a place lies in.</summary>
+    public static System.Text.Json.Nodes.JsonNode Endpoint(Place place, string mode, IReadOnlyDictionary<string, Place> places) =>
+        System.Text.Json.Nodes.JsonNode.Parse((mode == "bike" && InBuilding(place, places) ? Building(place, places) : place).Routing.GetRawText())!;
     /// <summary>Whether a route leaves the traveller at the building entrance with the destination still ahead inside.</summary>
     public static bool EntersOnFoot(Place destination, System.Text.Json.Nodes.JsonNode? route, IReadOnlyDictionary<string, Place> places) =>
         InBuilding(destination, places) && route?["maneuvers"]?.AsArray().LastOrDefault()?["room"]?.GetValue<bool>() != true;
