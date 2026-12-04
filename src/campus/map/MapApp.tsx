@@ -128,6 +128,7 @@ export default function MapApp() {
     useEffect(() => { scene?.resize(); }, [closed, scene]);
 
     /* Scene lifecycle. */
+    const [broken, setBroken] = useState(false);
     const handlers = useRef({ onBuilding: (_: string) => {}, onRoom: (_: string) => {}, onPlace: (_: string) => {}, onEmpty: () => {}, onView: () => {}, onWalk: (_: WalkView | null) => {} });
     useEffect(() => {
         if (!world || !canvas.current || !labels.current) return;
@@ -137,7 +138,7 @@ export default function MapApp() {
         if (!teach) throw new Error(`the map data has no ${PRODUCT_CONFIG.CAMPUS.opens}`);
         const instance = new CampusScene(canvas.current, labels.current, `${spaceBase()}/twin`, world.model, [teach[0]! + .0006, teach[1]! - .0002], pitch, {
             onBuilding: id => handlers.current.onBuilding(id), onRoom: id => handlers.current.onRoom(id),
-            onPlace: id => handlers.current.onPlace(id), onEmpty: () => handlers.current.onEmpty(), onView: () => handlers.current.onView(), onWalk: walk => handlers.current.onWalk(walk),
+            onPlace: id => handlers.current.onPlace(id), onEmpty: () => handlers.current.onEmpty(), onView: () => handlers.current.onView(), onWalk: walk => handlers.current.onWalk(walk), onFail: () => { if (!cancelled) setBroken(true); },
         });
         instance.whenReady(() => { if (!cancelled) setScene(instance); });
         // The page's bulk downloads for later (the search index) wait for `studev:settled`: the opening view in full detail.
@@ -186,9 +187,10 @@ export default function MapApp() {
     }, [day, freeBy, scene]);
     useEffect(() => { scene?.setMoment(moment.date, moment.min, appearance === 'dark'); }, [appearance, moment.date, moment.min, scene]);
     // Every classroom's state at the shown moment: the twin lights the windows of rooms in use.
+    // A date without occupancy data lights nothing rather than keeping another day's windows.
     useEffect(() => {
-        if (!scene || !world || !day) return;
-        scene.setRoomStates(new Map(world.rooms.filter(isClassroom).map(room => [room.id, world.read(day, room.id, moment.min).busy ? 'busy' as const : 'free' as const])));
+        if (!scene || !world) return;
+        scene.setRoomStates(day ? new Map(world.rooms.filter(isClassroom).map(room => [room.id, world.read(day, room.id, moment.min).busy ? 'busy' as const : 'free' as const])) : new Map());
     }, [day, moment.min, scene, world]);
 
     /* Labels. */
@@ -492,7 +494,7 @@ export default function MapApp() {
                         <span>{walk.floor ? `${walk.floor.level}F` : '室外'}</span>
                         <button aria-label="下楼" title="下楼（Q）" onClick={() => scene?.stepFloor(-1)}><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6" /></svg></button>
                         <button aria-label="回到地图" title="回到地图" className="rise" onClick={() => scene?.rise()}><svg viewBox="0 0 24 24"><path d="M4 9l8-5 8 5v10H4z" /><path d="M9 19v-6h6v6" /></svg></button>
-                    </div> : <button className="tilt" aria-label="走进去" title="降到人眼高度，用 WASD 或摇杆走" onClick={() => scene?.walkHere()}><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 7.5v6M8.5 10.5l3.5-2 3.5 2M12 13.5l-3 6M12 13.5l3 6" /></svg></button>}
+                    </div> : <button className="tilt" aria-label="走进去" title="降到人眼高度，用 WASD 或摇杆走" onClick={() => scene?.walkHere().catch(() => setNotice('这里暂时走不进去，联网后再试一次。'))}><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 7.5v6M8.5 10.5l3.5-2 3.5 2M12 13.5l-3 6M12 13.5l3 6" /></svg></button>}
                     {!walk && floors.length > 0 && <div className="floors">{[...floors].reverse().map(level => {
                         const free = roomsInBuilding.some(room => Number(room.floor) === level && day && !stateOf(room.id)?.busy);
                         return <button key={level} className={level === floor ? 'on' : ''} onClick={() => set({ place: bId, f: level })}>{level}{free && <i />}</button>;
@@ -515,7 +517,7 @@ export default function MapApp() {
                     {world && <Ruler periods={world.periods} date={moment.date} min={moment.min} now={now} onChange={min => setMoment(moment.date, min)} />}
                 </div>
                 <div className="mbody" style={{ paddingBottom: wide ? undefined : `${Math.max(0, viewport - 130 - sheetPeek) + 20}px` }}>
-                    {error ? <div className="empty">地图暂时打不开，请刷新重试。</div> : !world ? <div className="msum">正在打开校园…</div> : body}
+                    {error || broken ? <div className="empty">地图暂时打不开，请刷新重试。</div> : !world ? <div className="msum">正在打开校园…</div> : body}
                     {notice && <p className="notice" role="status">{notice}<button aria-label="知道了" onClick={() => setNotice(null)}><Cross /></button></p>}
                 </div>
             </section>

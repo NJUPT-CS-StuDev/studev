@@ -17,7 +17,7 @@ export interface CampusModel {
 }
 export interface SceneLabel { id: string; text: string; count?: number; at: Position; height: number; minZoom: number; priority: number; className: string }
 export interface RoomPaint { id: string; tier: RoomTier | 'picked'; label: string; named: boolean }
-export interface SceneHandlers { onBuilding: (id: string) => void; onRoom: (id: string) => void; onPlace: (id: string) => void; onEmpty: () => void; onView: () => void; onWalk: (walk: WalkView | null) => void }
+export interface SceneHandlers { onBuilding: (id: string) => void; onRoom: (id: string) => void; onPlace: (id: string) => void; onEmpty: () => void; onView: () => void; onWalk: (walk: WalkView | null) => void; onFail: (error: unknown) => void }
 /** What the page shows while the camera stands at eye height: where the feet are, and the stick being held. */
 export interface WalkView { floor: { building: string; level: number } | null; passage: 'door' | 'stairs' | 'lift' | 'blocked' | null; stick: { origin: [number, number]; point: [number, number] } | null }
 /** The published campus the walking camera stands on: the same files the map already reads. */
@@ -130,7 +130,7 @@ export class CampusScene {
             this.ready = true;
             this.queued.splice(0).forEach(run => run());
             this.viewChanged();
-        });
+        }, error => { if (!this.destroyed) handlers.onFail(error); });
         labelHost.addEventListener('click', event => {
             const target = (event.target as HTMLElement).closest<HTMLElement>('.lb');
             if (target?.dataset.id) (target.dataset.kind === 'building' ? handlers.onBuilding : handlers.onPlace)(target.dataset.id);
