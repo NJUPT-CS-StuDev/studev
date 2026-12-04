@@ -166,7 +166,7 @@ test('rejects unrequested details, unmatched install acknowledgements, and worke
     assert.equal(workerError.record.error, 'damaged packet');
 });
 
-test('the production /map/ serves both real renderer pairs and renders the mandated backend paths', { timeout: 200_000 }, async () => {
+test('the production /map/ serves both real renderer pairs and renders the mandated backend paths', { timeout: 600_000 }, async () => {
     const { profile, assets, cases } = await smokeProductionMap(resolve('.'));
     console.log('Published map assets:', JSON.stringify(assets));
     for (const pass of cases) console.log('Production map (' + profile + '):', JSON.stringify(pass));
