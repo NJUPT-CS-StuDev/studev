@@ -7,7 +7,7 @@ import type { Exam, ExamChange, ExamVersion, Room, Building, TeachingClass, Teac
 const tempRoot = process.platform === 'win32' ? 'D:/Temp/codex' : '/tmp/codex';
 const read = async <T>(path: string): Promise<T> => JSON.parse(await readFile(path, 'utf8')) as T;
 let taskDir: string, input: string, output: string;
-let release: { version: string; data_version: string; teaching: string; exams: string; labs: string; rooms: string };
+let release: { map_base: string; data_version: string; teaching: string; exams: string; labs: string; rooms: string };
 let places: Array<{ id: string; kind: string; parent?: string; names?: string[] }>;
 beforeAll(async () => {
     await mkdir(tempRoot, { recursive: true });
@@ -15,7 +15,7 @@ beforeAll(async () => {
     output = join(taskDir, 'package');
     release = await read('src/data/campus-release.json');
     input = join('.data', release.data_version);
-    places = await read(join('public/data', release.version, 'space/仙林/entities.json'));
+    places = await read(join('public', release.map_base, '仙林/entities.json'));
     await packageFacts(input, output, { teaching: [release.teaching], exams: [release.exams], labs: [release.labs], rooms: [release.rooms] }, places);
 });
 afterAll(async () => {

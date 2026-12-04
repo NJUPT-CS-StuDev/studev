@@ -210,17 +210,6 @@ export class CampusScene {
         this.map.input.push({ type: 'key', key, pressed: true });
         this.map.input.push({ type: 'key', key, pressed: false });
     }
-    /** Walk the chosen route at eye height, the route line ahead. */
-    followRoute(path: RoutePoint[]) {
-        const start = path[0]?.position, ahead = path[Math.min(path.length - 1, 3)]?.position;
-        if (!start || !ahead) return;
-        const k = Math.cos(start[1] * Math.PI / 180);
-        const bearing = Math.atan2((ahead[0] - start[0]) * k, ahead[1] - start[1]) * 180 / Math.PI;
-        void this.walkHere([start[0], start[1]], bearing).then(() => {
-            // The walk begins once the body stands at the start, not while the camera is still coming down.
-            const off = this.map.on('moveend', () => { off(); this.map.follow(path, { day: tokens.scene.route.day, night: tokens.scene.route.night }); });
-        });
-    }
     resize() { if (this.ready && !this.destroyed) this.map.resize(); }
     destroy() {
         this.destroyed = true;
@@ -393,8 +382,10 @@ export class CampusScene {
             const span = label.el.querySelector<HTMLElement>('.n');
             if (!span) continue;
             const count = counts.get(label.id) ?? 0;
+            if (span.textContent === String(count)) continue;
             span.textContent = String(count);
             label.el.classList.toggle('none', !count);
+            label.w = 0;
         }
     }
     /** A point at a height above the twin's ground there. */
@@ -425,7 +416,12 @@ export class CampusScene {
     private placeLabels() {
         if (!this.ready) return;
         const zoom = this.map.getZoom();
+        // Read every size the layout needs in one pass before any word moves: a read after a write forces the
+        // browser to lay the page out again, once per word.
+        const unmeasured = this.labels.filter(label => !label.w);
+        for (const label of unmeasured) label.el.style.display = 'block';
         const { clientWidth: width, clientHeight: height } = this.host;
+        for (const label of unmeasured) { label.w = label.el.offsetWidth; label.h = label.el.offsetHeight; }
         const taken: number[][] = [];
         const open = this.building && this.hasFloors(this.building);
         const asked: { el: HTMLElement; at: [number, number, number] }[] = [];
@@ -436,7 +432,6 @@ export class CampusScene {
             if (!point || point.x < -40 || point.x > width + 40 || point.y < 0 || point.y > height) { label.el.style.display = 'none'; continue; }
             asked.push({ el: label.el, at: anchor });
             if (this.occluded.has(label.el)) { label.el.style.display = 'none'; continue; }
-            if (!label.w) { label.el.style.display = 'block'; label.w = label.el.offsetWidth; label.h = label.el.offsetHeight; }
             const box = [point.x - label.w / 2 - 4, point.y - label.h / 2 - 6, point.x + label.w / 2 + 4, point.y + label.h / 2 + 2];
             if (taken.some(other => box[0]! < other[2]! && other[0]! < box[2]! && box[1]! < other[3]! && other[1]! < box[3]!)) { label.el.style.display = 'none'; continue; }
             taken.push(box);

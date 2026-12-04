@@ -45,7 +45,7 @@ it('rejects graph/1 or missing twin data and requires all exact declared upstrea
     await put(base, 'map/layers/buildings.geojson', layer);
     const root = {
         map_version: 'map-v1.2.3', crs: 'EPSG:4326',
-        artifacts: { 'entities.json': assetReceipt(entities), 'network.json': assetReceipt(graph), 'indoor.json': assetReceipt(indoor) },
+        artifacts: { 'space/仙林/entities.json': assetReceipt(entities), 'space/仙林/network.json': assetReceipt(graph), 'space/仙林/indoor.json': assetReceipt(indoor) },
         layers: { 'buildings.geojson': assetReceipt(layer) },
     };
     await put(base, 'manifest.json', JSON.stringify(root));
@@ -55,6 +55,12 @@ it('rejects graph/1 or missing twin data and requires all exact declared upstrea
         artifacts: { ...root.artifacts, ...pair.artifacts } };
     await put(base, 'manifest.json', JSON.stringify(layout));
     expect((await locateMap()).twin).toEqual(pair.assets);
+    await put(base, 'manifest.json', JSON.stringify({ ...layout, artifacts: { ...layout.artifacts, 'models.bin': assetReceipt(entities) } }));
+    await expect(locateMap()).rejects.toThrow('unexpected v5 map artifact');
+    const oldKeys = { ...layout.artifacts, 'entities.json': assetReceipt(entities) };
+    delete (oldKeys as Record<string, unknown>)['space/仙林/entities.json'];
+    await put(base, 'manifest.json', JSON.stringify({ ...layout, artifacts: oldKeys }));
+    await expect(locateMap()).rejects.toThrow('receipt');
 
     await put(base, 'manifest.json', JSON.stringify({ ...layout, twin: undefined }));
     await expect(locateMap()).rejects.toThrow('explicit');
