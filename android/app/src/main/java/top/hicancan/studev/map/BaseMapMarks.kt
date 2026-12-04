@@ -103,7 +103,7 @@ internal fun BaseMapMarks(map: CampusMapController, labels: List<GroundLabel>, n
                 drawIntoCanvas { canvas ->
                     val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         textSize=13*density; textAlign=Paint.Align.CENTER
-                        typeface=android.graphics.Typeface.create("sans-serif-medium",0)
+                        typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
                         style=Paint.Style.STROKE; color=android.graphics.Color.WHITE; strokeWidth=4*density
                     }
                     val y=p.y-19*density
