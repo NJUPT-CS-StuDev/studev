@@ -17,13 +17,14 @@ jobs:
     # A review-branch manual dispatch must never replace the production tree.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     env:
       PAGES_SOURCE: skills
       DATA_REPOSITORY: ${{ secrets.DATA_REPOSITORY }}
-      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
-      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -31,6 +32,42 @@ jobs:
       - run: npm ci
       - id: inputs
         run: npm run data:inputs
+        env:
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+      # All writers are serialized by campus-data. Build the released 4.5
+      # pipeline in a separate worktree and use the same latest facts/knowledge.
+      # The v5 map cannot be fed to the 4.5 producer.
+      - name: Build the last legacy 4.5 update
+        if: steps.inputs.outputs.refresh_legacy == 'true'
+        env:
+          LEGACY_PUBLISHER: 6ee28c74f4b029142fbbe23bd5d45717e856947b
+          MAP_VERSION: map-v0.9.2
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+          KNOWLEDGE_VERSION: ${{ steps.inputs.outputs.knowledge }}
+          DATA_VERSION: ${{ steps.inputs.outputs.data }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$LEGACY_PUBLISHER"
+          legacy="$RUNNER_TEMP/legacy-publisher-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git worktree add --detach "$legacy" "$LEGACY_PUBLISHER"
+          cd "$legacy"
+          env -u DATA_TOKEN npm ci
+          npm run digest
+      - name: Publish the last 4.5 update if needed and verify two full reads
+        run: npm run data:legacy
+        env:
+          EDGEONE_API_TOKEN: ${{ steps.inputs.outputs.refresh_legacy == 'true' && secrets.EDGEONE_API_TOKEN || '' }}
+          STUDEV_REFRESH_LEGACY: ${{ steps.inputs.outputs.refresh_legacy }}
+          MAP_VERSION: ${{ steps.inputs.outputs.map }}
+      - name: Archive this run's 4.5 origin proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: legacy-45-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/legacy-45-${{ github.run_id }}-${{ github.run_attempt }}/manifest.json
+            ${{ runner.temp }}/legacy-45-${{ github.run_id }}-${{ github.run_attempt }}/site/campus-release.json
+            ${{ runner.temp }}/legacy-45-${{ github.run_id }}-${{ github.run_attempt }}/site/campus-pointer.json
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/cache@v5
         with:
           key: campus-map-input-${{ steps.inputs.outputs.map }}
@@ -55,6 +92,7 @@ jobs:
             public/texts/${{ steps.inputs.outputs.previous_search }}
       - run: npm run digest
         env:
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
           MAP_VERSION: ${{ steps.inputs.outputs.map }}
           KNOWLEDGE_VERSION: ${{ steps.inputs.outputs.knowledge }}
           DATA_VERSION: ${{ steps.inputs.outputs.data }}
@@ -64,9 +102,11 @@ jobs:
           npx --no-install tsc --noEmit -p scripts/data/tsconfig.json
       - run: npm run test:data
       - run: npm run test:campus
-      # Each run rehydrates the committed digest manifest from the existing
-      # data origin. Do not restore frozen bodies from an Actions cache.
+      # Use only the dual-checked capture from this run; never restore legacy
+      # bodies or manifests from a cache or a previous artifact.
       - run: npm run data:publish
+        env:
+          EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
       - id: built
         run: |
           node --input-type=module <<'JS'

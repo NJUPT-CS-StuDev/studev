@@ -2,7 +2,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } fro
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it, vi } from 'vitest';
-import { FROZEN_45_FORMAT } from './frozen-45';
+import { captureStableLegacy45 } from './frozen-45';
 import { publishFullV5 } from './publish';
 import { startSite } from './test-frozen-45';
 import { v5Fixture } from './test-v5-fixture';
@@ -16,13 +16,7 @@ async function work() {
     const network = await startSite();
     pending.push(network.close);
     const frozenDirectory = join(base, 'frozen'), root = join(base, 'source');
-    // CI checks out a pinned manifest, not the historical payload. Build those
-    // receipts independently; the capture code itself has a dedicated suite.
-    const bodies: Record<string, string | Buffer> = { ...network.fixture.files, ...network.fixture.roots };
-    const legacy = { format: FROZEN_45_FORMAT, origin: network.origin,
-        files: Object.keys(bodies).sort().map(path => ({ path, ...assetReceipt(Buffer.from(bodies[path]!)) })) };
-    await mkdir(frozenDirectory);
-    await writeFile(join(frozenDirectory, 'manifest.json'), JSON.stringify(legacy) + '\n');
+    const legacy = await captureStableLegacy45(frozenDirectory, network.origin, { rate: Infinity, delayMs: 0 });
     const { files, snapshot } = v5Fixture('publish');
     const input = { ...files, [`${snapshot.search_base}/manifest.json`]: '{}', [`${snapshot.knowledge_base}/knowledge.json`]: '{}' };
     snapshot.all = Object.keys(input);
@@ -47,10 +41,9 @@ async function work() {
         network.replaceWith(site);
         return 'mock-only';
     });
-    const frozenManifestFile = join(frozenDirectory, 'manifest.json');
-    const frozenManifestSha256 = assetReceipt(await readFile(frozenManifestFile)).sha256;
-    const options = { snapshot, root, frozenManifestFile, tempBase: join(base, 'pending-build'),
-        origin: network.origin, frozenManifestSha256, deploy };
+    const capturedSha256 = assetReceipt(await readFile(join(frozenDirectory, 'manifest.json'))).sha256;
+    const options = { snapshot, root, frozenDirectory, tempBase: join(base, 'pending-build'),
+        origin: network.origin, capturedSha256, deploy, fence: vi.fn() };
     return { ...network, options, deploy, legacy };
 }
 it('combines the exact old snapshot with v5 and verifies all old files and two actual HTTP ranges after one mocked deploy', async () => {
@@ -58,10 +51,10 @@ it('combines the exact old snapshot with v5 and verifies all old files and two a
     const result = await publishFullV5(options);
     expect(result).toMatchObject({ deploymentId: 'mock-only', legacyFiles: legacy.files.length, v5Files: options.snapshot.all.length });
     expect(deploy).toHaveBeenCalledTimes(1);
+    expect(options.fence).toHaveBeenCalledOnce();
     const old = new Set(legacy.files.map(row => row.path));
     expect(requests.slice(0, 2).map(row => row.path)).toEqual(['/campus-release.json', '/campus-pointer.json']);
     const pre = requests.filter(row => !row.live);
-    expect(pre.slice(0, -2).map(row => row.path).sort()).toEqual([...old].sort());
     expect(pre.slice(-2).map(row => row.path)).toEqual(['/campus-release.json', '/campus-pointer.json']);
     expect(requests.filter(row => row.live && old.has(row.path)).map(row => row.path).sort()).toEqual([...old].sort());
     expect(await readdir(join(options.root, '.data'))).toEqual([]);
@@ -79,12 +72,13 @@ it.each(['locked checkout', 'missing frozen asset', 'old asset SHA mismatch', 'r
         const { options, deploy, change, fixture } = await work();
         if (scenario === 'locked checkout') await mkdir(join(options.root, '.data', 'campus-data-publish.lock'), { recursive: true });
         if (scenario === 'rewritten manifest') {
-            const file = options.frozenManifestFile;
+            const file = join(options.frozenDirectory, 'manifest.json');
             await writeFile(file, (await readFile(file, 'utf8')) + ' ');
         }
         const asset = fixture.release.all.at(-1)!;
-        if (scenario === 'missing frozen asset') change(path => path === asset ? { status: 404 } : undefined);
-        if (scenario === 'old asset SHA mismatch') change(path => path === asset ? { value: Buffer.alloc(Buffer.byteLength(fixture.files[asset]!), 32) } : undefined);
+        const body = join(options.frozenDirectory, 'site', asset);
+        if (scenario === 'missing frozen asset') await rm(body);
+        if (scenario === 'old asset SHA mismatch') await writeFile(body, Buffer.alloc(Buffer.byteLength(fixture.files[asset]!), 32));
         if (scenario === 'v5 source alias') {
             const mirror = join(options.root, 'public', options.snapshot.knowledge_base);
             const elsewhere = join(options.root, 'another');
@@ -93,12 +87,12 @@ it.each(['locked checkout', 'missing frozen asset', 'old asset SHA mismatch', 'r
             await rm(mirror, { recursive: true });
             await symlink(elsewhere, mirror, 'junction');
         }
-        if (scenario === 'old live pointer drift') change((path, reads) => path === '/campus-pointer.json' && reads > 1 ? { value: fixture.roots[path] + ' ' } : undefined);
+        if (scenario === 'old live pointer drift') change(path => path === '/campus-pointer.json' ? { value: fixture.roots[path] + ' ' } : undefined);
         await expect(publishFullV5(options)).rejects.toThrow({
             'locked checkout': 'already locked',
-            'missing frozen asset': 'identity HTTP 200',
-            'old asset SHA mismatch': 'differs from the approved frozen receipt',
-            'rewritten manifest': 'approved digest',
+            'missing frozen asset': 'partial or has unlisted files',
+            'old asset SHA mismatch': 'bytes changed',
+            'rewritten manifest': 'this run’s captured digest',
             'v5 source alias': 'invalid v5 resource file',
             'old live pointer drift': 'no longer matches',
         }[scenario]);
@@ -119,13 +113,12 @@ it.each(['maker failure', 'old asset drift', 'bad pack status', 'compressed pack
         if (scenario === 'maker failure') expect(requests.every(row => !row.live)).toBe(true);
     });
 
-it('hits the frozen origin again on the next publish and cannot reuse the previous hydrated copy', async () => {
+it('refuses any unverified reuse when this run’s captured 4.5 locators are out of date', async () => {
     const { options, deploy, change, fixture } = await work();
-    await publishFullV5(options);
+    change(path => path === '/campus-release.json' ? { value: fixture.roots[path] + ' ' } : undefined);
+    await expect(publishFullV5(options)).rejects.toThrow('no longer matches');
+    expect(deploy).not.toHaveBeenCalled();
     expect(await readdir(join(options.root, '.data'))).toEqual([]);
-    change(path => path === fixture.release.all[0] ? { value: 'changed after the first pass' } : undefined);
-    await expect(publishFullV5(options)).rejects.toThrow('differs from the approved frozen receipt');
-    expect(deploy).toHaveBeenCalledTimes(1);
 });
 
 it('keeps the existing hosted triggers in one serialized main-branch publication job', async () => {
@@ -134,7 +127,14 @@ it('keeps the existing hosted triggers in one serialized main-branch publication
     expect(workflow).toMatch(/repository_dispatch:\s*types: \[upstream-release\]/);
     expect(workflow).toMatch(/concurrency:\s*group: campus-data\s*cancel-in-progress: false/);
     expect(workflow).toContain("github.ref == 'refs/heads/main'");
-    expect(workflow).toContain('run: npm run data:publish');
+    const ordered = ['name: Build the last legacy 4.5 update', 'run: npm run data:legacy',
+        "name: Archive this run's 4.5 origin proof", 'name: Check data producer types', 'run: npm run data:publish'];
+    const positions = ordered.map(fragment => workflow.indexOf(fragment));
+    expect(positions.every((index, i) => index >= 0 && (i === 0 || index > positions[i - 1]!))).toBe(true);
+    expect(workflow.indexOf('run: npm run digest', positions[2]!)).toBeGreaterThan(positions[2]!);
+    expect(workflow).toContain('git worktree add --detach');
+    expect(workflow).toContain('/site/campus-release.json');
+    expect(workflow).toContain('if-no-files-found: error');
     expect(workflow).toContain('npx --no-install tsc --noEmit -p scripts/data/tsconfig.json');
     expect(workflow).toContain('run: npm run test:data');
     expect(workflow).toContain('run: npm run test:campus');

@@ -1,6 +1,6 @@
 // Full production publication is an owner-authorized cutover, not additive upload.
 import { spawn } from 'node:child_process';
-import { lstat, mkdir, mkdtemp, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, realpath, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -11,9 +11,9 @@ import { prepareSite, directoryBytes, fullSiteHeaders, v5SiteHeaders } from './s
 import { verifyPublishedTwin } from './twin.ts';
 import { requireInstalledWayfindV5 } from './wayfind-v5.ts';
 import { v5Entry, v5Inventory, v5PublishMode } from './channel-v5.ts';
-import { APPROVED_FROZEN_45_SHA256, appendFrozen45, hydrateFrozen45, identityResponse, verifyLiveLegacyEntries, verifyPublishedFrozen45 } from './frozen-45.ts';
+import { appendFrozen45, identityResponse, verifyFrozen45, verifyLiveLegacyEntries, verifyPublishedFrozen45 } from './frozen-45.ts';
 
-const frozenManifest = fileURLToPath(new URL('./frozen-4.5.manifest.json', import.meta.url));
+import { publicationDirectory, requireCurrentMain } from './production-context.ts';
 const target = Object.freeze({ ...product.dataProject });
 const temp = () => process.env.RUNNER_TEMP || (process.platform === 'win32' ? 'D:/Temp/studev-v5-data' : '/tmp/studev-v5-data');
 const tree = async (base: string) => {
@@ -55,10 +55,10 @@ export async function verifyV5Published(entry: string, publicRoot: string, snaps
 }
 
 type Project = typeof target;
-type Deploy = (directory: string, project: Project) => Promise<string | undefined>;
+export type Deploy = (directory: string, project: Project) => Promise<string | undefined>;
 
 /** Preserve the existing EdgeOne project and its pinned CLI; never replay deploy. */
-async function makersDeploy(directory: string, project: Project): ReturnType<Deploy> {
+export async function makersDeploy(directory: string, project: Project): ReturnType<Deploy> {
     const npm = process.env.npm_execpath;
     if (!npm) throw new Error('run the production publisher with npm run data:publish');
     const args = [join(dirname(npm), 'npx-cli.js'), '--yes', 'edgeone@1.6.44', 'makers', 'deploy', directory, '-n', project.name, '--json'];
@@ -67,7 +67,8 @@ async function makersDeploy(directory: string, project: Project): ReturnType<Dep
         if (process.env[name]) env[name] = process.env[name];
     }
     const token = process.env.EDGEONE_API_TOKEN || process.env.EDGEONE_PAGES_API_TOKEN;
-    if (token) env.EDGEONE_PAGES_API_TOKEN = token;
+    if (!token) throw new Error('the campus data workflow has no EdgeOne publishing credential');
+    env.EDGEONE_PAGES_API_TOKEN = token;
     env.PAGES_SOURCE = 'skills';
     const child = spawn(process.execPath, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
@@ -82,8 +83,9 @@ async function makersDeploy(directory: string, project: Project): ReturnType<Dep
 }
 
 interface FullPublication {
-    snapshot: CampusRelease; root: string; frozenManifestFile: string; tempBase: string;
-    origin: string; frozenManifestSha256: string; deploy: Deploy;
+    snapshot: CampusRelease; root: string; frozenDirectory: string; tempBase: string;
+    origin: string; capturedSha256: string; deploy: Deploy;
+    fence: () => void;
 }
 
 /** Injected only by offline/loopback tests; the CLI always uses the pinned
@@ -100,10 +102,8 @@ export async function publishFullV5(options: FullPublication) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
         throw new Error('a campus data publication is already locked in this checkout', { cause: error });
     }
-    let hydration: string | undefined;
     try {
-        const frozen = await hydrateFrozen45(data, origin, options.frozenManifestFile, options.frozenManifestSha256);
-        hydration = frozen.directory;
+        const frozen = await verifyFrozen45(options.frozenDirectory, origin, options.capturedSha256);
         const parent = await tree(options.tempBase);
         const site = join(parent, 'full-site');
         await prepareSite(site, snapshot, options.root);
@@ -112,6 +112,7 @@ export async function publishFullV5(options: FullPublication) {
         await json(join(site, '.edgeone', 'project.json'), { Name: target.name, ProjectId: target.id });
         await json(join(site, 'edgeone.json'), fullSiteHeaders(snapshot));
         await writeFile(join(site, 'index.html'), '<!doctype html><meta charset="utf-8"><title>StuDev data</title>', { flag: 'wx' });
+        options.fence();
         await verifyLiveLegacyEntries(frozen.manifest);
         const entry = new URL(CAMPUS_RELEASE_V5_PATH, origin).href;
         let deploymentId: string | undefined;
@@ -127,7 +128,6 @@ export async function publishFullV5(options: FullPublication) {
         await json(join(parent, 'published.json'), receipt); // Never part of the uploaded tree.
         return receipt;
     } finally {
-        if (hydration) await rm(hydration, { recursive: true, force: true });
         await rmdir(lock);
     }
 }
@@ -153,9 +153,12 @@ async function main() {
         await verifyV5Published(destination!, join(root, 'public'), snapshot);
         console.log(`v5 entries, map assets and pack ranges verified at ${destination}`);
     } else {
+        const frozenDirectory = await publicationDirectory();
+        const capturedSha256 = process.env.STUDEV_LEGACY_45_SHA256;
+        if (!capturedSha256 || !/^[a-f0-9]{64}$/.test(capturedSha256)) throw new Error('this run does not have a verified dual-read 4.5 capture');
         console.log(await publishFullV5({
-            snapshot, root, frozenManifestFile: frozenManifest, tempBase: temp(),
-            origin: product.campusOrigin, frozenManifestSha256: APPROVED_FROZEN_45_SHA256, deploy: makersDeploy,
+            snapshot, root, frozenDirectory, tempBase: temp(), capturedSha256,
+            origin: product.campusOrigin, deploy: makersDeploy, fence: requireCurrentMain,
         }));
     }
 }
