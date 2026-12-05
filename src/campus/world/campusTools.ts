@@ -78,8 +78,12 @@ export class CampusTools {
         return { date, known: true, rooms: index.rooms.filter(isClassroom).filter(room => !args.building || room.building.includes(buildingWord(String(args.building)))).map(room => ({ room: room.id, ...read(day, room.id, args.minute as number) })).filter(room => !room.busy && room.minutes >= (args.minutes as number)).sort((a, b) => b.minutes - a.minutes || a.room.localeCompare(b.room)).slice(0, 12).map(room => ({ room: room.room, until: room.until, minutes: room.minutes })) };
     }
     async route(args: Record<string, unknown>) {
-        const space = await this.places(), from = placeMeant(space.places, space.byId, String(args.from)), to = placeMeant(space.places, space.byId, String(args.to));
-        const context = routeContext(from, to, space.byId), mode = (args.mode ?? 'walk') as Mode;
+        const space = await this.places(), network = await loadNetwork(space), mode = (args.mode ?? 'walk') as Mode;
+        // Rooms default to their building's entrance; walking directions opt in to a modeled room's own door.
+        const doors = new Set(mode === 'walk' ? network.room_targets ?? [] : []);
+        const indoor = (place: Space['places'][number]) => doors.has(place.id) ? { ...place, routing: { type: 'target' as const, id: place.id } } : place;
+        const from = indoor(placeMeant(space.places, space.byId, String(args.from))), to = indoor(placeMeant(space.places, space.byId, String(args.to)));
+        const context = routeContext(from, to, space.byId);
         const identity = { from: this.nameOf(from), to: this.nameOf(to), url: `/map/?from=${encodeURIComponent(from.id)}&nav=${encodeURIComponent(to.id)}${mode === 'bike' ? '&mode=bike' : ''}` };
         if (context.withinBuilding) return { ...identity, scope: 'within-building', building: context.building,
             ...(placeFloor(from) ? { from_floor: placeFloor(from) } : {}), ...(context.floor ? { to_floor: context.floor } : {}),
