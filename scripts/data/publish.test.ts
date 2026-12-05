@@ -43,7 +43,7 @@ async function work() {
     });
     const capturedSha256 = assetReceipt(await readFile(join(frozenDirectory, 'manifest.json'))).sha256;
     const options = { snapshot, root, frozenDirectory, tempBase: join(base, 'pending-build'),
-        origin: network.origin, capturedSha256, deploy, fence: vi.fn() };
+        origin: network.origin, capturedSha256, deploy, fence: vi.fn(), visibleWithinMs: 0 };
     return { ...network, options, deploy, legacy };
 }
 it('combines the exact old snapshot with v5 and verifies all old files and two actual HTTP ranges after one mocked deploy', async () => {
@@ -112,6 +112,16 @@ it.each(['maker failure', 'old asset drift', 'bad pack status', 'compressed pack
         expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['full-site']);
         if (scenario === 'maker failure') expect(requests.every(row => !row.live)).toBe(true);
     });
+
+it('reads an accepted deployment back until the edge serves it, without deploying again', async () => {
+    const { options, deploy, change } = await work();
+    let stale = 2;
+    change((path, _, live) => live && path === '/campus-pointer-v5.json' && stale-- > 0 ? { value: '{}' } : undefined);
+    const result = await publishFullV5({ ...options, visibleWithinMs: 5_000 });
+    expect(result.deploymentId).toBe('mock-only');
+    expect(deploy).toHaveBeenCalledTimes(1);
+    expect(stale).toBeLessThan(0);
+}, 20_000);
 
 it('refuses any unverified reuse when this run’s captured 4.5 locators are out of date', async () => {
     const { options, deploy, change, fixture } = await work();
