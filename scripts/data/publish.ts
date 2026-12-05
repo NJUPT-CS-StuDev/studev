@@ -54,6 +54,19 @@ export async function verifyV5Published(entry: string, publicRoot: string, snaps
     ]);
 }
 
+/** Repeat a read-only check until it holds or the bound passes; the last failure is the verdict. */
+export async function converged(check: () => Promise<void>, boundMs = 10 * 60_000, pauseMs = Math.min(15_000, boundMs / 10)) {
+    const deadline = Date.now() + boundMs;
+    for (;;) {
+        try { return await check(); }
+        catch (error) {
+            if (pauseMs <= 0 || Date.now() + pauseMs > deadline) throw error;
+            console.log(`publication not yet visible (${(error as Error).message}); reading again in ${pauseMs / 1000}s`);
+            await new Promise(resolve => setTimeout(resolve, pauseMs));
+        }
+    }
+}
+
 type Project = typeof target;
 export type Deploy = (directory: string, project: Project) => Promise<string | undefined>;
 
@@ -86,6 +99,8 @@ interface FullPublication {
     snapshot: CampusRelease; root: string; frozenDirectory: string; tempBase: string;
     origin: string; capturedSha256: string; deploy: Deploy;
     fence: () => void;
+    /** How long the edge may take to serve an accepted deployment. */
+    visibleWithinMs?: number;
 }
 
 /** Injected only by offline/loopback tests; the CLI always uses the pinned
@@ -118,9 +133,12 @@ export async function publishFullV5(options: FullPublication) {
         let deploymentId: string | undefined;
         try {
             deploymentId = await options.deploy(site, target);
-            // Check both even if one fails. Do not retry, redeploy or roll back.
-            const verified = await Promise.allSettled([verifyV5Published(entry, site, snapshot), verifyPublishedFrozen45(frozen.manifest)]);
-            for (const check of verified) if (check.status === 'rejected') throw check.reason;
+            // A deployment becomes visible at the edge some time after it is accepted. Read it back until it converges
+            // within a bound; never redeploy or roll back.
+            await converged(async () => {
+                const verified = await Promise.allSettled([verifyV5Published(entry, site, snapshot), verifyPublishedFrozen45(frozen.manifest)]);
+                for (const check of verified) if (check.status === 'rejected') throw check.reason;
+            }, options.visibleWithinMs);
         } catch (error) {
             throw new Error(`production publication could not be verified; check the existing project before any further action: ${(error as Error).message}`, { cause: error });
         }
