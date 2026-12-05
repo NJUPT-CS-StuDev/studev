@@ -356,7 +356,10 @@ export function observeGeometryWorkers() {
                 eagerBytes: 0, palette: false, paletteInput: 0, prepared: 0, installed: 0,
                 installedGeometry: 0, error: '' };
             let phase = 'new';
-            const requested = new Set(), prepared = new Map(), installed = new Set();
+            // A tile is requested until the Worker prepares or skips it, prepared until the runtime acknowledges its
+            // install, and may be requested again once the residency budget has evicted it.
+            const requested = new Set(), prepared = new Map();
+            const tiles = ids => Array.isArray(ids) && ids.every(id => Number.isSafeInteger(id) && id >= 0);
             const fail = message => { if (!rec.error) rec.error = message; };
             this.addEventListener('error', e => fail(e.message || 'Geometry Worker load/compile error'));
             this.addEventListener('messageerror', () => fail('Invalid structured-clone Geometry Worker response'));
@@ -374,11 +377,15 @@ export function observeGeometryWorkers() {
                 if (data?.kind === 'palette' && phase === 'setting-palette') {
                     rec.palette = true; phase = 'streaming'; return;
                 }
-                if (data?.kind === 'detail' && phase === 'streaming' && requested.has(data.id) &&
-                    !prepared.has(data.id) && !installed.has(data.id)) {
+                if (data?.kind === 'detail' && phase === 'streaming' && requested.has(data.id)) {
                     const bytes = packetBytes(data, 5);
                     if (bytes === null) return fail('Invalid prepared detail packet ' + data.id);
-                    prepared.set(data.id, bytes); rec.prepared++; return;
+                    requested.delete(data.id); prepared.set(data.id, bytes); rec.prepared++; return;
+                }
+                if (data?.kind === 'skipped' && phase === 'streaming' && tiles(data.ids) && data.ids.length &&
+                    data.ids.every(id => requested.has(id))) {
+                    for (const id of data.ids) requested.delete(id);
+                    return;
                 }
                 fail('Unexpected Geometry Worker response ' + data?.kind + ' while ' + phase);
             });
@@ -399,14 +406,16 @@ export function observeGeometryWorkers() {
                 }
                 if (message?.kind === 'run' && phase === 'streaming' && hasTransferredInput() &&
                     Array.isArray(message.ids) && message.ids.length && new Set(message.ids).size === message.ids.length &&
-                    message.ids.every(id => Number.isSafeInteger(id) && id >= 0 && !requested.has(id))) {
+                    tiles(message.ids) && message.ids.every(id => !requested.has(id) && !prepared.has(id))) {
                     for (const id of message.ids) requested.add(id);
                     return;
                 }
+                if (message?.kind === 'view' && phase === 'streaming' && tiles(message.ids)) return;
+                if (message?.kind === 'hold' && phase === 'streaming' && typeof message.value === 'boolean') return;
                 if (message?.kind === 'ack' && phase === 'streaming' && prepared.has(message.id)) {
                     // The released runtime sends this exact tile ID only after finish_detail().
                     if (prepared.get(message.id) > 0) rec.installedGeometry++;
-                    rec.installed++; prepared.delete(message.id); installed.add(message.id); return;
+                    rec.installed++; prepared.delete(message.id); return;
                 }
                 fail('Unexpected Geometry Worker request ' + message?.kind + ' while ' + phase);
             });

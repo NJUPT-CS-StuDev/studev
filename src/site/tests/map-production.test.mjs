@@ -129,6 +129,28 @@ test('observes both geometry variants transparently, and counts only matched non
     }
 });
 
+test('follows the streamed residency protocol: view order, held gestures, skipped and re-requested evicted tiles', () => {
+    const p = workerProbe('dual');
+    p.bind(); p.eager(); p.palette(); p.send('run', { ids: [4, 5, 6] });
+    p.worker.postMessage({ kind: 'view', ids: [6, 4] });
+    p.worker.postMessage({ kind: 'hold', value: true });
+    p.worker.postMessage({ kind: 'hold', value: false });
+    p.worker.receive({ kind: 'skipped', ids: [5] });
+    p.worker.receive(detailPacket(6));
+    p.worker.postMessage({ kind: 'ack', id: 6 });
+    p.send('run', { ids: [5, 6] });
+    p.worker.receive(detailPacket(6));
+    p.worker.postMessage({ kind: 'ack', id: 6 });
+    assert.deepEqual([p.record.prepared, p.record.installed, p.record.installedGeometry, p.record.error], [2, 2, 2, '']);
+    const pending = workerProbe('dual');
+    pending.bind(); pending.eager(); pending.palette(); pending.send('run', { ids: [4] }); pending.send('run', { ids: [4] });
+    assert.match(pending.record.error, /request run while streaming/, 'a pending tile is not requested twice');
+    const stray = workerProbe('dual');
+    stray.bind(); stray.eager(); stray.palette(); stray.send('run', { ids: [4] });
+    stray.worker.receive({ kind: 'skipped', ids: [7] });
+    assert.match(stray.record.error, /response skipped while streaming/, 'only requested tiles are skipped');
+});
+
 test('rejects skipped handshake states, the old ready reply, and malformed eager packets', () => {
     const legacy = workerProbe();
     legacy.worker.receive({ ready: true });
