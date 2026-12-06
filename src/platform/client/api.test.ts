@@ -19,7 +19,6 @@ describe('account request renewal', () => {
         await expect(api('/auth/password', { currentPassword: 'invalid-test-password' })).rejects.toMatchObject({ code, status: 401 });
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(localStorage.getItem('studev_session_generation')).toBe('signed-in');
-        expect(localStorage.getItem('studev_session_refresh_pending')).toBeNull();
     });
 
     it.each(['TOKEN_INVALID', 'AUTH_REQUIRED'])('renews %s once and repeats the original request', async code => {
@@ -31,7 +30,6 @@ describe('account request renewal', () => {
         await expect(api('/auth/devices')).resolves.toEqual({ items: [] });
         expect(fetch.mock.calls.map(call => call[0])).toEqual(['/api/platform/auth/devices', '/api/platform/auth/refresh', '/api/platform/auth/devices']);
         expect(JSON.parse(fetch.mock.calls[1]?.[1]?.body ?? '{}')).toMatchObject({ foreground: true });
-        expect(localStorage.getItem('studev_session_refresh_pending')).toBeNull();
     });
 
     it('rotates an access credential in a hidden page without extending its idle deadline', async () => {
@@ -52,17 +50,38 @@ describe('account request renewal', () => {
         expect(JSON.parse(fetch.mock.calls[3]?.[1]?.body ?? '{}')).toMatchObject({ foreground: true });
     });
 
-    it('loads only public collection pages without credentials while renewal is incomplete', async () => {
-        localStorage.setItem('studev_session_refresh_pending', '1');
-        const fetch = vi.fn(async (_url: string, _options: RequestInit) => Response.json({ viewer: null }));
+    it('keeps the session when a renewal does not get through, and asks again later', async () => {
+        const fetch = vi.fn()
+            .mockResolvedValueOnce(Response.json({ error: { code: 'TOKEN_INVALID' } }, { status: 401 }))
+            .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+            .mockResolvedValueOnce(Response.json({ error: { code: 'TOKEN_INVALID' } }, { status: 401 }))
+            .mockResolvedValueOnce(Response.json({ ok: true }))
+            .mockResolvedValueOnce(Response.json({ items: [] }));
         vi.stubGlobal('fetch', fetch);
-        for (const path of ['/collections', '/collections/items/public-demo']) {
-            await expect(api(path)).resolves.toEqual({ viewer: null });
-        }
-        await expect(api('/collections/people')).rejects.toMatchObject({ status: 401 });
-        await expect(api('/collections/mine')).rejects.toMatchObject({ status: 401 });
-        await expect(api('/collections/items/public-demo', {})).rejects.toMatchObject({ status: 401 });
-        expect(fetch.mock.calls.map(([, options]) => options.credentials)).toEqual(['omit', 'omit']);
+        await expect(api('/auth/devices')).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+        expect(localStorage.getItem('studev_session_generation')).toBe('signed-in');
+        await expect(api('/auth/devices')).resolves.toEqual({ items: [] });
+        expect(fetch.mock.calls.map(call => call[0])).toEqual(['/api/platform/auth/devices', '/api/platform/auth/refresh',
+            '/api/platform/auth/devices', '/api/platform/auth/refresh', '/api/platform/auth/devices']);
+    });
+
+    it('signs out only when the server refuses the renewal', async () => {
+        const fetch = vi.fn()
+            .mockResolvedValueOnce(Response.json({ error: { code: 'TOKEN_INVALID' } }, { status: 401 }))
+            .mockResolvedValueOnce(Response.json({ error: { code: 'REFRESH_REPLAYED' } }, { status: 401 }));
+        vi.stubGlobal('fetch', fetch);
+        await expect(api('/auth/devices')).rejects.toMatchObject({ code: 'REFRESH_REPLAYED' });
+        expect(localStorage.getItem('studev_session_generation')).toBeNull();
+    });
+
+    it('goes on with the current credential when a due renewal does not get through', async () => {
+        localStorage.setItem('studev_session_renewed_at', String(Date.now() - 86_400_001));
+        const fetch = vi.fn().mockResolvedValueOnce(Response.json({ error: { code: 'SERVICE_UNAVAILABLE' } }, { status: 503 }))
+            .mockResolvedValueOnce(Response.json({ items: [] }));
+        vi.stubGlobal('fetch', fetch);
+        await expect(api('/auth/devices')).resolves.toEqual({ items: [] });
+        expect(fetch.mock.calls.map(call => call[0])).toEqual(['/api/platform/auth/refresh', '/api/platform/auth/devices']);
+        expect(localStorage.getItem('studev_session_generation')).toBe('signed-in');
     });
 
     it.each([true, false])('tries to renew first before reading public collections (renewable: %s)', async renewable => {
@@ -108,9 +127,6 @@ describe('account request renewal', () => {
         expect(fetch).toHaveBeenCalledTimes(1);
         localStorage.setItem('studev_session_generation', 'another-session');
         await expect(requestSession()).resolves.toEqual(next);
-        expect(fetch).toHaveBeenCalledTimes(2);
-        localStorage.setItem('studev_session_refresh_pending', '1');
-        await expect(requestSession()).resolves.toBeNull();
         expect(fetch).toHaveBeenCalledTimes(2);
     });
 });

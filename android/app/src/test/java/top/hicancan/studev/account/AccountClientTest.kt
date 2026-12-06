@@ -117,7 +117,7 @@ class AccountClientTest {
         assertEquals(savedUser, loading.await())
         assertEquals(AccountPresence.SignedIn(savedUser), client.presence.value)
     }
-    @Test fun refreshSpendsStoredTokenWithoutShowingSignedOutWhileWaiting() = runBlocking {
+    @Test fun refreshKeepsStoredTicketAndPresenceWhileWaiting() = runBlocking {
         val storage = Storage()
         val refreshing = CompletableDeferred<Unit>()
         val replyReady = CompletableDeferred<Unit>()
@@ -134,7 +134,7 @@ class AccountClientTest {
         storage.value = storage.value.copy(session = storage.value.session!!.copy(expiresAt = 0))
         val request = async { client.request("/auth/devices", authenticated = true) }
         refreshing.await()
-        assertNull(storage.value.session)
+        assertEquals("refresh-one", storage.value.session?.refreshToken)
         assertEquals(AccountPresence.SignedIn(user), client.presence.value)
         assertEquals(user, client.current())
         replyReady.complete(Unit)
@@ -153,14 +153,32 @@ class AccountClientTest {
         client.request("/auth/devices", authenticated = true)
         assertEquals(2, calls)
     }
-    @Test fun ambiguousRefreshClearsSessionWithoutReusingRefresh() = runBlocking {
-        val storage = Storage(); var refreshes = 0
-        val client = AccountClient(storage, PlatformTransport { path, _, _ -> if (path == "/auth/login") reply() else { refreshes++; throw java.io.IOException("test timeout") } })
-        client.signIn("TEST123456", "password", "", "device")
+    @Test fun lostRefreshKeepsTheTicketAndAsksAgainWithIt() = runBlocking {
+        val storage = Storage(); val sent = mutableListOf<String>(); var online = false
+        val client = AccountClient(storage, PlatformTransport { path, body, _ -> when {
+            path == "/auth/login" -> reply()
+            path == "/auth/refresh" -> { sent.add(body!!.getValue("refreshToken").jsonPrimitive.content); if (online) reply("access-two", "refresh-two") else throw java.io.IOException("test timeout") }
+            else -> PlatformReply(200, buildJsonObject {})
+        } })
+        val user = client.signIn("TEST123456", "password", "", "device").user
         storage.value = storage.value.copy(session = storage.value.session!!.copy(expiresAt = 0))
         try { client.request("/auth/devices", authenticated = true); fail() } catch (_: java.io.IOException) { }
-        assertNull(storage.value.session); assertEquals(1, refreshes)
-        assertEquals(AccountPresence.SignedOut, client.presence.value)
+        assertEquals("refresh-one", storage.value.session?.refreshToken)
+        assertEquals(AccountPresence.SignedIn(user), client.presence.value)
+        online = true
+        client.request("/auth/devices", authenticated = true)
+        assertEquals(listOf("refresh-one", "refresh-one"), sent)
+        assertEquals("refresh-two", storage.value.session?.refreshToken)
+    }
+    @Test fun refusedRefreshSignsOutAndIsNotAskedAgain() = runBlocking {
+        val storage = Storage(); var refreshes = 0
+        val client = AccountClient(storage, PlatformTransport { path, _, _ -> if (path == "/auth/login") reply() else {
+            refreshes++; PlatformReply(401, buildJsonObject { put("error", buildJsonObject { put("code", "REFRESH_REPLAYED"); put("message", "检测到重复刷新，请重新登录此设备。") }) })
+        } })
+        client.signIn("TEST123456", "password", "", "device")
+        storage.value = storage.value.copy(session = storage.value.session!!.copy(expiresAt = 0))
+        try { client.request("/auth/devices", authenticated = true); fail() } catch (e: PlatformFailure) { assertEquals("REFRESH_REPLAYED", e.code) }
+        assertNull(storage.value.session); assertEquals(AccountPresence.SignedOut, client.presence.value)
         try { client.request("/auth/devices", authenticated = true); fail() } catch (e: PlatformFailure) { assertEquals("AUTH_REQUIRED", e.code) }
         assertEquals(1, refreshes)
     }
@@ -186,41 +204,22 @@ class AccountClientTest {
         client.signIn("TEST123456", "password", "", "device"); client.signOut()
         assertTrue(revoked); assertNull(client.current()); assertEquals("test-device-00000001", storage.value.deviceId)
     }
-    @Test fun cancelledRefreshClearsSpentCredentialsBeforeAnotherRequest() = runBlocking {
-        val memory = Storage()
-        val storage = object : AccountStorage {
-            override suspend fun read() = memory.read()
-            override suspend fun write(value: StoredAccount) {
-                // DataStore writes suspend and honor cancellation.
-                currentCoroutineContext().ensureActive()
-                memory.write(value)
-            }
-        }
-        val rotated = CompletableDeferred<Unit>(); var refreshes = 0
-        val client = AccountClient(storage, PlatformTransport { path, _, _ ->
-            if (path == "/auth/login") reply() else {
-                refreshes++; rotated.complete(Unit); awaitCancellation()
-            }
-        })
-        client.signIn("TEST123456", "password", "", "device")
-        memory.value = memory.value.copy(session = memory.value.session!!.copy(expiresAt = 0))
-        val request = launch { client.request("/auth/devices", authenticated = true) }
-        rotated.await(); request.cancelAndJoin()
-        assertNull(memory.value.session)
-        try { client.request("/auth/devices", authenticated = true); fail() } catch (e: PlatformFailure) { assertEquals("AUTH_REQUIRED", e.code) }
-        assertEquals(1, refreshes)
-    }
-    @Test fun processDeathDuringRotationCannotLeaveAReusableRefreshTokenOnDisk() = runBlocking {
-        val storage = Storage(); val processStopped = AssertionError("Synthetic process death")
-        val client = AccountClient(storage, PlatformTransport { path, _, _ ->
-            if (path == "/auth/login") reply() else throw processStopped
+    @Test fun cancelledOrKilledRefreshLeavesTheTicketForTheNextTry() = runBlocking {
+        val storage = Storage(); val rotated = CompletableDeferred<Unit>(); val sent = mutableListOf<String>()
+        val client = AccountClient(storage, PlatformTransport { path, body, _ ->
+            if (path == "/auth/login") reply() else { sent.add(body!!.getValue("refreshToken").jsonPrimitive.content); rotated.complete(Unit); awaitCancellation() }
         })
         client.signIn("TEST123456", "password", "", "device")
         storage.value = storage.value.copy(session = storage.value.session!!.copy(expiresAt = 0))
-        try { client.request("/auth/devices", authenticated = true); fail() } catch (e: AssertionError) { assertSame(processStopped, e) }
-        // A new process can only use persisted storage; no finalizer ran.
-        val restarted = AccountClient(storage, PlatformTransport { _, _, _ -> error("Must require sign-in, not replay the spent refresh") })
-        assertNull(restarted.current())
+        val request = launch { client.request("/auth/devices", authenticated = true) }
+        rotated.await(); request.cancelAndJoin()
+        // A new process reads only what is on disk, and asks again with the same ticket.
+        val restarted = AccountClient(storage, PlatformTransport { path, body, _ ->
+            if (path == "/auth/refresh") { sent.add(body!!.getValue("refreshToken").jsonPrimitive.content); reply("access-two", "refresh-two") } else PlatformReply(200, buildJsonObject {})
+        })
+        restarted.request("/auth/devices", authenticated = true)
+        assertEquals(listOf("refresh-one", "refresh-one"), sent)
+        assertEquals("refresh-two", storage.value.session?.refreshToken)
     }
     @Test fun failedMutationIsNeverRetriedAsANewlySignedInAccount() = runBlocking {
         val storage = Storage(); val sent = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()

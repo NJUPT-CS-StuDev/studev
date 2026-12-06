@@ -43,12 +43,11 @@ public sealed class Account
     private readonly Func<string, JsonObject?, string?, Task<(int Status, JsonObject Body)>> send;
     private readonly Func<long> now;
     private StoredAccount stored;
-    private AccountState? renewing;
     private int generation;
     private sealed record Pass(AccountSession Session, int Generation);
     public event Action? Changed;
     public AccountUser? User => CachedState?.User;
-    public AccountState? CachedState { get { lock (storageGate) return stored.Session?.State ?? renewing; } }
+    public AccountState? CachedState { get { lock (storageGate) return stored.Session?.State; } }
     public bool NeedsRenewal { get { lock (storageGate) return stored.Session is { } session && (session.RenewalDeferred || session.ExpiresAt <= now() + 30_000); } }
 
     private Account() : this(
@@ -67,9 +66,9 @@ public sealed class Account
         lock (storageGate)
         {
             if (generation != expectedGeneration) throw AccountChanged();
-            if (stored == value && renewing is null) return;
-            if (stored != value) write(value);
-            stored = value; renewing = null;
+            if (stored == value) return;
+            write(value);
+            stored = value;
         }
         Changed?.Invoke();
     }
@@ -138,38 +137,17 @@ public sealed class Account
             if (forceFor is not null && (expectedGeneration != forceFor.Generation || session.DeviceSessionId != forceFor.Session.DeviceSessionId)) throw AccountChanged();
             if (session.ExpiresAt > now() + 30_000 && !(foreground && session.RenewalDeferred) &&
                 (forceFor is null || session.AccessToken != forceFor.Session.AccessToken)) return new(session, expectedGeneration);
-            // Persist the spent intent before sending this one-use ticket. Keep
-            // only the profile visible while waiting for the replacement.
-            var profile = session.State;
-            lock (storageGate)
+            // Asking again with the same ticket gets the same successor, so a lost answer or a closed app keeps the ticket for
+            // the next try. Only the server refusing it signs this device out.
+            JsonObject value;
+            try { value = Checked(await send("/auth/refresh", new JsonObject { ["refreshToken"] = session.RefreshToken, ["deviceId"] = stored.DeviceId, ["foreground"] = foreground }, null)); }
+            catch (PlatformFailure failure) when (failure.Status == 401)
             {
-                if (generation != expectedGeneration) throw AccountChanged();
-                var cleared = stored with { Session = null };
-                write(cleared);
-                this.stored = cleared;
-                renewing = profile;
-            }
-            AccountSession fresh;
-            try
-            {
-                var value = Checked(await send("/auth/refresh", new JsonObject { ["refreshToken"] = session.RefreshToken, ["deviceId"] = stored.DeviceId, ["foreground"] = foreground }, null));
-                fresh = Tokens(value, profile, renewalDeferred: !foreground);
-                Keep(stored with { Session = fresh }, expectedGeneration);
-            }
-            catch
-            {
-                var changed = false;
-                lock (storageGate)
-                {
-                    if (ReferenceEquals(renewing, profile))
-                    {
-                        renewing = null;
-                        changed = true;
-                    }
-                }
-                if (changed) Changed?.Invoke();
+                Keep(stored with { Session = null }, expectedGeneration);
                 throw;
             }
+            var fresh = Tokens(value, session.State, renewalDeferred: !foreground);
+            Keep(stored with { Session = fresh }, expectedGeneration);
             return new(fresh, expectedGeneration);
         }
         finally { gate.Release(); }
@@ -318,9 +296,9 @@ public sealed class Account
         {
             generation++;
             var next = stored with { Session = null };
-            if (stored == next && renewing is null) return;
-            if (stored != next) write(next);
-            stored = next; renewing = null;
+            if (stored == next) return;
+            write(next);
+            stored = next;
         }
         Changed?.Invoke();
     }

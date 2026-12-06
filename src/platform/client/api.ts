@@ -185,8 +185,7 @@ declare global { interface Window { studevPlatformStartup?: PlatformStartup } }
 
 let collectionProof: { generation: string | null; csrfToken: string } | undefined;
 export function collectionAuthorized() {
-    return collectionProof && !localStorage.getItem('studev_session_refresh_pending') &&
-        localStorage.getItem('studev_session_generation') === collectionProof.generation;
+    return collectionProof && localStorage.getItem('studev_session_generation') === collectionProof.generation;
 }
 
 async function platformStartup(path: string, generation: string | null, credentials: RequestCredentials) {
@@ -196,8 +195,7 @@ async function platformStartup(path: string, generation: string | null, credenti
     delete window.studevPlatformStartup;
     const initial = await entry.request;
     const response = initial?.generation === generation ? await initial.response : null;
-    return localStorage.getItem('studev_session_generation') === generation &&
-        !localStorage.getItem('studev_session_refresh_pending') ? response : null;
+    return localStorage.getItem('studev_session_generation') === generation ? response : null;
 }
 
 let refreshRequest: Promise<void> | null = null;
@@ -213,15 +211,15 @@ async function refreshCookieSession(generation: string | null, foreground: boole
     refreshRequest ||= navigator.locks.request('studev-session-refresh', async () => {
         // Other tabs may have rotated the HttpOnly ticket while we waited.
         if (localStorage.getItem('studev_session_generation') !== generation) return;
-        if (localStorage.getItem('studev_session_refresh_pending')) throw new PlatformError('登录验证未完成，请重新登录。', 401, 'AUTH_REQUIRED');
-        // Persist before spending the ticket: a killed tab or ambiguous network
-        // result must require sign-in, rather than replaying an old credential.
-        localStorage.setItem('studev_session_refresh_pending', '1');
+        // Asking again with the same ticket gets the same successor, so a lost answer or a closed tab keeps the cookie
+        // for the next try. Only the server refusing it signs this browser out.
         const extend = foreground && pageInUse();
         let renewed: { csrfToken: string };
         try { renewed = await api('/auth/refresh', { ...browserDevice(), foreground: extend }); }
-        catch (error) { localStorage.removeItem('studev_session_generation'); throw error; }
-        localStorage.removeItem('studev_session_refresh_pending');
+        catch (error) {
+            if (error instanceof PlatformError && error.status === 401) localStorage.removeItem('studev_session_generation');
+            throw error;
+        }
         const nextGeneration = crypto.randomUUID();
         localStorage.setItem('studev_session_generation', nextGeneration);
         if (collectionProof?.generation === generation) collectionProof = { generation: nextGeneration, csrfToken: renewed.csrfToken };
@@ -242,18 +240,14 @@ export async function api<T>(path: string, body?: unknown, options: RequestInit 
     let credentials = options.credentials ?? 'same-origin';
     try {
     if (path === '/auth/login') body = { ...(body as object), ...browserDevice() };
-    if (credentials !== 'omit' && sessionRequest) {
-        await navigator.locks.request('studev-session-refresh', () => {
-            if (!localStorage.getItem('studev_session_refresh_pending')) return;
-            if (publicCollectionRead) credentials = 'omit';
-            else throw new PlatformError('登录验证未完成，请重新登录。', 401, 'AUTH_REQUIRED');
-        });
-    }
     generation = credentials === 'omit' ? null : localStorage.getItem('studev_session_generation');
+    // The credential is still good while its renewal is due, so a renewal that did not get through leaves it due and
+    // the request goes on with the credential it has.
     if (retry && sessionRequest && generation && foreground && renewalDue()) {
         try { await refreshCookieSession(generation, true); }
         catch (error) {
-            if (publicCollectionRead && error instanceof PlatformError && error.status === 401) return api<T>(path, body, { ...options, credentials: 'omit' }, false);
+            if (!(error instanceof PlatformError && error.status === 401)) return api<T>(path, body, options, false);
+            if (publicCollectionRead) return api<T>(path, body, { ...options, credentials: 'omit' }, false);
             throw error;
         }
         return api<T>(path, body, options, false);
@@ -298,7 +292,6 @@ catch {
 } if (!(body === undefined && (!options.method || options.method === 'GET')) && !unreplicated(path)) forget();
 if (path === '/auth/login' || path === '/auth/logout') {
     collectionProof = undefined;
-    localStorage.removeItem('studev_session_refresh_pending');
     localStorage.removeItem(foregroundRenewal);
     if (path === '/auth/login') { localStorage.setItem('studev_session_generation', crypto.randomUUID()); localStorage.setItem(renewedAt, String(Date.now())); }
     else { localStorage.removeItem('studev_session_generation'); localStorage.removeItem(renewedAt); }
@@ -392,8 +385,7 @@ export async function session(required = false, staff = false): Promise<Session 
 /** Reuse the page's recent CSRF proof. The requested operation still authenticates on the server. */
 export async function requestSession(): Promise<Session | null> {
     if (requestProof && performance.now() < requestProof.until &&
-        localStorage.getItem('studev_session_generation') === requestProof.generation &&
-        !localStorage.getItem('studev_session_refresh_pending') && !renewalDue()) {
+        localStorage.getItem('studev_session_generation') === requestProof.generation && !renewalDue()) {
         return sessionForPage(false, false);
     }
     await confirmedSession();

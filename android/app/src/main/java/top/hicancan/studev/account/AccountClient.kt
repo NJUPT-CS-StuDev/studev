@@ -189,24 +189,20 @@ class AccountClient(private val storage: AccountStorage, private val transport: 
         if (forceFor != null && session.deviceSessionId != forceFor.deviceSessionId) throw PlatformFailure(401, "ACCOUNT_CHANGED", "登录账号已更改，请重新操作。")
         if (session.expiresAt > now() + 30_000 && (!foreground || !session.renewalDeferred) &&
             (forceFor == null || session.accessToken != forceFor.accessToken)) return@withLock session
-        try {
-            // Never retry a refresh after an ambiguous network result: rotation
-            // might have committed. Persist the spent intent BEFORE sending,
-            // so even process death requires sign-in rather than token replay.
-            storage.write(stored.copy(session = null))
-            val value = checked(transport.send("/auth/refresh", buildJsonObject {
+        // Asking again with the same ticket gets the same successor, so a lost answer, a cancelled request or a killed
+        // process keeps the ticket for the next try. Only the server refusing it signs this device out.
+        val value = try {
+            checked(transport.send("/auth/refresh", buildJsonObject {
                 put("refreshToken", session.refreshToken)
                 put("deviceId", stored.deviceId)
                 put("foreground", foreground)
             }, null))
-            val fresh = tokens(value, session.user).copy(renewalDeferred = !foreground)
-            keep(stored.copy(session = fresh)); fresh
-        } catch (failure: Exception) {
-            // UI/navigation cancellation may arrive after the server spent the
-            // ticket. Finish the durable cleanup before releasing the mutex.
-            withContext(NonCancellable) { keep(stored.copy(session = null)) }
+        } catch (failure: PlatformFailure) {
+            if (failure.status == 401) withContext(NonCancellable) { keep(stored.copy(session = null)) }
             throw failure
         }
+        val fresh = tokens(value, session.user).copy(renewalDeferred = !foreground)
+        keep(stored.copy(session = fresh)); fresh
     }
     private fun expired(reply: PlatformReply): Boolean = reply.status == 401 &&
         reply.body["error"]?.jsonObject?.get("code")?.jsonPrimitive?.content in setOf("TOKEN_INVALID", "AUTH_REQUIRED")
