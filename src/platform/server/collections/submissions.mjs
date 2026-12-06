@@ -161,10 +161,10 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     const stable = round.submissionMode === 'replace';
     // Every read that does not depend on another starts at once: the retry check, the rate ticket, the student's
     // standing submission and the round's quota. The reservation then needs one write.
-    const earlier = repo.get(requestKey);
+    const earlier = measure('retry-check', () => repo.get(requestKey));
     const permitted = measure('rate', () => repo.throttle('collection-submit', actor.id, 15));
-    const standing = stable ? replacement(repo, item, round, sid, permitted) : { id: receiptId, previous: null };
-    const snapshot = quota.read();
+    const standing = stable ? measure('standing', () => replacement(repo, item, round, sid, permitted)) : { id: receiptId, previous: null };
+    const snapshot = measure('quota-read', () => quota.read());
     for (const pending of [permitted, standing, snapshot]) Promise.resolve(pending).catch(() => {});
     const retried = await earlier;
     if (retried) return resume(retried);
@@ -297,6 +297,12 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     }
     const rate = enforceRate ? measure('rate', () => repo.throttle('collection-complete', record.userId, 60)) : null;
     rate?.catch(() => {});
+    // Each upload went straight to its final object through an address bound to the declared MD5, so the ETag it must
+    // have is known. Reading the objects depends on nothing but this receipt, so it runs alongside the checks below;
+    // what it found is judged only once they pass.
+    const storage = pending.length ? gateway() : null;
+    const stored = pending.length ? measure('head', () => mapConcurrent(pending, 5, (file) => storage.head(file.objectKey))) : null;
+    stored?.catch(() => {});
     const [current, quotaState] = reservation ? [null, reservation] :
       await measure('prepare', () => Promise.all([repo.get(target), quota.read()]));
     if (current?.receiptId === id) return finish(current, quotaState);
@@ -314,15 +320,14 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     // An upload token was issued only after its durable cleanup task existed.
     // A direct text save can still be replacing files from an earlier receipt.
     if (!pending.length) await queueCleanup(id, receipt);
-    const storage = pending.length ? gateway() : null;
     try {
-      // Each upload went straight to its final object through an address bound to the declared MD5, so the ETag it
-      // must have is known. The object is checked for that ETag with the declared size and type; the record keeps the
-      // ETag and every signed download is bound to it.
-      const files = await mapConcurrent(pending, 5, async ({ md5, ...file }) => {
+      // The object must have the declared size, type and that ETag; the record keeps the ETag and every signed download
+      // is bound to it.
+      const found = await stored;
+      const files = pending.map(({ md5, ...file }, index) => {
         const etag = `"${Buffer.from(md5, 'base64').toString('hex')}"`;
-        const stored = await measure('head', () => storage.head(file.objectKey));
-        if (stored?.size !== file.size || stored.contentType !== file.type || stored.etag !== etag) {
+        const object = found[index];
+        if (object?.size !== file.size || object.contentType !== file.type || object.etag !== etag) {
           fail(409, 'UPLOAD_MISMATCH', '附件尚未就绪，或内容与声明不一致。');
         }
         return { ...file, etag };

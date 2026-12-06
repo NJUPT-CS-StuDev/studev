@@ -117,11 +117,9 @@ export function createRepository(store, { now = Date.now, secret, revisions } = 
       if (occupied.has(key)) continue;
       try {
         await putNew(key, { expiresAt: (bucket + 2) * windowSeconds * 1000 });
-        // An auxiliary cleanup failure cannot turn a successful login into a service failure.
-        try {
-          const stale = keys.filter((key) => Number(key.slice(prefix.length).split('-')[0]) < bucket - 1).slice(0, 20);
-          await Promise.all(stale.map((key) => remove(key)));
-        } catch { /* Old tickets may be cleaned on a future request. */ }
+        // Tickets of earlier windows are cleared behind the answer; any left are cleared by a later request.
+        const stale = keys.filter((key) => Number(key.slice(prefix.length).split('-')[0]) < bucket - 1).slice(0, 20);
+        Promise.all(stale.map((key) => remove(key))).catch(() => {});
         return;
       } catch (error) { if (!isConflict(error)) throw error; }
     }
