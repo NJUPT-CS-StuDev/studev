@@ -1,6 +1,6 @@
 import { base64url, digest as sha256Hex, hex, hmac, randomUUID, safeEqual } from '../crypto.mjs';
 import { archiveAttachmentName, deadlineReached, roundAcceptsSubmissions } from '../../collections.mjs';
-import { fail, readJson, text, timeoutSignal } from '../common.mjs';
+import { fail, readJson, text } from '../common.mjs';
 import { isConflict } from '../store.mjs';
 import { objectStore, storagePrefix } from '../storage.mjs';
 import { isRecipient } from './definition.mjs';
@@ -14,10 +14,6 @@ const strongETag = (value) => typeof value === 'string' && /^"[^"\r\n]+"$/.test(
 // runs while the instance does, and what it leaves undone is picked up by the durable records it works from.
 function detach(context, job) {
   if (typeof context.waitUntil === 'function') context.waitUntil(job);
-}
-
-function matchingObject(head, file) {
-  return head && head.size === file.size && head.contentType === file.type && strongETag(head.etag);
 }
 
 function roundObjectPrefix({ itemId, roundId }) {
@@ -136,7 +132,7 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     const [uploads] = await Promise.all([mapConcurrent(pending, 6, async (file) => ({
       fileId: file.id,
       ...await storage.presignUpload({
-        id: file.id, objectKey: file.objectKey, contentType: file.type, fileSize: file.size, fileName: file.name,
+        id: file.id, objectKey: file.objectKey, contentType: file.type, fileSize: file.size, fileName: file.name, contentMd5: file.md5,
       }, Math.min(seconds, uploadSeconds)),
     })), measure('cleanup-record', () => queueCleanup(receiptId, receipt))]);
     const submission = { ...record, revision: expectedRevision, files: [...record.files, ...pending] };
@@ -192,10 +188,11 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
       late: deadlineReached(round.deadline, receivedAt),
     };
     const objectPrefix = inputs.length ? roundObjectPrefix({ itemId: item.id, roundId: round.id }) : '';
-    const pending = inputs.map((file) => ({ ...file, objectKey: objectPrefix + 'staging/' + receiptId + '/' + file.id + '.' + file.extension }));
+    // Each new attachment gets its final object now; the signed upload can write nothing but the declared bytes there.
+    const pending = inputs.map((file) => ({ ...file, objectKey: objectPrefix + 'final/' + receiptId + '/' + file.id + '/' + randomUUID() }));
     const receipt = {
       expiresAt: inputs.length ? entry.expiresAt - confirmationMillis : entry.expiresAt,
-      record, pending, objectPrefix, expectedRevision: entry.expectedRevision, payloadDigest: digest,
+      record, pending, expectedRevision: entry.expectedRevision, payloadDigest: digest,
       // A saved revision by this account already put the submission in the index.
       indexed: existing?.userId === actor.id,
       discarded: existing?.files.filter((file) => !kept.some((saved) => saved.id === file.id))
@@ -239,16 +236,8 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     if (!pending.length && !discarded.length) return;
     const key = keys.cleanup(record.itemId, record.roundId, id);
     try {
-      await repo.putNew(key, { id, target: submissionKey(receipt), discarded,
-        staging: pending.map((file) => file.objectKey), expiresAt });
+      await repo.putNew(key, { id, target: submissionKey(receipt), discarded, uploads: pending.map((file) => file.objectKey), expiresAt });
     } catch (error) { if (!isConflict(error)) throw error; }
-  }
-
-  async function queueCandidates(id, receipt, candidates) {
-    const { itemId, roundId } = receipt.record;
-    await repo.putNew(keys.cleanup(itemId, roundId, randomUUID()), {
-      id, target: submissionKey(receipt), discarded: [], staging: [], candidates, expiresAt: 0,
-    });
   }
 
   async function cleanupLater(context, itemId, roundId, settled, exclude) {
@@ -272,16 +261,15 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
         if (!winner && active[task.id]) return;
         const discarded = !task.cleaned && winner?.receiptId === task.id
           ? task.discarded.filter((file) => ownsFinalObject(file, finalPrefix)).map((file) => file.objectKey) : [];
-        const stagePrefix = objectPrefix + 'staging/' + task.id + '/';
-        const staging = task.staging.filter((objectKey) => objectKey.startsWith(stagePrefix));
-        const candidates = (task.candidates || []).filter((objectKey) =>
+        // An upload the winning revision does not hold belongs to nobody. Its signed address can still write the same
+        // bytes again until it expires, so the task stays, marked cleaned, to sweep once more after that.
+        const unused = task.uploads.filter((objectKey) =>
           objectKey.startsWith(finalPrefix + task.id + '/') && !winner?.files.some((file) => file.objectKey === objectKey));
-        const remove = [...discarded, ...staging, ...candidates];
         signal.throwIfAborted();
-        const result = await Promise.allSettled(remove.map((objectKey) => storage.delete(objectKey, signal)));
+        const result = await Promise.allSettled([...discarded, ...unused].map((objectKey) => storage.delete(objectKey, signal)));
         if (result.some((entry) => entry.status === 'rejected')) return;
         signal.throwIfAborted();
-        if (!task.staging.length || now() >= task.expiresAt + 1000) await repo.remove(key);
+        if (!unused.length || now() >= task.expiresAt + 1000) await repo.remove(key);
         else await repo.put(key, { ...task, cleaned: true });
       });
     }
@@ -296,11 +284,11 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
   }
 
   async function commit(context, id, receipt, { enforceRate = false, reservation } = {}) {
-    const { record, pending, objectPrefix, expectedRevision } = receipt;
+    const { record, pending, expectedRevision } = receipt;
     const target = submissionKey(receipt);
     const quota = roundQuota(repo, record.itemId, record.roundId, now);
     // What follows a saved revision is bookkeeping that later requests also reconcile: the quota entry (a saving entry
-    // with a committed record is settled by the next prune), this receipt's staging and older abandoned uploads.
+    // with a committed record is settled by the next prune), this receipt's unused uploads and older abandoned ones.
     function finish(value, snapshot) {
       detach(context, quota.saved(id, snapshot).catch(() => {}));
       if (pending.length || receipt.discarded.length) cleanupLater(context, record.itemId, record.roundId, { id, winner: value });
@@ -327,21 +315,17 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     // A direct text save can still be replacing files from an earlier receipt.
     if (!pending.length) await queueCleanup(id, receipt);
     const storage = pending.length ? gateway() : null;
-    const candidates = [];
-    let disposable = true;
     try {
-      // OSCA ignores copy-source conditions, so the archived copy itself is what gets verified: it must exist with the
-      // declared size and type, and its strong ETag is what the record keeps and every download is bound to.
-      const copies = await mapConcurrent(pending, 5, async ({ extension, ...file }) => {
-        const final = objectPrefix + 'final/' + id + '/' + file.id + '/' + randomUUID();
-        candidates.push(final);
-        await measure('copy', () => storage.copy(file.objectKey, final)).catch((error) => {
-          if (error.status === 404) fail(409, 'UPLOAD_MISMATCH', '附件尚未就绪，或内容与声明不一致。');
-          throw error;
-        });
-        const archived = await measure('final-head', () => storage.head(final));
-        if (!matchingObject(archived, file)) fail(409, 'UPLOAD_MISMATCH', '附件尚未就绪，或内容与声明不一致。');
-        return { ...file, objectKey: final, etag: archived.etag };
+      // Each upload went straight to its final object through an address bound to the declared MD5, so the ETag it
+      // must have is known. The object is checked for that ETag with the declared size and type; the record keeps the
+      // ETag and every signed download is bound to it.
+      const files = await mapConcurrent(pending, 5, async ({ md5, ...file }) => {
+        const etag = `"${Buffer.from(md5, 'base64').toString('hex')}"`;
+        const stored = await measure('head', () => storage.head(file.objectKey));
+        if (stored?.size !== file.size || stored.contentType !== file.type || stored.etag !== etag) {
+          fail(409, 'UPLOAD_MISMATCH', '附件尚未就绪，或内容与声明不一致。');
+        }
+        return { ...file, etag };
       });
       // The index entry precedes the authoritative revision, so a saved submission is always reachable; it is written
       // only for verified uploads and only once per account, alongside the saving mark.
@@ -349,34 +333,20 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
         measure('reserve', () => quota.authoriseSave(id, quotaState)),
         receipt.indexed ? null : measure('publish-index', () => locateSubmission(repo, record)),
       ]);
-      const value = { ...record, receiptId: id, files: [...record.files, ...copies], late: submissionWasLate(record),
+      const value = { ...record, receiptId: id, files: [...record.files, ...files], late: submissionWasLate(record),
         status: submissionStatus(record), updatedAt: iso(),
       };
-      // A transport error can conceal a successful commit. Retain the candidate
-      // objects until the occupied immutable revision proves who owns them.
-      disposable = false;
       // The receipt captures the verified predecessor and quota admits one
       // potential writer. The conditional next revision also settles retries.
       const committed = await measure('write', () => repo.putNew(target, { ...value, revision: expectedRevision + 1 }));
       return finish(committed, saving);
     } catch (error) {
-      // Another confirmation can finish and remove staging while this one is
-      // still reading it. A matching committed receipt settles both requests.
-      if (!isConflict(error) && error.code !== 'SUBMISSION_EXPIRED') {
-        if (!disposable && candidates.length) await queueCandidates(id, receipt, candidates).catch(() => {});
-        throw error;
-      }
+      // A concurrent confirmation of the same receipt can take the revision first; a matching committed receipt
+      // settles both requests. Uploads the winner does not hold are left to this receipt's cleanup task.
+      if (!isConflict(error) && error.code !== 'SUBMISSION_EXPIRED') throw error;
       const winner = await repo.get(target);
-      if (winner) disposable = !winner.files.some((file) => candidates.includes(file.objectKey));
       if (winner?.receiptId !== id) throw error;
       return finish(winner);
-    } finally {
-      if (disposable && candidates.length) {
-        detach(context, Promise.allSettled(candidates.map((path) => storage.delete(path, timeoutSignal(8000)))).then(async (attempts) => {
-          const failed = candidates.filter((_, index) => attempts[index].status === 'rejected');
-          if (failed.length) await queueCandidates(id, receipt, failed).catch(() => {});
-        }));
-      }
     }
   }
 

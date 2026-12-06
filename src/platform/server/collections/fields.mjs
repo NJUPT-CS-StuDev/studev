@@ -97,7 +97,9 @@ export function fileInput(value, schema, kept = [], maxTotalBytes = 100 * 1024 *
     if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > f.maxFileBytes) fail(400, 'FILE_TOO_LARGE', `${f.label}附件为空或超过大小限制。`);
     const type = file.type || 'application/octet-stream';
     if (typeof type !== 'string' || type.length > 120 || !/^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/.test(type)) fail(400, 'INVALID_FILE', '附件类型无效。');
-    return { id: randomUUID(), fieldId: f.id, name, size: file.size, type, extension };
+    // The bytes' MD5 (base64), which the signed upload binds and the stored object's ETag repeats.
+    if (typeof file.md5 !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(file.md5)) fail(400, 'INVALID_FILE', '附件校验值无效，请刷新页面后重试。');
+    return { id: randomUUID(), fieldId: f.id, name, size: file.size, type, md5: file.md5 };
   });
   if ([...files, ...kept].reduce((total, file) => total + file.size, 0) > maxTotalBytes) fail(400, 'TOTAL_FILES_TOO_LARGE', '每次提交的附件合计超过限制。');
   for (const f of schemaById.values()) if ((counts.get(f.id) || 0) > f.maxFiles || (f.required && !counts.get(f.id))) fail(400, 'INVALID_FILES', `${f.label}附件数量不符合要求。`);

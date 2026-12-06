@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlatformHandler } from '../server/app.mjs';
 import { totpCode } from '../server/totp.mjs';
-import { memoryBlob, memoryGateway, requestClient, testEnvironment } from './fixtures.mjs';
+import { declaredFile, memoryBlob, memoryGateway, requestClient, testEnvironment } from './fixtures.mjs';
 
 const itemPath = id => `/collections/items/${id}`;
 const roundPath = item => `${itemPath(item.id)}/rounds/${item.rounds[0].id}`;
@@ -67,7 +67,7 @@ test('real identity and collection services compose: private mixed submissions, 
   assert.equal(formResult.status, 201); const item = formResult.body.item;
   const missingCsrf = await a.client.call(`${roundPath(item)}/submissions`, { method: 'POST', headers: { 'X-CSRF-Token': '' }, body: { answers: { note: 'hello' }, files: [] } });
   assert.equal(missingCsrf.status, 403);
-  const created = await a.client.call(`${roundPath(item)}/submissions`, { method: 'POST', body: { answers: { note: '=unsafe spreadsheet formula' }, files: [{ fieldId: 'upload', name: 'fixture.txt', size: 7, type: 'text/plain' }] } });
+  const created = await a.client.call(`${roundPath(item)}/submissions`, { method: 'POST', body: { answers: { note: '=unsafe spreadsheet formula' }, files: [declaredFile('upload', 'fixture.txt', 'fixture')] } });
   assert.equal(created.status, 201); const id = created.body.submission.id;
   f.gateway.upload(f.gateway.uploads.at(-1), Buffer.from('fixture'));
   const completed = await complete(a.client, created);
@@ -78,8 +78,9 @@ test('real identity and collection services compose: private mixed submissions, 
   assert.equal((await b.client.call('/collections/mine')).body.items.length, 0);
   const fileId = created.body.submission.files[0].id;
   assert.equal((await a.client.call(`${recordPath(id)}/files/${fileId}/download`, { method: 'POST', body: {} })).status, 200);
-  // Reusing the original PUT can modify staging but cannot affect the published final object.
-  f.gateway.upload(f.gateway.uploads.at(-1), Buffer.from('changed'));
+  // Reusing the original signed PUT can only write the same bytes again; anything else is refused.
+  assert.throws(() => f.gateway.upload(f.gateway.uploads.at(-1), Buffer.from('changed')), { status: 400 });
+  f.gateway.upload(f.gateway.uploads.at(-1), Buffer.from('fixture'));
   assert.equal((await a.client.call(`${recordPath(id)}/files/${fileId}/download`, { method: 'POST', body: {} })).status, 200);
   const csv = await f.owner.call(`${roundPath(item)}/csv`, { raw: true });
   assert.equal(csv.status, 200); assert.ok(csv.body.includes("'=unsafe spreadsheet formula"));
@@ -107,9 +108,9 @@ test('real identity shows a public collection to a visitor and asks them to sign
   assert.equal(result.status, 201); const item = result.body.item;
   assert.equal((await guest.call(itemPath(item.id))).status, 200);
   assert.ok((await guest.call('/collections')).body.items.some((candidate) => candidate.id === item.id));
-  const refused = await guest.call(`${roundPath(item)}/submissions`, { method: 'POST', body: { answers: {}, files: [{ fieldId: 'file', name: 'public.txt', size: 7, type: 'text/plain' }] } });
+  const refused = await guest.call(`${roundPath(item)}/submissions`, { method: 'POST', body: { answers: {}, files: [declaredFile('file', 'public.txt', 'fixture')] } });
   assert.equal(refused.status, 401);
-  const created = await a.client.call(`${roundPath(item)}/submissions`, { method: 'POST', body: { answers: {}, files: [{ fieldId: 'file', name: 'public.txt', size: 7, type: 'text/plain' }] } });
+  const created = await a.client.call(`${roundPath(item)}/submissions`, { method: 'POST', body: { answers: {}, files: [declaredFile('file', 'public.txt', 'fixture')] } });
   assert.equal(created.status, 201);
   f.gateway.upload(f.gateway.uploads.at(-1), Buffer.from('fixture'));
   const id = created.body.submission.id;

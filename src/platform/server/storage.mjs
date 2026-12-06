@@ -55,7 +55,7 @@ export function objectGateway(config, now = Date.now, retries = [300, 1000]) {
     url.searchParams.set('X-Amz-Signature', signature(method, url, all, signedHeaders, datetime, UNSIGNED).value);
     return url.href;
   }
-  // Every request the platform makes repeats safely (the same bytes, the same copy, the same deletion), so a dropped
+  // Every request the platform makes repeats safely (the same bytes, the same read, the same deletion), so a dropped
   // connection or a 5xx/429 is asked again before it fails the caller; any other answer is final.
   async function send(method, key, headers = {}, signal, body, query = {}) {
     for (let attempt = 1; ; attempt++) {
@@ -87,10 +87,13 @@ export function objectGateway(config, now = Date.now, retries = [300, 1000]) {
     return response;
   }
   return {
+    // The signed Content-MD5 binds the address to the declared bytes: storage refuses any other body, so the address can
+    // only ever write the object this record describes, and its ETag is that MD5.
     async presignUpload(record, expiresIn) {
+      const headers = { 'Content-Type': record.contentType, 'Content-MD5': record.contentMd5 };
       return {
-        url: presign('PUT', record.objectKey, expiresIn, { 'Content-Type': record.contentType, 'Content-Length': record.fileSize }, { 'x-id': 'PutObject' }),
-        method: 'PUT', headers: { 'Content-Type': record.contentType },
+        url: presign('PUT', record.objectKey, expiresIn, { ...headers, 'Content-Length': record.fileSize }, { 'x-id': 'PutObject' }),
+        method: 'PUT', headers,
         expiresAt: now() + expiresIn * 1000,
       };
     },
@@ -98,11 +101,6 @@ export function objectGateway(config, now = Date.now, retries = [300, 1000]) {
     async head(objectKey) {
       const response = await send('HEAD', objectKey);
       return response && { size: Number(response.headers.get('content-length')), etag: response.headers.get('etag'), contentType: response.headers.get('content-type') };
-    },
-    // OSCA ignores x-amz-copy-source-if-match (measured 2026-12-03), so callers verify the copy they made.
-    async copy(sourceObjectKey, finalObjectKey) {
-      const source = `${config.bucket}/${sourceObjectKey}`.split('/').map(encodeURIComponent).join('/');
-      await send('PUT', finalObjectKey, { 'x-amz-copy-source': source, 'x-amz-metadata-directive': 'COPY' });
     },
     // Whole objects, for moving attachments between stores; an attachment is at most a few megabytes.
     async read(objectKey) {

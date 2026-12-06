@@ -12,7 +12,7 @@ import { loadOrganizations, saveOrganization } from '../server/organizations.mjs
 import product from '../../../product.json' with { type: 'json' };
 import { moveAttachments } from '../server/collections/attachments.mjs';
 import { currentStore } from '../server/storage.mjs';
-import { memoryBlob, memoryGateway, testEnvironment } from './fixtures.mjs';
+import { declaredFile, memoryBlob, memoryGateway, testEnvironment } from './fixtures.mjs';
 
 const ORIGIN = 'https://studev.test';
 const ROOT = '/api/platform/collections';
@@ -315,7 +315,7 @@ test('draft deletion removes definition content and protects outstanding upload 
   const f = await collectionsFixture();
   const item = await f.create({ visibility: 'public', round: { fields: [note, attachment] } });
   const path = f.itemPath(item);
-  const submission = await f.submit(item, 'alice', { answers: { note: '上传' }, files: [{ fieldId: 'upload', name: '材料.txt', size: 7, type: 'text/plain' }] });
+  const submission = await f.submit(item, 'alice', { answers: { note: '上传' }, files: [declaredFile('upload', '材料.txt', 'fixture')] });
   assert.equal(submission.status, 201);
   const deletion = (revision, options = {}) => f.call(path, { user: 'owner', method: 'DELETE', body: { revision }, ...options });
   assert.equal((await deletion(item.revision)).data.error, 'DRAFT_REQUIRED');
@@ -398,7 +398,7 @@ test('historical receipts retain their recorded late decisions at a restored cut
   assert.equal(submissionWasLate({ ...base, status: 'accepted', submittedAt: '2026-06-15T15:00:00.001Z' }), true);
 });
 
-test('signed uploads survive a deadline, finalize concurrently and leave only their immutable final attachment', async () => {
+test('signed uploads go straight to their final object, survive a deadline and finalize concurrently', async () => {
   const f = await collectionsFixture();
   const deadline = '2026-11-22T12:00:10Z';
   const item = await f.create({ round: { deadline, fields: [note, attachment] } });
@@ -407,12 +407,16 @@ test('signed uploads survive a deadline, finalize concurrently and leave only th
     if (options.prefix.includes('/rate/collection-submit/')) f.advance(10_000);
     return list(options);
   };
-  const result = await f.submit(item, 'alice', { answers: { note: '私密' }, files: [{ fieldId: 'upload', name: '材料.txt', size: 7, type: 'text/plain' }] });
+  const result = await f.submit(item, 'alice', { answers: { note: '私密' }, files: [declaredFile('upload', '材料.txt', 'fixture')] });
   f.store.list = list;
   assert.equal(result.status, 201);
   assert.equal(result.data.submission.status, 'uploading');
   assert.equal((await f.complete(result.data)).data.error, 'UPLOAD_MISMATCH');
   const upload = f.gateway.uploads.at(-1);
+  // The signed upload is bound to the declared bytes: other content is refused and leaves nothing behind.
+  assert.equal(upload.contentMd5, declaredFile('upload', '材料.txt', 'fixture').md5);
+  assert.throws(() => f.gateway.upload(upload, 'changed'), { status: 400 });
+  assert.equal((await f.complete(result.data)).data.error, 'UPLOAD_MISMATCH');
   f.gateway.upload(upload, 'fixture');
   f.advance(1000);
   assert.equal((await f.submit(item, 'bob')).data.error, 'COLLECTION_CLOSED');
@@ -424,8 +428,7 @@ test('signed uploads survive a deadline, finalize concurrently and leave only th
     for (const key of ['studentId', 'studentName', 'files', 'answers']) assert.ok(!Object.hasOwn(completed.data.submission, key));
   }
   assert.deepEqual(completions[0].data, completions[1].data);
-  assert.equal(f.gateway.objects.has(upload.objectKey), false);
-  assert.equal(f.gateway.objects.size, 1);
+  assert.deepEqual([...f.gateway.objects.keys()], [upload.objectKey]);
   assert.equal((await f.complete(result.data)).status, 200);
   const { id, files: [file] } = result.data.submission;
   const download = '/submissions/' + id + '/files/' + file.id + '/download';
@@ -444,7 +447,7 @@ test('scoped file exports validate every selected submission before signing atta
   async function upload(user, note) {
     const started = await f.submit(item, user, {
       answers: { note, 'private-note': '不用于命名' },
-      files: [{ fieldId: 'upload', name: '材料.txt', size: 7, type: 'text/plain' }],
+      files: [declaredFile('upload', '材料.txt', 'fixture')],
     });
     assert.equal(started.status, 201);
     f.gateway.upload(f.gateway.uploads.at(-1), 'fixture');
@@ -513,7 +516,7 @@ test('a collection names the same verified attachment on the student receipt and
   const original = '我的第二次实验.DOCX';
   const named = 'TEST1001-甲学生-实验2报告.DOCX';
   const started = await f.submit(item, 'alice', {
-    answers: {}, files: [{ fieldId: 'upload', name: original, size: 7, type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }],
+    answers: {}, files: [declaredFile('upload', original, 'fixture', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')],
   });
   assert.equal(started.status, 201);
   assert.equal(started.data.submission.files[0].name, original);
@@ -551,34 +554,31 @@ test('a collection names the same verified attachment on the student receipt and
   assert.equal((await f.call(`/submissions/${id}`, { user: 'alice' })).data.submission.files[0].name, original);
 });
 
-test('an archived copy is verified itself, and an ambiguous commit keeps its candidate', async () => {
+test('a confirmation checks the stored object against the declared bytes, and an ambiguous commit keeps the upload', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, attachment] } });
-  const result = await f.submit(item, 'alice', { answers: { note: '安全' }, files: [{ fieldId: 'upload', name: '材料.txt', size: 7, type: 'text/plain' }] });
+  const result = await f.submit(item, 'alice', { answers: { note: '安全' }, files: [declaredFile('upload', '材料.txt', 'fixture')] });
   const upload = f.gateway.uploads.at(-1);
   f.gateway.upload(upload, 'fixture');
-  // Bytes replaced while the copy runs are what gets archived; the record is bound to the archived copy's ETag.
-  const originalCopy = f.gateway.copy;
-  f.gateway.copy = async (...args) => { f.gateway.upload(upload, 'changed'); await originalCopy(...args); };
-  f.gateway.head = ((head) => async (key) => key.includes('/final/') && f.gateway.failFinal ? { ...await head(key), size: 1 } : head(key))(f.gateway.head);
-  f.gateway.failFinal = true;
-  assert.equal((await f.complete(result.data)).data.error, 'UPLOAD_MISMATCH');
-  assert.equal([...f.gateway.objects.keys()].filter((key) => key.includes('/final/')).length, 0);
-  f.gateway.failFinal = false;
-  f.gateway.copy = originalCopy;
+  // Whatever storage reports must match the declaration in size, type and the declared MD5 as ETag.
+  const head = f.gateway.head;
+  for (const reported of [{ size: 1 }, { contentType: 'text/html' }, { etag: '"00000000000000000000000000000000"' }]) {
+    f.gateway.head = async (key) => ({ ...await head(key), ...reported });
+    assert.equal((await f.complete(result.data)).data.error, 'UPLOAD_MISMATCH');
+  }
+  f.gateway.head = head;
   const originalSet = f.store.setJSON;
   f.store.setJSON = async (key, ...args) => {
     await originalSet(key, ...args);
     if (key.includes('/collection/submissions/') && key.endsWith('/00000001.json')) throw new Error('response not received');
   };
   await assert.rejects(f.complete(result.data), /response not received/);
-  assert.equal([...f.gateway.objects.keys()].filter((key) => key.includes('/final/')).length, 1);
   f.store.setJSON = originalSet;
   assert.equal((await f.complete(result.data)).status, 200);
   const saved = await f.repo.get(revisionKey(collectionKeys.submission(item.id, item.rounds[0].id, result.data.submission.id), 1));
-  const [archived] = [...f.gateway.objects].filter(([key]) => key.includes('/final/'));
-  assert.equal(saved.files[0].objectKey, archived[0]);
-  assert.equal(saved.files[0].etag, archived[1].etag);
+  assert.deepEqual([...f.gateway.objects.keys()], [upload.objectKey]);
+  assert.equal(saved.files[0].objectKey, upload.objectKey);
+  assert.equal(saved.files[0].etag, f.gateway.objects.get(upload.objectKey).etag);
 });
 
 test('a first upload and its completion reuse quota revisions and preserve one durable cleanup task', async () => {
@@ -598,12 +598,12 @@ test('a first upload and its completion reuse quota revisions and preserve one d
     return setJSON(key, value, options);
   };
   const result = await f.submit(item, 'alice', {
-    answers: { note: '资料' }, files: [{ fieldId: 'upload', name: '资料.txt', type: 'text/plain', size: 3 }],
+    answers: { note: '资料' }, files: [declaredFile('upload', '资料.txt', 'one')],
   });
   assert.equal(result.status, 201);
   assert.deepEqual(calls, { quota: 1, cleanup: 1 });
   const task = await f.repo.get(collectionKeys.cleanup(item.id, roundId, result.data.receiptId));
-  assert.equal(task.staging.length, 1);
+  assert.deepEqual(task.uploads, [f.gateway.uploads.at(-1).objectKey]);
   f.gateway.upload(f.gateway.uploads.at(-1), 'one');
   assert.equal((await f.complete(result.data)).status, 200);
   assert.deepEqual(calls, { quota: 2, cleanup: 1 });
@@ -639,7 +639,8 @@ test('multiple quotas reserve from one bounded set under concurrency and replace
 test('a stable attempt resends the same reservation while cancelled or expired uploads return both slots', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, attachment], submissionMode: 'multiple', maxPerUser: 1, maxSubmissions: 1 } });
-  const body = { attemptId: randomUUID(), answers: { note: '内容' }, files: [{ fieldId: 'upload', name: '资料.txt', type: 'text/plain', size: 3 }] };
+  const holding = (content) => [declaredFile('upload', '资料.txt', content)];
+  const body = { attemptId: randomUUID(), answers: { note: '内容' }, files: holding('one') };
   const first = await f.submit(item, 'alice', body);
   const firstObject = f.gateway.uploads.at(-1);
   f.gateway.upload(firstObject, 'one');
@@ -653,13 +654,13 @@ test('a stable attempt resends the same reservation while cancelled or expired u
   assert.equal((await f.complete(first.data)).data.error, 'SUBMISSION_EXPIRED');
   assert.equal((await f.submit(item, 'alice', body)).status, 410);
   assert.equal(f.gateway.objects.has(firstObject.objectKey), false);
-  const second = await f.submit(item, 'bob', body);
+  const second = await f.submit(item, 'bob', { ...body, files: holding('two') });
   assert.equal(second.status, 201);
   const secondObject = f.gateway.uploads.at(-1);
   f.gateway.upload(secondObject, 'two');
   f.advance(65 * 60_000 + 2_000);
   assert.equal((await f.complete(second.data)).status, 410);
-  const third = await f.submit(item, 'bob', { ...body, attemptId: randomUUID() });
+  const third = await f.submit(item, 'bob', { ...body, attemptId: randomUUID(), files: holding('new') });
   assert.equal(third.status, 201);
   assert.equal(f.gateway.objects.has(secondObject.objectKey), true);
   f.gateway.upload(f.gateway.uploads.at(-1), 'new');
@@ -671,12 +672,32 @@ test('a stable attempt resends the same reservation while cancelled or expired u
   assert.equal(count.records, 1);
 });
 
-test('a missing attachment fails the confirmation, removes the copies made and leaves no index entry', async () => {
+test('an unused upload written again through its address after cleanup is swept once the address expires', async () => {
+  const f = await collectionsFixture();
+  const item = await f.create({ round: { fields: [note, attachment], submissionMode: 'multiple', maxPerUser: 2 } });
+  const abandoned = await f.submit(item, 'alice', { answers: { note: '放弃' }, files: [declaredFile('upload', '资料.txt', 'one')] });
+  const upload = f.gateway.uploads.at(-1);
+  f.gateway.upload(upload, 'one');
+  assert.deepEqual((await f.cancel(abandoned.data)).data, { cancelled: true });
+  assert.equal(f.gateway.objects.has(upload.objectKey), false);
+  const task = collectionKeys.cleanup(item.id, item.rounds[0].id, abandoned.data.receiptId);
+  assert.equal((await f.repo.get(task)).cleaned, true);
+  // The address still accepts the same bytes until it expires.
+  f.gateway.upload(upload, 'one');
+  f.advance(65 * 60_000 + 2_000);
+  const later = await f.submit(item, 'bob', { answers: { note: '另交' }, files: [declaredFile('upload', '另交.txt', 'two')] });
+  f.gateway.upload(f.gateway.uploads.at(-1), 'two');
+  assert.equal((await f.complete(later.data)).status, 200);
+  assert.equal(f.gateway.objects.has(upload.objectKey), false);
+  assert.equal(await f.repo.get(task), null);
+});
+
+test('a missing attachment fails the confirmation and leaves no index entry', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, { ...attachment, maxFiles: 2 }] } });
   const staged = await f.submit(item, 'alice', {
     answers: { note: '内容' },
-    files: ['甲.txt', '乙.txt'].map(name => ({ fieldId: 'upload', name, type: 'text/plain', size: 3 })),
+    files: [declaredFile('upload', '甲.txt', 'one'), declaredFile('upload', '乙.txt', 'two')],
   });
   const [first] = f.gateway.uploads;
   f.gateway.upload(first, 'one');
@@ -686,22 +707,23 @@ test('a missing attachment fails the confirmation, removes the copies made and l
   assert.equal(f.gateway.objects.has(first.objectKey), true);
 });
 
-test('a cancelled confirmation cannot settle after its files have been copied', async () => {
+test('a cancelled confirmation cannot settle after its files have been verified', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, attachment] } });
-  const body = { answers: { note: '内容' }, files: [{ fieldId: 'upload', name: '资料.txt', type: 'text/plain', size: 3 }] };
+  const body = { answers: { note: '内容' }, files: [declaredFile('upload', '资料.txt', 'old')] };
   const first = await f.submit(item, 'alice', body);
   f.gateway.upload(f.gateway.uploads.at(-1), 'old');
-  const copy = f.gateway.copy;
-  let copied, resume;
-  const started = new Promise((resolve) => { copied = resolve; });
+  const head = f.gateway.head;
+  let verified, resume;
+  const started = new Promise((resolve) => { verified = resolve; });
   const released = new Promise((resolve) => { resume = resolve; });
-  f.gateway.copy = async (...args) => { await copy(...args); copied(); await released; };
+  f.gateway.head = async (...args) => { const result = await head(...args); verified(); await released; return result; };
   const confirming = f.complete(first.data);
   await started;
   assert.deepEqual((await f.cancel(first.data)).data, { cancelled: true });
   resume();
   assert.equal((await confirming).data.error, 'SUBMISSION_EXPIRED');
+  f.gateway.head = head;
   assert.equal(f.gateway.objects.size, 0);
   assert.equal((await f.submit(item, 'alice', body)).status, 201);
 });
@@ -710,7 +732,7 @@ test('a cancellation cannot report success after a concurrent confirmation used 
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, attachment] } });
   const staged = await f.submit(item, 'alice', {
-    answers: { note: '内容' }, files: [{ fieldId: 'upload', name: '资料.txt', type: 'text/plain', size: 3 }],
+    answers: { note: '内容' }, files: [declaredFile('upload', '资料.txt', 'one')],
   });
   f.gateway.upload(f.gateway.uploads.at(-1), 'one');
   const quota = 'platform-v1/' + collectionKeys.quota(item.id, item.rounds[0].id) + '/';
@@ -740,23 +762,28 @@ test('a cancellation cannot report success after a concurrent confirmation used 
 test('slow storage cleanup cannot fail an already confirmed upload', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, attachment] } });
-  const staged = await f.submit(item, 'alice', { answers: { note: '内容' }, files: [{ fieldId: 'upload', name: '资料.txt', size: 3, type: 'text/plain' }] });
+  const first = await f.submit(item, 'alice', { answers: { note: '内容' }, files: [declaredFile('upload', '资料.txt', 'one')] });
+  const replaced = f.gateway.uploads.at(-1);
+  f.gateway.upload(replaced, 'one');
+  assert.equal((await f.complete(first.data)).status, 200);
+  const second = await f.submit(item, 'alice', { answers: { note: '内容' }, files: [declaredFile('upload', '资料.txt', 'two')] });
   const upload = f.gateway.uploads.at(-1);
-  f.gateway.upload(upload, 'one');
+  f.gateway.upload(upload, 'two');
   const remove = f.gateway.delete;
   f.gateway.delete = (_key, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
-  assert.equal((await f.complete(staged.data)).status, 200);
-  assert.equal(f.gateway.objects.has(upload.objectKey), true);
+  assert.equal((await f.complete(second.data)).status, 200);
+  assert.equal(f.gateway.objects.has(replaced.objectKey), true);
   f.gateway.delete = remove;
-  assert.equal((await f.complete(staged.data)).status, 200);
-  assert.equal(f.gateway.objects.has(upload.objectKey), false);
+  assert.equal((await f.complete(second.data)).status, 200);
+  assert.equal(f.gateway.objects.has(replaced.objectKey), false);
+  assert.equal(f.gateway.objects.has(upload.objectKey), true);
 });
 
 test('replacement preserves retained files, retries cleanup and rejects noncanonical attachment paths', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, attachment,
     { ...attachment, id: 'keep', label: '保留', required: false }, { ...attachment, id: 'legacy', label: '历史', required: false }] } });
-  const file = (fieldId, name) => ({ fieldId, name, type: 'text/plain', size: 3 });
+  const file = (fieldId, name, content = 'old') => declaredFile(fieldId, name, content);
   const first = await f.submit(item, 'alice', { answers: { note: '旧答卷' }, files: [file('upload', '旧.txt'), file('keep', '保留.txt')] });
   for (const upload of f.gateway.uploads) f.gateway.upload(upload, 'old');
   assert.equal((await f.complete(first.data)).status, 200);
@@ -771,7 +798,7 @@ test('replacement preserves retained files, retries cleanup and rejects noncanon
   await f.repo.append(prefix, { ...current, files: [...current.files, legacy] }, current.revision);
   const download = await f.call(`/submissions/${current.id}/files/${legacy.id}/download`, { user: 'alice', body: {} });
   assert.equal(download.status, 409);
-  const second = await f.submit(item, 'alice', { answers: { note: '新答卷' }, keepFiles: [kept.id], files: [file('upload', '新.txt')] });
+  const second = await f.submit(item, 'alice', { answers: { note: '新答卷' }, keepFiles: [kept.id], files: [file('upload', '新.txt', 'new')] });
   f.gateway.upload(f.gateway.uploads.at(-1), 'new');
   const remove = f.gateway.delete;
   f.gateway.delete = (key) => key === replaced.objectKey ? Promise.reject(new Error('busy')) : remove(key);
@@ -792,14 +819,14 @@ test('replacement preserves retained files, retries cleanup and rejects noncanon
 test('moving attachments copies what each latest revision holds, verifies it and finishes an interrupted run', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, attachment, { ...attachment, id: 'keep', label: '保留', required: false }] } });
-  const file = (fieldId, name) => ({ fieldId, name, type: 'text/plain', size: 3 });
+  const file = (fieldId, name, content = 'old') => declaredFile(fieldId, name, content);
   const first = await f.submit(item, 'alice', { answers: { note: '旧答卷' }, files: [file('upload', '旧.txt'), file('keep', '保留.txt')] });
   for (const upload of f.gateway.uploads) f.gateway.upload(upload, 'old');
   assert.equal((await f.complete(first.data)).status, 200);
-  const second = await f.submit(item, 'alice', { answers: { note: '新答卷' }, keepFiles: [first.data.submission.files.find((row) => row.fieldId === 'keep').id], files: [file('upload', '新.txt')] });
+  const second = await f.submit(item, 'alice', { answers: { note: '新答卷' }, keepFiles: [first.data.submission.files.find((row) => row.fieldId === 'keep').id], files: [file('upload', '新.txt', 'new')] });
   f.gateway.upload(f.gateway.uploads.at(-1), 'new');
   assert.equal((await f.complete(second.data)).status, 200);
-  const other = await f.submit(item, 'bob', { answers: { note: '另一份' }, files: [file('upload', '乙.txt')] });
+  const other = await f.submit(item, 'bob', { answers: { note: '另一份' }, files: [file('upload', '乙.txt', 'bob')] });
   f.gateway.upload(f.gateway.uploads.at(-1), 'bob');
   assert.equal((await f.complete(other.data)).status, 200);
   const held = [...f.gateway.objects.keys()].filter((key) => key.includes('/final/'));
@@ -991,12 +1018,12 @@ test('dynamic org tree, batch pre-import without QQ, and seamless pending studen
 test('a student whose page lost an attempt is never locked out by it', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [attachment] } });
-  const body = () => ({ attemptId: randomUUID(), answers: {}, files: [{ fieldId: 'upload', name: '实验.txt', type: 'text/plain', size: 3 }] });
-  const lost = await f.submit(item, 'alice', body());
+  const body = (content = 'one') => ({ attemptId: randomUUID(), answers: {}, files: [declaredFile('upload', '实验.txt', content)] });
+  const lost = await f.submit(item, 'alice', body('old'));
   const lostUpload = f.gateway.uploads.at(-1);
   f.gateway.upload(lostUpload, 'old');
   // The page forgot the first attempt; the next one replaces it at once.
-  const next = await f.submit(item, 'alice', body());
+  const next = await f.submit(item, 'alice', body('new'));
   assert.equal(next.status, 201);
   assert.equal(next.data.submission.id, lost.data.submission.id);
   f.gateway.upload(f.gateway.uploads.at(-1), 'new');
@@ -1011,7 +1038,7 @@ test('a student whose page lost an attempt is never locked out by it', async () 
 test('a save that never landed holds the student back for the platform function lifetime only', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [attachment] } });
-  const body = () => ({ attemptId: randomUUID(), answers: {}, files: [{ fieldId: 'upload', name: '实验.txt', type: 'text/plain', size: 3 }] });
+  const body = (content = 'one') => ({ attemptId: randomUUID(), answers: {}, files: [declaredFile('upload', '实验.txt', content)] });
   const first = await f.submit(item, 'alice', body());
   f.gateway.upload(f.gateway.uploads.at(-1), 'one');
   const originalSet = f.store.setJSON;
@@ -1029,9 +1056,9 @@ test('a save that never landed holds the student back for the platform function 
 test('in a round taking several submissions a student lost attempt gives way when it would exceed the limit', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [attachment], submissionMode: 'multiple', maxPerUser: 1, maxSubmissions: 10 } });
-  const body = () => ({ attemptId: randomUUID(), answers: {}, files: [{ fieldId: 'upload', name: '实验.txt', type: 'text/plain', size: 3 }] });
+  const body = (content = 'one') => ({ attemptId: randomUUID(), answers: {}, files: [declaredFile('upload', '实验.txt', content)] });
   await f.submit(item, 'alice', body());
-  const next = await f.submit(item, 'alice', body());
+  const next = await f.submit(item, 'alice', body('two'));
   assert.equal(next.status, 201);
   f.gateway.upload(f.gateway.uploads.at(-1), 'two');
   assert.equal((await f.complete(next.data)).status, 200);

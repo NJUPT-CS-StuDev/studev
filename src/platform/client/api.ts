@@ -264,7 +264,7 @@ export async function api<T>(path: string, body?: unknown, options: RequestInit 
 }
 catch (error) {
     if (error instanceof PlatformError) throw error;
-    throw new PlatformError('网络连接中断，请检查网络后重试。');
+    throw new PlatformError('网络连接中断，请检查网络后重试。', 0, 'NETWORK_ERROR');
 } let data: unknown; try {
     data = await response.json();
 }

@@ -19,19 +19,26 @@ export function memoryBlob() {
     async list({ prefix = '' }) { return { blobs: [...values.keys()].filter((key) => key.startsWith(prefix)).sort().map((key) => ({ key })) }; },
   };
 }
+/** An attachment as a page declares it: the bytes' size and base64 MD5, which its signed upload is bound to. */
+export function declaredFile(fieldId, name, content, type = 'text/plain') {
+  const body = Buffer.from(content);
+  return { fieldId, name, size: body.length, type, md5: createHash('md5').update(body).digest('base64') };
+}
 export function memoryGateway(endpoint = 'https://fgws3-ocloud.ihep.ac.cn') {
   const objects = new Map(), uploads = [];
   return {
     objects, uploads,
+    // Like storage given a signed Content-MD5, an upload of any other bytes is refused and writes nothing.
     upload(record, bytes) {
-      const body = Buffer.from(bytes); objects.set(record.objectKey, { size: body.length, etag: `"${createHash('md5').update(body).digest('hex')}"`, contentType: record.contentType, body });
+      const body = Buffer.from(bytes), md5 = createHash('md5').update(body).digest();
+      if (record.contentMd5 && record.contentMd5 !== md5.toString('base64')) throw Object.assign(new Error('BadDigest'), { status: 400 });
+      objects.set(record.objectKey, { size: body.length, etag: `"${md5.toString('hex')}"`, contentType: record.contentType, body });
     },
     async presignUpload(record) {
       uploads.push(structuredClone(record));
-      return { url: endpoint + '/test-only-not-a-real-signed-url', method: 'PUT', headers: { 'Content-Type': record.contentType }, expiresAt: Date.now() + 300000 };
+      return { url: endpoint + '/test-only-not-a-real-signed-url', method: 'PUT', headers: { 'Content-Type': record.contentType, 'Content-MD5': record.contentMd5 }, expiresAt: Date.now() + 300000 };
     },
     async head(key) { const result = objects.get(key); return result ? { size: result.size, etag: result.etag, contentType: result.contentType } : null; },
-    async copy(source, target) { if (!objects.has(source)) throw Object.assign(new Error('not found'), { status: 404 }); objects.set(target, structuredClone(objects.get(source))); },
     async read(key) { const result = objects.get(key); if (!result) throw Object.assign(new Error('not found'), { status: 404 }); return Buffer.from(result.body); },
     async write(key, bytes, contentType, partSize) {
       this.upload({ objectKey: key, contentType }, bytes);
