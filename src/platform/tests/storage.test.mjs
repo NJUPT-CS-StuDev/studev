@@ -23,3 +23,32 @@ test('current attachment signing binds PUT size/type and conditional safe downlo
   assert.equal(url.searchParams.get('response-content-type'), 'application/octet-stream');
   assert.equal(download.headers['If-Match'], '"etag"');
 });
+
+test('a dropped connection or a 5xx from storage is asked again, and any other answer is final', async (t) => {
+  const config = { endpoint: 'https://s3.test', region: 'us-east-1', bucket: 'test-bucket', accessKeyId: 'synthetic-key', secretAccessKey: 'synthetic-secret' };
+  const answers = [];
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    const next = answers.shift();
+    if (next === 'drop') throw new TypeError('fetch failed');
+    return new Response(null, { status: next, headers: { 'content-length': '3', etag: '"e"' } });
+  });
+  const gateway = objectGateway(config, Date.now, [0, 0]);
+
+  answers.push('drop', 503, 200);
+  assert.deepEqual(await gateway.head('k'), { size: 3, etag: '"e"', contentType: null });
+  assert.equal(calls, 3);
+
+  calls = 0; answers.push(500, 500, 500);
+  await assert.rejects(gateway.delete('k'), { status: 500 });
+  assert.equal(calls, 3);
+
+  calls = 0; answers.push(403);
+  await assert.rejects(gateway.delete('k'), { status: 403 });
+  assert.equal(calls, 1);
+
+  calls = 0; answers.push(404);
+  assert.equal(await gateway.head('k'), null);
+  assert.equal(calls, 1);
+});

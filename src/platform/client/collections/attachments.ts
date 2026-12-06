@@ -62,8 +62,9 @@ export type Upload = { url: string; headers: Record<string, string> };
 
 /**
  * One signed PUT straight to storage, reporting the bytes sent (fetch cannot report upload progress). A PUT replaces the
- * object whole, so a dropped connection is sent again on the same signed address, after 1 s and then 3 s; an answer
- * from storage is final. Like a fetch with `redirect: 'error'`, an answer from anywhere but the signed address fails.
+ * object whole, so a dropped connection or a 5xx/429 from storage is sent again on the same signed address, after 1 s
+ * and then 3 s; any other answer is final. Like a fetch with `redirect: 'error'`, an answer from anywhere but the signed
+ * address fails.
  */
 export async function uploadFile(file: File, upload: Upload, progress?: (sent: number) => void) {
   const url = safeStorageUrl(upload.url);
@@ -78,7 +79,8 @@ export async function uploadFile(file: File, upload: Upload, progress?: (sent: n
       request.send(file);
     });
     if (status >= 200 && status < 300) { progress?.(file.size); return; }
-    if (status || attempt === 2) throw new Error(status ? '附件上传失败，请重试。' : '网络中断，附件没有传完，请检查网络后重试。');
+    const transient = status === 0 || status === 429 || status >= 500;
+    if (!transient || attempt === 2) throw new Error(transient ? '网络不稳定，附件没有传完，请稍后点“重试提交”。' : '附件上传失败，请重试。');
     progress?.(0);
     await new Promise(resume => setTimeout(resume, attempt ? 3000 : 1000));
   }

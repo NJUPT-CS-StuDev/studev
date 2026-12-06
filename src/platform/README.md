@@ -239,7 +239,15 @@ downloads go directly to one S3-compatible object store. `product.json` names
 the stores the platform can use (OSCA, R2) and the current one. Changing stores
 first moves every attachment the latest revisions hold, verified by size and
 ETag (`scripts/platform/move-attachments.mjs <from> <to>`), then changes
-`storage.store`. The backend copies each upload to its final object and
+`storage.store`. The move only copies what the target lacks, so the same command
+keeps the other store as a backup: run it from the current store now and then
+(after a collection closes, say), and when the current store stops accepting
+writes, `storage.store` can change at once; what the backup lacks is moved when
+the failed store answers again. Students are in mainland China, so OSCA is the
+store while it works; R2 is reached across the border and is several times
+slower. Storage calls from the backend, browser uploads, and starting and
+confirming a submission all repeat after a dropped connection or a 5xx, since
+each of them is safe to repeat. The backend copies each upload to its final object and
 verifies that copy (OSCA ignores copy-source conditions), then
 binds the record and every signed download to the copy's ETag. Bookkeeping and
 cleanup after a saved revision never hold the response; their durable records
