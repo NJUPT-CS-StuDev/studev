@@ -173,10 +173,10 @@ async function checkSubmissionUpdates(fixture, viewport) {
   try {
     await page.goto(origin + '/forms/?id=' + fixture.journal.id);
     await answer.fill('第一份记录');
+    // The lost response is asked again with the same attempt by itself, and settles on the write that landed.
     await submit('提交').click();
-    await parts.getByRole('alert').filter({ hasText: '网络中断，请重试。' }).waitFor();
-    await submit('重试提交').click();
     await receipts.getByText('第一份记录', { exact: true }).waitFor();
+    assert.equal(attempts.length, 2);
     assert.equal(attempts[0], attempts[1]);
     assert.match(attempts[0], /^[0-9a-f-]{36}$/);
     await submit('再交一份').click();
@@ -200,7 +200,7 @@ async function checkSubmissionUpdates(fixture, viewport) {
     const puts = new Map();
     await page.route(`${uploadOrigin}/test-upload/**`, async route => {
       const request = route.request();
-      const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT', 'Access-Control-Allow-Headers': 'content-type' };
+      const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT', 'Access-Control-Allow-Headers': 'content-type, content-md5' };
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
       const id = new URL(request.url()).pathname.split('/').at(-1);
       const file = fixture.gateway.uploads.find(value => value.id === id);
@@ -208,7 +208,8 @@ async function checkSubmissionUpdates(fixture, viewport) {
       const count = (puts.get(file.fileName) || 0) + 1;
       puts.set(file.fileName, count);
       if (file.fileName === '网络失败一次.txt' && count === 1 || file.fileName === '取消提交.txt') return route.fulfill({ status: 502, headers, body: '' });
-      fixture.gateway.upload({ objectKey: file.objectKey, contentType: file.contentType }, request.postDataBuffer());
+      assert.equal(request.headers()['content-md5'], file.contentMd5, 'the page sends the MD5 the upload was signed for');
+      fixture.gateway.upload(file, request.postDataBuffer());
       return route.fulfill({ status: 200, headers, body: '' });
     });
     await page.goto(origin + '/forms/?id=' + fixture.report.id);
@@ -218,9 +219,8 @@ async function checkSubmissionUpdates(fixture, viewport) {
       { name: '保留.txt', mimeType: 'text/plain', buffer: Buffer.from('original') },
       { name: '网络失败一次.txt', mimeType: 'text/plain', buffer: Buffer.from('retry') },
     ]);
+    // A storage 502 is sent again by itself; the student never sees it.
     await submit('提交').click();
-    await parts.getByRole('alert').filter({ hasText: '附件上传失败，请重试。' }).waitFor();
-    await submit('重试提交').click();
     await receipts.getByText('保留.txt', { exact: true }).waitFor();
     await receipts.getByText('网络失败一次.txt', { exact: true }).waitFor();
     assert.equal(puts.get('保留.txt'), 1, 'retry keeps the completed attachment');
@@ -232,7 +232,8 @@ async function checkSubmissionUpdates(fixture, viewport) {
     await upload.setInputFiles({ name: '取消提交.txt', mimeType: 'text/plain', buffer: Buffer.from('abort') });
     await answer.fill('附件失败后保留答案');
     await submit('更新提交').click();
-    await parts.getByRole('alert').filter({ hasText: '附件上传失败，请重试。' }).waitFor();
+    await parts.getByRole('alert').filter({ hasText: '网络不稳定，这次没有提交成功。' }).waitFor({ timeout: 15_000 });
+    assert.equal(puts.get('取消提交.txt'), 3, 'a failing upload is tried three times');
     await submit('取消这次提交').click();
     await parts.getByText('已取消这次提交，你填的内容还在。', { exact: true }).waitFor();
     assert.equal(await answer.inputValue(), '附件失败后保留答案');
@@ -245,7 +246,7 @@ async function checkSubmissionUpdates(fixture, viewport) {
     assert.equal(updated[0].id, original.id);
     assert.deepEqual(updated[0].files.map(value => value.name).sort(), ['保留.txt', '更新.txt'].sort());
     assert.deepEqual(errors, []);
-    record('desktop: one effective report, retained files, real cancel, safe network retry and successful-only multiple count');
+    record('desktop: one effective report, retained files, real cancel, automatic upload retry and successful-only multiple count');
   } finally {
     await context.close();
   }

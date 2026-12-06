@@ -1,4 +1,5 @@
-import { api, fetchStorageDownload, safeStorageUrl, saveBlob, type StorageDownload } from '../api';
+import { api, fetchStorageDownload, PlatformError, safeStorageUrl, saveBlob, type StorageDownload } from '../api';
+import { persistently } from './retry';
 import { zipSegment } from '../../collections.mjs';
 import { submissionRoute } from './model';
 
@@ -61,29 +62,27 @@ function buildZip(entries: { name: string; data: Blob; crc: number }[]): Blob {
 export type Upload = { url: string; headers: Record<string, string> };
 
 /**
- * One signed PUT straight to storage, reporting the bytes sent (fetch cannot report upload progress). A PUT replaces the
- * object whole, so a dropped connection or a 5xx/429 from storage is sent again on the same signed address, after 1 s
- * and then 3 s; any other answer is final. Like a fetch with `redirect: 'error'`, an answer from anywhere but the signed
- * address fails.
+ * One signed PUT straight to storage, reporting the bytes sent (fetch cannot report upload progress). The address is
+ * bound to the file's declared MD5, so sending it again can only write the same object: a dropped connection or a
+ * 5xx/429 from storage is sent again, and any other answer is final. Like a fetch with `redirect: 'error'`, an answer
+ * from anywhere but the signed address fails.
  */
-export async function uploadFile(file: File, upload: Upload, progress?: (sent: number) => void) {
-  const url = safeStorageUrl(upload.url);
-  for (let attempt = 0; ; attempt++) {
-    const status = await new Promise<number>(resolve => {
-      const request = new XMLHttpRequest();
-      request.open('PUT', url);
-      for (const [name, value] of Object.entries(upload.headers)) request.setRequestHeader(name, value);
-      request.upload.onprogress = event => progress?.(event.loaded);
-      request.onload = () => resolve(request.responseURL === url ? request.status : -1);
-      request.onerror = request.ontimeout = () => resolve(0);
-      request.send(file);
-    });
-    if (status >= 200 && status < 300) { progress?.(file.size); return; }
-    const transient = status === 0 || status === 429 || status >= 500;
-    if (!transient || attempt === 2) throw new Error(transient ? '网络不稳定，附件没有传完，请稍后点“重试提交”。' : '附件上传失败，请重试。');
-    progress?.(0);
-    await new Promise(resume => setTimeout(resume, attempt ? 3000 : 1000));
-  }
+export async function uploadFile(file: File, upload: Upload, progress?: (sent: number) => void, retrying?: () => void) {
+    const url = safeStorageUrl(upload.url);
+    await persistently(() => new Promise<void>((resolve, reject) => {
+        progress?.(0);
+        const request = new XMLHttpRequest();
+        request.open('PUT', url);
+        for (const [name, value] of Object.entries(upload.headers)) request.setRequestHeader(name, value);
+        request.upload.onprogress = event => progress?.(event.loaded);
+        request.onload = () => {
+            if (request.responseURL !== url) reject(new PlatformError('附件上传失败，请重试。'));
+            else if (request.status >= 200 && request.status < 300) { progress?.(file.size); resolve(); }
+            else reject(new PlatformError('附件上传失败，请重试。', request.status));
+        };
+        request.onerror = request.ontimeout = () => reject(new PlatformError('网络中断，附件没有传完。', 0, 'NETWORK_ERROR'));
+        request.send(file);
+    }), retrying);
 }
 
 export async function downloadFile(submissionId: string, file: { id: string; name: string }) {

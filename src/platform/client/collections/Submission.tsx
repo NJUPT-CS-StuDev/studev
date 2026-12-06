@@ -3,6 +3,8 @@ import { CheckCircle2, Download, FileText, Pencil, Send } from 'lucide-react';
 import { api, bytes, errorText, PlatformError } from '../api';
 import { Dialog } from './Dialog';
 import { downloadFile, uploadFile, type Upload } from './attachments';
+import { fileMd5 } from './md5';
+import { persistently } from './retry';
 import { displayTime, submissionRoute, submissionStatus, type Field, type Round, type Submission, type SubmissionFile } from './model';
 
 type Answers = Record<string, unknown>;
@@ -82,29 +84,10 @@ function AnswerFields({ fields, answers, disabled, files, kept, onAnswer, onFile
 
 type Receipt = { receiptId?: string; receiptToken?: string; uploads: Upload[]; submission: Submission };
 
-/** A dropped connection, a gateway error or the server's own storage giving up: worth asking again, unlike an answer. */
-const transient = (error: unknown) => error instanceof PlatformError &&
-    (error.status === 0 || error.status === 429 || error.code === 'SERVICE_UNAVAILABLE' || (error.status >= 502 && !error.code));
-
-/**
- * Starting and confirming a submission both repeat safely (the attempt and the receipt settle duplicates), so a
- * transient failure is asked again after 1 s and then 3 s before it reaches the student, who can still retry by hand.
- */
-async function persistently<T>(step: () => Promise<T>, retrying: () => void): Promise<T> {
-    for (let attempt = 0; ; attempt++) {
-        try { return await step(); }
-        catch (error) {
-            if (!transient(error)) throw error;
-            if (attempt === 2) throw new Error('网络不稳定，这次没有提交成功。填写的内容还在，请稍后点“重试提交”。');
-            retrying();
-            await new Promise(resume => setTimeout(resume, attempt ? 3000 : 1000));
-        }
-    }
-}
-type SubmissionRequest = { answers: Answers; files: { fieldId: string; name: string; size: number; type: string }[]; keepFiles: string[]; attemptId: string };
+type SubmissionRequest = { answers: Answers; files: { fieldId: string; name: string; size: number; type: string; md5: string }[]; keepFiles: string[]; attemptId: string };
 type Attempt = { body: SubmissionRequest; files: File[]; uploaded: Set<number>; receipt?: Receipt };
 
-function prepareAttempt(round: Round, answers: Answers, files: Files, kept: SubmissionFile[]): Attempt {
+async function prepareAttempt(round: Round, answers: Answers, files: Files, kept: SubmissionFile[]): Promise<Attempt> {
     for (const field of round.fields) {
         if (field.type === 'checkbox' && field.required && !choices(answers[field.id]).length) throw new Error(`请选择「${field.label}」。`);
         if (field.type !== 'file') continue;
@@ -113,8 +96,9 @@ function prepareAttempt(round: Round, answers: Answers, files: Files, kept: Subm
         if (selected.some(file => file.size < 1 || file.size > (field.maxFileBytes || 0))) throw new Error(`「${field.label}」里有空文件或文件过大。`);
     }
     const selected = Object.entries(files).flatMap(([fieldId, items]) => items.map(file => ({ fieldId, file })));
+    const digests = await Promise.all(selected.map(({ file }) => fileMd5(file)));
     return { body: {
-        answers, files: selected.map(({ fieldId, file }) => ({ fieldId, name: file.name, size: file.size, type: file.type || 'application/octet-stream' })),
+        answers, files: selected.map(({ fieldId, file }, index) => ({ fieldId, name: file.name, size: file.size, type: file.type || 'application/octet-stream', md5: digests[index]! })),
         keepFiles: kept.map(file => file.id), attemptId: crypto.randomUUID(),
     }, files: selected.map(({ file }) => file), uploaded: new Set() };
 }
@@ -177,7 +161,7 @@ export function AnswerForm({ round, path, replacing, canSubmit, focus, makeup, l
         setFeedback('');
         setBusy('正在提交…');
         try {
-            const attempt = pending ?? prepareAttempt(round, answers, files, kept);
+            const attempt = pending ?? await prepareAttempt(round, answers, files, kept);
             await authorize();
             setPending(attempt);
             const receipt = await begin(attempt, !!pending && attempt.uploaded.size < attempt.files.length);
@@ -191,7 +175,7 @@ export function AnswerForm({ round, path, replacing, canSubmit, focus, makeup, l
                     if (uploaded.has(index)) return;
                     const file = selected[index];
                     if (!file) throw new Error('暂时无法上传附件，请重试。');
-                    await uploadFile(file, upload, bytes => { sent[index] = bytes; report(); });
+                    await uploadFile(file, upload, bytes => { sent[index] = bytes; report(); }, () => setBusy('网络不稳，正在重新上传…'));
                     uploaded.add(index);
                 }));
                 const failed = results.find(result => result.status === 'rejected');

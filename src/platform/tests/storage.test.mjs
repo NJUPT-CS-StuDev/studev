@@ -10,11 +10,12 @@ test('current password hashes verify without changing the stored credential form
   assert.equal(await verifyPassword('synthetic-password-only', 'invalid'), false);
 });
 
-test('current attachment signing binds PUT size/type and conditional safe downloads', async () => {
+test('attachment signing binds a PUT to its size, type and MD5, and downloads to the ETag', async () => {
   const gateway = objectGateway({ endpoint: 'https://s3.test', region: 'us-east-1', bucket: 'test-bucket', accessKeyId: 'synthetic-key', secretAccessKey: 'synthetic-secret' });
-  const record = { objectKey: 'studev-submissions/platform/form/staging/file.txt', finalObjectKey: 'studev-submissions/platform/form/final/file', fileName: '资料.txt', contentType: 'text/plain', fileSize: 1024 };
+  const record = { objectKey: 'studev-submissions/platform/form/final/file', finalObjectKey: 'studev-submissions/platform/form/final/file', fileName: '资料.txt', contentType: 'text/plain', fileSize: 1024, contentMd5: '1B2M2Y8AsgTpgAmY7PhCfg==' };
   const upload = await gateway.presignUpload(record, 60);
-  assert.equal(new URL(upload.url).searchParams.get('X-Amz-SignedHeaders'), 'content-length;content-type;host');
+  assert.equal(new URL(upload.url).searchParams.get('X-Amz-SignedHeaders'), 'content-length;content-md5;content-type;host');
+  assert.deepEqual(upload.headers, { 'Content-Type': 'text/plain', 'Content-MD5': '1B2M2Y8AsgTpgAmY7PhCfg==' });
   const download = await gateway.presignDownload(record, '"etag"', 60);
   const url = new URL(download.url);
   assert.equal(url.pathname, `/test-bucket/${record.finalObjectKey}`);

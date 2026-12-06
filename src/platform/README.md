@@ -247,9 +247,12 @@ the failed store answers again. Students are in mainland China, so OSCA is the
 store while it works; R2 is reached across the border and is several times
 slower. Storage calls from the backend, browser uploads, and starting and
 confirming a submission all repeat after a dropped connection or a 5xx, since
-each of them is safe to repeat. The backend copies each upload to its final object and
-verifies that copy (OSCA ignores copy-source conditions), then
-binds the record and every signed download to the copy's ETag. Bookkeeping and
+each of them is safe to repeat. The page computes each file's MD5 and the
+signed upload address binds it as Content-MD5, so the address writes only the
+declared bytes, straight to the final object; confirming checks the stored
+size, type and ETag (that MD5), then binds the record and every signed download
+to that ETag. Uploads the winning confirmation does not hold are deleted, and
+swept again once their addresses expire. Bookkeeping and
 cleanup after a saved revision never hold the response; their durable records
 let later requests finish them. A replacement commits
 its latest files before the superseded objects are cleaned up. Files that the
