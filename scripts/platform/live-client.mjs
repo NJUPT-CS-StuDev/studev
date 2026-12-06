@@ -1,10 +1,12 @@
-import { randomUUID } from 'node:crypto';
 import product from '../../product.json' with { type: 'json' };
 // Shared explicit-test client. Importing does not read credentials or contact a server.
+// Every verification run signs in as the same device, so a run replaces the previous run's session instead of adding
+// one; an account holds at most 20 devices.
+const LIVE_DEVICE = '5f0c2a1e-7b3d-4c8e-9a61-2d4b8f3e6c10';
 export class LiveClient {
   constructor(origin) {
     if (![product.origin, 'http://127.0.0.1:4319'].includes(origin)) throw new Error('Live verification origin is not approved.');
-    this.origin = origin; this.cookie = ''; this.csrf = ''; this.deviceId = randomUUID(); this.cookies = new Map();
+    this.origin = origin; this.cookie = ''; this.csrf = ''; this.deviceId = LIVE_DEVICE; this.cookies = new Map();
   }
   async call(path, { method = 'GET', body, headers = {}, expected, raw = false } = {}) {
     if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Invalid local API path');
