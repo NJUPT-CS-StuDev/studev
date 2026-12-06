@@ -2,26 +2,13 @@ import { base64url, digest as sha256Hex, hex, hmac, randomUUID, safeEqual } from
 import { archiveAttachmentName, deadlineReached, roundAcceptsSubmissions } from '../../collections.mjs';
 import { fail, readJson, text, timeoutSignal } from '../common.mjs';
 import { isConflict } from '../store.mjs';
+import { objectStore, storagePrefix, uploadStore } from '../storage.mjs';
 import { isRecipient } from './definition.mjs';
 import { answersInput, fileInput } from './fields.mjs';
 import { collectionKeys as keys, locateSubmission, mapConcurrent, revisionKey, studentId, submissionId } from './records.mjs';
 import { confirmationMillis, roundQuota, uploadSeconds } from './quota.mjs';
 
 const strongETag = (value) => typeof value === 'string' && /^"[^"\r\n]+"$/.test(value);
-
-function oscaConfig(env) {
-  let endpoint;
-  try { endpoint = new URL(env.OSCA_ENDPOINT); } catch { fail(503, 'NOT_CONFIGURED', '文件存储尚未配置。'); }
-  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
-    endpoint.pathname !== '/' || !/^[a-zA-Z0-9._-]{1,150}$/.test(env.OSCA_BUCKET || '') ||
-    ![env.OSCA_ACCESS_KEY_ID, env.OSCA_SECRET_ACCESS_KEY].every((v) => typeof v === 'string' && v)) {
-    fail(503, 'NOT_CONFIGURED', '文件存储配置无效。');
-  }
-  const prefix = env.OSCA_PREFIX || 'studev-submissions/';
-  if (!/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/$/.test(prefix)) fail(503, 'NOT_CONFIGURED', '文件存储目录无效。');
-  return { endpoint: endpoint.origin, bucket: env.OSCA_BUCKET, accessKeyId: env.OSCA_ACCESS_KEY_ID,
-    secretAccessKey: env.OSCA_SECRET_ACCESS_KEY, region: env.OSCA_REGION || 'us-east-1', prefix };
-}
 
 // Work a response does not wait for. A platform that offers waitUntil keeps the function alive for it; elsewhere it
 // runs while the instance does, and what it leaves undone is picked up by the durable records it works from.
@@ -33,8 +20,8 @@ function matchingObject(head, file) {
   return head && head.size === file.size && head.contentType === file.type && strongETag(head.etag);
 }
 
-function roundObjectPrefix({ prefix }, { itemId, roundId }) {
-  return `${prefix}collection/${itemId}/${roundId}/`;
+function roundObjectPrefix({ itemId, roundId }) {
+  return `${storagePrefix}collection/${itemId}/${roundId}/`;
 }
 
 function ownsFinalObject(file, prefix) {
@@ -116,7 +103,7 @@ function attachmentSelection(body, existing) {
 
 export function collectionSubmissions({ repo, env, now, getGateway, measure = (_name, run) => run() }) {
   const iso = () => new Date(now()).toISOString();
-  const gateway = () => getGateway(oscaConfig(env));
+  const gateway = (store) => getGateway(objectStore(env, store));
   const receiptTokenFor = (id) => base64url(hmac(env.PLATFORM_SESSION_SECRET, 'collection receipt: ' + id));
 
   function attemptReceipt(attemptId, item, round, actor) {
@@ -145,7 +132,7 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     }
     const seconds = Math.ceil((expiresAt - now()) / 1000);
     if (seconds <= 0) fail(410, 'SUBMISSION_EXPIRED', '这次上传超时了，请重新提交。');
-    const storage = gateway();
+    const storage = gateway(receipt.store);
     const [uploads] = await Promise.all([mapConcurrent(pending, 6, async (file) => ({
       fileId: file.id,
       ...await storage.presignUpload({
@@ -189,7 +176,8 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     if (existing && !ownsSubmission(existing, actor)) fail(409, 'IDENTITY_CHANGED', '此学号的既有提交需要管理员核对。');
     const kept = attachmentSelection(body, existing);
     const inputs = fileInput(body.files || [], round.fields, kept, round.maxTotalFileBytes);
-    const configuration = inputs.length ? oscaConfig(env) : null;
+    // Uploads go to the store product.json names now; checking its configuration first refuses before reserving.
+    if (inputs.length) objectStore(env, uploadStore);
     const issuedAt = iso();
     const { entry, state: reservation } = await measure('upload-reserve', async () => quota.reserve({
       id: receiptId, submissionId: id, studentId: sid, expectedRevision: existing?.revision ?? 0,
@@ -203,15 +191,15 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
       allowEdit: round.allowEdit, requireReview: round.requireReview, deadline: round.deadline,
       late: deadlineReached(round.deadline, receivedAt),
     };
-    const objectPrefix = configuration ? roundObjectPrefix(configuration, { itemId: item.id, roundId: round.id }) : '';
-    const pending = inputs.map((file) => ({ ...file, objectKey: objectPrefix + 'staging/' + receiptId + '/' + file.id + '.' + file.extension }));
+    const objectPrefix = inputs.length ? roundObjectPrefix({ itemId: item.id, roundId: round.id }) : '';
+    const pending = inputs.map((file) => ({ ...file, store: uploadStore, objectKey: objectPrefix + 'staging/' + receiptId + '/' + file.id + '.' + file.extension }));
     const receipt = {
       expiresAt: inputs.length ? entry.expiresAt - confirmationMillis : entry.expiresAt,
-      record, pending, objectPrefix, expectedRevision: entry.expectedRevision, payloadDigest: digest,
+      record, pending, store: uploadStore, objectPrefix, expectedRevision: entry.expectedRevision, payloadDigest: digest,
       // A saved revision by this account already put the submission in the index.
       indexed: existing?.userId === actor.id,
       discarded: existing?.files.filter((file) => !kept.some((saved) => saved.id === file.id))
-        .map(({ id, objectKey }) => ({ id, objectKey })) || [],
+        .map(({ id, store, objectKey }) => ({ id, store, objectKey })) || [],
     };
     // The reservation is visible to draft deletion before the definition is checked again. The receipt and the upload
     // grant are written alongside that check; a direct text save commits only after both have landed.
@@ -251,7 +239,7 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     if (!pending.length && !discarded.length) return;
     const key = keys.cleanup(record.itemId, record.roundId, id);
     try {
-      await repo.putNew(key, { id, target: submissionKey(receipt), discarded,
+      await repo.putNew(key, { id, target: submissionKey(receipt), store: receipt.store, discarded,
         staging: pending.map((file) => file.objectKey), expiresAt });
     } catch (error) { if (!isConflict(error)) throw error; }
   }
@@ -259,7 +247,7 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
   async function queueCandidates(id, receipt, candidates) {
     const { itemId, roundId } = receipt.record;
     await repo.putNew(keys.cleanup(itemId, roundId, randomUUID()), {
-      id, target: submissionKey(receipt), discarded: [], staging: [], candidates, expiresAt: 0,
+      id, target: submissionKey(receipt), store: receipt.store, discarded: [], staging: [], candidates, expiresAt: 0,
     });
   }
 
@@ -273,9 +261,9 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
       if (!paths.length) return;
       const { active } = settled ? { active: {} } : await roundQuota(repo, itemId, roundId, now).read();
       signal.throwIfAborted();
-      const configuration = oscaConfig(env);
-      const storage = getGateway(configuration);
-      const objectPrefix = roundObjectPrefix(configuration, { itemId, roundId });
+      const gateways = new Map();
+      const storage = (store) => gateways.get(store) ?? gateways.set(store, gateway(store)).get(store);
+      const objectPrefix = roundObjectPrefix({ itemId, roundId });
       const finalPrefix = objectPrefix + 'final/';
       await mapConcurrent(paths, 8, async (key) => {
         const task = await repo.get(key);
@@ -284,14 +272,14 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
         const winner = settled ? settled.winner : await repo.get(task.target);
         if (!winner && active[task.id]) return;
         const discarded = !task.cleaned && winner?.receiptId === task.id
-          ? task.discarded.filter((file) => ownsFinalObject(file, finalPrefix)).map((file) => file.objectKey) : [];
+          ? task.discarded.filter((file) => ownsFinalObject(file, finalPrefix)) : [];
         const stagePrefix = objectPrefix + 'staging/' + task.id + '/';
         const staging = task.staging.filter((objectKey) => objectKey.startsWith(stagePrefix));
         const candidates = (task.candidates || []).filter((objectKey) =>
           objectKey.startsWith(finalPrefix + task.id + '/') && !winner?.files.some((file) => file.objectKey === objectKey));
-        const remove = [...discarded, ...staging, ...candidates];
+        const remove = [...discarded, ...[...staging, ...candidates].map((objectKey) => ({ store: task.store, objectKey }))];
         signal.throwIfAborted();
-        const result = await Promise.allSettled(remove.map((objectKey) => storage.delete(objectKey, signal)));
+        const result = await Promise.allSettled(remove.map(({ store, objectKey }) => storage(store).delete(objectKey, signal)));
         if (result.some((entry) => entry.status === 'rejected')) return;
         signal.throwIfAborted();
         if (!task.staging.length || now() >= task.expiresAt + 1000) await repo.remove(key);
@@ -339,12 +327,12 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
     // An upload token was issued only after its durable cleanup task existed.
     // A direct text save can still be replacing files from an earlier receipt.
     if (!pending.length) await queueCleanup(id, receipt);
-    const storage = pending.length ? gateway() : null;
+    const storage = pending.length ? gateway(receipt.store) : null;
     const candidates = [];
     let disposable = true;
     try {
-      // OSCA ignores copy-source conditions, so the archived copy itself is what gets verified: it must exist with the
-      // declared size and type, and its strong ETag is what the record keeps and every download is bound to.
+      // OSCA ignores copy-source conditions, so the archived copy itself is what gets verified in every store: it must
+      // exist with the declared size and type, and its strong ETag is what the record keeps and every download is bound to.
       const copies = await mapConcurrent(pending, 5, async ({ extension, ...file }) => {
         const final = objectPrefix + 'final/' + id + '/' + file.id + '/' + randomUUID();
         candidates.push(final);
@@ -445,13 +433,12 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
 
   async function download(record, file, expiresIn = 60) {
     if (!file) fail(404, 'NOT_FOUND', '附件不存在。');
-    const config = oscaConfig(env);
-    if (!ownsFinalObject(file, roundObjectPrefix(config, record) + 'final/') || !strongETag(file.etag)) {
+    if (!ownsFinalObject(file, roundObjectPrefix(record) + 'final/') || !strongETag(file.etag)) {
       fail(409, 'OBJECT_CHANGED', '附件归档信息无效。');
     }
     // The signed GET carries If-Match. A storage round trip here would add
     // latency while still leaving a race between a HEAD and the actual GET.
-    return getGateway(config).presignDownload({ fileName: file.name, finalObjectKey: file.objectKey }, file.etag, expiresIn);
+    return gateway(file.store).presignDownload({ fileName: file.name, finalObjectKey: file.objectKey }, file.etag, expiresIn);
   }
   return { begin, complete, cancel, change, download };
 }

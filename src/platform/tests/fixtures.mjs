@@ -19,7 +19,7 @@ export function memoryBlob() {
     async list({ prefix = '' }) { return { blobs: [...values.keys()].filter((key) => key.startsWith(prefix)).sort().map((key) => ({ key })) }; },
   };
 }
-export function memoryGateway() {
+export function memoryGateway(endpoint = 'https://fgws3-ocloud.ihep.ac.cn') {
   const objects = new Map(), uploads = [];
   return {
     objects, uploads,
@@ -28,12 +28,12 @@ export function memoryGateway() {
     },
     async presignUpload(record) {
       uploads.push(structuredClone(record));
-      return { url: 'https://fgws3-ocloud.ihep.ac.cn/test-only-not-a-real-signed-url', method: 'PUT', headers: { 'Content-Type': record.contentType }, expiresAt: Date.now() + 300000 };
+      return { url: endpoint + '/test-only-not-a-real-signed-url', method: 'PUT', headers: { 'Content-Type': record.contentType }, expiresAt: Date.now() + 300000 };
     },
     async head(key) { const result = objects.get(key); return result ? { size: result.size, etag: result.etag, contentType: result.contentType } : null; },
     async copy(source, target) { if (!objects.has(source)) throw Object.assign(new Error('not found'), { status: 404 }); objects.set(target, structuredClone(objects.get(source))); },
     async delete(key) { objects.delete(key); },
-    async presignDownload(record, etag) { return { url: 'https://fgws3-ocloud.ihep.ac.cn/test-only-download', headers: { 'If-Match': etag }, fileName: record.fileName, expiresAt: Date.now() + 60000 }; },
+    async presignDownload(record, etag) { return { url: endpoint + '/test-only-download', headers: { 'If-Match': etag }, fileName: record.fileName, expiresAt: Date.now() + 60000 }; },
   };
 }
 export async function testEnvironment() {
@@ -47,7 +47,8 @@ export async function testEnvironment() {
       PLATFORM_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
       PLATFORM_OWNER_QQ: '100001', PLATFORM_OWNER_STUDENT_ID: 'TESTOWNER01', PLATFORM_OWNER_REAL_NAME: '测试所有者', PLATFORM_OWNER_NICKNAME: '测试所有者',
       PLATFORM_OWNER_PASSWORD_HASH: await hashPassword(password),
-      OSCA_ENDPOINT: 'https://fgws3-ocloud.ihep.ac.cn', OSCA_BUCKET: 'test-only-bucket', OSCA_ACCESS_KEY_ID: 'test-only-ak', OSCA_SECRET_ACCESS_KEY: 'test-only-secret', OSCA_REGION: 'us-east-1', OSCA_PREFIX: 'studev-submissions/',
+      STORAGE_OSCA_ACCESS_KEY_ID: 'test-only-osca-ak', STORAGE_OSCA_SECRET_ACCESS_KEY: 'test-only-osca-secret',
+      STORAGE_R2_ACCESS_KEY_ID: 'test-only-r2-ak', STORAGE_R2_SECRET_ACCESS_KEY: 'test-only-r2-secret',
     },
   };
 }

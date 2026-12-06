@@ -235,8 +235,11 @@ changes to answers. A submission's deadline snapshot keeps its late flag
 stable through review and later changes to round settings. The receipt response
 contains the submission ID, status, late flag and timestamps. Answers,
 identity and attachment names require account authorization. File uploads and
-downloads go directly to OSCA. The backend copies each upload to its final
-object and verifies that copy (OSCA ignores copy-source conditions), then
+downloads go directly to an S3-compatible object store. `product.json` names
+the stores (OSCA, R2) and the one new uploads go to; every stored file records
+its store, so changing where uploads go leaves stored files where they are. The
+backend copies each upload to its final object in the same store and verifies
+that copy (OSCA ignores copy-source conditions), then
 binds the record and every signed download to the copy's ETag. Bookkeeping and
 cleanup after a saved revision never hold the response; their durable records
 let later requests finish them. A replacement commits
@@ -247,8 +250,7 @@ Metadata uses one canonical EdgeOne Blob collection model. Immutable definition
 and submission revisions support concurrent editors, review, and retained
 schema snapshots. The catalog reads definition heads and the caller's history.
 Staff reports read only the requested round. Course search reads the public
-campus release locally. Attachments stay in the existing private 1 TB OSCA
-bucket. The browser builds ZIPs from the authorized files. Its preview uses the
+campus release locally. Attachments stay in the store each file records. The browser builds ZIPs from the authorized files. Its preview uses the
 same paths and counts as the archive. Folder order, filename fields and root
 summary files can be saved as a personal scheme in the browser.
 

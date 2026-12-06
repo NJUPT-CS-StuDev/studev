@@ -52,6 +52,7 @@ export interface Session {
     profileRequired?:boolean;
 }
 import { forget, keep, owner, recall, stamp } from './replica';
+import product from '../../../product.json';
 export class PlatformError extends Error {
     constructor(message: string, public status = 0, public code = '') { super(message); this.name = 'PlatformError'; }
 }
@@ -427,7 +428,9 @@ finally {
     b.textContent = original;
 } }
 export function empty(title: string, description = '') { const box = el('div', undefined, 'p-empty'); box.append(el('h2', title)); if (description) box.append(el('p', description)); return box; }
-export function safeStorageUrl(raw: string): string { const url = new URL(raw); if (url.origin !== 'https://fgws3-ocloud.ihep.ac.cn' || url.username || url.password)
+/** Signed storage addresses point only at the object stores product.json names. */
+const storageOrigins = new Set(Object.values(product.storage.stores).map(store => new URL(store.endpoint).origin));
+export function safeStorageUrl(raw: string): string { const url = new URL(raw); if (!storageOrigins.has(url.origin) || url.username || url.password)
     throw new PlatformError('文件地址无法验证，请联系管理员。'); return url.href; }
 export function saveBlob(blob: Blob, name: string) { const url = URL.createObjectURL(blob); const a = el('a'); a.href = url; a.download = name.replace(/[\\/\x00-\x1f]/g, '_'); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
 export type StorageDownload = { url: string; headers: Record<string, string> };

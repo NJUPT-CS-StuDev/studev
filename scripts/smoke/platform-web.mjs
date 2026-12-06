@@ -7,7 +7,11 @@ import { pinnedCollections } from '../../src/platform/collections.mjs';
 import { createPlatformHandler } from '../../src/platform/server/app.mjs';
 import { collectionKeys } from '../../src/platform/server/collections/records.mjs';
 import { createRepository } from '../../src/platform/server/store.mjs';
+import { uploadStore } from '../../src/platform/server/storage.mjs';
+import product from '../../product.json' with { type: 'json' };
 import { totpCode } from '../../src/platform/server/totp.mjs';
+
+const uploadOrigin = new URL(product.storage.stores[uploadStore].endpoint).origin;
 import { memoryBlob, memoryGateway, requestClient, testEnvironment } from '../../src/platform/tests/fixtures.mjs';
 const origin = process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4322';
 const output = process.env.STUDEV_WEB_SMOKE_DIR || 'D:/Temp/codex/studev-web-experience';
@@ -122,7 +126,7 @@ async function collectionFixture() {
   }
   const prior = await post(peer.actor, roundPath(item) + '/submissions', { answers: { answer: peerSecret }, files: [] }, 201);
   const sign = gateway.presignUpload.bind(gateway);
-  gateway.presignUpload = async (file, ...args) => ({ ...await sign(file, ...args), url: `https://fgws3-ocloud.ihep.ac.cn/test-upload/${file.id}` });
+  gateway.presignUpload = async (file, ...args) => ({ ...await sign(file, ...args), url: `${uploadOrigin}/test-upload/${file.id}` });
   return { handle, env, owner, guest, member: member.actor, gateway, item, privateItem, report, journal, expired, stopped, deadline, peerSubmission: prior.submission.id,
     ownerLogin: { studentId, password: ownerPassword }, now: () => clock, advance: elapsed => { clock += elapsed; },
     ownerCode: () => totpCode(setup.secret, Math.floor((clock += 30_000) / 30_000)) };
@@ -194,7 +198,7 @@ async function checkSubmissionUpdates(fixture, viewport) {
     assert.equal(await receipts.count(), 2);
 
     const puts = new Map();
-    await page.route('https://fgws3-ocloud.ihep.ac.cn/test-upload/**', async route => {
+    await page.route(`${uploadOrigin}/test-upload/**`, async route => {
       const request = route.request();
       const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT', 'Access-Control-Allow-Headers': 'content-type' };
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });

@@ -1,17 +1,35 @@
 import { getStore } from '@edgeone/pages-blob';
+import product from '../../../product.json' with { type: 'json' };
+import { fail } from './common.mjs';
 import { digest, hex, hmac } from './crypto.mjs';
 
 export function metadataStore() {
   return getStore({ name: 'studev-collections', consistency: 'strong' });
 }
 
+// Attachments live in S3-compatible object stores. product.json names each store's endpoint, bucket and region and the
+// one new uploads go to; its credentials are STORAGE_<ID>_ACCESS_KEY_ID and STORAGE_<ID>_SECRET_ACCESS_KEY. Every
+// stored file names its store, so changing where uploads go leaves what is already stored where it is.
+export const storagePrefix = 'studev-submissions/';
+export const uploadStore = product.storage.write;
+
+export function objectStore(env, id) {
+  const store = Object.hasOwn(product.storage.stores, id) ? product.storage.stores[id] : null;
+  const name = `STORAGE_${String(id).toUpperCase()}_`;
+  const accessKeyId = env[name + 'ACCESS_KEY_ID'], secretAccessKey = env[name + 'SECRET_ACCESS_KEY'];
+  if (!store || typeof accessKeyId !== 'string' || !accessKeyId || typeof secretAccessKey !== 'string' || !secretAccessKey) {
+    fail(503, 'NOT_CONFIGURED', '文件存储尚未配置。');
+  }
+  return { ...store, accessKeyId, secretAccessKey };
+}
+
 // S3 Signature Version 4 over fetch: query-signed URLs the browser uses directly, and header-signed requests the
-// platform makes itself. OSCA is addressed path-style (/bucket/key).
+// platform makes itself. Stores are addressed path-style (/bucket/key).
 const UNSIGNED = 'UNSIGNED-PAYLOAD';
 const encode = (value) => encodeURIComponent(value).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
 const stamp = (time) => new Date(time).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
-export function oscaGateway(config, now = Date.now) {
+export function objectGateway(config, now = Date.now) {
   const origin = new URL(config.endpoint);
   const objectUrl = (key) => new URL(`/${encode(config.bucket)}/${key.split('/').map(encode).join('/')}`, origin);
   function signature(method, url, headers, signedHeaders, datetime, payload) {
