@@ -7,11 +7,11 @@ import { pinnedCollections } from '../../src/platform/collections.mjs';
 import { createPlatformHandler } from '../../src/platform/server/app.mjs';
 import { collectionKeys } from '../../src/platform/server/collections/records.mjs';
 import { createRepository } from '../../src/platform/server/store.mjs';
-import { uploadStore } from '../../src/platform/server/storage.mjs';
+import { currentStore } from '../../src/platform/server/storage.mjs';
 import product from '../../product.json' with { type: 'json' };
 import { totpCode } from '../../src/platform/server/totp.mjs';
 
-const uploadOrigin = new URL(product.storage.stores[uploadStore].endpoint).origin;
+const uploadOrigin = new URL(product.storage.stores[currentStore].endpoint).origin;
 import { memoryBlob, memoryGateway, requestClient, testEnvironment } from '../../src/platform/tests/fixtures.mjs';
 const origin = process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4322';
 const output = process.env.STUDEV_WEB_SMOKE_DIR || 'D:/Temp/codex/studev-web-experience';
