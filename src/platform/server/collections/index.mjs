@@ -249,9 +249,9 @@ export function createCollectionsService({ repo, identity, env, now = Date.now, 
       const itemId = itemMatch?.[1];
       const [auth, orgs, available, item] = await Promise.all([
         authentication,
-        identity.loadOrganizations(),
+        measure('organizations', () => identity.loadOrganizations()),
         onCatalog ? measure('catalog', () => catalogItems(repo)) : null,
-        itemId ? readItem(repo, itemId) : null,
+        itemId ? measure('item', () => readItem(repo, itemId)) : null,
       ]);
       const headers = auth?.kind === 'cookie' ? { 'X-CSRF-Token': auth.csrfToken } : {};
       const viewer = { user: auth?.user ?? null, today: chinaDay(receivedAt), headers };
