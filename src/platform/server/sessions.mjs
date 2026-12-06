@@ -29,6 +29,10 @@ export function createSessions({ repo, now, loadUser, secret }) {
   // those authoritative records, so revocation stays immediate; the claim only
   // lets all of them be read at once, without a listing.
   const mac = (body) => hmac(secret, 'studev-access\0', body);
+  // A refresh ticket's successor is derived from it, so asking again with the same ticket (a lost answer, two requests
+  // at once) gets the same successor instead of looking like theft. Theft still shows: once the successor has been
+  // spent, the chain has moved on, and the old ticket coming back revokes the device.
+  const successor = (ticket) => base64url(hmac(secret, 'studev-refresh\0', ticket));
   function seal(claim) {
     const body = utf8(JSON.stringify(claim));
     return base64url(concat(body, mac(body)));
@@ -80,15 +84,15 @@ export function createSessions({ repo, now, loadUser, secret }) {
     return { user, session, loginHead: tip };
   }
 
-  async function issue(session, user, generation) {
-    const refreshToken = randomToken();
+  async function issue(session, user, generation, refreshToken = randomToken()) {
     const started = now();
     if (!(session.expiresAt > started)) fail(401, 'TOKEN_INVALID', '登录已失效，请重新登录。');
     // A web cookie carries the refresh credential beside the access one, so a short access life protects nothing there;
     // it lasts the idle window. An app's access token travels alone and stays short. Every request checks revocation.
     const expiresAt = session.kind === 'cookie' ? session.expiresAt : Math.min(started + ACCESS_SECONDS * 1000, session.expiresAt);
     const accessToken = seal({ s: session.id, u: session.userId, x: expiresAt, e: session.expiresAt, r: [session.revision ?? 0, generation, user.revision] });
-    await repo.putNew(tokenKey('refresh', refreshToken), { sessionId: session.id, userId: session.userId, expiresAt: session.expiresAt });
+    try { await repo.putNew(tokenKey('refresh', refreshToken), { sessionId: session.id, userId: session.userId, expiresAt: session.expiresAt }); }
+    catch (error) { if (!isConflict(error)) throw error; }
     return { tokenType: 'Bearer', accessToken, refreshToken, expiresIn: Math.max(0, Math.floor((expiresAt - now()) / 1000)), refreshExpiresAt: session.expiresAt, deviceSessionId: session.id };
   }
   async function start(user, body, { kind, mfaVerified, verified }) {
@@ -138,15 +142,18 @@ export function createSessions({ repo, now, loadUser, secret }) {
     const started = now();
     if (session.expiresAt <= started) fail(401, 'TOKEN_INVALID', '登录已失效，请重新登录。');
     const limit = maxExpiry(session, user.role);
+    const next = successor(body.refreshToken);
     try { await repo.putNew(tokenKey('spent', body.refreshToken), { spentAt: started, expiresAt: ticket.expiresAt }); }
     catch (error) {
       if (!isConflict(error)) throw error;
-      await revoke(session.id, limit);
-      fail(401, 'REFRESH_REPLAYED', '检测到重复刷新，请重新登录此设备。');
+      if (await repo.get(tokenKey('spent', next))) {
+        await revoke(session.id, limit);
+        fail(401, 'REFRESH_REPLAYED', '检测到重复刷新，请重新登录此设备。');
+      }
     }
     const expiresAt = body.foreground === true ? Math.min(Math.max(session.expiresAt, started + IDLE_MS), limit) : session.expiresAt;
     const renewed = { ...session, expiresAt };
-    const credentials = await issue(renewed, user, loginHead.generation);
+    const credentials = await issue(renewed, user, loginHead.generation, next);
     // A refresh ticket has only one successor, so this inventory snapshot
     // advances along a single chain. Authorization always uses the ticket
     // deadline and the immutable family/revocation records, never this view.

@@ -65,12 +65,15 @@ window at most once a day. Foreground use renews the 30-day idle
 window on credential rotation, up to 180 days from the sign-in for ordinary
 accounts and 90 days for administrators and owners. Existing valid sessions
 adopt this policy on their next foreground refresh. Rotation spends one atomic
-ticket; replay revokes the family. A device re-login replaces its old session;
+ticket, whose successor is derived from it: asking again with the same ticket
+(a lost answer, two requests at once, a killed app) gets the same successor,
+and once that successor has been spent the old ticket coming back revokes the
+family. A device re-login replaces its old session;
 at most 20 active devices exist across both carriers. Logout, role/status
 changes, password changes and account deletion invalidate both carriers. TOTP
-enrollment elevates only its own session. Never retry an ambiguous refresh; sign in again. Browser tabs serialize
-refreshes with Web Locks and persists a non-secret pending marker before spending
-the refresh ticket, requiring sign-in after an interrupted rotation. No credentials
+enrollment elevates only its own session. Clients keep their ticket through an ambiguous
+refresh and ask again with it; only the server refusing it signs a device out.
+Browser tabs serialize refreshes with Web Locks. No credentials
 enter browser localStorage. All navigation/session checks use that same client.
 Reads cost no round trip on screen: the web client keeps an IndexedDB copy of each
 GET answer per account (`client/replica.ts`), shows it at once and then the server's

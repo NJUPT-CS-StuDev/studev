@@ -64,6 +64,11 @@ test('cookie refresh rotates once, shares absolute expiry, rejects replay and ne
   assert.equal(refreshed.status, 200); assert.equal(refreshed.body.accessToken, undefined); assert.equal(refreshed.body.refreshToken, undefined);
   assert.equal((await f.browser.call('/auth/session')).status, 200);
   assert.notEqual(oldCookies, f.browser.cookie);
+  // A lost answer leaves the old cookie in place; asking again with it gets the same successor.
+  const renewedCookies = f.browser.cookie;
+  assert.equal((await f.browser.call('/auth/refresh', { method: 'POST', body: {}, headers: { Cookie: oldCookies } })).status, 200);
+  assert.equal(f.browser.cookie, renewedCookies);
+  assert.equal((await f.browser.call('/auth/refresh', { method: 'POST', body: {} })).status, 200);
   const replay = await f.browser.call('/auth/refresh', { method: 'POST', body: {}, headers: { Cookie: oldCookies } });
   assert.equal(replay.body.error.code, 'REFRESH_REPLAYED');
   assert.equal((await f.browser.call('/auth/session')).status, 401);

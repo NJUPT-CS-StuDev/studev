@@ -115,7 +115,7 @@ internal static class AccountTest
             await requested.Task;
             Same("cold expired session keeps account visible while renewing", account.User?.Id, User.Id);
             Same("cold expired session keeps its avatar identity", account.CachedState?.User.Qq, User.Qq);
-            Same("refresh ticket erased from disk before sending", writes.Count == 1 && writes[0].Session is null, true);
+            Same("refresh ticket stays on disk while waiting", writes.Count, 0);
             Same("no sign-out event while refreshing", visible.Count, 0);
             reply.SetResult();
             await verification;
@@ -125,12 +125,12 @@ internal static class AccountTest
         {
             var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var calls = new List<string>();
+            var calls = new List<string>(); var tickets = new List<string>();
             var account = new Account(Stored(expiresAt: Now), _ => { }, async (path, body, bearer) =>
             {
                 calls.Add(path);
-                if (path == "/auth/refresh") { started.SetResult(); await resume.Task; return (200, Credentials()); }
-                return (401, Failure("PASSWORD_INVALID"));
+                if (path == "/auth/refresh") { tickets.Add((string)body!["refreshToken"]!); started.TrySetResult(); await resume.Task; return (200, Credentials()); }
+                return path == "/auth/login" ? (401, Failure("PASSWORD_INVALID")) : (200, UserBody(User));
             }, () => Now);
             var refresh = account.State();
             await started.Task;
@@ -138,19 +138,35 @@ internal static class AccountTest
             resume.SetResult();
             Same("late renewal cannot replace a sign-in attempt", await Code(() => refresh), "ACCOUNT_CHANGED");
             Same("later failed login keeps its own failure", await Code(() => signIn), "PASSWORD_INVALID");
-            Same("a superseded refresh token is never sent twice", await Code(() => account.State()), "AUTH_REQUIRED");
-            Same("refresh and superseding sign-in paths", calls, new[] { "/auth/refresh", "/auth/login" });
+            Same("the kept ticket is asked again and gets its successor", await Code(() => account.State()), "NO_ERROR");
+            Same("refresh asked again with the same ticket", tickets, new[] { "refresh-a", "refresh-a" });
+            Same("refresh, superseding sign-in, then the same refresh", calls, new[] { "/auth/refresh", "/auth/login", "/auth/refresh", "/auth/session" });
         }
         {
-            StoredAccount? saved = null; var refreshes = 0;
+            StoredAccount? saved = null; var tickets = new List<string>(); var online = false;
             var account = new Account(Stored(expiresAt: Now), value => saved = value, (path, body, bearer) =>
             {
-                refreshes++; return Task.FromException<(int, JsonObject)>(new HttpRequestException("Uncertain response"));
+                if (path != "/auth/refresh") return Ok(new());
+                tickets.Add((string)body!["refreshToken"]!);
+                return online ? Ok(Credentials()) : Task.FromException<(int, JsonObject)>(new HttpRequestException("Uncertain response"));
             }, () => Now);
             try { await account.Request("/auth/devices"); } catch (HttpRequestException) { }
-            Same("uncertain refresh persists spent intent", saved?.Session is null, true);
-            Same("uncertain refresh requires sign-in", await Code(() => account.Request("/auth/devices")), "AUTH_REQUIRED");
-            Same("uncertain refresh is never replayed", refreshes, 1);
+            Same("uncertain refresh keeps the ticket", saved is null && account.User?.Id == User.Id, true);
+            online = true;
+            Same("uncertain refresh is asked again", await Code(() => account.Request("/auth/devices")), "NO_ERROR");
+            Same("uncertain refresh asked again with the same ticket", tickets, new[] { "refresh-a", "refresh-a" });
+            Same("asked-again refresh persists its successor", saved?.Session?.RefreshToken, "refresh-b");
+        }
+        {
+            StoredAccount? saved = Stored(expiresAt: Now); var refreshes = 0;
+            var account = new Account(saved, value => saved = value, (path, body, bearer) =>
+            {
+                refreshes++; return Task.FromResult((401, Failure("REFRESH_REPLAYED")));
+            }, () => Now);
+            Same("refused refresh fails with the refusal", await Code(() => account.Request("/auth/devices")), "REFRESH_REPLAYED");
+            Same("refused refresh signs out", saved?.Session is null, true);
+            Same("refused refresh requires sign-in", await Code(() => account.Request("/auth/devices")), "AUTH_REQUIRED");
+            Same("refused refresh is not asked again", refreshes, 1);
         }
         {
             JsonObject? submitted = null; var requests = 0;

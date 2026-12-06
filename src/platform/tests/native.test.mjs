@@ -45,15 +45,25 @@ test('native tokens are opaque, hashed, device-bound, short-lived; cookie login 
   assert.equal((await f.browser.call('/auth/session')).status, 200, 'the web credential lasts its idle window');
   assert.equal((await f.browser.call('/auth/refresh', { method: 'POST', body: {} })).status, 200);
   assert.equal((await f.browser.call('/auth/session')).status, 200);
+  const next = await f.call('/auth/refresh', { refreshToken: refreshed.body.refreshToken, deviceId });
+  assert.equal(next.status, 200);
   assert.equal((await f.call('/auth/refresh', { refreshToken, deviceId })).body.error.code, 'REFRESH_REPLAYED');
-  assert.equal((await f.call('/auth/session', undefined, refreshed.body.accessToken)).status, 401);
+  assert.equal((await f.call('/auth/session', undefined, next.body.accessToken)).status, 401);
 });
 
-test('racing refresh claims one immutable ticket and replay revokes the whole device', async () => {
+test('a refresh asked again, at once or after its answer was lost, gets the same successor until that one is used', async () => {
   const f = await fixture(), { body } = await f.login();
-  const results = await Promise.all([1, 2].map(() => f.call('/auth/refresh', { refreshToken: body.refreshToken, deviceId })));
-  assert.deepEqual(results.map((r) => r.status).sort(), [200, 401]);
-  assert.equal((await f.call('/auth/session', undefined, results.find((r) => r.status === 200).body.accessToken)).status, 401);
+  const racing = await Promise.all([1, 2].map(() => f.call('/auth/refresh', { refreshToken: body.refreshToken, deviceId })));
+  assert.deepEqual(racing.map((r) => r.status), [200, 200]);
+  assert.equal(racing[0].body.refreshToken, racing[1].body.refreshToken);
+  f.advance(3 * 86400000);
+  const lost = await f.call('/auth/refresh', { refreshToken: body.refreshToken, deviceId });
+  assert.equal(lost.status, 200); assert.equal(lost.body.refreshToken, racing[0].body.refreshToken);
+  assert.equal((await f.call('/auth/session', undefined, lost.body.accessToken)).status, 200);
+  const moved = await f.call('/auth/refresh', { refreshToken: lost.body.refreshToken, deviceId });
+  assert.equal(moved.status, 200);
+  assert.equal((await f.call('/auth/refresh', { refreshToken: body.refreshToken, deviceId })).body.error.code, 'REFRESH_REPLAYED');
+  assert.equal((await f.call('/auth/session', undefined, moved.body.accessToken)).status, 401);
 });
 
 test('foreground traffic renews the 30-day device deadline; background traffic only rotates credentials', async () => {

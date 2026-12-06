@@ -517,6 +517,8 @@ async function checkSessionRenewal() {
     const initial = await currentDevice();
     assert.equal(initial.expiresAt, loginAt + 30 * day);
     fixture.advance(29 * day);
+    // The page renews at most once a day by its own clock, which the server's advance does not move.
+    await page.evaluate(day => localStorage.setItem('studev_session_renewed_at', String(Date.now() - day - 1)), day);
     const refreshing = waitsFor('/auth/refresh');
     await page.goto(origin + '/account/');
     const refreshed = await refreshing;
