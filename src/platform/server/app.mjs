@@ -2,12 +2,12 @@ import { AppError, fail, platformOrigin, requireOrigin, response, safeLog } from
 import { createRepository } from './store.mjs';
 import { createIdentity } from './identity.mjs';
 import { createCollectionsService } from './collections/index.mjs';
-import { metadataStore, oscaGateway } from './storage.mjs';
+import { metadataStore, objectGateway } from './storage.mjs';
 import { hasAuthorization, bearerBootstrap } from './sessions.mjs';
 import { createAiService } from './ai.mjs';
 import { createSyncService } from './sync.mjs';
 
-export function createPlatformHandler({ getStore = metadataStore, getGateway = oscaGateway, now = Date.now, academicYear } = {}) {
+export function createPlatformHandler({ getStore = metadataStore, getGateway = objectGateway, now = Date.now, academicYear } = {}) {
   const revisions = new Map();
   // One store per instance: its temporary storage credential is then exchanged once and reused until it nears expiry,
   // instead of before the first read of every request.

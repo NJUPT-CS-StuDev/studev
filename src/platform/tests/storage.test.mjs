@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashPassword, verifyPassword } from '../server/crypto.mjs';
-import { oscaGateway } from '../server/storage.mjs';
+import { objectGateway } from '../server/storage.mjs';
 
 test('current password hashes verify without changing the stored credential format', async () => {
   const encoded = await hashPassword('synthetic-password-only', 'a'.repeat(32));
@@ -11,7 +11,7 @@ test('current password hashes verify without changing the stored credential form
 });
 
 test('current attachment signing binds PUT size/type and conditional safe downloads', async () => {
-  const gateway = oscaGateway({ endpoint: 'https://s3.test', region: 'us-east-1', bucket: 'test-bucket', accessKeyId: 'synthetic-key', secretAccessKey: 'synthetic-secret' });
+  const gateway = objectGateway({ endpoint: 'https://s3.test', region: 'us-east-1', bucket: 'test-bucket', accessKeyId: 'synthetic-key', secretAccessKey: 'synthetic-secret' });
   const record = { objectKey: 'studev-submissions/platform/form/staging/file.txt', finalObjectKey: 'studev-submissions/platform/form/final/file', fileName: '资料.txt', contentType: 'text/plain', fileSize: 1024 };
   const upload = await gateway.presignUpload(record, 60);
   assert.equal(new URL(upload.url).searchParams.get('X-Amz-SignedHeaders'), 'content-length;content-type;host');

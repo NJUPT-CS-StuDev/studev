@@ -9,6 +9,8 @@ import { createRepository } from '../server/store.mjs';
 import { hashPassword } from '../server/crypto.mjs';
 import { AppError, fail } from '../server/common.mjs';
 import { loadOrganizations, saveOrganization } from '../server/organizations.mjs';
+import product from '../../../product.json' with { type: 'json' };
+import { uploadStore } from '../server/storage.mjs';
 import { memoryBlob, memoryGateway, testEnvironment } from './fixtures.mjs';
 
 const ORIGIN = 'https://studev.test';
@@ -20,7 +22,10 @@ const attachment = { id: 'upload', type: 'file', label: '附件', required: true
 
 async function collectionsFixture() {
   let clock = Date.UTC(2026, 10, 22, 12);
-  const store = memoryBlob(), gateway = memoryGateway();
+  // One memory gateway per configured store, found by the bucket the platform asks for.
+  const stores = Object.fromEntries(Object.entries(product.storage.stores).map(([id, { endpoint }]) => [id, memoryGateway(endpoint)]));
+  const storeOf = ({ bucket }) => stores[Object.keys(product.storage.stores).find((id) => product.storage.stores[id].bucket === bucket)];
+  const store = memoryBlob(), gateway = stores[uploadStore];
   const { env } = await testEnvironment();
   const owner = { id: 'owner-test', studentId: 'OWNER01', realName: '所有者姓名', nickname: '所有者昵称', identityVerified: true, role: 'owner', memberships: [] };
   const admin = { id: 'admin-test', studentId: 'ADMIN01', realName: '甲部门管理员', role: 'admin', memberships: [{ organizationId: orgA, title: '部长' }] };
@@ -40,7 +45,7 @@ async function collectionsFixture() {
     async loadAllUsers() { return Object.values(users); },
     loadOrganizations: () => loadOrganizations(repo),
   };
-  const svc = createCollectionsService({ repo, identity, env, now: () => clock, getGateway: () => gateway });
+  const svc = createCollectionsService({ repo, identity, env, now: () => clock, getGateway: storeOf });
 
   async function call(path = '', { user, body, csrf = true, method = body === undefined ? 'GET' : 'POST' } = {}) {
     const headers = new Headers({ origin: ORIGIN });
@@ -75,7 +80,7 @@ async function collectionsFixture() {
   const submit = (item, user, body = { answers: { note: '完成' }, files: [] }) => call(roundPath(item) + '/submissions', { user, body });
   const complete = ({ receiptId, receiptToken }) => call('/submissions/' + receiptId + '/complete', { body: { receiptToken } });
   const cancel = ({ receiptId, receiptToken }) => call('/submissions/' + receiptId + '/cancel', { body: { receiptToken } });
-  return { users, repo, store, gateway, call, create, itemPath, roundPath, submit, complete, cancel, advance: (ms) => { clock += ms; } };
+  return { users, repo, store, stores, gateway, call, create, itemPath, roundPath, submit, complete, cancel, advance: (ms) => { clock += ms; } };
 }
 
 test('collection reads and writes use the signed-in role and organization scope', async () => {
@@ -784,6 +789,42 @@ test('replacement preserves retained files, retries cleanup and rejects noncanon
   assert.equal(f.gateway.objects.has(kept.objectKey), true);
   assert.equal(f.gateway.objects.has(legacyPath), true);
   assert.equal((await f.repo.latest(prefix)).files.filter((row) => row.fieldId === 'upload')[0].name, '新.txt');
+});
+
+test('uploads go to the configured store while each stored file is reached in the store it names', async () => {
+  const f = await collectionsFixture();
+  const other = Object.keys(f.stores).find((id) => id !== uploadStore);
+  const item = await f.create({ round: { fields: [note, attachment, { ...attachment, id: 'keep', label: '保留', required: false }] } });
+  const file = (fieldId, name) => ({ fieldId, name, type: 'text/plain', size: 3 });
+  const first = await f.submit(item, 'alice', { answers: { note: '旧答卷' }, files: [file('upload', '旧.txt'), file('keep', '保留.txt')] });
+  for (const upload of f.gateway.uploads) f.gateway.upload(upload, 'old');
+  assert.equal((await f.complete(first.data)).status, 200);
+  // The first answer was archived in the other store before uploads moved: its objects and records say so.
+  const prefix = collectionKeys.submission(item.id, item.rounds[0].id, first.data.submission.id);
+  const current = await f.repo.latest(prefix);
+  for (const row of current.files) {
+    assert.equal(row.store, uploadStore);
+    f.stores[other].objects.set(row.objectKey, f.gateway.objects.get(row.objectKey));
+    f.gateway.objects.delete(row.objectKey);
+  }
+  const moved = current.files.map((row) => ({ ...row, store: other }));
+  await f.repo.append(prefix, { ...current, files: moved }, current.revision);
+  const [replaced, kept] = ['upload', 'keep'].map((fieldId) => moved.find((row) => row.fieldId === fieldId));
+  const download = await f.call(`/submissions/${current.id}/files/${kept.id}/download`, { user: 'alice', body: {} });
+  assert.equal(new URL(download.data.download.url).origin, new URL(product.storage.stores[other].endpoint).origin);
+
+  const second = await f.submit(item, 'alice', { answers: { note: '新答卷' }, keepFiles: [kept.id], files: [file('upload', '新.txt')] });
+  const upload = f.gateway.uploads.at(-1);
+  assert.equal(new URL(second.data.uploads[0].url).origin, new URL(product.storage.stores[uploadStore].endpoint).origin);
+  f.gateway.upload(upload, 'new');
+  assert.equal((await f.complete(second.data)).status, 200);
+  const saved = await f.repo.latest(prefix);
+  assert.deepEqual(saved.files.map((row) => [row.fieldId, row.store]).sort(), [['keep', other], ['upload', uploadStore]]);
+  // The replaced file is removed from the store it was in; the retained one stays there, the new one is in the upload store.
+  assert.equal(f.stores[other].objects.has(replaced.objectKey), false);
+  assert.equal(f.stores[other].objects.has(kept.objectKey), true);
+  assert.equal(f.gateway.objects.has(saved.files.find((row) => row.fieldId === 'upload').objectKey), true);
+  assert.equal(f.gateway.objects.has(upload.objectKey), false);
 });
 
 test('only verified identities inherit unclaimed historical submissions, while anonymous history stays staff-only', async () => {

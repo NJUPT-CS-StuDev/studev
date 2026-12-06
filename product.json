@@ -9,6 +9,13 @@
   "dataProject": { "name": "studev-data", "id": "makers-nmlv9rc4c2ob" },
   "repository": "NJUPT-CS-StuDev/studev",
   "timeZone": "Asia/Shanghai",
+  "storage": {
+    "write": "r2",
+    "stores": {
+      "osca": { "endpoint": "https://fgws3-ocloud.ihep.ac.cn", "bucket": "22081-exfc-171347", "region": "us-east-1" },
+      "r2": { "endpoint": "https://54264dda1fcd008c0d4fcf4a411cd582.r2.cloudflarestorage.com", "bucket": "studev-submissions", "region": "auto" }
+    }
+  },
   "forms": {
     "feedback": "82615c11-7535-4a89-aa6d-f79bb9f4cbc0",
     "place": "1e522240-ad06-4290-af1a-9601d57cda66",

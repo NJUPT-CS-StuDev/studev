@@ -56,6 +56,10 @@ jobs:
       MAKERS_MODELS_KEY: ${{ secrets.MAKERS_MODELS_KEY }}
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      STORAGE_OSCA_ACCESS_KEY_ID: ${{ secrets.STORAGE_OSCA_ACCESS_KEY_ID }}
+      STORAGE_OSCA_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_OSCA_SECRET_ACCESS_KEY }}
+      STORAGE_R2_ACCESS_KEY_ID: ${{ secrets.STORAGE_R2_ACCESS_KEY_ID }}
+      STORAGE_R2_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_R2_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -72,7 +76,9 @@ jobs:
           echo '{"Name":"studev","ProjectId":"makers-xubgsi8n79pp"}' > .edgeone/project.json
           # The EdgeOne API drops a call now and then, here as in the deploy below.
           makers() { for try in 1 2 3 4; do npx -y edgeone@1.6.44 makers "$@" -e production -t "$EDGEONE_API_TOKEN" && return 0; sleep $((try * 15)); done; return 1; }
-          for name in MAKERS_MODELS_KEY NVIDIA_API_KEY RESEND_API_KEY; do
+          # Each object store product.json names has its credentials here.
+          for name in MAKERS_MODELS_KEY NVIDIA_API_KEY RESEND_API_KEY \
+            STORAGE_OSCA_ACCESS_KEY_ID STORAGE_OSCA_SECRET_ACCESS_KEY STORAGE_R2_ACCESS_KEY_ID STORAGE_R2_SECRET_ACCESS_KEY; do
             makers env set "$name" "${!name}"
           done
           # The platform answers requests from the site's own origin, which product.json names.
