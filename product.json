@@ -10,7 +10,7 @@
   "repository": "NJUPT-CS-StuDev/studev",
   "timeZone": "Asia/Shanghai",
   "storage": {
-    "store": "r2",
+    "store": "osca",
     "stores": {
       "osca": { "endpoint": "https://fgws3-ocloud.ihep.ac.cn", "bucket": "22081-exfc-171347", "region": "us-east-1" },
       "r2": { "endpoint": "https://54264dda1fcd008c0d4fcf4a411cd582.r2.cloudflarestorage.com", "bucket": "studev-submissions", "region": "auto" }
