@@ -30,7 +30,7 @@ const UNSIGNED = 'UNSIGNED-PAYLOAD';
 const encode = (value) => encodeURIComponent(value).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
 const stamp = (time) => new Date(time).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
-export function objectGateway(config, now = Date.now) {
+export function objectGateway(config, now = Date.now, retries = [300, 1000]) {
   const origin = new URL(config.endpoint);
   const objectUrl = (key) => new URL(`/${encode(config.bucket)}/${key.split('/').map(encode).join('/')}`, origin);
   function signature(method, url, headers, signedHeaders, datetime, payload) {
@@ -55,7 +55,20 @@ export function objectGateway(config, now = Date.now) {
     url.searchParams.set('X-Amz-Signature', signature(method, url, all, signedHeaders, datetime, UNSIGNED).value);
     return url.href;
   }
+  // Every request the platform makes repeats safely (the same bytes, the same copy, the same deletion), so a dropped
+  // connection or a 5xx/429 is asked again before it fails the caller; any other answer is final.
   async function send(method, key, headers = {}, signal, body, query = {}) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await sendOnce(method, key, headers, signal, body, query);
+      } catch (error) {
+        const transient = !error.status || error.status === 429 || error.status >= 500;
+        if (!transient || signal?.aborted || attempt >= retries.length + 1) throw error;
+        await new Promise((resume) => setTimeout(resume, retries[attempt - 1]));
+      }
+    }
+  }
+  async function sendOnce(method, key, headers, signal, body, query) {
     const url = objectUrl(key), datetime = stamp(now());
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
     const all = { ...headers, host: url.host, 'x-amz-content-sha256': UNSIGNED, 'x-amz-date': datetime };

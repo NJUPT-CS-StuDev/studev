@@ -81,6 +81,26 @@ function AnswerFields({ fields, answers, disabled, files, kept, onAnswer, onFile
 }
 
 type Receipt = { receiptId?: string; receiptToken?: string; uploads: Upload[]; submission: Submission };
+
+/** A dropped connection, a gateway error or the server's own storage giving up: worth asking again, unlike an answer. */
+const transient = (error: unknown) => error instanceof PlatformError &&
+    (error.status === 0 || error.status === 429 || error.code === 'SERVICE_UNAVAILABLE' || (error.status >= 502 && !error.code));
+
+/**
+ * Starting and confirming a submission both repeat safely (the attempt and the receipt settle duplicates), so a
+ * transient failure is asked again after 1 s and then 3 s before it reaches the student, who can still retry by hand.
+ */
+async function persistently<T>(step: () => Promise<T>, retrying: () => void): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+        try { return await step(); }
+        catch (error) {
+            if (!transient(error)) throw error;
+            if (attempt === 2) throw new Error('网络不稳定，这次没有提交成功。填写的内容还在，请稍后点“重试提交”。');
+            retrying();
+            await new Promise(resume => setTimeout(resume, attempt ? 3000 : 1000));
+        }
+    }
+}
 type SubmissionRequest = { answers: Answers; files: { fieldId: string; name: string; size: number; type: string }[]; keepFiles: string[]; attemptId: string };
 type Attempt = { body: SubmissionRequest; files: File[]; uploaded: Set<number>; receipt?: Receipt };
 
@@ -124,7 +144,7 @@ export function AnswerForm({ round, path, replacing, canSubmit, focus, makeup, l
     async function begin(attempt: Attempt, refresh = false) {
         if (attempt.receipt && !refresh) return attempt.receipt;
         try {
-            attempt.receipt = await api<Receipt>(`${path}/submissions`, attempt.body);
+            attempt.receipt = await persistently(() => api<Receipt>(`${path}/submissions`, attempt.body), () => setBusy('网络不稳，正在重试…'));
             return attempt.receipt;
         } catch (error) {
             // A server rejection is definitive. A lost response may hide a successful write.
@@ -142,10 +162,11 @@ export function AnswerForm({ round, path, replacing, canSubmit, focus, makeup, l
     }
 
     async function complete(receipt: Receipt) {
-        if (!receipt.receiptId || !receipt.receiptToken) return receipt.submission;
-        const result = await api<{ submission: Pick<Submission, 'status' | 'revision' | 'submittedAt' | 'late'> }>(
-            `${submissionRoute(receipt.receiptId)}/complete`, { receiptToken: receipt.receiptToken },
-        );
+        const { receiptId, receiptToken } = receipt;
+        if (!receiptId || !receiptToken) return receipt.submission;
+        const result = await persistently(() => api<{ submission: Pick<Submission, 'status' | 'revision' | 'submittedAt' | 'late'> }>(
+            `${submissionRoute(receiptId)}/complete`, { receiptToken },
+        ), () => setBusy('网络不稳，正在重试确认…'));
         return { ...receipt.submission, ...result.submission };
     }
 
