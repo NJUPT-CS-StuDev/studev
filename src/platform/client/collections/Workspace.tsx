@@ -103,10 +103,16 @@ function Mine({ navigate }: { navigate: Navigate }) {
     </section>;
 }
 
+// A stored copy has a wall-clock timestamp. Use it once to estimate the copy's age,
+// then keep time within this page with a clock that is unaffected by device clock adjustments.
+function clockAnchor(receivedAt: number) {
+    return performance.now() - Math.max(0, Date.now() - receivedAt);
+}
+
 export default function Workspace() {
     const [query, setQuery] = useState(() => new URLSearchParams(location.search));
-    const [catalog, setCatalog] = useState<{ version: number; data: Catalog; receivedAt: number }>();
-    const [detail, setDetail] = useState<{ id: string; data: Detail; receivedAt: number }>();
+    const [catalog, setCatalog] = useState<{ version: number; data: Catalog; clockAnchor: number }>();
+    const [detail, setDetail] = useState<{ id: string; data: Detail; clockAnchor: number }>();
     const [failure, setFailure] = useState<{ id: string; message: string; status?: number }>();
     const [editor, setEditor] = useState<EditorMode>();
     const [version, refresh] = useState(0);
@@ -122,8 +128,7 @@ export default function Workspace() {
     const activeDetail = detail?.id === id ? detail.data : undefined;
     const info = activeDetail || activeCatalog;
     const clock = id ? activeDetail && detail : activeCatalog && catalog;
-    // `receivedAt` is when the shown answer left the server, which for a kept copy is long before this page opened.
-    const now = clock ? clock.data.serverTime + Date.now() - clock.receivedAt : Date.now();
+    const now = clock ? clock.data.serverTime + performance.now() - clock.clockAnchor : Date.now();
     const timingItems: Item[] = activeDetail ? [activeDetail.item] : id ? [] : activeCatalog?.items || [];
     let nextDeadline = Infinity;
     for (const item of timingItems) {
@@ -135,10 +140,19 @@ export default function Workspace() {
     }
     useEffect(() => {
         if (!clock || !Number.isFinite(nextDeadline)) return;
-        const remaining = nextDeadline - clock.data.serverTime - Date.now() + clock.receivedAt;
+        const remaining = nextDeadline - clock.data.serverTime - performance.now() + clock.clockAnchor;
         const timeout = setTimeout(() => tick(value => value + 1), Math.min(2_147_483_647, Math.ceil(remaining)));
         return () => clearTimeout(timeout);
     }, [clock, nextDeadline, clockTick]);
+    useEffect(() => {
+        const resume = () => {
+            if (document.visibilityState !== 'visible') return;
+            tick(value => value + 1);
+            if (navigator.onLine) refresh(value => value + 1);
+        };
+        document.addEventListener('visibilitychange', resume);
+        return () => document.removeEventListener('visibilitychange', resume);
+    }, []);
     // Whether the list wants this version of the catalog. Showing a kept copy must not count as having it: the
     // server's answer is still on its way, and the request stays open until the list is left or the version moves.
     const listing = !id && !mine;
@@ -154,7 +168,7 @@ export default function Workspace() {
         if (!listing || catalogVersion.current === version) return;
         const controller = new AbortController();
         read<Catalog>('/collections', (data, receivedAt) => {
-            setCatalog({ version, data, receivedAt }); setFailure(previous => previous?.id === '' ? undefined : previous);
+            setCatalog({ version, data, clockAnchor: clockAnchor(receivedAt) }); setFailure(previous => previous?.id === '' ? undefined : previous);
         }, controller.signal).catch(error => { if (!controller.signal.aborted) setFailure({ id: '', message: errorText(error), status: error instanceof PlatformError ? error.status : undefined }); });
         return () => controller.abort();
     }, [listing, version]);
@@ -170,7 +184,7 @@ export default function Workspace() {
         }
         const path = itemRoute(id) + (requestOptions.size ? `?${requestOptions}` : '');
         read<Detail>(path, (data, receivedAt) => {
-            setDetail({ id, data, receivedAt }); setFailure(previous => previous?.id === id ? undefined : previous);
+            setDetail({ id, data, clockAnchor: clockAnchor(receivedAt) }); setFailure(previous => previous?.id === id ? undefined : previous);
         }, controller.signal).catch(error => { if (!controller.signal.aborted) setFailure({ id, message: errorText(error), status: error instanceof PlatformError ? error.status : undefined }); });
         return () => controller.abort();
     }, [id, version]);

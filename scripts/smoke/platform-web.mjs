@@ -257,11 +257,12 @@ async function checkCollection(viewport, name) {
   const { item, privateItem } = fixture;
   const guest = await newPage(viewport);
   const guestReads = [], catalog = gate();
-  await guest.page.addInitScript(() => { Date.now = () => Date.UTC(2040, 0, 1); });
+  await guest.page.clock.install({ time: new Date(Date.UTC(2040, 0, 1)) });
+  await guest.page.clock.pauseAt(new Date(Date.UTC(2040, 0, 1, 0, 1)));
   await collections(guest.page, fixture, fixture.guest, { reads: guestReads, catalog });
   await guest.page.goto(origin+'/search/');
   const nav = name === 'phone' ? guest.page.locator('.phone-tabs') : guest.page.locator('.site-nav');
-  await nav.getByRole('link', { name: '收集', exact: true }).click();
+  await nav.getByRole('link', { name: '收集', exact: true }).evaluate(link => link.click());
   await guest.page.waitForURL(url => url.pathname === '/forms/');
   const parts = guest.page.locator('.cw-workspace');
   try {
@@ -277,8 +278,13 @@ async function checkCollection(viewport, name) {
   await stoppedRow.getByText('已停止', { exact: true }).waitFor();
   await timedRow.getByText('收集中', { exact: true }).waitFor();
   const catalogReads = guestReads.filter(read => read.path === '/api/platform/collections').length;
+  await guest.page.clock.runFor(3999);
+  assert.equal(await timedRow.getByText('收集中', { exact: true }).isVisible(), true);
+  await guest.page.clock.setSystemTime(new Date(Date.UTC(2039, 0, 1)));
+  await guest.page.clock.runFor(1);
   await timedRow.getByText('已截止', { exact: true }).waitFor();
-  assert.equal(guestReads.filter(read => read.path === '/api/platform/collections').length, catalogReads, 'cutoff updates locally without polling or trusting the client wall clock');
+  assert.equal(guestReads.filter(read => read.path === '/api/platform/collections').length, catalogReads, 'cutoff updates locally after a device clock change without polling');
+  await guest.page.clock.resume();
   const pinned = parts.getByRole('region', { name: '常用收集' });
   await pinned.getByText('公开 · 登录后填写', { exact: true }).waitFor();
   for (const title of pinnedTitles) {

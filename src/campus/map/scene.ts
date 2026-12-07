@@ -180,14 +180,11 @@ export class CampusScene {
     private walkPassage: WalkView['passage'] = null;
     /** Outdoor path points: somewhere a body can actually stand. */
     private ground: [number, number][] = [];
-    private nearestGround(at: [number, number]): [number, number] {
+    /** Path points nearest first. A path point is where a body usually stands, but only the walking model can say. */
+    private groundNear(at: [number, number], count: number): [number, number][] {
         const k = Math.cos(at[1] * Math.PI / 180);
-        let best = at, gap = Infinity;
-        for (const point of this.ground) {
-            const d = ((point[0] - at[0]) * k) ** 2 + (point[1] - at[1]) ** 2;
-            if (d < gap) { gap = d; best = point; }
-        }
-        return best;
+        const gap = (point: [number, number]) => ((point[0] - at[0]) * k) ** 2 + (point[1] - at[1]) ** 2;
+        return [...this.ground].sort((a, b) => gap(a) - gap(b)).slice(0, count);
     }
     private reportWalk() {
         if (!this.walking) { this.handlers.onWalk(null); return; }
@@ -195,11 +192,24 @@ export class CampusScene {
         const floor = this.walkFloor ? { building: this.walkFloor.slice(0, slash), level: Number(this.walkFloor.slice(slash + 1)) } : null;
         this.handlers.onWalk({ floor, passage: this.walkPassage, stick: this.stick });
     }
-    /** Down to eye height on the path nearest the middle of the view (a roof or a lake is nowhere to stand). */
-    async walkHere(at?: [number, number], bearing = this.map.getBearing()) {
+    /** Stand at eye height on the path nearest the middle of the view (a roof or a lake is nowhere to stand). The
+     * walking model places the feet on verified ground and the eye above them; a camera lowered toward the map surface
+     * would stop on whatever roof is there instead. */
+    async walkHere() {
         await this.ensureWalking();
-        const center = at ?? this.nearestGround([...this.map.getCenter()] as [number, number]);
-        this.map.easeTo({ center, bearing, zoom: 24, pitch: 85, duration: 1400, essential: true });
+        if (this.destroyed) return false;
+        const center = this.map.getCenter();
+        const points = this.groundNear([center[0], center[1]], 24);
+        if (points.length === 0) return false;
+        const view = { center, zoom: this.map.getZoom(), pitch: this.map.getPitch(), bearing: this.map.getBearing() };
+        this.map.stop();
+        // At eye height the camera needs to be looking ahead to stay within its zoom limits.
+        this.map.jumpTo({ pitch: 85 });
+        for (const point of points) {
+            if (this.map.spawnAt(point)) return true;
+        }
+        this.map.jumpTo(view);
+        return false;
     }
     /** Back up to the map, looking down at the same place. */
     rise() { this.map.stopWalking(); this.map.easeTo({ zoom: 18, pitch: 52, duration: 1100, essential: true }); }

@@ -143,13 +143,12 @@ export function createSessions({ repo, now, loadUser, secret }) {
     if (session.expiresAt <= started) fail(401, 'TOKEN_INVALID', '登录已失效，请重新登录。');
     const limit = maxExpiry(session, user.role);
     const next = successor(body.refreshToken);
-    try { await repo.putNew(tokenKey('spent', body.refreshToken), { spentAt: started, expiresAt: ticket.expiresAt }); }
-    catch (error) {
-      if (!isConflict(error)) throw error;
-      if (await repo.get(tokenKey('spent', next))) {
-        await revoke(session.id, limit);
-        fail(401, 'REFRESH_REPLAYED', '检测到重复刷新，请重新登录此设备。');
-      }
+    // Spending is a permanent marker within the ticket's lifetime. Repeating the same
+    // write is harmless; the successor's strong read determines whether the chain moved on.
+    await repo.put(tokenKey('spent', body.refreshToken), { expiresAt: ticket.expiresAt });
+    if (await repo.get(tokenKey('spent', next))) {
+      await revoke(session.id, limit);
+      fail(401, 'REFRESH_REPLAYED', '检测到重复刷新，请重新登录此设备。');
     }
     const expiresAt = body.foreground === true ? Math.min(Math.max(session.expiresAt, started + IDLE_MS), limit) : session.expiresAt;
     const renewed = { ...session, expiresAt };

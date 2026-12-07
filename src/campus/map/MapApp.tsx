@@ -93,6 +93,7 @@ export default function MapApp() {
     const mode: Mode = params.get('mode') === 'bike' ? 'bike' : 'walk';
     const [chosen, setChosen] = useState(0);
     const [walk, setWalk] = useState<WalkView | null>(null);
+    const [walkStarting, setWalkStarting] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
     const [snap, setSnap] = useState(0);
     const [peek, setPeek] = useState<number | null>(null);
@@ -467,6 +468,19 @@ export default function MapApp() {
         if (scene) set({ tilt: scene.square() ? null : 0 });
     };
 
+    async function startWalking() {
+        if (!scene || walkStarting) return;
+        setNotice(null);
+        setWalkStarting(true);
+        try {
+            if (!await scene.walkHere()) setNotice('这附近没有能站的路，换个地方再走进去。');
+        } catch {
+            setNotice('这里暂时走不进去，请稍后再试。');
+        } finally {
+            setWalkStarting(false);
+        }
+    }
+
     return (
         <div className={`sd mapview ${closed ? 'sheet-closed' : ''}`} style={{ '--peek': `${sheetPeek}px` } as React.CSSProperties}>
             <div className="canvas" ref={canvas} aria-label="校园模型" />
@@ -497,7 +511,7 @@ export default function MapApp() {
                         <span>{walk.floor ? `${walk.floor.level}F` : '室外'}</span>
                         <button aria-label="下楼" title="下楼（Q）" onClick={() => scene?.stepFloor(-1)}><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6" /></svg></button>
                         <button aria-label="回到地图" title="回到地图" className="rise" onClick={() => scene?.rise()}><svg viewBox="0 0 24 24"><path d="M4 9l8-5 8 5v10H4z" /><path d="M9 19v-6h6v6" /></svg></button>
-                    </div> : <button className="tilt" aria-label="走进去" title="降到人眼高度，用 WASD 或摇杆走" onClick={() => scene?.walkHere().catch(() => setNotice('这里暂时走不进去，联网后再试一次。'))}><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 7.5v6M8.5 10.5l3.5-2 3.5 2M12 13.5l-3 6M12 13.5l3 6" /></svg></button>}
+                    </div> : <button className="tilt" aria-label="走进去" title={scene ? '降到人眼高度，用 WASD 或摇杆走' : '校园地图正在加载'} disabled={!scene || walkStarting} aria-busy={walkStarting} onClick={startWalking}><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 7.5v6M8.5 10.5l3.5-2 3.5 2M12 13.5l-3 6M12 13.5l3 6" /></svg></button>}
                     {!walk && floors.length > 0 && <div className="floors">{[...floors].reverse().map(level => {
                         const free = roomsInBuilding.some(room => Number(room.floor) === level && day && !stateOf(room.id)?.busy);
                         return <button key={level} className={level === floor ? 'on' : ''} onClick={() => set({ place: bId, f: level })}>{level}{free && <i />}</button>;
