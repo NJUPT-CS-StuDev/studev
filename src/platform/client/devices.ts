@@ -28,9 +28,12 @@ function refresh(force = false): Promise<void> {
   const control = q<HTMLButtonElement>('[data-devices-refresh]');
   control.disabled = true;
   message(status, loaded ? '正在刷新设备…' : '正在读取登录设备…');
-  request = read<{ items: Device[] }>('/auth/devices', result => {
+  const apply = (result: { items: Device[] }) => {
     render(result.items); loaded = true; message(status);
-  }).catch(error => { message(status, errorText(error), 'error'); }).finally(() => {
+  };
+  // A manual refresh keeps the displayed rows while waiting for the new server response.
+  const devices = force ? api<{ items: Device[] }>('/auth/devices').then(apply) : read('/auth/devices', apply);
+  request = devices.catch(error => { message(status, errorText(error), 'error'); }).finally(() => {
     request = null; control.disabled = false;
   });
   return request;
