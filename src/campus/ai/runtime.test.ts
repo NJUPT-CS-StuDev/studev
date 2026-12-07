@@ -54,6 +54,8 @@ it('discovers only owner-granted models and rejects an empty or malformed result
     expect(await runtimeModels()).toEqual([{ id: 'deepseek-web', name: 'DeepSeek 网页' }]);
     bridge.listModels.mockResolvedValue({ object: 'list', data: [] }); await expect(runtimeModels()).rejects.toThrow('尚未向本站开放模型');
     bridge.listModels.mockResolvedValue({ models: ['invented'] }); await expect(runtimeModels()).rejects.toThrow('模型列表无效');
+    bridge.listModels.mockRejectedValue(new LocalRuntimeError('workflow bridge', 'unsupported_method'));
+    await expect(runtimeModels()).rejects.toThrow('已停止提供本机浏览器模型');
 });
 
 it('migrates the runtime selection and the existing personal provider into the current settings', () => {

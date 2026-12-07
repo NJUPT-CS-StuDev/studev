@@ -56,6 +56,7 @@
   "description": "hicancan 为爱发电，登录后可用"
  },
  "runtimeErrors": {
+  "unsupported_method": "当前版本的 Local Runtime 只提供工作流，已停止提供本机浏览器模型。请选择免费额度或已配置的模型 API。",
   "model_queue_timeout": "本机模型正在处理其他请求，请稍后重试。",
   "browser_ready_timeout": "模型页面迟迟未就绪，请在浏览器中查看。",
   "browser_composer_not_ready": "模型输入框尚未就绪，问题未发送。可以重试。",

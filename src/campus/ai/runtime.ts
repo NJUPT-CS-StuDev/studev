@@ -16,7 +16,11 @@ export function runtimeErrorMessage(error: unknown): string {
 export async function runtimeModels(signal?: AbortSignal): Promise<RuntimeModel[]> {
     let value: unknown;
     try { value = await createLRMCPClient().listModels({ signal, timeoutMs: 6000 }); }
-    catch (error) { throw new AskError(`Local Runtime 未连接或未授权本站：${runtimeErrorMessage(error)}`); }
+    catch (error) {
+        const message = runtimeErrorMessage(error);
+        if (error instanceof Error && 'code' in error && error.code === 'unsupported_method') throw new AskError(message);
+        throw new AskError(`Local Runtime 未连接或未授权本站：${message}`);
+    }
     const body = value as { object?: string; data?: { id?: unknown; name?: unknown }[] } | null;
     if (body?.object !== 'list' || !Array.isArray(body.data)) throw new AskError('Local Runtime 返回的模型列表无效。');
     const models = new Map<string, RuntimeModel>();

@@ -3,7 +3,7 @@ import { Toggle, TextAction } from '@/world/ui';
 import { campusToolGroups, listBrowserTools, readToolPreferences, writeToolPreferences, type BrowserTool, type ToolPreferences } from './toolCatalog';
 import RemoteMcpSettings from './RemoteMcpSettings';
 
-export default function ToolSettings() {
+export default function ToolSettings({ free }: { free: boolean }) {
     const [preferences, setPreferences] = useState(readToolPreferences);
     const [browser, setBrowser] = useState<BrowserTool[]>([]);
     const [attempt, setAttempt] = useState(0);
@@ -48,9 +48,10 @@ export default function ToolSettings() {
             <span className="v">使用 Local Runtime</span><Toggle on={preferences.runtime} />
         </button>
         <p className="fine">借哪些能力给 {host}，在浏览器工具栏点 L 勾选；这里只决定用不用。会改动的项目，除非权限是「自动」，每次调用都会先问你。</p>
+        {free && <p className="fine">当前对话使用免费额度。要在对话中调用这里的工作流，请切换到你已配置的模型 API。</p>}
         {status === 'loading' && <p className="fine" role="status">正在连接 Local Runtime…</p>}
         {status === 'offline' && <p className="fine">没有连上 Local Runtime：请确认已安装并打开它和浏览器扩展。<TextAction onClick={() => setAttempt(value => value + 1)}>重试</TextAction></p>}
-        {status === 'ready' && !browser.length && <p className="fine">已连接，但还没有借给 {host} 的能力。<TextAction onClick={() => setAttempt(value => value + 1)}>刷新</TextAction></p>}
+        {status === 'ready' && <p className="fine">{browser.length ? `已连接，已授权 ${browser.length} 项本机能力。` : `已连接，等待为 ${host} 授权工作流。`}<TextAction onClick={() => setAttempt(value => value + 1)}>刷新</TextAction></p>}
         {preferences.runtime && <>
             {lent('本机能力', browser.filter(tool => tool.machine))}
             {lent('网页工具', browser.filter(tool => !tool.machine))}
