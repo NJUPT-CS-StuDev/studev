@@ -64,8 +64,8 @@ credential beside it anyway, and the first request of a page in use renews that
 window at most once a day. Foreground use renews the 30-day idle
 window on credential rotation, up to 180 days from the sign-in for ordinary
 accounts and 90 days for administrators and owners. Existing valid sessions
-adopt this policy on their next foreground refresh. Rotation spends one atomic
-ticket, whose successor is derived from it: asking again with the same ticket
+adopt this policy on their next foreground refresh. Rotation records that a ticket was spent and checks whether its derived successor
+has been spent. Asking again with the same ticket
 (a lost answer, two requests at once, a killed app) gets the same successor,
 and once that successor has been spent the old ticket coming back revokes the
 family. A device re-login replaces its old session;

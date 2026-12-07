@@ -62,15 +62,15 @@ async function reach(cache, roots) {
     return seen;
 }
 
-/**
- * A page is shown from its saved copy at once and confirmed from the network behind it. A copy is saved only together
- * with every bundled asset it reaches, so a saved page always runs, even after a deployment removed its old assets
- * from the server; assets only the replaced copy reached are then let go.
- */
+/** Navigations revalidate their HTML. Offline copies include their bundled assets and stay usable during a site outage. */
 async function page(event, request, path) {
     const cache = await caches.open(SHELL);
     const kept = await cache.match(path);
-    const network = fetch(request).then(response => [response, response.clone(), response.clone()]);
+    const controller = kept ? new AbortController() : undefined;
+    const timer = controller && setTimeout(() => controller.abort(), 2000);
+    const network = fetch(request, { cache: 'no-cache', signal: controller?.signal ?? request.signal })
+        .then(response => [response, response.clone(), response.clone()])
+        .finally(() => { if (timer !== undefined) clearTimeout(timer); });
     event.waitUntil(network.then(async ([, copy, saved]) => {
         const type = copy.headers.get('Content-Type') || '';
         if (!copy.ok || copy.redirected || !type.includes('text/html')) return;
@@ -84,8 +84,12 @@ async function page(event, request, path) {
         const live = await reach(cache, pages);
         for (const asset of await reach(cache, [[request.url, before]])) if (!live.has(asset)) await cache.delete(asset);
     }).catch(() => undefined));
-    if (kept) return kept;
-    try { return (await network)[0]; } catch { return Response.error(); }
+    try {
+        const [response] = await network;
+        return kept && response.status >= 500 ? kept : response;
+    } catch {
+        return kept ?? Response.error();
+    }
 }
 
 async function saveFiles(paths, cache, recursive = false) {

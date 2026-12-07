@@ -40,7 +40,7 @@ function harness() {
     });
     runInNewContext(worker, {
         self: { location: { origin }, clients: { matchAll: async () => [{ postMessage: (message: unknown) => messages.push(message) }], claim: async () => undefined }, addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener), skipWaiting: vi.fn() },
-        URL, Request, Response, Headers, AbortController, caches, fetch, console, Uint8Array, Uint32Array, TextEncoder,
+        URL, Request, Response, Headers, AbortController, setTimeout, clearTimeout, caches, fetch, console, Uint8Array, Uint32Array, TextEncoder,
     });
     async function dispatch(type: string, request?: Request) {
         let response: Promise<Response> | undefined;
@@ -141,7 +141,7 @@ describe('offline worker', () => {
         const response = await app.dispatch('fetch', new Request(`${origin}${mapAsset}`, { headers: { Range: 'bytes=0-1' } }));
         expect(response?.status).toBe(206);
     });
-    it('shows a saved page at once, saves a new one only with every asset it reaches, and lets go of assets only the old one reached', async () => {
+    it('shows current online HTML, saves its full asset graph, and falls back to the saved page during outages', async () => {
         const app = harness();
         const html = (asset: string) => new Response(`<script type="module" src="/_astro/${asset}"></script>`, { headers: { 'Content-Type': 'text/html' } });
         const navigate = (path: string) => app.dispatch('fetch', { url: `${origin}${path}`, method: 'GET', mode: 'navigate', headers: new Headers() } as unknown as Request);
@@ -157,8 +157,12 @@ describe('offline worker', () => {
         expect([...shell.keys()].sort()).toEqual([`${origin}/_astro/one-lazy.js`, `${origin}/_astro/one.js`, `${origin}/forms/`]);
         build = 'two.js';
         app.fetch.mockClear();
-        expect(await (await navigate('/forms/'))!.text()).toContain('one.js');
+        expect(await (await navigate('/forms/'))!.text()).toContain('two.js');
         expect([...shell.keys()].sort()).toEqual([`${origin}/_astro/two-lazy.js`, `${origin}/_astro/two.js`, `${origin}/forms/`]);
+        app.fetch.mockResolvedValue(new Response(null, { status: 503 }));
+        expect(await (await navigate('/forms/'))!.text()).toContain('two.js');
+        app.fetch.mockResolvedValue(new Response(null, { status: 404 }));
+        expect((await navigate('/forms/'))?.status).toBe(404);
         app.fetch.mockRejectedValue(new Error('offline'));
         expect(await (await navigate('/forms/'))!.text()).toContain('two.js');
         expect(await navigate('/never-seen/')).toMatchObject({ type: 'error' });
