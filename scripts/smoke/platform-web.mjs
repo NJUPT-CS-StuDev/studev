@@ -560,13 +560,14 @@ try {
   for (const [name, viewport] of layouts) {
     const account=await newPage(viewport), counts={session:0,devices:0,members:0},unexpected=[];
     let deviceGate=null, failAccount=false;
-    await account.page.route('**/api/platform/**',async route=>{
+    const accountRoutes = async route=>{
       const path=new URL(route.request().url()).pathname;
       if(path.endsWith('/auth/session')){counts.session++;await route.fulfill(failAccount?{status:503,json:{error:{message:'账号读取暂时中断。'}}}:{json:current});}
       else if(path.endsWith('/auth/devices')){counts.devices++;if(deviceGate)await deviceGate.ready;await route.fulfill({json:{items:[device]}});}
       else if(path.endsWith('/admin/users')){counts.members++;await route.fulfill({json:{items:[]}});}
       else {unexpected.push(path);await route.fulfill({status:404,json:{error:{message:'Unexpected platform read'}}});}
-    });
+    };
+    await account.page.route('**/api/platform/**',accountRoutes);
     await account.page.goto(origin+'/account/');
     await account.page.getByRole('heading',{name:'我的账号',exact:true}).waitFor();
     await account.page.locator('[data-me]').waitFor();
@@ -596,14 +597,27 @@ try {
     assert.equal(counts.devices,2,'reopening the loaded panel shares its current contents');
     await shot(account.page,`${name}-account-devices`);
     failAccount=true;
+    const unavailable = account.page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/auth/session') && response.status() === 503);
     await account.page.goto(origin+'/account/');
-    await account.page.getByRole('button',{name:'重新读取账号',exact:true}).waitFor();
-    assert(await account.page.locator('[data-account-status]').isVisible(),'account failures are visible');
-    failAccount=false;
-    await account.page.getByRole('button',{name:'重新读取账号',exact:true}).click();
+    await unavailable;
     await account.page.getByRole('heading',{name:'我的账号',exact:true}).waitFor();
-    assert.deepEqual(account.errors,[]);assert.deepEqual(unexpected,[],'closed account avatar does not start unrelated campus synchronization');await account.context.close();
-    record(`${name}: account tabs, lazy device/roster reads, preserved rows, cancel without fetch and visible failure retry`);
+    assert(await account.page.getByRole('button',{name:'重新读取账号',exact:true}).isHidden(),'a previously loaded account remains usable offline');
+    assert.deepEqual(account.errors,[]);
+    await account.context.close();
+
+    const coldAccount=await newPage(viewport);
+    await coldAccount.page.route('**/api/platform/**',accountRoutes);
+    await coldAccount.page.goto(origin+'/account/');
+    const retry=coldAccount.page.getByRole('button',{name:'重新读取账号',exact:true});
+    await retry.waitFor();
+    assert(await coldAccount.page.locator('[data-account-status]').isVisible(),'a first account read shows errors and can be retried');
+    failAccount=false;
+    await retry.click();
+    await coldAccount.page.getByRole('heading',{name:'我的账号',exact:true}).waitFor();
+    assert.deepEqual(coldAccount.errors,[]);
+    assert.deepEqual(unexpected,[],'closed account avatar does not start unrelated campus synchronization');
+    await coldAccount.context.close();
+    record(`${name}: account tabs, lazy device/roster reads, preserved rows, offline account and first-read retry`);
 
     const visual=await newPage(viewport);
     await visual.page.goto(origin+'/search/');
