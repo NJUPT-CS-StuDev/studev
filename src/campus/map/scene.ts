@@ -212,7 +212,15 @@ export class CampusScene {
         return false;
     }
     /** Back up to the map, looking down at the same place. */
-    rise() { this.map.stopWalking(); this.map.easeTo({ zoom: 18, pitch: 52, duration: 1100, essential: true }); }
+    rise() {
+        this.map.stopWalking();
+        this.map.jumpTo({ zoom: 18, pitch: 52 });
+        this.walking = false;
+        this.walkFloor = '';
+        this.walkPassage = null;
+        this.stick = null;
+        this.reportWalk();
+    }
     /** One floor up or down by the stairs or lift at hand; the walking model refuses where there is none. */
     stepFloor(step: -1 | 1) {
         const key = step === 1 ? 'PageUp' : 'PageDown';
