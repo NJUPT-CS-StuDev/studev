@@ -139,10 +139,13 @@ they can be uploaded without replacing a newer explicit choice. These records
 are private to the authenticated account. AI conversations and provider keys
 are never part of this contract.
 
-`POST /ai` relays the shared assistant contract as a stream without persisting
-message bodies. Free inference is bounded per account, including continuation
-requests after tool calls. A device using its own provider key calls that
-provider directly; neither its key nor its conversation goes through this API.
+`POST /ai` streams the shared assistant contract without persisting message
+bodies. Free inference is bounded per account, including continuation requests
+after tool calls. Each request tries configured providers in order. The first
+visible answer text or complete tool turn selects the provider. Once text was
+sent, a later interruption ends that turn. Provider warnings record the model
+and failure stage (and HTTP status when relevant) without prompts or credentials.
+A device using its own provider key calls that provider directly.
 
 ## Collections
 
