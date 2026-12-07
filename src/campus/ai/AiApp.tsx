@@ -442,15 +442,18 @@ export default function AiApp() {
     useEffect(() => {
         if (!utility && !runtime && !(canUseBrowser && toolPreferences.runtime)) return;
         const controller = new AbortController();
-        void Promise.all([listBrowserTools(controller.signal), runtimeModels(controller.signal).catch(() => [])]).then(([tools, models]) => {
+        void listBrowserTools(controller.signal).then(tools => {
             if (controller.signal.aborted) return;
-            setRuntimeStatus({ state: 'ready', models: models.map(model => model.name), granted: tools });
+            setRuntimeStatus(current => ({ state: 'ready', models: runtime ? current.models : [], granted: tools }));
             setBrowserTools(canUseBrowser && toolPreferences.runtime ? tools : []);
         }, () => {
             if (controller.signal.aborted) return;
             setRuntimeStatus({ state: 'offline', models: [], granted: [] });
             setBrowserTools([]);
         });
+        if (runtime) void runtimeModels(controller.signal).then(models => {
+            if (!controller.signal.aborted) setRuntimeStatus(current => ({ ...current, models: models.map(model => model.name) }));
+        }).catch(() => {});
         return () => controller.abort();
     }, [canUseBrowser, runtime, toolPreferences.runtime, utility]);
     useEffect(() => {
@@ -993,8 +996,8 @@ export default function AiApp() {
                 if (!needLive) return runtimeStatusRef.current;
                 const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(2500)]);
                 try {
-                    const [tools, models] = await Promise.all([listBrowserTools(signal), runtimeModels(signal).catch(() => [])]);
-                    return { state: 'ready', models: models.map(model => model.name), granted: tools };
+                    const tools = await listBrowserTools(signal);
+                    return { state: 'ready', models: runtimeStatusRef.current.models, granted: tools };
                 } catch {
                     return { state: 'offline', models: [], granted: [] };
                 }
@@ -1263,7 +1266,7 @@ export default function AiApp() {
             <div className="ai-project-actions"><button className="btn go" disabled={locked} onClick={() => setNewProject('')}>新建项目</button></div>
         </Sheet>}
         {utility && <Sheet title={utility === 'tools' ? '工具' : '模型'} onClose={() => setUtility(undefined)}>
-            {utility === 'tools' ? <ToolSettings /> : <ModelSettingsPanel />}
+            {utility === 'tools' ? <ToolSettings free={free} /> : <ModelSettingsPanel />}
         </Sheet>}
         {minding && <MemorySettings memory={{ on: memory.on, text: scopedMemory.current.text }} isProject={Boolean(project)} onClose={() => setMinding(false)} onSave={next => void projectAction(async () => { await saveScopedMemory(next); setMinding(false); })} />}
         <div className="ai-main">
