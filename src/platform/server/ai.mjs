@@ -1,6 +1,6 @@
 import { Completion, completionRequest, situationError, tools, toolsFor, reachError } from '../../campus/world/assistant.mjs';
 import { externalAlias, externalDescription, externalParameters, externalSchemaBudget, externalToolLimit } from '../../campus/world/external-tools.mjs';
-import { anySignal, fail, readJson, response, timeoutSignal } from './common.mjs';
+import { fail, readJson, response } from './common.mjs';
 
 /**
  * The models the free quota answers with, asked in this order: EdgeOne Makers' built-in model first, then NVIDIA's
@@ -19,6 +19,7 @@ export const DAILY = 30;
 const names = new Set(tools.map(tool => tool.function.name));
 const bounded = (value, max) => typeof value === 'string' && value.length <= max;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const interrupted = 'AI 回答中断了，请重试。';
 
 function externalCatalog(input = []) {
   const invalid = () => fail(400, 'AI_TOOLS_INVALID', '外部工具定义无效。');
@@ -69,7 +70,8 @@ export function createAiService({ identity, repo, env, now = Date.now, fetcher =
     if (path !== '/api/platform/ai') return null;
     const session = await measure('auth', () => identity.authenticate(context.request, { required: true, csrf: context.request.method === 'POST' }));
     if (context.request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED', '不支持此请求方式。');
-    if (POOL.some(member => !env[member.key])) fail(503, 'AI_NOT_CONFIGURED', 'AI 服务尚未配置。');
+    const pool = POOL.filter(member => env[member.key]);
+    if (!pool.length) fail(503, 'AI_NOT_CONFIGURED', 'AI 服务尚未配置。');
     const body = await readJson(context.request, 131072);
     const { definitions, externalNames } = externalCatalog(body.externalTools);
     const messages = aiMessages(body.messages, externalNames);
@@ -89,21 +91,63 @@ export function createAiService({ identity, repo, env, now = Date.now, fetcher =
       try { await repo.throttle('ai-day', session.user.id, DAILY, 86400); }
       catch (error) { if (error?.status === 429) fail(429, 'AI_DAILY', '今天的免费额度用完了，明天再来；也可以在模型里填自己的 API 继续用。'); throw error; }
     });
-    const asked = context.request.signal ? [context.request.signal] : [];
+    const caller = context.request.signal;
+    const allowed = body.last ? [] : available.map(tool => tool.function.name);
     let limited = 0;
-    for (const member of POOL) {
-      const begun = new AbortController(), wait = setTimeout(() => begun.abort(), BEGIN);
+    for (const member of pool) {
+      if (caller?.aborted) throw new DOMException('The request was cancelled.', 'AbortError');
+      const attempt = new AbortController();
+      const cancel = () => attempt.abort();
+      caller?.addEventListener('abort', cancel, { once: true });
+      const beginning = setTimeout(cancel, BEGIN);
+      const finish = setTimeout(cancel, FINISH);
+      const cleanup = () => {
+        clearTimeout(beginning);
+        clearTimeout(finish);
+        caller?.removeEventListener('abort', cancel);
+      };
+      let stage = 'request';
+      let events;
+      let selected = false;
       try {
-        const upstream = await measure('inference', () => fetcher(member.url, { method: 'POST',
-          headers: { Authorization: `Bearer ${env[member.key]}`, 'Content-Type': 'application/json' },
-          signal: anySignal([begun.signal, timeoutSignal(FINISH), ...asked]),
-          body: JSON.stringify(completionRequest(member.model, messages, situation, now(), body.last === true, { tools: available, preferred: body.preferredTools, reach: body.reach })) }));
-        if (upstream.ok && upstream.body) return response.stream(relay(upstream.body, body.last ? [] : available.map(tool => tool.function.name)));
-        if (upstream.status === 429) limited++;
-      } catch { if (context.request.signal?.aborted) throw new Error('asked no more'); }
-      finally { clearTimeout(wait); }
+        const first = await measure('inference', async () => {
+          const upstream = await untilAbort(attempt.signal, () => fetcher(member.url, { method: 'POST',
+            headers: { Authorization: `Bearer ${env[member.key]}`, 'Content-Type': 'application/json' },
+            signal: attempt.signal,
+            body: JSON.stringify(completionRequest(member.model, messages, situation, now(), body.last === true, { tools: available, preferred: body.preferredTools, reach: body.reach })) }));
+          if (upstream.status === 429) limited++;
+          if (!upstream.ok || !upstream.body) {
+            logModelFailure(member.model, upstream.ok ? 'missing-body' : 'http', upstream.status);
+            void upstream.body?.cancel().catch(() => {});
+            return null;
+          }
+          stage = 'before-output';
+          events = answerEvents(upstream.body, allowed, attempt.signal);
+          return (await events.next()).value;
+        });
+        if (!first) continue;
+        if (first.event === 'error') {
+          logModelFailure(member.model, 'no-answer');
+          continue;
+        }
+        clearTimeout(beginning);
+        const { readable, writable } = new TransformStream();
+        const result = response.stream(readable);
+        selected = true;
+        void writeAnswer(writable, first, events, member.model, caller, attempt.signal, cleanup);
+        return result;
+      } catch (error) {
+        if (caller?.aborted) throw error;
+        logModelFailure(member.model, failureStage(stage, attempt.signal, error));
+      } finally {
+        if (!selected) {
+          cleanup();
+          cancel();
+          await events?.return();
+        }
+      }
     }
-    if (limited === POOL.length) fail(429, 'AI_QUOTA', '免费额度这会儿用的人太多了，稍后再试；也可以在模型里填自己的 API 继续用。');
+    if (limited === pool.length) fail(429, 'AI_QUOTA', '免费额度这会儿用的人太多了，稍后再试；也可以在模型里填自己的 API 继续用。');
     fail(502, 'AI_UPSTREAM_FAILED', 'AI 暂时无法响应，请稍后重试。');
   };
 }
@@ -113,27 +157,78 @@ export function createAiService({ identity, repo, env, now = Date.now, fetcher =
  * piece of what it says, then `message` with the whole turn, its tool calls put together, or `error`. What the model
  * thinks before answering is not passed on.
  */
-export function relay(body, allowed) {
-  const encoder = new TextEncoder();
-  return new ReadableStream({
-    async start(controller) {
-      const send = (event, data) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
-      const completion = new Completion(allowed);
-      const take = (line) => { const piece = completion.take(line); if (piece) send('delta', { content: piece }); };
-      let pending = '';
-      try {
-        const reader = body.pipeThrough(new TextDecoderStream()).getReader();
-        for (let read = await reader.read(); !read.done; read = await reader.read()) {
-          pending += read.value;
-          const lines = pending.split(/\r?\n/);
-          pending = lines.pop() ?? '';
-          lines.forEach(take);
+async function* answerEvents(body, allowed, signal) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const reader = body.getReader();
+  const completion = new Completion(allowed);
+  let pending = '', leading = '', visible = false, done = false;
+  try {
+    readBody: while (!done) {
+      const read = await untilAbort(signal, () => reader.read());
+      done = read.done;
+      const lines = (pending + (done ? decoder.decode() + '\n' : decoder.decode(read.value, { stream: true }))).split(/\r?\n/);
+      pending = lines.pop();
+      for (const line of lines) {
+        if (line.startsWith('data:') && line.slice(5).trim() === '[DONE]') break readBody;
+        let content = completion.take(line);
+        if (!content) continue;
+        if (!visible) {
+          leading += content;
+          if (!leading.trim()) continue;
+          content = leading;
+          visible = true;
         }
-        take(pending);
-        const { message, error } = completion.result();
-        if (message) send('message', { message }); else send('error', { message: error });
-      } catch { send('error', { message: 'AI 暂时无法响应，请稍后重试。' }); }
-      finally { controller.close(); }
-    },
-  });
+        yield { event: 'delta', data: { content } };
+      }
+    }
+    const { message, error } = completion.result();
+    if (message?.content?.trim() || message?.tool_calls?.length) yield { event: 'message', data: { message } };
+    else yield { event: 'error', data: { message: error ?? 'AI 未返回有效回答，请重试。' } };
+  } finally {
+    if (!done) void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+async function untilAbort(signal, run) {
+  if (!signal) return run();
+  const error = () => new DOMException('The request was cancelled.', 'AbortError');
+  if (signal.aborted) throw error();
+  let abort;
+  const cancelled = new Promise((_, reject) => { abort = () => reject(error()); });
+  signal.addEventListener('abort', abort, { once: true });
+  try { return await Promise.race([cancelled, Promise.resolve().then(run)]); }
+  finally { signal.removeEventListener('abort', abort); }
+}
+
+function failureStage(stage, signal, error) {
+  return signal.aborted ? stage + '-timeout' : error instanceof SyntaxError ? stage + '-invalid-event' : stage + '-error';
+}
+
+function logModelFailure(model, stage, status) {
+  console.warn('platform-ai-provider', { model, stage, ...(status === undefined ? {} : { status }) });
+}
+
+async function writeAnswer(writable, first, events, model, caller, signal, cleanup) {
+  const writer = writable.getWriter();
+  const encoder = new TextEncoder();
+  const send = ({ event, data }) => untilAbort(caller, () => writer.write(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)));
+  try {
+    await send(first);
+    for await (const frame of events) {
+      if (frame.event === 'error') logModelFailure(model, 'incomplete-answer');
+      await send(frame);
+    }
+  } catch (error) {
+    if (!caller?.aborted) {
+      logModelFailure(model, failureStage('during-output', signal, error));
+      await send({ event: 'error', data: { message: interrupted } }).catch(() => {});
+    }
+  } finally {
+    cleanup();
+    await events.return();
+    if (caller?.aborted) await writer.abort().catch(() => {});
+    else await writer.close().catch(() => {});
+    writer.releaseLock();
+  }
 }

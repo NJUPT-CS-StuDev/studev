@@ -152,6 +152,79 @@ test('The free quota passes over a model that refuses or fails for the next in t
   await assert.rejects(service([429, 429, 429])(request(), '/api/platform/ai'), error => error.status === 429 && error.code === 'AI_QUOTA');
   asked.length = 0;
   await assert.rejects(service([429, 500, 404])(request(), '/api/platform/ai'), error => error.status === 502);
-  const unset = createAiService({ identity: { async authenticate() { return { user: { id: 'u' } }; } }, repo: {}, env: { MAKERS_MODELS_KEY: 'k' }, fetcher: () => { throw new Error('must not infer'); } });
+  const unset = createAiService({ identity: { async authenticate() { return { user: { id: 'u' } }; } }, repo: {}, env: {}, fetcher: () => assert.fail('must not infer') });
   await assert.rejects(unset(request(), '/api/platform/ai'), error => error.status === 503);
+  const one = createAiService({ identity: { async authenticate() { return { user: { id: 'u' } }; } }, repo: { async throttle() {} },
+    env: { NVIDIA_API_KEY: 'n' }, fetcher: async (url, init) => {
+      assert.equal(JSON.parse(init.body).model, POOL[1].model);
+      return sse(answer);
+    } });
+  assert.equal((await events(await one(request(), '/api/platform/ai'))).at(-1).event, 'message');
+});
+
+test('A bad 200 response does not win before the first useful output, and split UTF-8 reaches the client', async (t) => {
+  t.mock.method(globalThis, 'TextDecoderStream', () => assert.fail('not available at the edge'));
+  const diagnostics = t.mock.method(console, 'warn', () => {});
+  const encoder = new TextEncoder();
+  const payload = encoder.encode(frame({ delta: { content: '你好' }, finish_reason: 'stop' }) + 'data: [DONE]\n\n');
+  const split = payload.indexOf(encoder.encode('你')[0]) + 1;
+  assert.ok(split > 0);
+  const failure = [
+    () => sse(frame({ delta: { reasoning_content: 'no answer', content: '\n ' } })),
+    () => sse('data: not JSON\n\n'),
+    () => new Response(new ReadableStream({ start(controller) { controller.error(new Error('private provider error')); } })),
+  ];
+  for (const failBeforeAnswer of failure) {
+    let asked = 0, cancelled = false;
+    const handler = aiService(async () => {
+      if (++asked === 1) return failBeforeAnswer();
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(payload.subarray(0, split));
+          controller.enqueue(payload.subarray(split));
+        },
+        cancel() { cancelled = true; },
+      }));
+    });
+    const got = await events(await handler(freeRequest({}), '/api/platform/ai'));
+    assert.equal(asked, 2);
+    assert.deepEqual(got.map(item => item.event), ['delta', 'message']);
+    assert.equal(got[0].data.content, '你好');
+    assert.equal(got[1].data.message.content, '你好');
+    assert.ok(cancelled, '[DONE] completes the answer without waiting for the provider to close');
+  }
+  assert.deepEqual(diagnostics.mock.calls.map(call => call.arguments[1].stage), ['no-answer', 'before-output-invalid-event', 'before-output-error']);
+  assert.doesNotMatch(JSON.stringify(diagnostics.mock.calls.map(call => call.arguments)), /private provider error/);
+});
+
+test('A model that sends headers but stalls spends only its first-output deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let asked = 0, cancelled = false, started;
+  const entered = new Promise(resolve => { started = resolve; });
+  const handler = aiService(async () => {
+    if (++asked > 1) return sse(frame({ delta: { content: '备用' }, finish_reason: 'stop' }));
+    return new Response(new ReadableStream({ pull: started, cancel() { cancelled = true; } }));
+  });
+  const result = handler(freeRequest({}), '/api/platform/ai');
+  await entered;
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(15000);
+  assert.equal((await events(await result)).at(-1).data.message.content, '备用');
+  assert.equal(asked, 2);
+  assert.ok(cancelled);
+});
+
+test('Once visible output begins, a stream error keeps that answer and does not switch models', async () => {
+  let asked = 0, reading = 0;
+  const handler = aiService(async () => {
+    assert.equal(++asked, 1);
+    return new Response(new ReadableStream({ pull(controller) {
+      if (++reading === 1) controller.enqueue(new TextEncoder().encode(frame({ delta: { content: '半句' } })));
+      else controller.error(new Error('stream disconnected'));
+    } }, { highWaterMark: 0 }));
+  });
+  assert.deepEqual(await events(await handler(freeRequest({}), '/api/platform/ai')), [
+    { event: 'delta', data: { content: '半句' } },
+    { event: 'error', data: { message: 'AI 回答中断了，请重试。' } },
+  ]);
 });
