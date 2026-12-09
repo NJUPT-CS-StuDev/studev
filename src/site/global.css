@@ -27,12 +27,6 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-ra
 
 body { padding-bottom: calc(50px + env(safe-area-inset-bottom, 0px)); }
 .site-header { border-bottom: 1px solid var(--line); background: var(--paper); position: sticky; top: 0; z-index: 40; }
-.site-navigation-progress { position: fixed; z-index: 51; inset: 0 0 auto; height: 3px; overflow: hidden; color: transparent; pointer-events: none; }
-.site-navigation-progress:not(:empty)::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 36%; background: var(--brand); animation: site-navigation-progress 1.05s ease-in-out infinite alternate; }
-@keyframes site-navigation-progress { to { transform: translateX(178%); } }
-@media (prefers-reduced-motion: reduce) {
-  .site-navigation-progress:not(:empty)::before { animation: none; }
-}
 .header-inner { height: 56px; padding: 0 24px; display: flex; align-items: center; gap: 28px; }
 .wordmark { font-size: 17px; font-weight: 700; letter-spacing: -.03em; color: var(--ink); margin-right: 12px; }
 .site-nav { display: flex; align-items: center; gap: clamp(12px, 2vw, 28px); flex: 1; }
