@@ -113,14 +113,19 @@ it.each(['maker failure', 'old asset drift', 'bad pack status', 'compressed pack
         if (scenario === 'maker failure') expect(requests.every(row => !row.live)).toBe(true);
     });
 
-it('reads an accepted deployment back until the edge serves it, without deploying again', async () => {
-    const { options, deploy, change } = await work();
+it('waits for the new pointer before scanning the preserved tree once', async () => {
+    const { options, deploy, change, requests, legacy } = await work();
     let stale = 2;
     change((path, _, live) => live && path === '/campus-pointer-v5.json' && stale-- > 0 ? { value: '{}' } : undefined);
     const result = await publishFullV5({ ...options, visibleWithinMs: 5_000 });
     expect(result.deploymentId).toBe('mock-only');
     expect(deploy).toHaveBeenCalledTimes(1);
-    expect(stale).toBeLessThan(0);
+    const live = requests.filter(row => row.live).map(row => row.path);
+    const pointer = '/campus-pointer-v5.json';
+    const preserved = legacy.files.map(row => row.path);
+    expect(live.filter(path => path === pointer)).toHaveLength(3);
+    expect(live.slice(0, live.lastIndexOf(pointer)).some(path => preserved.includes(path))).toBe(false);
+    expect(live.filter(path => preserved.includes(path)).sort()).toEqual(preserved.sort());
 }, 20_000);
 
 it('refuses any unverified reuse when this run’s captured 4.5 locators are out of date', async () => {
