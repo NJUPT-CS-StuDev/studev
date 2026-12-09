@@ -30,7 +30,10 @@ export async function verifyV5Published(entry: string, publicRoot: string, snaps
     const pointer: unknown = await pointerResponse!.json();
     const encoded = JSON.parse(JSON.stringify(campusPointer(snapshot)));
     if (!validV5Release(actual) || !isDeepStrictEqual(JSON.parse(JSON.stringify(campusPointer(actual))), encoded)
-        || !isDeepStrictEqual(pointer, encoded)) throw new Error('the v5 release and pointer do not name the staged component set');
+        || !isDeepStrictEqual(pointer, encoded)) {
+        const version = (value: unknown) => validV5Release(value) ? value.version : 'invalid';
+        throw new Error(`expected v5 snapshot ${snapshot.version}; served release ${version(actual)} and pointer ${version(pointer)}`);
+    }
     const wanted = v5Inventory(snapshot).sort();
     if (!isDeepStrictEqual(v5Inventory(actual).sort(), wanted)
         || !isDeepStrictEqual([...actual.core!].sort(), [...snapshot.core!].sort()) || actual.bytes !== snapshot.bytes) {
@@ -133,12 +136,9 @@ export async function publishFullV5(options: FullPublication) {
         let deploymentId: string | undefined;
         try {
             deploymentId = await options.deploy(site, target);
-            // A deployment becomes visible at the edge some time after it is accepted. Read it back until it converges
-            // within a bound; never redeploy or roll back.
-            await converged(async () => {
-                const verified = await Promise.allSettled([verifyV5Published(entry, site, snapshot), verifyPublishedFrozen45(frozen.manifest)]);
-                for (const check of verified) if (check.status === 'rejected') throw check.reason;
-            }, options.visibleWithinMs);
+            // Wait for the new snapshot at the public URLs before spending minutes reading the unchanged 4.5 tree.
+            await converged(() => verifyV5Published(entry, site, snapshot), options.visibleWithinMs);
+            await verifyPublishedFrozen45(frozen.manifest);
         } catch (error) {
             throw new Error(`production publication could not be verified; check the existing project before any further action: ${(error as Error).message}`, { cause: error });
         }
