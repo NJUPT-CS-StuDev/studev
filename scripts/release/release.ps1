@@ -83,7 +83,12 @@ $hasDraft = $LASTEXITCODE -eq 0
 if (!$DryRun -and $hasDraft -and -not ($existingRelease | ConvertFrom-Json).isDraft) { throw "$tag is already published; increment the Android version before releasing" }
 if (!$DryRun -and !$hasDraft -and ($existingRelease | Out-String) -notmatch 'release not found') { throw "Could not check whether $tag is already published" }
 Push-Location $repo
-try { & npm run data:pull; if ($LASTEXITCODE -ne 0) { throw 'reading the published campus snapshot failed' } } finally { Pop-Location }
+try {
+    & npm run data:pull
+    if ($LASTEXITCODE -ne 0) { throw 'reading the published campus snapshot failed' }
+    & npm run golden
+    if ($LASTEXITCODE -ne 0) { throw 'generating parity vectors for the published campus snapshot failed' }
+} finally { Pop-Location }
 $android = Join-Path $repo 'android'
 $gradle = Join-Path $android 'gradlew.bat'
 $privateModule = 'D:\personal-config\secrets\secrets.psm1'
