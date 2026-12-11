@@ -52,3 +52,35 @@ conditions, not private panoramic pixels or a guessed scene. Mark the hero
 pending when the area or evidence is incomplete. Never include a gallery/hero
 in the blind review packet by default, count it toward 16/20, or use it to
 replace or hide an unsuccessful fixed view.
+
+## Signed three-view rehearsal
+
+Use clean pinned njupt-map archives for the renderer and bindings. On the reviewer’s
+own authorized machine use the pinned private njupt-panorama source's tools/faces.py
+for the requested scenes. Run pilot.py with --repo (bindings mirror), --revision
+(immutable camera-roster commit), --producer (P14 renderer commit), --source
+(the stitched PNG cubes) and --work (private directory outside checkouts). It
+regenerates the reviewed JPEGs from the exact PNG pixels, verifies face and control
+hashes, and uses the producer's crop unchanged. Add --pack, --pack-sha256,
+--www and --chrome for a serial calibration capture. Pin archives and browser
+beforehand; the raw capture directory is **never** a handoff folder. Run with
+the producer archive and its locked dependencies on PYTHONPATH. Use ordinary
+Python (not -O). Captures from the calibration overlay are not authored atmosphere.
+
+For each authorized reviewer use their own private --out directory. packet.py
+recognition takes --frames, --repo, --revision, --reviewer, --before and --after
+(pack digests). Give the reviewer only the recognition directory: opaque game
+PNGs and the unmarked catalog. Return a JSON map
+`{"answers":{"opaqueId":{"imageSHA256":"…","choice":"001 or unknown","whatISaw":"…"}}}`
+and freeze it before revealing anything else. packet.py comparison takes the same
+--frames, --repo, --revision, --reviewer, --out plus --response. Give the
+reviewer only its comparison directory. For each new opaque ID, reconstruct the
+reference locally with pilot.py --scene and verify its digest against
+local-reference.json; don't transmit the photo, the sheet, or any raw pixel
+derivatives. Compare the two game PNGs against that local photo and record two
+distinct choices (left/right; disclose an indistinguishable result rather than
+inventing a preference), visible reasons, and the three most concrete criticisms
+of the set. Keep the answer hashes and verified Dot owner, not worker IDs. Compile
+the separate recognition/likeness/appeal findings only after responses are frozen.
+If absent, disclose the hole and invite a verified reviewer later; no extra launch
+ritual. A hero view does not go into any reviewer folder.
