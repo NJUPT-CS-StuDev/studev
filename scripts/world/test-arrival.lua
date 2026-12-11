@@ -7,7 +7,7 @@ local function scene(link, single, creative)
     s.privs={fly={give_to_singleplayer=false,give_to_admin=false,description="fly"},fast={give_to_singleplayer=false,give_to_admin=false},noclip={give_to_singleplayer=false}}
     table.copy=function(v)local t={};for k,x in pairs(v) do t[k]=x end;return t end
     local ground, avatar = {walkable=true,liquidtype="none",drawtype="normal"}, {x=101,y=8,z=4}
-    s.sky={type="regular",clouds=true,sky_color={dawn_sky="dawn",night_sky="night",fog_sun_tint="sun"},fog={fog_distance=-1}}
+    s.sky={type="regular",clouds=true,sky_color={dawn_sky="dawn",night_sky="night",fog_tint_type="default",fog_sun_tint="sun",fog_moon_tint="moon"},fog={fog_distance=-1}}
     local player = {
         get_sky=function(_,as_table)assert(as_table);return s.sky end,
         set_sky=function(_,v)s.sent_sky=v end,set_clouds=function(_,v)s.sent_clouds=v end,
@@ -84,12 +84,19 @@ test("creative traversal affects only local fly and fast, not admin or noclip",f
     assert(not scene("",false,true).privs.fly.give_to_singleplayer)
     assert(not scene("",true,false).privs.fast.give_to_singleplayer)
 end)
-test("daylight does not replace sunset, fog, or the client sky type",function()
+test("regular sky keeps the sunset, night, fog range and cloud visibility",function()
     local s=scene("");s.join()
     local c=s.sent_sky.sky_color
-    assert(c.day_sky=="#a8c5d6" and c.day_horizon=="#d5ddde" and c.dawn_sky=="dawn" and c.night_sky=="night" and c.fog_sun_tint=="sun")
+    assert(c.day_sky=="#a8c5d6" and c.day_horizon=="#d5ddde" and c.dawn_sky=="dawn" and c.night_sky=="night")
+    assert(c.fog_tint_type=="custom" and c.fog_sun_tint=="#ffc795" and c.fog_moon_tint=="#9aafc6")
     assert(s.sent_sky.fog.fog_distance==-1 and s.sent_clouds.density<0.4 and s.sent_clouds.thickness<16)
     local b=scene("");b.sky.type="skybox";b.join();assert(not b.sent_sky and not b.sent_clouds)
     local a=scene("");a.sky.clouds=false;a.join();assert(a.sent_sky and not a.sent_clouds)
+end)
+test("authored directional tints and fog overrides win",function()
+    local s=scene("");s.sky.sky_color.fog_tint_type="custom";s.sky.fog.fog_start=0.72;s.join()
+    local c=s.sent_sky.sky_color
+    assert(c.fog_tint_type=="custom" and c.fog_sun_tint=="sun" and c.fog_moon_tint=="moon")
+    assert(s.sent_sky.fog.fog_start==0.72)
 end)
 print(cases .. " bridge tests passed")

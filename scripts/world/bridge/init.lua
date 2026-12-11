@@ -7,7 +7,6 @@ if core.is_singleplayer() and core.is_creative_enabled("") then
     end
 end
 
--- Verify authored arrival against the live save; never invent a fallback.
 local configured = core.settings:get("studev_arrival") or ""
 local destination = configured ~= "" and core.parse_json(configured) or nil
 local function voxel(n) return type(n) == "number" and math.abs(n) <= 30900 and n % 1 == 0 end
@@ -27,7 +26,7 @@ local function emit(player, phase)
     }))
 end
 
--- Arrival is two nodes above ground; gravity settles the player.
+-- Arrival is two nodes above ground.
 local function check(x, y, z)
     for dy = -2, 2 do
         local node = core.get_node_or_nil({x=x, y=y+dy, z=z})
@@ -45,7 +44,11 @@ end
 core.register_on_joinplayer(function(player)
     local sky = player:get_sky(true)
     if sky.type == "regular" then
-        sky.sky_color.day_sky, sky.sky_color.day_horizon = "#a8c5d6", "#d5ddde"
+        local c = sky.sky_color
+        c.day_sky, c.day_horizon = "#a8c5d6", "#d5ddde"
+        if c.fog_tint_type == "default" then
+            c.fog_tint_type, c.fog_sun_tint, c.fog_moon_tint = "custom", "#ffc795", "#9aafc6"
+        end
         player:set_sky(sky)
         if sky.clouds then player:set_clouds({density=0.26, thickness=3}) end
     end
@@ -59,7 +62,7 @@ core.register_on_joinplayer(function(player)
         if not online then return end
         if reason then
             core.log("action", "[studev-world] arrival-refused:" .. reason)
-            emit(online, "join") -- saved or ordinary starting position; never a fallback teleport
+            emit(online, "join")
         elseif destination then
             online:set_pos(vector.new(destination[1], destination[2], destination[3]))
             emit(online, "teleport")
@@ -72,7 +75,6 @@ core.register_on_joinplayer(function(player)
         local x, y, z = destination[1], destination[2], destination[3]
         local status = check(x, y, z)
         if status ~= "arrival-unloaded" then return finish(status) end
-        -- Emerge only this column, then repeat the live check.
         core.after(12, function() finish("arrival-unloaded") end)
         local failed = false
         core.emerge_area({x=x,y=y-2,z=z}, {x=x,y=y+2,z=z}, function(_, action, remaining)
