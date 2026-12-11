@@ -139,6 +139,15 @@ def safe_world(pack):
         if values(WORLD / "map_meta.txt", "mg_name") != ["singlenode"]:
             fail("NJUPT requires the authored singlenode world")
 
+        # Direct --go skips the menu that copies these two world preferences into
+        # global settings. Preserve only canonical producer booleans, never arbitrary config.
+        mode = {}
+        for key in ("creative_mode", "enable_damage"):
+            values_here = values(WORLD / "world.mt", key)
+            if values_here not in (["true"], ["false"]): fail(f"world.mt requires one explicit boolean for {key}")
+            mode[key] = values_here == ["true"]
+        return mode
+
 def stage(args):
     rev = args.rev.read_text().strip()
     if not REV.fullmatch(rev): fail("world.rev must contain one full lower-case commit SHA")
