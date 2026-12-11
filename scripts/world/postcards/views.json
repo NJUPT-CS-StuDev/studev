@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "target": 16,
+  "views": [
+    ["xl_gro_nmwai", "南门外看门楼"],
+    ["xl_gro_nm", "文苑路口"],
+    ["xl_gro_qizi", "南门广场旗杆"],
+    ["xl_gro_xzl", "行政楼"],
+    ["xl_gro_flower", "行政楼旁樱花"],
+    ["xl_gro_ylhj_day", "圆楼湖景"],
+    ["xl_gro_jiao1", "教1前玉兰"],
+    ["xl_gro_jiao1a", "教1门口"],
+    ["xl_gro_huayuan2", "教学区垂柳湖景"],
+    ["xl_gro_changting", "长亭"],
+    ["xl_gro_tusuguan", "彩虹台阶"],
+    ["xl_gro_tushuguanlukou", "图书馆路口"],
+    ["xl_gro__tushuguanxi", "图书馆大草坪"],
+    ["xl_gro_we_love_njupt", "WE LOVE NJUPT"],
+    ["xl_gro_n1st", "南一食堂"],
+    ["xl_gro_nan2crossroad_day", "南二食堂路口"],
+    ["xl_gro_huayuan", "宿舍区花园"],
+    ["xl_gro_xklhy", "学科楼长廊"],
+    ["xl_gro_ztyc", "主体育场"],
+    ["xl_air_dssd", "鼎山山顶"]
+  ]
+}
