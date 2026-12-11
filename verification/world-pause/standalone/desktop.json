@@ -1,0 +1,60 @@
+{
+  "errors": [],
+  "actions": [
+    "start desktop",
+    "pause final",
+    "shot final-settled"
+  ],
+  "geometry": {
+    "box": {
+      "x": 0,
+      "y": 57,
+      "width": 1090,
+      "height": 643
+    },
+    "b": null,
+    "events": [
+      {
+        "type": "first-frame",
+        "t": 14694.880000002682
+      },
+      {
+        "type": "world-frame",
+        "t": 21337.525000002235
+      },
+      {
+        "type": "invalid-place",
+        "reason": "arrival-unloaded",
+        "t": 33265.085000000894
+      },
+      {
+        "type": "position",
+        "position": [
+          49,
+          -16.5,
+          -811
+        ],
+        "phase": "join",
+        "t": 33331.26999999955
+      },
+      {
+        "type": "player-ready",
+        "t": 33340.025000002235
+      }
+    ]
+  },
+  "engine": "46648785a0ba698004c0a1ef1a919a2a6c3902b7",
+  "engineManifestSha256": "2cfcbea1075a5e21384a5cc8fc796cc048b67e2e163bb9661ea03819be6c1ab6",
+  "worldRelease": "world-v1.0.1",
+  "worldPackSha256": "4ea484a1322d896782e591d0559fa895a08ada839204aaf174d079c8d72a6a3d",
+  "bridgePackSha256": "e4e84df972a6f09f8c4d4d013d8f4e73ffe4fab655eee939958cd2069aaaf1ea",
+  "siteViewport": "b6559e41809dc2bf7c17d3ce7585d683aa9831ed",
+  "rowsCSSAtX544": [
+    275,
+    335,
+    393,
+    452,
+    511
+  ],
+  "scope": "Five native pause actions on desktop Escape. No successful parking arrival in this run."
+}
