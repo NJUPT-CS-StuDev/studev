@@ -98,3 +98,7 @@ if observe then
         end
     end)
 end
+
+if core.is_singleplayer and core.is_singleplayer() then
+    dofile(core.get_modpath("studev_bridge") .. "/gate.lua")(check, emit)
+end
