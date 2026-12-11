@@ -1,0 +1,17 @@
+---
+import strings from '../../design/strings.json';
+
+interface Props { mode: 'game' | 'map' }
+const { mode } = Astro.props;
+const { world } = strings;
+---
+<nav class="world-modes" aria-label={world.modeLabel}>
+  <a href="/world/" aria-current={mode === 'game' ? 'page' : undefined} data-astro-reload data-astro-prefetch="false">{world.game}</a>
+  <a href="/map/" aria-current={mode === 'map' ? 'page' : undefined} data-astro-reload={mode === 'game' ? true : undefined}>{world.map}</a>
+</nav>
+<style>
+  .world-modes { display:flex; flex:none; align-items:center; justify-content:center; gap:4px; padding:4px 12px; border-bottom:1px solid var(--line); background:var(--paper); }
+  a { display:inline-grid; place-items:center; min-width:68px; min-height:36px; padding:0 12px; border-radius:var(--radius-pill); color:var(--muted); font-size:14px; }
+  a:hover, a[aria-current="page"] { background:var(--surface-sunken); color:var(--ink); }
+  a[aria-current="page"] { font-weight:600; }
+</style>

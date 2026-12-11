@@ -13,6 +13,8 @@ import { useUrl } from '@/world/useUrl';
 import { Back, Chevron, Magnifier, Sheet, WeekGlyph, CampusHeader } from '@/world/ui';
 import { campusConfig } from '../../../campus.config';
 import { RoomsBrowse } from './RoomsBrowse';
+import { gamePlaceHref } from './game-link';
+import strings from '../../../design/strings.json';
 import '../campus.css';
 
 const PAGE_SIZE = 10;
@@ -56,6 +58,11 @@ function Result({ result, roomState, onCourse }: { result: SearchResult; roomSta
             </span>
             <Chevron />
         </>;
+        const game = gamePlaceHref(result);
+        if (game) return <div className="hit-with-game">
+            <a className="hit entity" href={result.url}>{body}</a>
+            <a className="game-action" href={game} data-astro-reload data-astro-prefetch="false">{strings.world.goInGame}</a>
+        </div>;
         return result.source === 'courses'
             ? <button className="hit entity" onClick={() => onCourse(result.title)}>{body}</button>
             : <a className="hit entity" href={result.url}>{body}</a>;
