@@ -15,6 +15,11 @@ describe('world host contract', () => {
     expect(resolvePlace(index,'南门')).toBeNull(); expect(resolvePlace(index,'toString')).toBeNull();
     expect(()=>resolvePlace(index,'坏点')).toThrow();
   });
+  it('distinguishes native startup from a submitted game scene', () => {
+    expect(parseState({type:'first-frame'})).toEqual({type:'first-frame'});
+    expect(parseState({type:'world-frame'})).toEqual({type:'world-frame'});
+    expect(parseState({type:'player-ready'})).toEqual({type:'player-ready'});
+  });
   it('does not relay arbitrary terminal or iframe commands into the UI', () => {
     expect(parseState({type:'position',phase:'move',position:[1,2,3]})).toEqual({type:'position',phase:'move',position:[1,2,3]});
     expect(parseState({type:'position',phase:'move',position:[1,-1e9,3]})).toBeNull();

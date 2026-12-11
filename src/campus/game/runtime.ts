@@ -12,6 +12,7 @@ declare const LuantiLauncher: new (options: {embedded: true}) => {
   launch(args: EngineArgs): void;
   onprogress: (task: string, fraction: number) => void;
   onfirstframe: () => void;
+  onworldframe: () => void;
   onerror: () => void;
   onexit: (code: number) => void;
   onterminaldata: (text: string) => void;
@@ -70,7 +71,8 @@ async function start(at: unknown, nickname: unknown) {
       report({ type: 'player-ready' });
     }
   };
-  launcher.onfirstframe = () => { drew = true; report({ type: 'first-frame' }); checkReady(); };
+  launcher.onfirstframe = () => report({ type: 'first-frame' });
+  launcher.onworldframe = () => { drew = true; report({ type: 'world-frame' }); checkReady(); };
   launcher.onerror = () => report({ type: 'error', reason: 'unavailable' });
   launcher.onexit = () => report({ type: 'error', reason: 'unavailable' });
   // On localhost only, replay tests observe the Lua player's get_pos() through real native
