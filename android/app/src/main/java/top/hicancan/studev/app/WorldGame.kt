@@ -30,6 +30,31 @@ private const val capabilityProbe = """(() => [
     typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function'
 ])()"""
 
+// Old full-screen browser builds omit a mobile viewport. Their canvas can expand the
+// layout viewport to a desktop width: input and pixels then cover different surfaces.
+// Do not override responsive builds, including the website's own /world/ when it sets a viewport.
+private const val mobileViewportFallback = """(() => {
+    if (!document.head || document.querySelector('meta[name="viewport" i]')) return;
+    const meta = document.createElement('meta');
+    meta.name = 'viewport'; meta.content = 'width=device-width, initial-scale=1'; document.head.append(meta);
+    const viewport = window.visualViewport; if (!viewport) return;
+    const style = document.createElement('style'); document.head.append(style);
+    const fit = () => {
+        if ([...document.querySelectorAll('meta[name="viewport" i]')].some(x => x !== meta)) {
+            viewport.removeEventListener('resize', fit); meta.remove(); style.remove(); return;
+        }
+        const h = viewport.height;
+        if (h > 0) {
+            const next = 'html{overflow:clip}html,body{height:' + h + 'px!important}';
+            if (style.textContent !== next) {
+                style.textContent = next;
+                requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+            }
+        }
+    };
+    viewport.addEventListener('resize', fit); fit();
+})()"""
+
 private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = null) {
     // Only cancel the deactivation event after all game execution (including workers) has stopped.
     // A plain notification listener is not an acknowledgement and cannot retain a hidden game.
@@ -95,6 +120,7 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                             view.evaluateJavascript(capabilityProbe) { flags ->
                                 if (browser === view && current == epoch && view.url == url) {
                                     page = if (flags == "[true,true,true]") WorldPage.Ready else WorldPage.Unavailable
+                                    if (page == WorldPage.Ready) view.evaluateJavascript(mobileViewportFallback, null)
                                     if (BuildConfig.DEBUG) android.util.Log.i("WorldGame", "capabilities=$flags")
                                 }
                             }
