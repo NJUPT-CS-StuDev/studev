@@ -23,8 +23,14 @@
 | 配置 | 类型与用途 |
 | --- | --- |
 | `STUDEV_STATE_EXPORT_TOKEN` | 机器应用凭据，仅 `state:export`；服务端逐页校验。无恢复、迁移、成员数据写入、域名、DNS、部署或环境变量权限。 |
-| `STUDEV_SNAPSHOT_R2_ACCESS_KEY_ID`、`STUDEV_SNAPSHOT_R2_SECRET_ACCESS_KEY` | R2 对象凭据，只能访问快照专用桶。列/读/写用于存档及校验；删除仅用于保留策略。若镜像另设桶，单设镜像桶凭据，切勿用账号级管理密钥。 |
-| 附件来源只读凭据（仅在需要时） | 优先用应用服务签出的短期、逐对象只读 URL。现有来源不能签发时才配置只读凭据，例如 `STUDEV_MIRROR_SOURCE_ACCESS_KEY_ID` / `STUDEV_MIRROR_SOURCE_SECRET_ACCESS_KEY`；无源端增删改、无切主能力。不把长期签名 URL 写入日志。 |
+| `STUDEV_R2_ACCESS_KEY_ID`、`STUDEV_R2_SECRET_ACCESS_KEY` | R2 对象凭据，只能访问快照专用桶。列/读/写用于存档及校验；删除仅用于保留策略。若镜像另设桶，单设镜像桶凭据，切勿用账号级管理密钥。 |
+| 附件来源只读凭据（仅在需要时） | 优先用应用服务签出的短期、逐对象只读 URL。现有来源不能签发时才配置只读凭据，例如 `STUDEV_SOURCE_S3_ACCESS_KEY_ID` / `STUDEV_SOURCE_S3_SECRET_ACCESS_KEY`；无源端增删改、无切主能力。不把长期签名 URL 写入日志。 |
 | age 收件人公钥、R2 endpoint、桶名、保留数 | 普通配置，不属于秘密。解密身份只留站长本地；CI 不保管 age 私钥。定时作业先完成副本校验再裁剪；不调用 restore/move。 |
 
 站长或有明确基础设施授权的独立 CI 才能用对应云凭据；定时快照 CI **没有**部署、改 DNS/证书或迁移主存储的凭据。组织管理员、成员的应用授权不能兑换成云授权。机器恢复须另行取得站长授权和本地解密能力。以上只提议如何配置，不创建 secret、不触碰线上。
+
+### 每日作业启用门禁
+
+- 平台 Node 函数配置机器令牌的 SHA-256 摘要 `PLATFORM_STATE_EXPORT_TOKEN_SHA256`；GitHub 环境只持有原始 `STUDEV_STATE_EXPORT_TOKEN`。该凭据只授予 `state:export`，不使用站长身份或 EdgeOne 控制面令牌。
+- 快照桶使用 `STUDEV_R2_ACCESS_KEY_ID`、`STUDEV_R2_SECRET_ACCESS_KEY`；镜像另用目标桶的 `STUDEV_MIRROR_R2_ACCESS_KEY_ID`、`STUDEV_MIRROR_R2_SECRET_ACCESS_KEY`，以及来源桶只读 `STUDEV_SOURCE_S3_ACCESS_KEY_ID`、`STUDEV_SOURCE_S3_SECRET_ACCESS_KEY`。快照保留策略只删除快照对象；镜像不删除源端或目标附件。
+- 平台 URL、age 公钥、保留数、对象存储端点/桶/区域用 Actions 变量。保护默认 `main` 并限制 `platform-state` 环境；预发布还原及镜像验收后才设 `STUDEV_STATE_JOBS_ENABLED=true`。不要向 Actions 提供 age 私钥。
