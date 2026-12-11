@@ -41,11 +41,12 @@ async function start(at: unknown, nickname: unknown) {
   }
   const release = parseRelease(await json('/world/release.json', 'no-cache'));
   const asset = (hash: string, file: string) => `/world/assets/${hash}/${file}`;
-  const [pos] = await Promise.all([
-    typeof at === 'string' ? json(asset(release.places, 'places.json')).then(idx => resolvePlace(idx, at)) : null,
+  const [arrival] = await Promise.all([
+    typeof at === 'string' ? json(asset(release.places, 'places.json')).then(idx => resolvePlace(idx, at, release.world)) : null,
     loadScript(asset(release.engine, 'launcher.js')),
   ]);
-  if (typeof at === 'string' && !pos) report({ type: 'invalid-place' });
+  if (arrival && 'reason' in arrival) report({ type: 'invalid-place', reason: arrival.reason });
+  const pos = arrival && 'position' in arrival ? arrival.position : null;
   const diagnostics = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
   const launcher = new LuantiLauncher({ embedded: true });
   launcher.setStorage('volume'); // no silent fallback; opening two writers is not safe
@@ -85,6 +86,11 @@ async function start(at: unknown, nickname: unknown) {
       for (const line of lines) {
         if (line.trimEnd().endsWith('[studev-world] player-ready')) {
           joined = true; checkReady(); continue;
+        }
+        const refusal = /\[studev-world\] arrival-refused:(blocked-arrival|arrival-unloaded)\s*$/.exec(line);
+        if (refusal) {
+          report({ type: 'invalid-place', reason: refusal[1] === 'arrival-unloaded' ? 'arrival-unloaded' : 'blocked-arrival' });
+          continue;
         }
         if (!diagnostics) continue;
         const at = line.indexOf('[studev-position] ');

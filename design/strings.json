@@ -12,7 +12,14 @@
     "loading": "正在加载世界…",
     "unavailable": "世界暂时无法加载。",
     "unsupported": "当前浏览器不支持运行游戏，可以切换到地图。",
-    "invalidPlace": "未找到该地点，已从默认位置进入。",
+    "arrival": {
+      "unknown-id": "未找到这个地点，没有传送。",
+      "outside-grid": "这个地点在当前方块世界之外，没有传送。",
+      "reference-only": "这个地点仅作地图标注，不能传送。",
+      "unsafe-support": "这个地点没有可验证的落脚处，没有传送。",
+      "blocked-arrival": "存档中的落脚处无法安全站立，没有传送。",
+      "arrival-unloaded": "未能载入目的地，没有传送。"
+    },
     "retry": "重试",
     "saving": "正在保存…"
   }
