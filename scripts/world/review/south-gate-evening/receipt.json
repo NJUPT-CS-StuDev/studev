@@ -1,0 +1,1739 @@
+{
+  "scope": "Official world v1.0.2. Game-only renderer trial, not a release, a hardware FPS score, or photo proof of surveyed heights.",
+  "world": {
+    "version": "world-v1.0.2",
+    "source": "803ac60",
+    "packed_bytes": 2760047,
+    "sha256": "daf3c5494477fbb2194d32a276a5da5a85150b1b66d49c94c4603249374b703e",
+    "creative_mode": true,
+    "enable_damage": false,
+    "places_source_sha256": "6f5703208fd08196ff1565e35cbd28a1347ecc4d64d6aea543fa7e048fed4749"
+  },
+  "release_camera_runtime_engine": "13ce90c9d49ac0f22db1678813a46c054a7bd7fd",
+  "built_host_gate_engine": "dfb0b21d11a6fc6f188ba476495ece0f00978352",
+  "baseline_product": "7c595e357725e2fbc8da0cf617e9dcb3feddaeb4",
+  "candidate_product": "1beb251efdced8cd3c7e6cdd0dd11f2ce59edcb4",
+  "product_stage": {
+    "schema": 1,
+    "engine": "13ce90c9d49ac0f22db1678813a46c054a7bd7fd",
+    "world": "daf3c5494477fbb2194d32a276a5da5a85150b1b66d49c94c4603249374b703e",
+    "places": "5f46cb717c4495b37b13f550e8942e9af8474ca94161f98b7d65cd18955699e2",
+    "bridge": "96af14dba26de138d6f03e8be6647ebec135b8a73ba2f9eddde4d884bca22dfb"
+  },
+  "bridge_bytes": {
+    "baseline": 2547,
+    "candidate": 2490
+  },
+  "changed_host_js_bytes": 29,
+  "play": {
+    "method": "new world; ordinary camera focus turned slightly up; real W walk, fast + W/aux1, K then Space; no teleport or movement from the camera probe",
+    "points": {
+      "start": {
+        "xyz": [
+          49,
+          -16.5,
+          -811
+        ],
+        "support": "campus:asphalt",
+        "body": "air"
+      },
+      "walk": {
+        "xyz": [
+          43.099998474121094,
+          -16.5,
+          -809.614990234375
+        ],
+        "support": "default:dirt_with_grass",
+        "body": "air"
+      },
+      "run": {
+        "xyz": [
+          19.8439998626709,
+          -16.5,
+          -804.1600341796875
+        ],
+        "support": "default:dirt_with_grass",
+        "body": "air"
+      },
+      "fly": {
+        "xyz": [
+          19.8439998626709,
+          4.370999813079834,
+          -804.1600341796875
+        ],
+        "support": "air",
+        "body": "air"
+      }
+    },
+    "body_types": [
+      "air"
+    ],
+    "horiz_walk": 6.060385305923217,
+    "horiz_fast": 23.887193576775513,
+    "net_ascent": 20.870999813079834
+  },
+  "views": {
+    "registered_day": {
+      "scene": "xl_gro_nmwai",
+      "eye_xyz": [
+        57.72738,
+        -15.46136,
+        -828.97118
+      ],
+      "ath": -178,
+      "atv": -3,
+      "heading_grid_deg": 176.74158,
+      "cube_to_grid_rdf": [
+        [
+          -0.99838,
+          -0.00245,
+          0.05676
+        ],
+        [
+          0.00049,
+          0.99866,
+          0.05177
+        ],
+        [
+          -0.05681,
+          0.05171,
+          -0.99704
+        ]
+      ],
+      "yaw_luanti_rad": 0.021844420474473818,
+      "pitch_luanti_rad": -0.10413905479077337,
+      "width": 480,
+      "height": 270,
+      "vfov_deg": 22,
+      "fov_setting": 22.0
+    },
+    "native_readbacks": {
+      "da": {
+        "pos": {
+          "x": 57.72700119018555,
+          "y": -16.930999755859375,
+          "z": -828.9710083007812
+        },
+        "eye": 1.4700000286102295,
+        "fov": 22,
+        "ground": "default:dirt_with_grass",
+        "fluid": "air",
+        "yaw": 0.021816615015268326,
+        "pitch": -0.10402162373065948,
+        "time": 0.4699999988079071,
+        "window": {
+          "x": 480,
+          "y": 270
+        },
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": -1
+        },
+        "fog_setting": "0.4",
+        "view_range": "200",
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 204,
+            "g": 153,
+            "r": 128
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 29,
+            "g": 125,
+            "r": 244
+          },
+          "fog_tint_type": "default",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        }
+      },
+      "db": {
+        "pos": {
+          "x": 57.727378845214844,
+          "y": -16.931360244750977,
+          "z": -828.97119140625
+        },
+        "eye": 1.4700000286102295,
+        "fov": 22,
+        "ground": "default:dirt_with_grass",
+        "fluid": "air",
+        "yaw": 0.021844418719410896,
+        "pitch": -0.104139044880867,
+        "time": 0.4699999988079071,
+        "window": {
+          "x": 480,
+          "y": 270
+        },
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": -1
+        },
+        "fog_setting": "0.4",
+        "view_range": "200",
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        }
+      },
+      "dc": {
+        "pos": {
+          "x": 57.727378845214844,
+          "y": -16.931360244750977,
+          "z": -828.97119140625
+        },
+        "eye": 1.4700000286102295,
+        "fov": 22,
+        "ground": "default:dirt_with_grass",
+        "fluid": "air",
+        "yaw": 0.021844418719410896,
+        "pitch": -0.104139044880867,
+        "time": 0.4699999988079071,
+        "window": {
+          "x": 480,
+          "y": 270
+        },
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": 0.6000000238418579
+        },
+        "fog_setting": "0.4",
+        "view_range": "200",
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        }
+      },
+      "sa": {
+        "pos": {
+          "x": 69.72737884521484,
+          "y": -15.931360244750977,
+          "z": -832.97119140625
+        },
+        "eye": 1.4700000286102295,
+        "fov": 35,
+        "ground": "air",
+        "fluid": "air",
+        "yaw": 1.8499999046325684,
+        "pitch": -0.03500000014901161,
+        "time": 0.7649999856948853,
+        "window": {
+          "x": 960,
+          "y": 540
+        },
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": -1
+        },
+        "fog_setting": "0.4",
+        "view_range": "200",
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 204,
+            "g": 153,
+            "r": 128
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 29,
+            "g": 125,
+            "r": 244
+          },
+          "fog_tint_type": "default",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        }
+      },
+      "ea": {
+        "pos": {
+          "x": 69.72700500488281,
+          "y": -15.930999755859375,
+          "z": -832.9710083007812
+        },
+        "eye": 1.4700000286102295,
+        "fov": 35,
+        "ground": "air",
+        "fluid": "air",
+        "yaw": 0.2998475730419159,
+        "pitch": -0.03490658476948738,
+        "time": 0.7649999856948853,
+        "window": {
+          "x": 960,
+          "y": 540
+        },
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": -1
+        },
+        "fog_setting": "0.4",
+        "view_range": "200",
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 204,
+            "g": 153,
+            "r": 128
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 29,
+            "g": 125,
+            "r": 244
+          },
+          "fog_tint_type": "default",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        }
+      },
+      "eb": {
+        "pos": {
+          "x": 69.72737884521484,
+          "y": -15.931360244750977,
+          "z": -832.97119140625
+        },
+        "eye": 1.4700000286102295,
+        "fov": 35,
+        "ground": "air",
+        "fluid": "air",
+        "yaw": 0.30000001192092896,
+        "pitch": -0.03500000014901161,
+        "time": 0.7649999856948853,
+        "window": {
+          "x": 960,
+          "y": 540
+        },
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": -1
+        },
+        "fog_setting": "0.4",
+        "view_range": "200",
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        }
+      },
+      "ec": {
+        "pos": {
+          "x": 69.72737884521484,
+          "y": -15.931360244750977,
+          "z": -832.97119140625
+        },
+        "eye": 1.4700000286102295,
+        "fov": 35,
+        "ground": "air",
+        "fluid": "air",
+        "yaw": 0.30000001192092896,
+        "pitch": -0.03500000014901161,
+        "time": 0.7649999856948853,
+        "window": {
+          "x": 960,
+          "y": 540
+        },
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": 0.6000000238418579
+        },
+        "fog_setting": "0.4",
+        "view_range": "200",
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        }
+      },
+      "sc": {
+        "pos": {
+          "x": 69.72700500488281,
+          "y": -15.930999755859375,
+          "z": -832.9710083007812
+        },
+        "eye": 1.4700000286102295,
+        "fov": 35,
+        "ground": "air",
+        "fluid": "air",
+        "yaw": 1.8498743772506714,
+        "pitch": -0.03490658476948738,
+        "time": 0.7649999856948853,
+        "window": {
+          "x": 960,
+          "y": 540
+        },
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": 0.6000000238418579
+        },
+        "fog_setting": "0.4",
+        "view_range": "200",
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        }
+      }
+    },
+    "same_day_pixels_A_B": true,
+    "day_changed_pixel_fraction_A_C": 0.045030864197530864,
+    "rejected_first_evening_baseline": {
+      "foot_y": -16.5,
+      "expected_foot_y": -15.93136,
+      "cause": "player settled to existing ground; discarded. Reapplied pose after settle and recaptured all dusk and off-axis views."
+    }
+  },
+  "lossless_game_images": {
+    "day": {
+      "order": [
+        "da",
+        "dc"
+      ],
+      "sources": {
+        "da": {
+          "sha256": "15072e20201bdc3cb4b51853a80703a001b4aa526bfa550e2397b95bedd49b9a",
+          "size": [
+            480,
+            270
+          ]
+        },
+        "dc": {
+          "sha256": "20e06827d5cbaa38b61603f190668acfd8ef39cd4dea0048598689857cc27369",
+          "size": [
+            480,
+            270
+          ]
+        }
+      },
+      "webp_sha256": "7918c9cfe9c68e771ee616dfcffe6693c4104ec2c197eeb4296871dfd3b386f3"
+    },
+    "dusk": {
+      "order": [
+        "ea",
+        "ec"
+      ],
+      "sources": {
+        "ea": {
+          "sha256": "c33d390390d2409616322e5bdfa4f478908c492e4adf6305a5267baf0966ea84",
+          "size": [
+            960,
+            540
+          ]
+        },
+        "ec": {
+          "sha256": "32368b4b3685b1be749262e9cfa0ad53d46aa6f098ecb8f869380e9dbf130369",
+          "size": [
+            960,
+            540
+          ]
+        }
+      },
+      "webp_sha256": "8b3c3b474456d424c50d0ff617cb8eb4d806372f3804abbed05d1b2d417c932c"
+    },
+    "color-only": {
+      "order": [
+        "ea",
+        "eb",
+        "ec"
+      ],
+      "sources": {
+        "ea": {
+          "sha256": "c33d390390d2409616322e5bdfa4f478908c492e4adf6305a5267baf0966ea84",
+          "size": [
+            960,
+            540
+          ]
+        },
+        "eb": {
+          "sha256": "540af2a006ea6a8685ebe3d83372449cf772a662013ec956f5286ddd9f811925",
+          "size": [
+            960,
+            540
+          ]
+        },
+        "ec": {
+          "sha256": "32368b4b3685b1be749262e9cfa0ad53d46aa6f098ecb8f869380e9dbf130369",
+          "size": [
+            960,
+            540
+          ]
+        }
+      },
+      "crop": [
+        350,
+        216,
+        822,
+        367
+      ],
+      "webp_sha256": "717c42809db1cdc64217509d1c6d2f36ff3ddeb52bd84a8c5e0f17f8df48107a"
+    },
+    "off-axis": {
+      "order": [
+        "sa",
+        "sc"
+      ],
+      "sources": {
+        "sa": {
+          "sha256": "cbfa7b0b5d79ee2fda2e3f78c95e68ed97dc5c1c4ab65f7dbc5a94bc309e42a9",
+          "size": [
+            960,
+            540
+          ]
+        },
+        "sc": {
+          "sha256": "c4507a3c643ba535bb43399257bb6f704fb34092e7c8b73ac9552743484d7866",
+          "size": [
+            960,
+            540
+          ]
+        }
+      },
+      "webp_sha256": "69e84dd57b5a013b1b44d6d1886d5e698f64c5e4b457d90330f84694a1cd308e"
+    },
+    "play": {
+      "order": [
+        "play-start",
+        "play-run",
+        "play-fly"
+      ],
+      "sources": {
+        "play-start": {
+          "sha256": "bb96b5a35efb86c56354ca8382fbc45fc0f69ef0edd2ceb54d7a0f7c8f9c095d",
+          "size": [
+            768,
+            432
+          ]
+        },
+        "play-run": {
+          "sha256": "dfba883ba1b84f3f4396db5133f6e34f793a89c6d965439109f363a9af8cde7c",
+          "size": [
+            768,
+            432
+          ]
+        },
+        "play-fly": {
+          "sha256": "ab68c40cad78923a278cbdca6f9d713054d821d2dd55b33d4f5512d70466816a",
+          "size": [
+            768,
+            432
+          ]
+        }
+      },
+      "webp_sha256": "ed3ad17200ee35d9ce469f1d6646364059d8c5e547bfe9139f3b4eafd122c4c4"
+    }
+  },
+  "smoke": {
+    "native_product_observer": {
+      "cloud": {
+        "ambient": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "color": {
+          "a": 229,
+          "b": 255,
+          "g": 240,
+          "r": 240
+        },
+        "density": 0.25999999046325684,
+        "height": 120,
+        "shadow": {
+          "a": 255,
+          "b": 204,
+          "g": 204,
+          "r": 204
+        },
+        "speed": {
+          "x": 0,
+          "y": -2
+        },
+        "thickness": 3
+      },
+      "creative": true,
+      "damage": false,
+      "fog": {
+        "fog_color": {
+          "a": 0,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "fog_distance": -1,
+        "fog_start": -1
+      },
+      "fog_setting": "0.6",
+      "sky": {
+        "dawn_horizon": {
+          "a": 255,
+          "b": 240,
+          "g": 193,
+          "r": 186
+        },
+        "dawn_sky": {
+          "a": 255,
+          "b": 250,
+          "g": 186,
+          "r": 180
+        },
+        "day_horizon": {
+          "a": 255,
+          "b": 222,
+          "g": 221,
+          "r": 213
+        },
+        "day_sky": {
+          "a": 255,
+          "b": 214,
+          "g": 197,
+          "r": 168
+        },
+        "fog_moon_tint": {
+          "a": 255,
+          "b": 198,
+          "g": 175,
+          "r": 154
+        },
+        "fog_sun_tint": {
+          "a": 255,
+          "b": 149,
+          "g": 199,
+          "r": 255
+        },
+        "fog_tint_type": "custom",
+        "indoors": {
+          "a": 255,
+          "b": 100,
+          "g": 100,
+          "r": 100
+        },
+        "night_horizon": {
+          "a": 255,
+          "b": 255,
+          "g": 144,
+          "r": 64
+        },
+        "night_sky": {
+          "a": 255,
+          "b": 255,
+          "g": 107,
+          "r": 0
+        }
+      },
+      "sky_type": "regular",
+      "view_range": "200"
+    },
+    "phone_unintercepted": [
+      {
+        "kind": "baseline",
+        "viewport": {
+          "width": 863,
+          "height": 360
+        },
+        "states": [
+          {
+            "type": "first-frame",
+            "at": 1500.179999999702
+          },
+          {
+            "type": "position",
+            "position": [
+              49,
+              -15,
+              -811
+            ],
+            "phase": "join",
+            "at": 3380.135000001639
+          },
+          {
+            "type": "world-frame",
+            "at": 5158.175000000745
+          },
+          {
+            "type": "player-ready",
+            "at": 5159.220000002533
+          },
+          {
+            "type": "position",
+            "position": [
+              49,
+              -16.5,
+              -811
+            ],
+            "phase": "move",
+            "at": 5708.410000000149
+          }
+        ],
+        "requests": 45,
+        "transfers": [
+          {
+            "url": "/world/",
+            "bytes": 25667
+          },
+          {
+            "url": "/_astro/strings.iXIrPYpc.css",
+            "bytes": 5888
+          },
+          {
+            "url": "/_astro/SiteLayout.CkIy_Fpx.css",
+            "bytes": 26777
+          },
+          {
+            "url": "/_astro/useUrl.BVgAW0HA.css",
+            "bytes": 96893
+          },
+          {
+            "url": "/_astro/page.Bx2KSkeL.js",
+            "bytes": 47
+          },
+          {
+            "url": "/_astro/wenkai-shared.5d749d4d0d2f.woff2",
+            "bytes": 9948
+          },
+          {
+            "url": "/_astro/wenkai-page.d909fe8a5be3.woff2",
+            "bytes": 11380
+          },
+          {
+            "url": "/_astro/SiteLayout.astro_astro_type_script_index_3_lang.B9X5aAjY.js",
+            "bytes": 784
+          },
+          {
+            "url": "/_astro/SiteLayout.astro_astro_type_script_index_4_lang.CEEP_aaD.js",
+            "bytes": 34
+          },
+          {
+            "url": "/_astro/prefetch.GJhwodf8.js",
+            "bytes": 2493
+          },
+          {
+            "url": "/_astro/appearance.1xZDitft.js",
+            "bytes": 663
+          },
+          {
+            "url": "/_astro/preferences.upEakQH3.js",
+            "bytes": 23162
+          },
+          {
+            "url": "/_astro/time.9jG6G-jn.js",
+            "bytes": 1223
+          },
+          {
+            "url": "/_astro/auth-status.C9PdxsKs.js",
+            "bytes": 1065
+          },
+          {
+            "url": "/_astro/api.Cvx3kLnL.js",
+            "bytes": 13742
+          },
+          {
+            "url": "/_astro/product.My2SprS_.js",
+            "bytes": 1211
+          },
+          {
+            "url": "/_astro/MeApp.DzT3Gga-.js",
+            "bytes": 47
+          },
+          {
+            "url": "/_astro/useUrl.B-i6xYmw.js",
+            "bytes": 16790
+          },
+          {
+            "url": "/_astro/react.B54jxNxs.js",
+            "bytes": 7876
+          },
+          {
+            "url": "/_astro/rolldown-runtime.XKyaHtl9.js",
+            "bytes": 726
+          },
+          {
+            "url": "/_astro/react-dom.c_sf7UW_.js",
+            "bytes": 3897
+          },
+          {
+            "url": "/_astro/config.DgDRgJOa.js",
+            "bytes": 541103
+          },
+          {
+            "url": "/_astro/release.B8DBIaV4.js",
+            "bytes": 1753
+          },
+          {
+            "url": "/_astro/preload-helper.DygEbaNj.js",
+            "bytes": 1761
+          },
+          {
+            "url": "/_astro/jsx-runtime.CpoXNhZb.js",
+            "bytes": 435
+          },
+          {
+            "url": "/_astro/client.DFTH7Lf9.js",
+            "bytes": 1877
+          },
+          {
+            "url": "/_astro/client.DeYT6-3Q.js",
+            "bytes": 207354
+          },
+          {
+            "url": "/_astro/WorldGame.CI58WEiw.js",
+            "bytes": 2548
+          },
+          {
+            "url": "/_astro/strings.Bz-jdPx5.js",
+            "bytes": 1451
+          },
+          {
+            "url": "/_astro/protocol.uB9H8-0-.js",
+            "bytes": 2058
+          },
+          {
+            "url": "/world/runtime/",
+            "bytes": 1087
+          },
+          {
+            "url": "/_astro/runtime.astro_astro_type_script_index_0_lang.DR5LgmBz.js",
+            "bytes": 3734
+          },
+          {
+            "url": "/world/release.json",
+            "bytes": 292
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/launcher.js",
+            "bytes": 167206
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/packs/base.pack",
+            "bytes": 4588884
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/packs/certs.pack",
+            "bytes": 94171
+          },
+          {
+            "url": "/world/assets/daf3c5494477fbb2194d32a276a5da5a85150b1b66d49c94c4603249374b703e/world.pack",
+            "bytes": 2760047
+          },
+          {
+            "url": "/world/assets/d9461ece837b2fb525a21c4cf456491bfb5d7819756d2df2957133ab4f7b711c/bridge.pack",
+            "bytes": 2547
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/luanti.js",
+            "bytes": 260312
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/worker.js",
+            "bytes": 346
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/luanti.wasm",
+            "bytes": 14075646
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/volworker.js",
+            "bytes": 6967
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/worker.js",
+            "bytes": 346
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/worker.js",
+            "bytes": 346
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/worker.js",
+            "bytes": 346
+          }
+        ],
+        "responseBody": 22972930,
+        "failed": []
+      },
+      {
+        "kind": "candidate",
+        "viewport": {
+          "width": 863,
+          "height": 360
+        },
+        "states": [
+          {
+            "type": "first-frame",
+            "at": 1052.280000001192
+          },
+          {
+            "type": "position",
+            "position": [
+              49,
+              -15,
+              -811
+            ],
+            "phase": "join",
+            "at": 2337.785000000149
+          },
+          {
+            "type": "world-frame",
+            "at": 3985.054999999702
+          },
+          {
+            "type": "player-ready",
+            "at": 3985.995000001043
+          },
+          {
+            "type": "position",
+            "position": [
+              49,
+              -15.907000541687012,
+              -811
+            ],
+            "phase": "move",
+            "at": 4009.754999998957
+          },
+          {
+            "type": "position",
+            "position": [
+              49,
+              -16.5,
+              -811
+            ],
+            "phase": "move",
+            "at": 4657.844999998808
+          }
+        ],
+        "requests": 45,
+        "transfers": [
+          {
+            "url": "/world/",
+            "bytes": 25667
+          },
+          {
+            "url": "/_astro/strings.iXIrPYpc.css",
+            "bytes": 5888
+          },
+          {
+            "url": "/_astro/SiteLayout.CkIy_Fpx.css",
+            "bytes": 26777
+          },
+          {
+            "url": "/_astro/useUrl.BVgAW0HA.css",
+            "bytes": 96893
+          },
+          {
+            "url": "/_astro/page.Bx2KSkeL.js",
+            "bytes": 47
+          },
+          {
+            "url": "/_astro/wenkai-shared.5d749d4d0d2f.woff2",
+            "bytes": 9948
+          },
+          {
+            "url": "/_astro/wenkai-page.d909fe8a5be3.woff2",
+            "bytes": 11380
+          },
+          {
+            "url": "/_astro/SiteLayout.astro_astro_type_script_index_3_lang.B9X5aAjY.js",
+            "bytes": 784
+          },
+          {
+            "url": "/_astro/SiteLayout.astro_astro_type_script_index_4_lang.CEEP_aaD.js",
+            "bytes": 34
+          },
+          {
+            "url": "/_astro/prefetch.GJhwodf8.js",
+            "bytes": 2493
+          },
+          {
+            "url": "/_astro/appearance.1xZDitft.js",
+            "bytes": 663
+          },
+          {
+            "url": "/_astro/preferences.upEakQH3.js",
+            "bytes": 23162
+          },
+          {
+            "url": "/_astro/time.9jG6G-jn.js",
+            "bytes": 1223
+          },
+          {
+            "url": "/_astro/auth-status.C9PdxsKs.js",
+            "bytes": 1065
+          },
+          {
+            "url": "/_astro/api.Cvx3kLnL.js",
+            "bytes": 13742
+          },
+          {
+            "url": "/_astro/product.My2SprS_.js",
+            "bytes": 1211
+          },
+          {
+            "url": "/_astro/MeApp.DzT3Gga-.js",
+            "bytes": 47
+          },
+          {
+            "url": "/_astro/useUrl.B-i6xYmw.js",
+            "bytes": 16790
+          },
+          {
+            "url": "/_astro/react.B54jxNxs.js",
+            "bytes": 7876
+          },
+          {
+            "url": "/_astro/rolldown-runtime.XKyaHtl9.js",
+            "bytes": 726
+          },
+          {
+            "url": "/_astro/react-dom.c_sf7UW_.js",
+            "bytes": 3897
+          },
+          {
+            "url": "/_astro/config.DgDRgJOa.js",
+            "bytes": 541103
+          },
+          {
+            "url": "/_astro/release.B8DBIaV4.js",
+            "bytes": 1753
+          },
+          {
+            "url": "/_astro/preload-helper.DygEbaNj.js",
+            "bytes": 1761
+          },
+          {
+            "url": "/_astro/jsx-runtime.CpoXNhZb.js",
+            "bytes": 435
+          },
+          {
+            "url": "/_astro/client.DFTH7Lf9.js",
+            "bytes": 1877
+          },
+          {
+            "url": "/_astro/client.DeYT6-3Q.js",
+            "bytes": 207354
+          },
+          {
+            "url": "/_astro/WorldGame.CI58WEiw.js",
+            "bytes": 2548
+          },
+          {
+            "url": "/_astro/strings.Bz-jdPx5.js",
+            "bytes": 1451
+          },
+          {
+            "url": "/_astro/protocol.uB9H8-0-.js",
+            "bytes": 2058
+          },
+          {
+            "url": "/world/runtime/",
+            "bytes": 1087
+          },
+          {
+            "url": "/_astro/runtime.astro_astro_type_script_index_0_lang.DGLOKcFj.js",
+            "bytes": 3763
+          },
+          {
+            "url": "/world/release.json",
+            "bytes": 292
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/launcher.js",
+            "bytes": 167206
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/packs/base.pack",
+            "bytes": 4588884
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/packs/certs.pack",
+            "bytes": 94171
+          },
+          {
+            "url": "/world/assets/daf3c5494477fbb2194d32a276a5da5a85150b1b66d49c94c4603249374b703e/world.pack",
+            "bytes": 2760047
+          },
+          {
+            "url": "/world/assets/96af14dba26de138d6f03e8be6647ebec135b8a73ba2f9eddde4d884bca22dfb/bridge.pack",
+            "bytes": 2490
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/luanti.js",
+            "bytes": 260312
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/worker.js",
+            "bytes": 346
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/luanti.wasm",
+            "bytes": 14075646
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/volworker.js",
+            "bytes": 6967
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/worker.js",
+            "bytes": 346
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/worker.js",
+            "bytes": 346
+          },
+          {
+            "url": "/world/assets/dfb0b21d11a6fc6f188ba476495ece0f00978352/worker.js",
+            "bytes": 346
+          }
+        ],
+        "responseBody": 22972902,
+        "failed": []
+      }
+    ],
+    "note": "Single cold sample for each, independent fresh Chromium profiles, same pack, same compiled frontend except 29 new JS bytes and bridge. Local HTTP, DNS restricted to loopback, WebSocket closed, normal cache, service workers blocked. Network body sums only; not a real device score."
+  }
+}
