@@ -10,7 +10,7 @@ import { serveWorld } from './world-origin.mjs';
 const env=process.env;
 const evidence=resolve(env.WORLD_EVIDENCE_DIR||'artifacts/world-web'), timeout=Number(env.WORLD_TIMEOUT_MS||180000);
 const label=env.WORLD_EVIDENCE_KIND, place=env.WORLD_PROBE_TARGET;
-assert.ok(['prototype','release'].includes(label),'set WORLD_EVIDENCE_KIND=prototype or release');
+assert.ok(['prototype','source-build','release'].includes(label),'set WORLD_EVIDENCE_KIND=prototype, source-build or release');
 assert.ok(place && env.WORLD_PLACES,'provide WORLD_PROBE_TARGET and an independently verified WORLD_PLACES');
 const target=JSON.parse(await readFile(env.WORLD_PLACES,'utf8')).places[place];
 assert.ok(Array.isArray(target)&&target.length===3&&target.every(Number.isFinite),'missing expected anchor');
