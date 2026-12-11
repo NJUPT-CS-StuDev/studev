@@ -1,0 +1,77 @@
+{
+  "version": "151.0.7922.34",
+  "release": {
+    "schema": 1,
+    "engine": "13ce90c9d49ac0f22db1678813a46c054a7bd7fd",
+    "world": "c1ba948fcc63c9b8de24def2f58ee3a6abec311b1ca38109973776ca0b2ef43f",
+    "places": "f1753204ef2ba750fd89e1cb6890871ff35b6bc198836bd70807d1f145c69854",
+    "bridge": "804566ace5198141e4d7481e93855d51f823ea3398554d1ef3e2f84af7a55a32"
+  },
+  "scenarios": {
+    "coldWithActiveSW": {
+      "both": [
+        {
+          "controlled": true,
+          "isolated": true
+        },
+        {
+          "controlled": true,
+          "isolated": true
+        }
+      ],
+      "events": [
+        {
+          "type": "world-frame"
+        },
+        {
+          "type": "player-ready"
+        }
+      ],
+      "wasm": [
+        {
+          "path": "/world/assets/13ce90c9d49ac0f22db1678813a46c054a7bd7fd/luanti.wasm",
+          "status": 200,
+          "bytes": 14055550,
+          "startedAt": 1797015565468,
+          "finishedAt": 1797015565767
+        }
+      ],
+      "worldResponses": 55,
+      "servedBySW": 0
+    },
+    "returnWithActiveSW": {
+      "both": [
+        {
+          "controlled": true,
+          "isolated": true
+        },
+        {
+          "controlled": true,
+          "isolated": true
+        }
+      ],
+      "events": [
+        {
+          "type": "world-frame"
+        },
+        {
+          "type": "player-ready"
+        }
+      ],
+      "wasm": [
+        {
+          "path": "/world/assets/13ce90c9d49ac0f22db1678813a46c054a7bd7fd/luanti.wasm",
+          "status": 200,
+          "bytes": 14055550,
+          "startedAt": 1797015572579,
+          "finishedAt": 1797015572729
+        }
+      ],
+      "worldResponses": 55,
+      "servedBySW": 0
+    }
+  },
+  "registration": "http://127.0.0.1:43615/sw.js",
+  "status": "pass",
+  "networkErrors": []
+}

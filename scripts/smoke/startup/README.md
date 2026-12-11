@@ -36,3 +36,13 @@ Every scored cold/return leg had exactly **one** full 14,055,550-byte WASM trans
 ## More useful next measurement
 
 The current telemetry cannot separate WASM compile/instantiate, pthread startup, volume open, pack install and native client startup. The build config eagerly provisions 22 pthread workers; that alone does not prove a bottleneck or justify changing thread count. For a future **diagnostic-only** build, record local timestamps at Emscripten WASM instantiate completion and pthread pool ready independently; launcher fs-ready/OPFS mount; each required pack installation completion; invocation of native main; first SDL swap; native join and actual world-frame. Collect them in the test reporter rather than altering the public readiness or data protocol. Compare bounded worker and main-thread traces on an actual target device before recommending a runtime change.
+
+### Active service-worker control (functional only)
+
+An additional candidate-only run registered the genuine production-built site service worker on the local origin, using the real public data origin for installation. The direct, parentless runtime route requested no game assets. After activation, both the top-level page and game iframe were controlled and cross-origin isolated. Both first join and return produced actual terrain and player-ready; the origin saw exactly one full WASM transfer each. Zero of 55 world responses were supplied by the service worker in each visit. This is a control, not a performance baseline. [Result](worker-result.json). Re-run from the diagnostics root against the candidate dist:
+
+```sh
+WORLD_OUT=worker-result.json WORLD_DIST=../candidate/dist node scripts/smoke/world-startup-worker.mjs
+```
+
+Uses the same `WORLD_CHROMIUM`. If your network requires a proxy for public data, use Chromium's trusted CA store and set `WORLD_PROXY` (the explicit HTTP proxy URL) and `PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK=1`, leaving 127.0.0.1 direct. An initial attempt sent loopback worker registration through the proxy and was refused; no game results were counted from it.
