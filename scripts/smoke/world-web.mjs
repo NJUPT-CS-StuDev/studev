@@ -46,6 +46,14 @@ try {
     const ctx=await browser.newContext(mobile?{...devices['Pixel 7 landscape'],serviceWorkers:'block',locale:'zh-CN'}:
       {viewport:{width:1100,height:700},serviceWorkers:'block',locale:'zh-CN'});
     const page=await ctx.newPage(); let startRequest;
+    const externalSizes=[],externalPending=new Set();
+    ctx.on('requestfinished',q=>{
+      const u=new URL(q.url()); if(!['http:','https:'].includes(u.protocol)||u.origin===server.origin) return;
+      const record={url:u.origin+u.pathname}; externalSizes.push(record);
+      const pending=q.sizes().then(sz=>{
+        const t=q.timing();Object.assign(record,{finishedAt:t.startTime+t.responseEnd,bytes:sz.responseBodySize});
+      }).catch(e=>{record.error=String(e);}).finally(()=>externalPending.delete(pending));externalPending.add(pending);
+    });
     ctx.on('request',r=>{const u=new URL(r.url());if(['http:','https:'].includes(u.protocol)&&u.origin!==server.origin) scenario.externalRequests.push(u.origin+u.pathname);});
     page.on('pageerror',e=>scenario.errors.push(String(e)));
     page.on('console',m=>{if(m.type()==='error') scenario.errors.push(m.text().slice(0,400));});
@@ -80,8 +88,10 @@ try {
       assert.equal(await page.evaluate(()=>window.crossOriginIsolated),true);
       const ff=await waitFor('first-frame'), joined=await waitFor('join'), interactive=await waitFor('player-ready');
       const {t0}=await logs(); const seen=server.transfers.slice(startRequest);
+      await Promise.allSettled([...externalPending]);
+      const extBy=(stamp)=>externalSizes.filter(r=>Number.isFinite(r.finishedAt)&&r.finishedAt<=t0+stamp).reduce((a,r)=>a+r.bytes,0);
       const by=(stamp)=>seen.filter(r=>r.finishedAt && r.finishedAt<=t0+stamp && r.status>=200 && r.status<300).reduce((a,r)=>a+r.bytes,0);
-      scenario.cold={firstNativeFrameMs:ff.t,joinMs:joined.t,playerReadyMs:interactive.t,completedLocalBodyBytesAtPlayerReady:by(interactive.t),completedLocalBodyBytesAtFirstFrame:by(ff.t),
+      scenario.cold={firstNativeFrameMs:ff.t,joinMs:joined.t,playerReadyMs:interactive.t,completedObservedExternalBodyBytes:{atNativeFrame:extBy(ff.t),atJoin:extBy(joined.t),atPlayerReady:extBy(interactive.t)},completedLocalBodyBytesAtPlayerReady:by(interactive.t),completedLocalBodyBytesAtFirstFrame:by(ff.t),
         completedLocalBodyBytesAtJoin:by(joined.t),requests:seen.map(({path,status,bytes})=>({path,status,bytes}))};
       assert.ok(seen.some(r=>r.path.includes('.wasm')&&r.status>=200&&r.status<300),'no native WASM transfer');
       assert.ok(seen.some(r=>/world\.pack(?:[./-]|$)/.test(r.path)&&r.status>=200&&r.status<300),'no world.pack transfer');
@@ -133,7 +143,7 @@ try {
       scenario.status='pass';
     } catch(e) { scenario.status='failed';scenario.reason=String(e);scenario.lastEvents=await logs().catch(()=>null);
       await snapshot('failure',false).catch(()=>{});throw e;
-    } finally { scenario.transfers=server.transfers.slice(startRequest);await ctx.close();await write();}
+    } finally { scenario.transfers=server.transfers.slice(startRequest);await Promise.allSettled([...externalPending]);scenario.observedExternalTransfers=externalSizes;await ctx.close();await write();}
   }
   const errors=[];
   for(const device of ['desktop','mobile']) {try {await run(device);}catch(e){errors.push(device+': '+String(e));}}
