@@ -11,7 +11,7 @@ import { createRepository } from '../../src/platform/server/store.mjs';
 const [from, to] = process.argv.slice(2);
 if (!from || !to || from === to) throw new Error('Usage: node scripts/platform/move-attachments.mjs <from> <to>');
 if (!process.env.EDGEONE_API_TOKEN) throw new Error('Set EDGEONE_API_TOKEN to read the submission records.');
-const blob = getStore({ name: 'studev-collections', projectId: 'makers-xubgsi8n79pp', token: process.env.EDGEONE_API_TOKEN, consistency: 'strong' });
+const blob = getStore({ name: 'studev-collections', projectId: 'makers-y6jpnwm3oqfa', token: process.env.EDGEONE_API_TOKEN, consistency: 'strong' });
 // Reading revisions needs no secret; the repository only demands one.
 const repo = createRepository(blob, { secret: randomBytes(32).toString('base64url') });
 let shown = 0;
