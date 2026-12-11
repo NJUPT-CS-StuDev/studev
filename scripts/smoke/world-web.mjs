@@ -97,7 +97,15 @@ try {
       const by=(stamp)=>seen.filter(r=>r.finishedAt && r.finishedAt<=t0+stamp && r.status>=200 && r.status<300).reduce((a,r)=>a+r.bytes,0);
       scenario.cold={firstNativeFrameMs:ff.t,firstWorldFrameMs:terrain.t,completedLocalBodyBytesAtWorldFrame:by(terrain.t),joinMs:joined.t,playerReadyMs:interactive.t,completedObservedExternalBodyBytes:{atNativeFrame:extBy(ff.t),atWorldFrame:extBy(terrain.t),atJoin:extBy(joined.t),atPlayerReady:extBy(interactive.t)},completedLocalBodyBytesAtPlayerReady:by(interactive.t),completedLocalBodyBytesAtFirstFrame:by(ff.t),
         completedLocalBodyBytesAtJoin:by(joined.t),requests:seen.map(({path,status,bytes})=>({path,status,bytes}))};
-      assert.ok(seen.some(r=>r.path.includes('.wasm')&&r.status>=200&&r.status<300),'no native WASM transfer');
+      // The cold context must consume each startup hint once. Count the upstream
+      // GETs and their full identity bodies; DOM link counts miss mismatched fetches.
+      for (const file of ['luanti.js','luanti.wasm']) {
+        const path = `/world/assets/${report.release.engine}/${file}`;
+        const requests = seen.filter(row => row.path === path);
+        assert.equal(requests.length, 1, 'duplicate or missing cold transfer: ' + path);
+        assert.equal(requests[0].status, 200);
+        assert.equal(requests[0].bytes, server.files.find(row => row.path === path)?.bytes);
+      }
       assert.ok(seen.some(r=>/world\.pack(?:[./-]|$)/.test(r.path)&&r.status>=200&&r.status<300),'no world.pack transfer');
       const versioned=seen.find(r=>r.path.startsWith('/world/assets/'));
       assert.ok(versioned,'no versioned game asset was loaded');

@@ -41,6 +41,16 @@ async function start(at: unknown, nickname: unknown) {
   }
   const release = parseRelease(await json('/world/release.json', 'no-cache'));
   const asset = (hash: string, file: string) => `/world/assets/${hash}/${file}`;
+  // The launcher's classic script loads luanti.js, which discovers the much larger
+  // WASM module. Overlap those transfers with launcher setup without executing either
+  // ahead of the launcher's storage checks. Match the eventual request modes so the
+  // browser can reuse each preload (including the streaming WASM fetch).
+  for (const [file, as] of [['luanti.js', 'script'], ['luanti.wasm', 'fetch']] as const) {
+    const hint = document.createElement('link');
+    hint.rel = 'preload'; hint.as = as; hint.href = asset(release.engine, file);
+    if (as === 'fetch') { hint.crossOrigin = 'anonymous'; hint.type = 'application/wasm'; }
+    document.head.append(hint);
+  }
   const [arrival] = await Promise.all([
     typeof at === 'string' ? json(asset(release.places, 'places.json')).then(idx => resolvePlace(idx, at, release.world)) : null,
     loadScript(asset(release.engine, 'launcher.js')),
