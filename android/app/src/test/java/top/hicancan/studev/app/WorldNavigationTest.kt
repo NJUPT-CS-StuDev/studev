@@ -18,6 +18,18 @@ class WorldNavigationTest {
             "https://studev.cn/world%2f", "file:///world/", "intent://studev.cn/world/"))
             assertFalse(s, worldNavigationAllowed(origin, s, true))
     }
+    @Test fun updateStopsAfterAnInstalledStoreOpens() {
+        val attempts = mutableListOf<String>()
+        assertTrue(openWorldProviderListing { attempts.add(it) })
+        org.junit.Assert.assertEquals(listOf("market://details?id=com.google.android.webview"), attempts)
+    }
+    @Test fun missingStoreUsesTheOfficialListingOnce() {
+        val attempts = mutableListOf<String>()
+        assertTrue(openWorldProviderListing { attempts.add(it); it.startsWith("https:") })
+        org.junit.Assert.assertEquals(listOf("market://details?id=com.google.android.webview",
+            "https://play.google.com/store/apps/details?id=com.google.android.webview"), attempts)
+        assertFalse(openWorldProviderListing { false })
+    }
     @Test fun framesStayInTheGameDirectory() {
         assertTrue(worldNavigationAllowed(origin, "$origin/world/subframe.html", false))
         for (s in listOf("/world/../account", "/world/%2e%2e/account", "/map/"))
