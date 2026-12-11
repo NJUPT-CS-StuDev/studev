@@ -5,7 +5,8 @@ const sha=q.get('v')==='0'?v0:v1;
 const stock=q.has('stock');window.logs=[];
 function boot(){
 const l=window.current=new LuantiLauncher({embedded:true,...(stock?{}:{publishedWorld:{directory:'njupt',sha256:sha}})});
-l.setStorage('volume');l.setConf('time_speed','0');l.overrideConf('probe_view',q.has('view')?'true':'false');l.overrideConf('probe_seed',q.has('seed')?'true':'false');
+l.setStorage('volume');const mode=(@MODE_VALUES@)[sha];l.overrideConf('creative_mode',mode.creative_mode);l.overrideConf('enable_damage',mode.enable_damage);
+l.setConf('time_speed','0');l.overrideConf('probe_view',q.has('view')?'true':'false');l.overrideConf('probe_seed',q.has('seed')?'true':'false');
 if(q.has('seed') && stock){l.overrideConf('mouse_sensitivity','0.731');l.overrideConf('sound_volume','0.37');}
 l.onerror=e=>{window.failure=String(e);console.error(e)};
 l.onworldframe=()=>window.terrain=true;l.onexit=()=>window.ended=true;
