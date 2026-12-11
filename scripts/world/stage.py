@@ -11,6 +11,9 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from arrivals import compile_index
 
 ROOT = Path(__file__).resolve().parents[2]
 LIMIT = 25_000_000   # decimal bytes: every deployed file is strictly smaller
@@ -101,13 +104,6 @@ def copy_group(assets, key, files, tmp):
     else:
         staged.rename(target)
 
-def validate_places(path):
-    m = json.loads(path.read_text())
-    if not isinstance(m, dict) or not isinstance(m.get("places"), dict): fail("invalid place index")
-    for k, p in m["places"].items():
-        if not k or not isinstance(p, list) or len(p) != 3 or not all(type(n) in (int, float) and abs(n) <= 30900 for n in p):
-            fail("invalid place anchor")
-
 def safe_world(pack):
     # The volume is durable. Updating authored mods must never replace player saves,
     # generated map blocks, or persistence settings in it. Check without extracting.
@@ -147,7 +143,8 @@ def stage(args):
     rev = args.rev.read_text().strip()
     if not REV.fullmatch(rev): fail("world.rev must contain one full lower-case commit SHA")
     lock_file(args.world, args.world_sha256); lock_file(args.places,args.places_sha256)
-    safe_world(args.world); validate_places(args.places)
+    safe_world(args.world)
+    index = compile_index(json.loads(args.places.read_bytes()), args.world, args.world_sha256, args.places_sha256)
     args.out.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".world-assets-",dir=args.out.parent) as build:
         tmp = Path(build)
@@ -158,10 +155,15 @@ def stage(args):
         else: www = args.www
         files = engine_files(www, rev)
         bridge = tmp / "bridge.pack"; bridge_pack(bridge); key = digest(bridge)
-        release = {"schema":1,"engine":rev,"world":args.world_sha256,"places":args.places_sha256,"bridge":key}
+        # The runtime reads the derived voxel table; do not address those new bytes with the source SHA.
+        arrivals = tmp / "arrivals.json"
+        arrivals.write_bytes((json.dumps(index,ensure_ascii=False,sort_keys=True,separators=(",",":"))+"\n").encode("utf-8"))
+        if arrivals.stat().st_size >= LIMIT: fail("oversized derived arrival table")
+        arrivals_key = digest(arrivals)
+        release = {"schema":1,"engine":rev,"world":args.world_sha256,"places":arrivals_key,"bridge":key}
         assets = args.out/"assets"; assets.mkdir(exist_ok=True)
         for group, items in [(rev,files),(args.world_sha256,{"world.pack":args.world}),
-                             (args.places_sha256,{"places.json":args.places}),(key,{"bridge.pack":bridge})]:
+                             (arrivals_key,{"places.json":arrivals}),(key,{"bridge.pack":bridge})]:
             copy_group(assets,group,items,tmp)
         pointer = tmp / "release.json"; pointer.write_text(json.dumps(release,separators=(",",":"))+"\n")
         os.replace(pointer,args.out / pointer.name)

@@ -74,11 +74,7 @@ class StageTests(unittest.TestCase):
         for file in ('map.sqlite', 'worldmods/studev_bridge/init.lua', 'world.mt/anything'):
             with self.assertRaises(ValueError):
                 st.safe_world(self.world_pack({f'luanti/worlds/njupt/{file}':b'fixture'}))
-    def test_place_index_and_bridge_are_reproducible(self):
-        p=self.tmp/"places";p.write_text(json.dumps({"places":{"仙林/南门":[3,4,5]}}));st.validate_places(p)
-        for bad in ([1,None,2], [True,2,3], [1,2,99999]):
-            p.write_text(json.dumps({"places":{"a":bad}}))
-            with self.assertRaises(ValueError):st.validate_places(p)
+    def test_bridge_is_reproducible(self):
         a,b=self.tmp/"a.pack",self.tmp/"b.pack"
         st.bridge_pack(a);st.bridge_pack(b);self.assertEqual(a.read_bytes(), b.read_bytes())
 
