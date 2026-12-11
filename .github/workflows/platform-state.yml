@@ -1,0 +1,80 @@
+name: Daily platform state backup
+
+on:
+  schedule:
+    - cron: '23 18 * * *' # 02:23 China Standard Time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    # Enable ONLY after the v1 export + attachment manifest are deployed and a
+    # staging restore/mirror was verified. Restrict this environment to main.
+    if: >-
+      github.repository == 'NJUPT-CS-StuDev/studev' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event.repository.default_branch == 'main' &&
+      vars.STUDEV_STATE_JOBS_ENABLED == 'true'
+    environment: platform-state
+    concurrency:
+      group: platform-state-backup
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Build the locked CLI without backup credentials
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/platform-target
+        run: |
+          cargo build --locked --release --manifest-path cli/Cargo.toml
+          "$CARGO_TARGET_DIR/release/studev" state snapshot --help >/dev/null
+          "$CARGO_TARGET_DIR/release/studev" state mirror --help >/dev/null
+
+      # Separate destination buckets: retention may delete old snapshots but it
+      # must never be authorized to delete attachments. No age identity here.
+      - name: Export, encrypt, verify and retain snapshots
+        env:
+          STUDEV_PLATFORM_URL: ${{ vars.STUDEV_PLATFORM_URL }}
+          STUDEV_STATE_EXPORT_TOKEN: ${{ secrets.STUDEV_STATE_EXPORT_TOKEN }}
+          STUDEV_AGE_RECIPIENT: ${{ vars.STUDEV_AGE_RECIPIENT }}
+          STUDEV_SNAPSHOT_KEEP: ${{ vars.STUDEV_SNAPSHOT_KEEP || '30' }}
+          STUDEV_R2_ENDPOINT: ${{ vars.STUDEV_R2_ENDPOINT }}
+          STUDEV_R2_BUCKET: ${{ vars.STUDEV_R2_BUCKET }}
+          STUDEV_R2_ACCESS_KEY_ID: ${{ secrets.STUDEV_R2_ACCESS_KEY_ID }}
+          STUDEV_R2_SECRET_ACCESS_KEY: ${{ secrets.STUDEV_R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          : "${STUDEV_PLATFORM_URL:?}" "${STUDEV_STATE_EXPORT_TOKEN:?}" "${STUDEV_AGE_RECIPIENT:?}"
+          : "${STUDEV_R2_ENDPOINT:?}" "${STUDEV_R2_BUCKET:?}" "${STUDEV_R2_ACCESS_KEY_ID:?}" "${STUDEV_R2_SECRET_ACCESS_KEY:?}"
+          "$RUNNER_TEMP/platform-target/release/studev" state snapshot
+
+      # No EdgeOne control-plane token and no owner credential. Source key must
+      # be read-only. Use a dedicated attachment backup bucket and its own key.
+      - name: Mirror referenced attachments without deleting originals
+        env:
+          STUDEV_PLATFORM_URL: ${{ vars.STUDEV_PLATFORM_URL }}
+          STUDEV_STATE_EXPORT_TOKEN: ${{ secrets.STUDEV_STATE_EXPORT_TOKEN }}
+          STUDEV_SOURCE_S3_ENDPOINT: ${{ vars.STUDEV_SOURCE_S3_ENDPOINT }}
+          STUDEV_SOURCE_S3_REGION: ${{ vars.STUDEV_SOURCE_S3_REGION }}
+          STUDEV_SOURCE_S3_BUCKET: ${{ vars.STUDEV_SOURCE_S3_BUCKET }}
+          STUDEV_SOURCE_S3_ACCESS_KEY_ID: ${{ secrets.STUDEV_SOURCE_S3_ACCESS_KEY_ID }}
+          STUDEV_SOURCE_S3_SECRET_ACCESS_KEY: ${{ secrets.STUDEV_SOURCE_S3_SECRET_ACCESS_KEY }}
+          STUDEV_R2_ENDPOINT: ${{ vars.STUDEV_MIRROR_R2_ENDPOINT }}
+          STUDEV_R2_BUCKET: ${{ vars.STUDEV_MIRROR_R2_BUCKET }}
+          STUDEV_R2_ACCESS_KEY_ID: ${{ secrets.STUDEV_MIRROR_R2_ACCESS_KEY_ID }}
+          STUDEV_R2_SECRET_ACCESS_KEY: ${{ secrets.STUDEV_MIRROR_R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          : "${STUDEV_PLATFORM_URL:?}" "${STUDEV_STATE_EXPORT_TOKEN:?}"
+          : "${STUDEV_SOURCE_S3_ENDPOINT:?}" "${STUDEV_SOURCE_S3_REGION:?}" "${STUDEV_SOURCE_S3_BUCKET:?}"
+          : "${STUDEV_SOURCE_S3_ACCESS_KEY_ID:?}" "${STUDEV_SOURCE_S3_SECRET_ACCESS_KEY:?}"
+          : "${STUDEV_R2_ENDPOINT:?}" "${STUDEV_R2_BUCKET:?}" "${STUDEV_R2_ACCESS_KEY_ID:?}" "${STUDEV_R2_SECRET_ACCESS_KEY:?}"
+          "$RUNNER_TEMP/platform-target/release/studev" state mirror
