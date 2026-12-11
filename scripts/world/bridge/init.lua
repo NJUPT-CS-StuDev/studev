@@ -49,8 +49,8 @@ core.register_on_joinplayer(function(player)
         if c.fog_tint_type == "default" then
             c.fog_tint_type, c.fog_sun_tint, c.fog_moon_tint = "custom", "#ffc795", "#9aafc6"
         end
+        sky.clouds = false
         player:set_sky(sky)
-        if sky.clouds then player:set_clouds({density=0.26, thickness=3}) end
     end
     if display ~= "" then player:set_properties({ nametag = display }) end
     local name, ticket = player:get_player_name(), {}
