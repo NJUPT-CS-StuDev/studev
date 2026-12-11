@@ -5,7 +5,7 @@ import WorldModes from '../site/WorldModes.astro';
 import WorldGame from '../campus/game/WorldGame';
 const { world } = strings;
 ---
-<SiteLayout title={world.pageTitle} description={world.description} active="world" fill>
+<SiteLayout title={world.pageTitle} description={world.description} active="world" fill noPwa>
   <WorldModes mode="game" />
   <div class="world-game-pane"><WorldGame client:only="react" /></div>
 </SiteLayout>
