@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { parse } from 'parse5';
+import { join } from 'node:path';
+
+const root = new URL('../../../dist/', import.meta.url);
+const text = node => node.nodeName === '#text' ? node.value : (node.childNodes ?? []).map(text).join('');
+const attr = (node, name) => node.attrs?.find(a => a.name === name)?.value;
+function find(node, choose) {
+    return [
+        ...(choose(node) ? [node] : []),
+        ...(node.childNodes ?? []).flatMap(child => find(child, choose)),
+    ];
+}
+async function page(path = '') {
+    return parse(await readFile(new URL(join(path, 'index.html'), root), 'utf8'));
+}
+
+test('desktop and phone world links enter the isolated game with a document navigation', async () => {
+    const tree = await page();
+    for (const navClass of ['site-nav', 'phone-tabs']) {
+        const nav = find(tree, node => node.nodeName === 'nav' && (attr(node, 'class') ?? '').split(' ').includes(navClass)).at(0);
+        assert.ok(nav, navClass);
+        const world = find(nav, node => node.nodeName === 'a' && attr(node, 'href') === '/world/').at(0);
+        assert.ok(world, navClass);
+        assert.equal(text(world).trim(), '世界');
+        assert.notEqual(attr(world, 'data-astro-reload'), undefined);
+        assert.equal(attr(world, 'data-astro-prefetch'), 'false');
+    }
+});
+
+test('game and existing map advertise different selected modes and retain their own URLs', async () => {
+    for (const path of ['world', 'map']) {
+        const tree = await page(path);
+        const modes = find(tree, node => node.nodeName === 'nav' && (attr(node, 'class') ?? '').split(' ').includes('world-modes')).at(0);
+        assert.ok(modes, path);
+        const anchors = find(modes, node => node.nodeName === 'a');
+        assert.deepEqual(anchors.map(node => [text(node).trim(), attr(node, 'href')]), [
+            ['游戏', '/world/'], ['地图', '/map/'],
+        ]);
+        assert.deepEqual(anchors.filter(node => attr(node, 'aria-current') === 'page').map(node => attr(node, 'href')), [`/${path}/`]);
+        assert.notEqual(attr(anchors[0], 'data-astro-reload'), undefined);
+    }
+});
