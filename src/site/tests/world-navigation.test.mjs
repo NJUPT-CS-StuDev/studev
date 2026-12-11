@@ -44,6 +44,24 @@ test('game and existing map advertise different selected modes and retain their 
     }
 });
 
+test('the game mode control and the compact credits disclosure overlay the game pane', async () => {
+    const tree = await page('world');
+    const pane = find(tree, node => (attr(node, 'class') ?? '').split(' ').includes('world-game-pane')).at(0);
+    assert.ok(pane);
+    const tools = find(pane, node => (attr(node, 'class') ?? '').split(' ').includes('world-game-tools')).at(0);
+    assert.ok(tools);
+    const nav = find(tools, node => node.nodeName === 'nav').at(0);
+    assert.ok((attr(nav, 'class') ?? '').split(' ').includes('world-modes-floating'));
+    const details = find(tools, node => node.nodeName === 'details').at(0);
+    assert.ok(details);
+    assert.equal(attr(details, 'open'), undefined);
+    assert.equal(text(find(details, node => node.nodeName === 'summary').at(0)).trim(), '来源与许可');
+    assert.equal(find(details, node => node.nodeName === 'a').length, 5);
+    const map = find(await page('map'), node => (attr(node, 'class') ?? '').split(' ').includes('world-modes')).at(0);
+    assert.ok(map);
+    assert.ok(!(attr(map, 'class') ?? '').split(' ').includes('world-modes-floating'));
+});
+
 test('the embedded runtime does not preload the website body font', async () => {
     const frame = await page('world/runtime');
     assert.equal(find(frame, node => attr(node, 'data-local-font-preload') !== undefined).length, 0);
@@ -51,7 +69,7 @@ test('the embedded runtime does not preload the website body font', async () => 
     assert.ok(find(home, node => attr(node, 'data-local-font-preload') !== undefined).length > 0);
 });
 
-test('world credits visibly link OSM attribution and the exact source release notices', async () => {
+test('expanded world credits retain OSM attribution and the source release notices', async () => {
     const tree = await page('world');
     const credits = find(tree, node => node.nodeName === 'aside' && attr(node, 'class') === 'world-credits').at(0);
     assert.ok(credits);
@@ -59,7 +77,7 @@ test('world credits visibly link OSM attribution and the exact source release no
     assert.ok(links.some(node => attr(node, 'href') === 'https://www.openstreetmap.org/copyright' &&
         text(node).trim() === '© OpenStreetMap contributors'));
     assert.ok(links.some(node => attr(node, 'href') ===
-        'https://github.com/hicancan/njupt-map/blob/f03c22eebcfe04588c0120b8c3549567212d1837/bindings/terrain/README.md'));
+        'https://github.com/hicancan/njupt-map/blob/167c9f8b9f2c598d9fb9ba21f519fbd82cb0dd26/bindings/terrain/README.md'));
     assert.ok(links.some(node => attr(node, 'href')?.endsWith('/LICENSES.md')));
     assert.ok(links.some(node => attr(node, 'href')?.includes('/minetest_game/tree/9e895af')));
 });

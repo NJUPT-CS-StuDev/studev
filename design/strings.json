@@ -25,6 +25,7 @@
   },
   "worldCredits": {
     "label": "世界数据来源与许可",
+    "open": "来源与许可",
     "map": "校园模型：hicancan / njupt-map",
     "osm": "© OpenStreetMap contributors",
     "dem": "高程：Copernicus WorldDEM-30",
