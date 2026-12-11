@@ -50,6 +50,25 @@ async function play(key,q,options={}){
  finally{await page.close();await writeFile(join(out,'matrix.json'),JSON.stringify(rows,null,2));}
 }
 try{
+ if(env.SYNTHETIC_ORIGINAL){
+  const data=await readFile(resolve(env.SYNTHETIC_ORIGINAL));
+  const p=await ctx.newPage();await p.goto(server.origin+'/world/test/shell.html');
+  assert.equal(await p.evaluate(async()=>{const r=await navigator.storage.getDirectory();for await(const k of r.keys())return false;return true}),true);
+  await p.exposeFunction('captureSlice',(i,n)=>data.subarray(i,i+n).toString('base64'));
+  await p.evaluate(async n=>{const r=await navigator.storage.getDirectory(), w=await (await r.getFileHandle('luanti.vol',{create:true})).createWritable();
+    for(let i=0;i<n;i+=1048576)await w.write(Uint8Array.from(atob(await window.captureSlice(i,1048576)),s=>s.charCodeAt(0)));await w.close();
+  },data.length);await p.close();
+  await play('actual-stock','v=0&stock&view',{photo:true});
+  await play('actual-current','v=1&view',{photo:true,dump:true});
+  const [old,now]=rows;
+  assert.equal(old.proof.metadata,'orchard-391');assert.equal(old.proof.inventory,'default:apple 7');
+  assert.equal(old.proof.settings,true);assert.equal(now.proof.settings,false);
+  assert.equal(now.proof.setting,old.proof.setting);
+  assert.equal(now.proof.volume,old.proof.volume);assert.equal(now.proof.metadata,'');assert.equal(now.proof.mod,'');
+  assert.notEqual(now.proof.inventory,'default:apple 7');assert.equal(now.proof.edit,'air');
+  assert.ok(Math.hypot(now.proof.pos.x-49,now.proof.pos.z+811)<1);
+  assert.equal(now.proof.nodes.find(n=>n.x===-139&&n.y===-16).node,'campus:mat_glass_blue');
+ }else{
  await play('original','v=0&stock&seed',{walk:true,dump:true});
  await play('interrupted','v=1&interrupt',{interrupt:true});
  await play('original-restored','v=0&stock&view',{photo:true});
@@ -69,4 +88,5 @@ try{
  const node=(r,x,y,z)=>r.proof.nodes.find(n=>n.x===x&&n.y===y&&n.z===z)?.node;
  assert.equal(node(recovered,-139,-16,-861),'air');assert.equal(node(b,-139,-16,-861),'campus:mat_glass_blue');
  assert.equal(node(recovered,-138,-16,-861),'air');assert.equal(node(b,-138,-16,-861),'campus:mat_tile_warm_grey');
+ }
 }finally{await ctx.close();await browser.close();await server.close();}
