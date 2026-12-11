@@ -83,7 +83,9 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                 WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)
         }.getOrDefault(false)
     }
-    val display = if (provider == null) WorldPage.Unavailable else page
+    // A provider without origin isolation cannot run the game, even if the page is online.
+    // Show the update action offline too; do not create a WebView just to observe a network error.
+    val display = if (!canIsolate) WorldPage.Unavailable else page
     var history by remember { mutableStateOf(false) }
     var foreground by remember { mutableStateOf(false) }
     val shown = foreground && active
@@ -95,15 +97,13 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
     BackHandler(enabled = active && page == WorldPage.Ready && history) { browser?.goBack() }
     Box(if (active) Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding() else Modifier.size(0.dp)) {
         LaunchedEffect(shown) { if (shown && discarded) discarded = false }
-        if (provider != null && (shown || browser != null) && !discarded && page != WorldPage.Failed && page != WorldPage.Unavailable) key(retry) {
+        if (canIsolate && (shown || browser != null) && !discarded && page != WorldPage.Failed && page != WorldPage.Unavailable) key(retry) {
             AndroidView(modifier = Modifier.fillMaxSize().testTag("world-game-view"), factory = { context ->
                 WebView(context).apply {
                     browser = this
-                    if (canIsolate) {
-                        // Never extend this exception to the account or third-party pages.
-                        WebViewCompat.setProfile(this, "CampusWorld")
-                        WebViewCompat.getProfile(this).setCrossOriginIsolatedAllowlist(setOf(BuildConfig.WORLD_ORIGIN))
-                    }
+                    // Never extend this exception to the account or third-party pages.
+                    WebViewCompat.setProfile(this, "CampusWorld")
+                    WebViewCompat.getProfile(this).setCrossOriginIsolatedAllowlist(setOf(BuildConfig.WORLD_ORIGIN))
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.allowFileAccess = false
