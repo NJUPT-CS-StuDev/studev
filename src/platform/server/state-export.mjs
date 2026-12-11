@@ -13,7 +13,8 @@ const timeout = () => new AppError(504, 'EXPORT_DEADLINE', 'The export page exce
 const hash = data => createHash('sha256').update(data).digest('hex');
 const tag = etag => typeof etag === 'string' ? etag.replaceAll('&quot;', '"').replace(/^"([^"]+)"$/, '$1') : '';
 const validKey = key => typeof key === 'string' && key.startsWith(ROOT) && key.length > ROOT.length &&
-  key.length <= ROOT.length + 520 && !key.slice(ROOT.length).startsWith('/') && !key.includes('..') && !/[\x00-\x1f\x7f\\]/.test(key);
+  key.length <= ROOT.length + 520 && !key.includes('..') && !/[\x00-\x1f\x7f\\%]/.test(key) &&
+  !key.split('/').some(segment => !segment || segment === '.'); // reject keys the SDK/URL may normalize before GET
 
 function authorize(request, env) {
   if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED', 'Export is read-only.');
