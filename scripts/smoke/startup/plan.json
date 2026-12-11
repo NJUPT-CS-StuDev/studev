@@ -1,0 +1,14 @@
+{
+  "base": "studev af8e06d / engine 13ce90c / world v1.0.0",
+  "candidate": "discover unchanged immutable engine glue and WASM at release validation; no change to visibility/readiness",
+  "chrome": "151 headless SwiftShader; default clock & CPU; service worker blocked for paired trials",
+  "network": "serveWorld loopback real static dist identity HTTP bytes; CDP added 120ms latency, unlimited throughput; not CDN throughput",
+  "devices": ["desktop 1100x700", "Pixel 7 landscape (browser emulation)"],
+  "replicates": 3,
+  "order": {"desktop":["AB","BA","AB"], "mobile":["BA","AB","BA"]},
+  "originState": "Each leg uses a fresh process & empty context. Cold initial /world/, then about:blank and return to the same origin preserving HTTP cache and OPFS.",
+  "primary": ["release.responseEnd -> wasm.startTime", "release.responseEnd -> wasm.responseEnd"],
+  "secondary": ["navigation -> first SDL swap, joined player, first submitted terrain, player-ready"],
+  "safety": ["identical world/engine pack hashes", "at most one completed full-body WASM on cold/return", "no increased required asset bytes", "no loss of real join and terrain or original smoke behavior"],
+  "report": "Median plus individual paired differences; smaller stage time is not evidence of faster terrain if terrain remains mixed. No hardware, percentiles or production claim."
+}
