@@ -44,3 +44,124 @@ mismatching controls and filtered-out aerial data must be shown as pending.
 - First-stage code here does not trigger or publish a release, generate any
   image, or call a reviewer. CI capture, private artifact delivery, and independent
   review dispatch are follow-on release wiring.
+
+## Offline private runner
+
+`batch.py` stages immutable official assets, the producer camera bindings and
+producer capture/gate Python from exact Git object IDs, not a dirty working
+copy. Use a trusted local njupt-map mirror with the official world tag (or its
+read-only fetched `refs/remotes/postcard-source/<world-tag>`), and a trusted
+StuDev release-lock commit. Appearance commit means the source commit of the
+world pack's published tag; the immutable pack SHA in the release lock is
+checked separately. A current branch name is not an acceptable input.
+Dependencies: the producer Python environment (NumPy, SciPy, Pillow and
+zstandard; Playwright for capture), zstd, Git, the locally available
+hash-pinned official engine and world archives, and the private reference
+provider. The browser binary is recorded by SHA; do not swap its adjacent
+libraries/configuration or the hosted runner image when comparing runs.
+
+    python scripts/world/postcards/batch.py \
+      --app /trusted/studev --app-commit FULL_RELEASE_LOCK_COMMIT \
+      --author /trusted/njupt-map --binding-commit FULL_BINDING_COMMIT \
+      --appearance-commit FULL_TAGGED_WORLD_SOURCE_COMMIT \
+      --engine /input/official-engine.tar.gz --pack /input/world.pack \
+      --chrome /input/chrome-headless-shell --chrome-sha256 TRUSTED_BROWSER_SHA \
+      --sources /private/full-faces \
+      --work /private/staging
+
+Default: **verify, do not render**. The output must be an owner-only directory
+outside a checkout. It contains a private fixed-denominator status receipt for
+all twenty, including specific input/eligibility reasons; omit `--sources` to
+explicitly record the unavailable inputs. `--capture` runs only qualified
+slots using the original producer capture. Concurrent runs in the same output
+namespace are not supported. A verified frame is installed atomically only
+after producer `gate.load_frame` verifies three calibration marks, dimensions
+and image hashes; its camera must equal the producer recipe and the controls,
+six reference faces, ephemeral overlay, world and engine must match. Resume
+re-verifies all of these and the immutable job ID. A hash mismatch is a hold,
+not permission to import an older frame. Re-run with a new private directory to
+quarantine an invalid capture. The existing producer six-view annotated
+baseline/candidate gate remains separate; its six views are not the twenty,
+and this tool never assigns its numeric scores.
+
+**Atmosphere:** e2b1812's producer probe fixes time at .47 and turns off clouds.
+That can establish matched projection and a diagnostic image, not acceptance of
+P14's final light, cloud, sky or atmosphere. The run, packet key and bound
+review receipts explicitly keep release appearance pending. An unrecognized
+probe revision fails closed on atmosphere as well. Release scoring needs P14's
+approved runtime capture preserving authored conditions, with any time fixture
+frozen before viewing; do not add a per-view switch or locally adjust materials.
+
+### Private blind review, then firsthand playback
+
+After a capture use `--packet --reviewer TRUSTED_ID` to prepare a complete set;
+`--partial-packet --reviewer TRUSTED_ID` can prepare newly available evidence
+locally before all twenty, but is never a complete release set. Nothing is
+sent, uploaded or scored. The only eligible private review payload is
+`reviewer.zip`: randomized anonymous IDs, shuffled ordering and pair sides,
+metadata-free original-resolution pixels and a neutral SHA list. The
+`curator-only.json`, capture files, controls, labels, source filenames,
+registered features and seed answers must not accompany it. Intrinsic signs
+in a photograph or rendered scene are visual evidence, not overlays to erase.
+
+An independent Astra reviewer who did not author the scene must actually open
+the paired pixels first, then give a free identification (or “unknown”), a
+firsthand observation, concrete visible differences and a likeness verdict.
+The packet contains no examples or expected differences. The private
+response envelope is `{reviewer, packetSHA256, answers:[{id, imageSHA256,
+identifiedPlace, firsthandObservation, differences:[...], likeness}]}`;
+`likeness` is recognizable, unrecognizable or uncertain. The trusted dispatch
+operator separately supplies the actual authenticated reviewer ID, observed
+runtime model, independent assignment and record of the image hashes opened
+(`reviewer,packetSHA256,model,independent,visionRunRef,openedPairSHA256`).
+These fields bind evidence; typed JSON is not proof of identity or of having
+looked. Do not fabricate a runtime label, observations, or tool receipts.
+
+    python scripts/world/postcards/blind.py --review /private/assignment/review \
+      --response /private/answers.json --verified-reviewer TRUSTED_ID \
+      --runner-receipt /private/attested-session.json
+
+Binding does not auto-grade identities, average a missing view away, or infer a
+pass from 16 answered forms. A separate curator must assess free identification
+against the fixed key **after** the responses are frozen. Retain wrong,
+uncertain and unreviewed slots. The target stays 16/20. A genuine visual or
+walkability regression is a separate hold, regardless of the count.
+
+For the same release obtain an actual, independently observed, recorded route
+with walk, run, fly and turn, with near and far observations. The private note
+form contains `job, reviewer, worldSHA256, engineArchiveSHA256, recordingSHA256,
+routeSHA256` and an `observations` object with the six keys `walk, run, fly,
+turn, near, far`. Each contains free text `whatITried`, `whatISaw` plus
+`timeMs` in the recording. Do not prepopulate descriptions. Bind after play:
+
+    python scripts/world/postcards/playback.py --run /private/staging/JOB \
+      --notes /private/route-notes.json --recording /private/recording.webm \
+      --route /private/frozen-route.json --verified-reviewer TRUSTED_ID
+
+This checks artifact identity and required notes, not actual control input,
+media validity or aesthetic quality. A trusted independent viewer still checks
+the recording and runtime against the frozen route, and reports failed or
+untested actions explicitly. Without it the status is
+`pending-real-walk-run-fly-turn-near-far`. No capture-only or CI path passes
+this gate.
+
+**Proposed trigger, not installed:** on a new official world/release-lock SHA
+or updated P14/huihui bindings, a trusted private on-demand job verifies these
+pins and runs preflight; an approved private runner captures only eligible
+slots. Independent visual dispatch and artifact retention need explicit
+owner-approved destinations/access and a verified Astra runner, with a separate
+playback lane. No third-party service, CI workflow, official release, reference
+upload, or reviewer is created by these scripts.
+
+
+### Optional favorite image per completed area
+
+Keep the selected **名场面** in a separate game-only gallery, with area, actual
+location, frozen world/engine/style revisions, chosen camera, screenshot digest
+and a short firsthand reason for the choice. A compelling composition is
+welcome; it need not imitate the registered postcard camera and must not be
+presented as a matched pair. Use only approved authored assets and runtime
+conditions, not private panoramic pixels or a guessed scene. Mark the hero
+pending when the area or evidence is incomplete. Never include a gallery/hero
+in the blind review packet by default, count it toward 16/20, or use it to
+replace or hide an unsuccessful fixed view.
