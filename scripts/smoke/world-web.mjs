@@ -42,7 +42,7 @@ try {
   await cdp.detach();
   async function run(device) {
     const mobile=device==='mobile';
-    const scenario=report.scenarios[device]={status:'running',screenshots:[],errors:[],externalRequests:[]};
+    const scenario=report.scenarios[device]={status:'running',screenshots:[],errors:[],consoleTail:[],externalRequests:[]};
     const ctx=await browser.newContext(mobile?{...devices['Pixel 7 landscape'],serviceWorkers:'block',locale:'zh-CN'}:
       {viewport:{width:1100,height:700},serviceWorkers:'block',locale:'zh-CN'});
     const page=await ctx.newPage(); let startRequest;
@@ -56,7 +56,10 @@ try {
     });
     ctx.on('request',r=>{const u=new URL(r.url());if(['http:','https:'].includes(u.protocol)&&u.origin!==server.origin) scenario.externalRequests.push(u.origin+u.pathname);});
     page.on('pageerror',e=>scenario.errors.push(String(e)));
-    page.on('console',m=>{if(m.type()==='error') scenario.errors.push(m.text().slice(0,400));});
+    page.on('console',m=>{
+      const line=m.text().slice(0,400); if(m.type()==='error') scenario.errors.push(line);
+      scenario.consoleTail.push({level:m.type(),text:line});if(scenario.consoleTail.length>100)scenario.consoleTail.shift();
+    });
     await ctx.addInitScript(()=>{if(window===window.top){
       window.__worldTestLog=[];
       window.addEventListener('studev:world-state',e=>{const d=e.detail;
@@ -83,7 +86,7 @@ try {
     for(const [k,v] of new URLSearchParams(env.WORLD_DIAGNOSTIC_QUERY||'')) url.searchParams.set(k,v);
     try {
       // Do not include preflight HEAD requests. Each device gets a new origin storage/cold HTTP cache via its context.
-      startRequest=server.transfers.length;
+      startRequest=server.transfers.length;await write();
       await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});
       assert.equal(await page.evaluate(()=>window.crossOriginIsolated),true);
       const ff=await waitFor('first-frame'), joined=await waitFor('join'), interactive=await waitFor('player-ready');
@@ -98,7 +101,7 @@ try {
       const versioned=seen.find(r=>r.path.startsWith('/world/assets/'));
       assert.ok(versioned,'no versioned game asset was loaded');
       assert.match((await fetch(server.origin+versioned.path,{method:'HEAD'})).headers.get('cache-control')||'',/immutable/);
-      await canvas.waitFor({state:'visible',timeout});await snapshot('join');
+      await write();await canvas.waitFor({state:'visible',timeout});await snapshot('join');
       const before=(await logs()).events.filter(pos).at(-1).position;
       const box=await canvas.boundingBox();assert.ok(box);
       const startT=await page.evaluate(()=>performance.now());
