@@ -9,6 +9,7 @@
   "scripts": {
     "build:logo": "node scripts/build-logo.mjs",
     "dev": "astro dev",
+    "world:stage": "python3 scripts/world/stage.py",
     "build": "node scripts/server/build.mjs && astro build",
     "test:platform": "node --test src/platform/tests/*.test.mjs",
     "check": "astro check",
