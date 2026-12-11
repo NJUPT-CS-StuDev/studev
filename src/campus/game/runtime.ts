@@ -1,0 +1,104 @@
+import strings from '../../../design/strings.json';
+import { CHANNEL, parseRelease, parseState, playerLabel, resolvePlace, type State } from './protocol';
+
+interface EngineArgs { go: boolean; name: string; world: string }
+declare const LuantiArgs: new () => EngineArgs;
+declare const LuantiLauncher: new (options: {embedded: true}) => {
+  setStorage(mode: 'volume'): void;
+  setLang(lang: string, override: boolean): void;
+  setConf(key: string, value: string): void;
+  overrideConf(key: string, value: string): void;
+  addPack(name: string, immutableUrl: string): Promise<void>;
+  launch(args: EngineArgs): void;
+  onprogress: (task: string, fraction: number) => void;
+  onfirstframe: () => void;
+  onerror: () => void;
+  onexit: (code: number) => void;
+  onterminaldata: (text: string) => void;
+};
+
+const parentOrigin = location.origin;
+const report = (state: State | { type: 'ready' }) => parent.postMessage({ channel: CHANNEL, ...state }, parentOrigin);
+async function json(path: string, cache: RequestCache = 'default') {
+  const res = await fetch(path, { credentials: 'same-origin', cache, redirect: 'error' });
+  if (!res.ok) throw new Error('Missing world asset');
+  return await res.json();
+}
+function loadScript(src: string) {
+  return new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script'); // classic global launcher, not an ES module
+    script.src = src; script.onload = () => resolve(); script.onerror = () => reject(new Error('Missing launcher'));
+    document.head.append(script);
+  });
+}
+
+async function start(at: unknown, nickname: unknown) {
+  if (!crossOriginIsolated || !isSecureContext || typeof SharedArrayBuffer === 'undefined') {
+    report({ type: 'error', reason: 'unsupported' }); return;
+  }
+  const release = parseRelease(await json('/world/release.json', 'no-cache'));
+  const asset = (hash: string, file: string) => `/world/assets/${hash}/${file}`;
+  const [pos] = await Promise.all([
+    typeof at === 'string' ? json(asset(release.places, 'places.json')).then(idx => resolvePlace(idx, at)) : null,
+    loadScript(asset(release.engine, 'launcher.js')),
+  ]);
+  if (typeof at === 'string' && !pos) report({ type: 'invalid-place' });
+  const diagnostics = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+  const launcher = new LuantiLauncher({ embedded: true });
+  launcher.setStorage('volume'); // no silent fallback; opening two writers is not safe
+  launcher.setLang('zh_CN', true);
+  launcher.setConf('touch_controls', matchMedia('(pointer:coarse)').matches ? 'true' : 'auto');
+  launcher.overrideConf('studev_display_name', playerLabel(nickname, strings.world.guest));
+  // Override even on ordinary joins: overrides persist in the volume across launches.
+  launcher.overrideConf('studev_arrival', pos ? JSON.stringify(pos) : '');
+  launcher.overrideConf('studev_observe_motion', diagnostics ? 'true' : 'false');
+  const tasks = new Map(['wasm_module', ...['base','certs','world','studev_bridge'].flatMap(p =>
+    [`download:${p}`,`install:${p}`])].map(name => [name, 0]));
+  launcher.onprogress = (task, n) => {
+    if (!Number.isFinite(n) || !tasks.has(task)) return;
+    const prev = tasks.get(task)!; const progress = Math.max(prev, Math.max(0, Math.min(1, n)));
+    if (prev === progress) return;
+    tasks.set(task, progress);
+    report({ type: 'progress', fraction: [...tasks.values()].reduce((a,b) => a+b,0) / tasks.size });
+  };
+  launcher.onfirstframe = () => report({ type: 'first-frame' });
+  launcher.onerror = () => report({ type: 'error', reason: 'unavailable' });
+  launcher.onexit = () => report({ type: 'error', reason: 'unavailable' });
+  // On localhost only, replay tests observe the Lua player's get_pos() through real native
+  // output. The receiver has no command, movement, or FS access; arbitrary text is discarded.
+  if (diagnostics) {
+    let partial = '';
+    launcher.onterminaldata = (text) => {
+      const lines = (partial + text).split(/\r?\n/);
+      partial = (lines.pop() ?? '').slice(-4096);
+      for (const line of lines) {
+        const at = line.indexOf('[studev-position] ');
+        if (at < 0) continue;
+        try {
+          const msg = parseState(JSON.parse(line.slice(at + '[studev-position] '.length)));
+          if (msg?.type === 'position') report(msg);
+        } catch { /* Other terminal text is not telemetry. */ }
+      }
+    };
+  }
+  // addPack registers scheduler dependencies synchronously; launch waits for all to install.
+  const packs = [launcher.addPack('world', asset(release.world, 'world.pack')),
+    launcher.addPack('studev_bridge', asset(release.bridge, 'bridge.pack'))];
+  const args = new LuantiArgs();
+  args.go = true; args.world = '/luanti/worlds/njupt';
+  // The protocol rejects non-ASCII names and truncating a Chinese nickname would lose it.
+  // Luanti's single-player identity is stable; the mod sets its actual UTF-8 nametag.
+  // Do not pass --name: Luanti would switch to HOST_AND_JOIN instead of local singleplayer.
+  launcher.launch(args);
+  await Promise.all(packs);
+}
+let started = false;
+if (window.parent !== window) {
+  addEventListener('message', event => {
+    if (started || event.origin !== parentOrigin || event.source !== parent || event.data?.channel !== CHANNEL
+      || event.data.type !== 'launch') return;
+    started = true;
+    void start(event.data.at, event.data.nickname).catch(() => report({ type: 'error', reason: 'unavailable' }));
+  });
+  report({ type: 'ready' });
+}
