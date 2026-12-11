@@ -69,9 +69,10 @@ try {
     InvokeId 'map'; $game=ById 'world-game'
     if(!$game.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected){throw 'Default is not game'}
     if($Negative -or $LoadError){
-        $pattern=if($Negative){'暂不支持'}else{'暂时无法加载'}
-        for($i=0;$i -lt 45;$i++){$message=(ById 'world-game-status').Current.Name;if($message -match $pattern){break};Start-Sleep -Milliseconds 300}
-        if($message -notmatch $pattern){throw "No unsupported explanation: $message"}
+        $copy=(Get-Content -LiteralPath (Join-Path $root 'design/strings.json') -Raw | ConvertFrom-Json).world
+        $expected=if($Negative){$copy.unsupported}else{$copy.loadError}
+        for($i=0;$i -lt 45;$i++){$message=(ById 'world-game-status').Current.Name;if($message -ceq $expected){break};Start-Sleep -Milliseconds 300}
+        if($message -cne $expected){throw "No unsupported explanation: $message"}
         $shot=if($Negative){'world-unsupported'}else{'world-unavailable'}; Grab $shot; @{status=$message;pid=$app.Id}|ConvertTo-Json > "$Artifacts/fallback.json"
     }else{
         $activePort=$null
