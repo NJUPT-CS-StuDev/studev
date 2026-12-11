@@ -1,0 +1,619 @@
+{
+  "release": {
+    "schema": 1,
+    "engine": "13ce90c9d49ac0f22db1678813a46c054a7bd7fd",
+    "world": "c1ba948fcc63c9b8de24def2f58ee3a6abec311b1ca38109973776ca0b2ef43f",
+    "places": "f1753204ef2ba750fd89e1cb6890871ff35b6bc198836bd70807d1f145c69854",
+    "bridge": "804566ace5198141e4d7481e93855d51f823ea3398554d1ef3e2f84af7a55a32"
+  },
+  "hashes": {
+    "luanti.js": "829b5df0c8dc2e5c511b3f96252491acb17ea85687f634e0dfb06fcc8a663f63",
+    "launcher.js": "ac225639cc9cf5830bbba67fbf8a7912bf79d4b3560b4979f93c77ba5e9448af",
+    "volworker.js": "af6e5cb3fc536f9f03674bff649858d569af3eb0054357d963a02fa736e602be",
+    "worker.js": "9cf6755f99a716a03bbe7a79564737b0ec96c545d4cfa5d308e35dfe8988b731",
+    "luanti.wasm": "d28062332511406bf924ee93c1a3b5ebd927684a16fa1824401849b4644750cb"
+  },
+  "frameScript": "/_astro/runtime.astro_astro_type_script_index_0_lang.BDarZTem.js",
+  "frameSha": "0fd049485074c153560c07fa6e839c26f6d575dfcea1eaf4b526ca225259c01a",
+  "version": "151.0.7922.34",
+  "profile": "desktop",
+  "method": "diagnostic only: loopback identity; no added latency; SW blocked; unchanged game readiness",
+  "samples": [
+    {
+      "tag": "cold",
+      "rows": [
+        {
+          "name": "launcher.loaded",
+          "t": 218.184814453125
+        },
+        {
+          "name": "done.launch_called",
+          "t": 224.284912109375
+        },
+        {
+          "name": "done.fetched:certs",
+          "t": 232.06494140625
+        },
+        {
+          "name": "done.fetched:studev_bridge",
+          "t": 232.534912109375
+        },
+        {
+          "name": "done.fetched:world",
+          "t": 272.139892578125
+        },
+        {
+          "name": "done.fetched:base",
+          "t": 290.69482421875
+        },
+        {
+          "name": "done.storageProbed",
+          "t": 292.35986328125
+        },
+        {
+          "name": "wasm.instantiateStreaming.importsSupplied",
+          "t": 311.994873046875
+        },
+        {
+          "name": "wasm.instantiateStreaming.resolved",
+          "t": 722.449951171875
+        },
+        {
+          "name": "pool.firstDispatch",
+          "t": 723.8798828125
+        },
+        {
+          "name": "pool.lastDispatch",
+          "t": 724.244873046875
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 750.86474609375,
+          "detail": 4
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 759.324951171875,
+          "detail": 16
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 763.249755859375,
+          "detail": 21
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 767.054931640625,
+          "detail": 3
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 769.139892578125,
+          "detail": 7
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 769.954833984375,
+          "detail": 17
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 771.6748046875,
+          "detail": 5
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 776.2099609375,
+          "detail": 6
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 777.7998046875,
+          "detail": 13
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 779.594970703125,
+          "detail": 1
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 779.61474609375,
+          "detail": 10
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 781.184814453125,
+          "detail": 11
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 781.9599609375,
+          "detail": 9
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 783.804931640625,
+          "detail": 19
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 784.48974609375,
+          "detail": 15
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 784.639892578125,
+          "detail": 2
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 784.749755859375,
+          "detail": 14
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 785.329833984375,
+          "detail": 18
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 785.8349609375,
+          "detail": 22
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 786.644775390625,
+          "detail": 12
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 787.5048828125,
+          "detail": 8
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 788.85498046875,
+          "detail": 20
+        },
+        {
+          "name": "pool.allReady",
+          "t": 788.85986328125
+        },
+        {
+          "name": "done.wasmReady",
+          "t": 797.4248046875
+        },
+        {
+          "name": "begin.fsReady",
+          "t": 802.10498046875
+        },
+        {
+          "name": "volume.openStart",
+          "t": 802.284912109375
+        },
+        {
+          "name": "volume.handlesObserved",
+          "t": 814.704833984375,
+          "detail": 1
+        },
+        {
+          "name": "native.volumeMounted",
+          "t": 890.7548828125,
+          "detail": 83
+        },
+        {
+          "name": "done.fsReady",
+          "t": 891.679931640625
+        },
+        {
+          "name": "done.ready",
+          "t": 901.9599609375
+        },
+        {
+          "name": "begin.installed:base",
+          "t": 901.96484375
+        },
+        {
+          "name": "begin.installed:certs",
+          "t": 904.98486328125
+        },
+        {
+          "name": "begin.installed:world",
+          "t": 905.099853515625
+        },
+        {
+          "name": "begin.installed:studev_bridge",
+          "t": 911.919921875
+        },
+        {
+          "name": "native.unpacked:base",
+          "t": 1072.22998046875
+        },
+        {
+          "name": "done.installed:base",
+          "t": 1073.124755859375
+        },
+        {
+          "name": "native.unpacked:certs",
+          "t": 1074.159912109375
+        },
+        {
+          "name": "done.installed:certs",
+          "t": 1074.179931640625
+        },
+        {
+          "name": "native.unpacked:world",
+          "t": 1119.4599609375
+        },
+        {
+          "name": "done.installed:world",
+          "t": 1119.679931640625
+        },
+        {
+          "name": "native.unpacked:studev_bridge",
+          "t": 1120.324951171875
+        },
+        {
+          "name": "done.installed:studev_bridge",
+          "t": 1120.344970703125
+        },
+        {
+          "name": "begin.main_called",
+          "t": 1135.534912109375
+        },
+        {
+          "name": "done.main_called",
+          "t": 1137.009765625
+        },
+        {
+          "name": "host.first-frame",
+          "t": 1469.7451171875
+        },
+        {
+          "name": "native.serverWorldStarted",
+          "t": 3404.039794921875
+        },
+        {
+          "name": "native.serverListening",
+          "t": 3414.579833984375
+        },
+        {
+          "name": "native.playerAccepted",
+          "t": 4787.929931640625
+        },
+        {
+          "name": "host.join",
+          "t": 4814.135009765625
+        },
+        {
+          "name": "host.world-frame",
+          "t": 5314.419921875
+        },
+        {
+          "name": "host.player-ready",
+          "t": 5315.554931640625
+        }
+      ],
+      "resources": [
+        {
+          "start": 311.929931640625,
+          "end": 518.52490234375
+        }
+      ],
+      "errors": [],
+      "intervalsMs": {
+        "imports to linked instance (stream includes network)": 410.455078125,
+        "WASM response end to linked instance": 203.925048828125,
+        "initial pool first dispatch to last ACK": 64.97998046875,
+        "linked instance to initial pool ready": 66.409912109375,
+        "pool ready to native export bindings ready": 8.56494140625,
+        "mount callback entry to mounted filesystem": 89.574951171875,
+        "volume open request to both handles observed open": 12.419921875,
+        "pack callback to native ACK: base": 171.159912109375,
+        "pack callback to native ACK: certs": 169.195068359375,
+        "pack callback to native ACK: world": 214.580078125,
+        "pack callback to native ACK: studev_bridge": 208.425048828125,
+        "filesystem mounted to final pack ACK": 228.6650390625,
+        "final pack ACK to main call returned": 16.664794921875,
+        "main call returned to first SDL swap": 332.7353515625,
+        "first SDL swap to native join": 3344.389892578125,
+        "first SDL swap to first terrain": 3844.6748046875,
+        "terrain and join to player-ready": 1.135009765625
+      }
+    },
+    {
+      "tag": "return",
+      "rows": [
+        {
+          "name": "launcher.loaded",
+          "t": 460
+        },
+        {
+          "name": "done.launch_called",
+          "t": 463.635009765625
+        },
+        {
+          "name": "done.fetched:certs",
+          "t": 479.969970703125
+        },
+        {
+          "name": "done.storageProbed",
+          "t": 481.76513671875
+        },
+        {
+          "name": "done.fetched:base",
+          "t": 492.05517578125
+        },
+        {
+          "name": "done.fetched:studev_bridge",
+          "t": 497.255126953125
+        },
+        {
+          "name": "done.fetched:world",
+          "t": 503.085205078125
+        },
+        {
+          "name": "wasm.instantiateStreaming.importsSupplied",
+          "t": 520.7451171875
+        },
+        {
+          "name": "wasm.instantiateStreaming.resolved",
+          "t": 770.545166015625
+        },
+        {
+          "name": "pool.firstDispatch",
+          "t": 771.320068359375
+        },
+        {
+          "name": "pool.lastDispatch",
+          "t": 771.85009765625
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 779.864990234375,
+          "detail": 17
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 786.670166015625,
+          "detail": 18
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 800.64501953125,
+          "detail": 19
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 806.840087890625,
+          "detail": 7
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 809.43505859375,
+          "detail": 2
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 812.76513671875,
+          "detail": 4
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 813.53515625,
+          "detail": 10
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 813.775146484375,
+          "detail": 16
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 814.60498046875,
+          "detail": 14
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 815.585205078125,
+          "detail": 1
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 817.78515625,
+          "detail": 3
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 820.400146484375,
+          "detail": 21
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 821.0751953125,
+          "detail": 6
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 821.330078125,
+          "detail": 22
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 822.91015625,
+          "detail": 20
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 823.610107421875,
+          "detail": 8
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 825.5,
+          "detail": 5
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 825.51513671875,
+          "detail": 9
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 826.485107421875,
+          "detail": 13
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 826.690185546875,
+          "detail": 15
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 827.35498046875,
+          "detail": 11
+        },
+        {
+          "name": "pool.workerReady",
+          "t": 828.51513671875,
+          "detail": 12
+        },
+        {
+          "name": "pool.allReady",
+          "t": 828.52001953125
+        },
+        {
+          "name": "done.wasmReady",
+          "t": 836.835205078125
+        },
+        {
+          "name": "begin.fsReady",
+          "t": 851.8701171875
+        },
+        {
+          "name": "volume.openStart",
+          "t": 852.110107421875
+        },
+        {
+          "name": "volume.handlesObserved",
+          "t": 860.175048828125,
+          "detail": 1
+        },
+        {
+          "name": "native.volumeMounted",
+          "t": 896.280029296875,
+          "detail": 38
+        },
+        {
+          "name": "done.fsReady",
+          "t": 896.840087890625
+        },
+        {
+          "name": "done.ready",
+          "t": 901.68017578125
+        },
+        {
+          "name": "begin.installed:base",
+          "t": 901.690185546875
+        },
+        {
+          "name": "begin.installed:certs",
+          "t": 903.53515625
+        },
+        {
+          "name": "begin.installed:world",
+          "t": 903.585205078125
+        },
+        {
+          "name": "begin.installed:studev_bridge",
+          "t": 904.465087890625
+        },
+        {
+          "name": "done.installed:base",
+          "t": 914.85009765625
+        },
+        {
+          "name": "native.unpacked:certs",
+          "t": 935.56005859375
+        },
+        {
+          "name": "done.installed:certs",
+          "t": 935.60498046875
+        },
+        {
+          "name": "done.installed:world",
+          "t": 937.60498046875
+        },
+        {
+          "name": "done.installed:studev_bridge",
+          "t": 937.97509765625
+        },
+        {
+          "name": "begin.main_called",
+          "t": 951.925048828125
+        },
+        {
+          "name": "done.main_called",
+          "t": 953.080078125
+        },
+        {
+          "name": "host.first-frame",
+          "t": 1321.64501953125
+        },
+        {
+          "name": "native.serverWorldStarted",
+          "t": 2199.22509765625
+        },
+        {
+          "name": "native.serverListening",
+          "t": 2209.125
+        },
+        {
+          "name": "native.playerAccepted",
+          "t": 3227.835205078125
+        },
+        {
+          "name": "host.join",
+          "t": 3278.044921875
+        },
+        {
+          "name": "host.world-frame",
+          "t": 3605.35009765625
+        },
+        {
+          "name": "host.player-ready",
+          "t": 3614.554931640625
+        }
+      ],
+      "resources": [
+        {
+          "start": 520.650146484375,
+          "end": 715.525146484375
+        }
+      ],
+      "errors": [],
+      "intervalsMs": {
+        "imports to linked instance (stream includes network)": 249.800048828125,
+        "WASM response end to linked instance": 55.02001953125,
+        "initial pool first dispatch to last ACK": 57.199951171875,
+        "linked instance to initial pool ready": 57.974853515625,
+        "pool ready to native export bindings ready": 8.315185546875,
+        "mount callback entry to mounted filesystem": 44.969970703125,
+        "volume open request to both handles observed open": 8.06494140625,
+        "pack callback to native ACK: base": 13.159912109375,
+        "pack callback to native ACK: certs": 32.06982421875,
+        "pack callback to native ACK: world": 34.019775390625,
+        "pack callback to native ACK: studev_bridge": 33.510009765625,
+        "filesystem mounted to final pack ACK": 41.135009765625,
+        "final pack ACK to main call returned": 15.10498046875,
+        "main call returned to first SDL swap": 368.56494140625,
+        "first SDL swap to native join": 1956.39990234375,
+        "first SDL swap to first terrain": 2283.705078125,
+        "terrain and join to player-ready": 9.204833984375
+      }
+    }
+  ],
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+  "status": "pass"
+}
