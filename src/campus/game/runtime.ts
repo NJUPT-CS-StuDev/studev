@@ -59,6 +59,7 @@ async function start(at: unknown, nickname: unknown) {
   // Use the pinned world's actual values. Never use browser/user defaults for these two.
   launcher.overrideConf('creative_mode', String(mode.creative));
   launcher.overrideConf('enable_damage', String(mode.damage));
+  launcher.setConf('fog_start', '0.6'); // distance fraction, not viewing range; respect saved preferences
   launcher.setConf('touch_controls', matchMedia('(pointer:coarse)').matches ? 'true' : 'auto');
   launcher.overrideConf('studev_display_name', playerLabel(nickname, strings.world.guest));
   // Override even on ordinary joins: overrides persist in the volume across launches.
