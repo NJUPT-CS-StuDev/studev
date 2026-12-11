@@ -58,7 +58,7 @@ try{
   await p.evaluate(async n=>{const r=await navigator.storage.getDirectory(), w=await (await r.getFileHandle('luanti.vol',{create:true})).createWritable();
     for(let i=0;i<n;i+=1048576)await w.write(Uint8Array.from(atob(await window.captureSlice(i,1048576)),s=>s.charCodeAt(0)));await w.close();
   },data.length);await p.close();
-  await play('actual-stock','v=0&stock&view',{photo:true});
+  await play('actual-stock','v=0&stock&view&mark',{photo:true});
   await play('actual-current','v=1&view',{photo:true,dump:true});
   const [old,now]=rows;
   assert.equal(old.proof.metadata,'orchard-391');assert.equal(old.proof.inventory,'default:apple 7');
@@ -68,6 +68,15 @@ try{
   assert.notEqual(now.proof.inventory,'default:apple 7');assert.equal(now.proof.edit,'air');
   assert.ok(Math.hypot(now.proof.pos.x-49,now.proof.pos.z+811)<1);
   assert.equal(now.proof.nodes.find(n=>n.x===-139&&n.y===-16).node,'campus:mat_glass_blue');
+  if(env.CHECK_MANUAL){
+   await play('current-seeded','v=1&seed');
+   await play('current-reset','v=1',{reset:true,dump:true});
+   const z=rows.at(-1);
+   assert.equal(z.proof.inventory,'default:apple 7');
+   assert.equal(z.reset.inventory,'');assert.equal(z.reset.edit,'air');assert.equal(z.reset.metadata,'');assert.equal(z.reset.mod,'');assert.equal(z.reset.settings,false);
+   assert.equal(z.reset.setting,old.proof.setting);assert.equal(z.reset.volume,old.proof.volume);
+   assert.ok(Math.hypot(z.reset.pos.x-49,z.reset.pos.z+811)<1);
+  }
  }else{
  await play('original','v=0&stock&seed',{walk:true,dump:true});
  await play('interrupted','v=1&interrupt',{interrupt:true});

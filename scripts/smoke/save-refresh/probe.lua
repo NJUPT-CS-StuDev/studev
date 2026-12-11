@@ -18,8 +18,10 @@ local function snap(p,old)
 end
 core.register_on_joinplayer(function(p)
     local old=core.settings:get_bool("probe_seed",false)
-    if old then
+    if old or core.settings:get_bool("probe_mark_world",false) then
         local mt=assert(read("world.mt"));if not mt:find("fixture_saved_setting",1,true) then assert(core.safe_file_write(root.."/world.mt",mt.."\nfixture_saved_setting = 391\n")) end
+    end
+    if old then
         p:get_inventory():set_stack("main",1,"default:apple 7")
         p:get_meta():set_string("survivor","orchard-391")
         store:set_string("status","south-391")
