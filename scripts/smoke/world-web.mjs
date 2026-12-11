@@ -58,10 +58,10 @@ try {
     const logs=()=>page.evaluate(()=>({t0:performance.timeOrigin,events:window.__worldTestLog||[]}));
     async function waitFor(phase) {
       await page.waitForFunction(phase=>window.__worldTestLog?.some(e=>e.type==='error'||e.type==='invalid-place'||
-        (phase==='first-frame'?e.type==='first-frame':e.type==='position'&&e.phase===phase)),phase,{timeout});
+        (e.type===phase || (e.type==='position'&&e.phase===phase))),phase,{timeout});
       const {events}=await logs();
       assert.ok(!events.some(e=>e.type==='error'||e.type==='invalid-place'),'world runtime rejected launch: '+JSON.stringify(events));
-      return events.find(e=>phase==='first-frame'?e.type==='first-frame':pos(e)&&e.phase===phase);
+      return events.find(e=>e.type===phase || (pos(e)&&e.phase===phase));
     }
     const canvas=page.frameLocator('iframe[data-world-engine]').locator('#canvas');
     async function snapshot(name,measure=true) {
@@ -78,10 +78,10 @@ try {
       startRequest=server.transfers.length;
       await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});
       assert.equal(await page.evaluate(()=>window.crossOriginIsolated),true);
-      const ff=await waitFor('first-frame'), joined=await waitFor('join');
+      const ff=await waitFor('first-frame'), joined=await waitFor('join'), interactive=await waitFor('player-ready');
       const {t0}=await logs(); const seen=server.transfers.slice(startRequest);
       const by=(stamp)=>seen.filter(r=>r.finishedAt && r.finishedAt<=t0+stamp && r.status>=200 && r.status<300).reduce((a,r)=>a+r.bytes,0);
-      scenario.cold={firstNativeFrameMs:ff.t,joinMs:joined.t,completedLocalBodyBytesAtFirstFrame:by(ff.t),
+      scenario.cold={firstNativeFrameMs:ff.t,joinMs:joined.t,playerReadyMs:interactive.t,completedLocalBodyBytesAtPlayerReady:by(interactive.t),completedLocalBodyBytesAtFirstFrame:by(ff.t),
         completedLocalBodyBytesAtJoin:by(joined.t),requests:seen.map(({path,status,bytes})=>({path,status,bytes}))};
       assert.ok(seen.some(r=>r.path.includes('.wasm')&&r.status>=200&&r.status<300),'no native WASM transfer');
       assert.ok(seen.some(r=>/world\.pack(?:[./-]|$)/.test(r.path)&&r.status>=200&&r.status<300),'no world.pack transfer');
@@ -107,8 +107,9 @@ try {
       }
       await page.waitForFunction(({t,p})=>window.__worldTestLog.some(e=>e.t>=t&&e.phase==='move'&&
         Math.hypot(e.position[0]-p[0],e.position[2]-p[2])>=1),{t:startT,p:before},{timeout:15000});
-      const after=(await logs()).events.filter(pos).at(-1).position;
-      scenario.walk={from:before,to:after,horizontalNodes:distance(before,after),control:mobile?'trusted touch drag (5 s)':'W (5 s)'};
+      const moves=(await logs()).events.filter(e=>e.phase==='move'&&e.t>=startT);
+      const after=moves.at(-1).position;
+      scenario.walk={inputStartMs:startT,firstActualMotionMs:moves.find(e=>distance(e.position,before)>=0.05)?.t,from:before,to:after,horizontalNodes:distance(before,after),control:mobile?'trusted touch drag (5 s)':'W (5 s)'};
       assert.ok(scenario.walk.horizontalNodes>=1,'only vertical motion or collision');
       await snapshot('walk');await write();
       // Wait for a later join on the *same* context/origin to prove that real volume writes survive navigation.
@@ -123,7 +124,8 @@ try {
         assert.ok(scenario.restored.deltaNodes<=1 && distance(before,restored.position)>=1,'walked position was not restored');
         await page.goto('about:blank');url.searchParams.set('at',place);
         await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});await waitFor('first-frame');
-        const got=await waitFor('teleport');
+        const got=await waitFor('teleport');await waitFor('player-ready');
+        assert.ok(distance(target,before)>2,'deep-link target must not coincide with spawn');
         const error=Math.hypot(...target.map((v,i)=>v-got.position[i]));
         scenario.teleport={actual:got.position,errorNodes:error};
         assert.ok(error<=.25,'native teleport position differs from independently authored anchor'); await snapshot('teleport');
