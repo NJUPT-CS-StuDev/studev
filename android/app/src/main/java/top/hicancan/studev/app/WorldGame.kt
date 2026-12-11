@@ -1,6 +1,9 @@
 package top.hicancan.studev.app
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.view.View
 import android.webkit.*
 import androidx.activity.compose.BackHandler
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
@@ -71,6 +75,15 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
     var discarded by remember { mutableStateOf(false) }
     var crashed by remember { mutableStateOf<WebView?>(null) }
     var retry by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val provider = remember(context, retry) { runCatching { WebViewCompat.getCurrentWebViewPackage(context) }.getOrNull() }
+    val canIsolate = remember(provider, retry) {
+        provider != null && runCatching {
+            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)
+        }.getOrDefault(false)
+    }
+    val display = if (provider == null) WorldPage.Unavailable else page
     var history by remember { mutableStateOf(false) }
     var foreground by remember { mutableStateOf(false) }
     val shown = foreground && active
@@ -82,12 +95,11 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
     BackHandler(enabled = active && page == WorldPage.Ready && history) { browser?.goBack() }
     Box(if (active) Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding() else Modifier.size(0.dp)) {
         LaunchedEffect(shown) { if (shown && discarded) discarded = false }
-        if ((shown || browser != null) && !discarded && page != WorldPage.Failed && page != WorldPage.Unavailable) key(retry) {
+        if (provider != null && (shown || browser != null) && !discarded && page != WorldPage.Failed && page != WorldPage.Unavailable) key(retry) {
             AndroidView(modifier = Modifier.fillMaxSize().testTag("world-game-view"), factory = { context ->
                 WebView(context).apply {
                     browser = this
-                    if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
-                        WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)) {
+                    if (canIsolate) {
                         // Never extend this exception to the account or third-party pages.
                         WebViewCompat.setProfile(this, "CampusWorld")
                         WebViewCompat.getProfile(this).setCrossOriginIsolatedAllowlist(setOf(BuildConfig.WORLD_ORIGIN))
@@ -164,14 +176,23 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                 }
             }
         }
-        if (active && page != WorldPage.Ready) Column(Modifier.fillMaxSize().background(Ink.paper).padding(24.dp),
+        if (active && display != WorldPage.Ready) Column(Modifier.fillMaxSize().background(Ink.paper).padding(24.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Plain(when (page) {
+            Plain(when (display) {
                 WorldPage.Loading -> WorldCopy.loading
                 WorldPage.Unavailable -> WorldCopy.unsupported
                 else -> WorldCopy.loadError
             })
-            if (page != WorldPage.Loading) TextAction(WorldCopy.retry, { page = WorldPage.Loading; history = false; retry++ })
+            if (display == WorldPage.Unavailable && !canIsolate) TextAction(WorldCopy.updateWebView, {
+                openWorldProviderListing { url ->
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    if (url.startsWith("market:")) intent.setPackage("com.android.vending")
+                    try { context.startActivity(intent); true }
+                    catch (_: ActivityNotFoundException) { false }
+                    catch (_: SecurityException) { false }
+                }
+            })
+            if (display != WorldPage.Loading) TextAction(WorldCopy.retry, { page = WorldPage.Loading; history = false; retry++ })
         }
     }
 }

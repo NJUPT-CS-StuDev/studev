@@ -13,3 +13,8 @@ internal fun worldNavigationAllowed(origin: String, destination: String, main: B
     path == "/world" || path == "/world/" || (!main && path.startsWith("/world/") &&
         path.split('/').none { it == ".." || it == "." || '%' in it || '\\' in it })
 }.getOrDefault(false)
+
+/** User-initiated update: open an installed store, otherwise its official HTTPS listing; never install an APK. */
+internal fun openWorldProviderListing(launch: (String) -> Boolean): Boolean =
+    launch("market://details?id=com.google.android.webview") ||
+        launch("https://play.google.com/store/apps/details?id=com.google.android.webview")

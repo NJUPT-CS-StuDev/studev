@@ -63,7 +63,7 @@ abstract class DesignTokensTask : DefaultTask() {
         kotlinDir.file("top/hicancan/studev/app/WorldCopy.kt").get().asFile.writeText(buildString {
             appendLine("package top.hicancan.studev.app")
             appendLine("internal object WorldCopy {")
-            for (name in listOf("title", "game", "map", "unsupported", "loadError", "retry", "loading")) {
+            for (name in listOf("title", "game", "map", "unsupported", "loadError", "retry", "loading", "updateWebView")) {
                 val value = world[name] as String
                 appendLine("const val $name = ${groovy.json.JsonOutput.toJson(value).replace("$", "\\$")}")
             }
