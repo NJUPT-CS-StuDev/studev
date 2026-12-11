@@ -321,6 +321,7 @@ main { flex: 1 0 auto; min-width: 0; }
 html[data-authenticated] .site-nav [data-account-link][hidden] { display: inline; }
 body:has(> main.main-fill) { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 main.main-fill { flex: 1; min-height: 0; position: relative; }
+main.world-mode-fill { display: flex; flex-direction: column; }
 
 /* The AI is kept in #ai-host across the app pages; while it shows, the page's own main steps aside. */
 :root[data-ai-open] main { display: none; }

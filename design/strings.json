@@ -1,0 +1,19 @@
+{
+  "world": {
+    "title": "世界",
+    "pageTitle": "世界 — StuDev",
+    "description": "在方块世界里探索南邮仙林，或打开三维校园地图。",
+    "modeLabel": "世界模式",
+    "game": "游戏",
+    "map": "地图",
+    "goInGame": "在游戏中前往",
+    "gameTitle": "南邮仙林方块世界",
+    "guest": "访客",
+    "loading": "正在加载世界…",
+    "unavailable": "世界暂时无法加载。",
+    "unsupported": "当前浏览器不支持运行游戏，可以切换到地图。",
+    "invalidPlace": "未找到该地点，已从默认位置进入。",
+    "retry": "重试",
+    "saving": "正在保存…"
+  }
+}

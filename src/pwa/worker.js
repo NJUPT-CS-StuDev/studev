@@ -214,6 +214,8 @@ self.addEventListener('fetch', event => {
     const publicData = /^\/(data|space|knowledge|search|texts)\/v5-/.test(url.pathname);
     if (request.method !== 'GET' || (url.origin !== self.location.origin && !publicData && url.href !== ENTRY)) return;
     const path = url.pathname;
+    // The game must receive the origin's isolation headers on its documents.
+    if (url.origin === self.location.origin && (path === '/world' || path.startsWith('/world/'))) return;
     if (url.href === ENTRY) {
         event.respondWith((async () => {
             const cache = await caches.open(META);

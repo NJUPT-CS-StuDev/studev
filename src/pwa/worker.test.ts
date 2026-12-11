@@ -141,6 +141,15 @@ describe('offline worker', () => {
         const response = await app.dispatch('fetch', new Request(`${origin}${mapAsset}`, { headers: { Range: 'bytes=0-1' } }));
         expect(response?.status).toBe(206);
     });
+    it('leaves isolated game pages and engine files to the browser HTTP cache', async () => {
+        const app = harness();
+        for (const path of ['/world', '/world/?at=library', '/world/runtime/']) {
+            const request = { url: `${origin}${path}`, method: 'GET', mode: 'navigate', headers: new Headers() } as unknown as Request;
+            expect(await app.dispatch('fetch', request)).toBeUndefined();
+        }
+        expect(await app.dispatch('fetch', new Request(`${origin}/world/assets/7/luanti.wasm`))).toBeUndefined();
+        expect(app.fetch).not.toHaveBeenCalled();
+    });
     it('shows current online HTML, saves its full asset graph, and falls back to the saved page during outages', async () => {
         const app = harness();
         const html = (asset: string) => new Response(`<script type="module" src="/_astro/${asset}"></script>`, { headers: { 'Content-Type': 'text/html' } });

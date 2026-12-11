@@ -1,0 +1,14 @@
+---
+import strings from '../../design/strings.json';
+import SiteLayout from '../site/SiteLayout.astro';
+import WorldModes from '../site/WorldModes.astro';
+import WorldGame from '../campus/game/WorldGame';
+const { world } = strings;
+---
+<SiteLayout title={world.pageTitle} description={world.description} active="world" fill>
+  <WorldModes mode="game" />
+  <div class="world-game-pane"><WorldGame client:only="react" /></div>
+</SiteLayout>
+<style>
+  .world-game-pane { display:flex; flex:1; min-height:0; min-width:0; overflow:hidden; position:relative; }
+</style>
