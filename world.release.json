@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "engine": {
+    "url": "https://github.com/hicancan/luanti-wasm/releases/download/v1.0.0/luanti-wasm-www-v1.0.0.tar.gz",
+    "sha256": "37208f046a0d5830b6a99738c021737dd82b1cb365a04628985c9581b9b0aeb5"
+  },
+  "world": {
+    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.0/world.pack",
+    "sha256": "c1ba948fcc63c9b8de24def2f58ee3a6abec311b1ca38109973776ca0b2ef43f"
+  },
+  "places": {
+    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.0/places.json",
+    "sha256": "18e1b2cee8b73f965a219ca8113c729cdcb676fab3149966739a3f079524a405"
+  }
+}
