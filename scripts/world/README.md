@@ -21,3 +21,20 @@ Stage produces `public/world/release.json` **last**, after verifying source pin,
 The host and runtime pages under `/world/` need the scoped COOP/COEP rules in `edgeone.json`. Serve the production dist over HTTPS (loopback is supported for tests); a bare static server without the headers does **not** enable shared WebAssembly memory. No plugins/third-party proxies, external URL query parameters or writable game commands are accepted. `storage=volume` uses a single origin-private local save; no memory fallback. Nametags preserve non-ASCII account nicknames; Luanti's internal local network identity is not the display name. Only the localhost E2E observer reports real positions via same-origin messages; no coordinates are sent to a service.
 
 `/world/?at=<place id>` loads the stable place ID from the matching index; Luanti moves the actual player after joining. With no ID the world owns the first spawn and the original save owns later positions. An unknown ID is reported without attempting approximate name matching or moving the player. Account IDs or session credentials are not sent to the engine.
+
+## Production build input
+
+Once both releases exist, commit a reviewed `world.release.json` beside `world.rev`:
+
+```json
+{
+  "schema": 1,
+  "engine": { "url": "<tagged hicancan/luanti-wasm www tarball>", "sha256": "<published sha256>" },
+  "world": { "url": "<versioned njupt-map release or data.studev.cn world.pack>", "sha256": "<published sha256>" },
+  "places": { "url": "<same WORLD-001 release places.json>", "sha256": "<published sha256>" }
+}
+```
+
+`npm run build` downloads only those verified public release files before building the site.
+On GitHub Actions main, a missing receipt is a build failure, so a game entry without assets cannot be deployed.
+Run the explicit local stage command above for a prototype; never commit a prototype receipt.
