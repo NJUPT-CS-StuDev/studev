@@ -142,7 +142,7 @@ class WorldGrid:
         return [x,g+2,z]
 
 
-def compile_index(doc, pack, world_sha, places_sha):
+def compile_index(doc, pack, world_sha, places_sha, *, with_spawn=False):
     need(doc.get('type')=='FeatureCollection' and doc.get('format')=='njupt-world-places/1' and
          doc.get('coordinates')==SOURCE_AXES and isinstance(doc.get('features'),list)
          and re.fullmatch(r'[0-9a-f]{40}',doc.get('source_commit',''))
@@ -171,5 +171,15 @@ def compile_index(doc, pack, world_sha, places_sha):
                         arrivals[ident]=p;continue
                     reason='unsafe-support'
         unavailable[ident]=reason
-    return {'format':'studev-world-arrivals/1','source':{'version':doc['version'],'commit':doc['source_commit'],
+    index = {'format':'studev-world-arrivals/1','source':{'version':doc['version'],'commit':doc['source_commit'],
         'placesSha256':places_sha,'worldSha256':world_sha},'places':arrivals,'unavailable':unavailable}
+
+    if not with_spawn:
+        return index
+    authored=h.get("spawn")
+    if not (isinstance(authored,list) and len(authored)==2 and
+            all(type(n) in (int,float) and isfinite(n) for n in authored)):
+        return index, None
+    # The campus mod floors the authored spawn X/Z and places feet at ground + 2.
+    # Use its exact cell or refuse, never the nearby public place label.
+    return index, mesh.arrival(*(floor(n) for n in authored))
