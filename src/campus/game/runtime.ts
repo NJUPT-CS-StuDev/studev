@@ -4,7 +4,8 @@ import { CHANNEL, parseRelease, parseState, playerLabel, resolvePlace, type Stat
 
 interface EngineArgs { go: boolean; name: string; world: string }
 declare const LuantiArgs: new () => EngineArgs;
-declare const LuantiLauncher: new (options: {embedded: true}) => {
+declare const LuantiLauncher: { publishedWorldVersion?: number;
+  new (options: {embedded: true; publishedWorld: {directory: 'njupt'; sha256: string}}): {
   setStorage(mode: 'volume'): void;
   setLang(lang: string, override: boolean): void;
   setConf(key: string, value: string): void;
@@ -17,7 +18,7 @@ declare const LuantiLauncher: new (options: {embedded: true}) => {
   onerror: () => void;
   onexit: (code: number) => void;
   onterminaldata: (text: string) => void;
-};
+} };
 
 const parentOrigin = location.origin;
 const report = (state: State | { type: 'ready' }) => parent.postMessage({ channel: CHANNEL, ...state }, parentOrigin);
@@ -50,7 +51,8 @@ async function start(at: unknown, nickname: unknown) {
   if (arrival && 'reason' in arrival) report({ type: 'invalid-place', reason: arrival.reason });
   const pos = arrival && 'position' in arrival ? arrival.position : null;
   const diagnostics = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const launcher = new LuantiLauncher({ embedded: true });
+  if (LuantiLauncher.publishedWorldVersion !== 1) throw new Error('Published world storage unavailable');
+  const launcher = new LuantiLauncher({ embedded: true, publishedWorld: { directory: 'njupt', sha256: release.world } });
   launcher.setStorage('volume'); // no silent fallback; opening two writers is not safe
   launcher.setLang('zh_CN', true);
   // Native --go bypasses mainmenu's world.mt -> session settings transfer.
