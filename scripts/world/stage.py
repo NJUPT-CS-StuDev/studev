@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Stage verified Luanti and WORLD-001 bytes, writing the stable pointer last."""
+import argparse
+import hashlib
+import io
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+LIMIT = 25_000_000   # decimal bytes: every deployed file is strictly smaller
+MAX_TREE = 512_000_000
+SHA = re.compile(r"[0-9a-f]{64}")
+REV = re.compile(r"[0-9a-f]{40}")
+
+def fail(msg):
+    raise ValueError(msg)
+
+def digest(path):
+    with path.open("rb") as fh: return hashlib.file_digest(fh, "sha256").hexdigest()
+
+def safe(raw):
+    path = PurePosixPath(raw)
+    if not raw or path.is_absolute() or ".." in path.parts or "\\" in raw or ":" in raw or "\x00" in raw:
+        fail("unsafe archive/manifest path")
+    return path
+
+def normal_archive(tgz, dest):
+    total = 0; seen = set()
+    with tarfile.open(tgz, "r:gz") as tar:
+        for entry in tar:
+            path = safe(entry.name); out = dest / path
+            if not path.parts or path.parts[0] != "www": fail("unexpected archive root")
+            if entry.isdir(): continue
+            if not entry.isfile() or entry.size >= LIMIT or path in seen: fail("invalid archive member")
+            seen.add(path); total += entry.size
+            if total > MAX_TREE: fail("oversized archive")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(entry) as src, out.open("xb") as dst: shutil.copyfileobj(src, dst)
+    return dest / "www"
+
+def lock_file(path, expected):
+    if not SHA.fullmatch(expected) or path.stat().st_size >= LIMIT or digest(path) != expected:
+        fail(f"wrong checksum or size for {path.name}")
+
+def engine_files(www, rev):
+    m = json.loads((www / "engine-release.json").read_text())
+    if m.get("schema") != 1 or m.get("source") != rev or m.get("directory") != rev:
+        fail("engine release differs from world.rev")
+    files = {}
+    for item in m["files"]:
+        rel = safe(item["path"]); path = www / rel
+        if len(rel.parts) < 2 or rel.parts[0] != rev:
+            # Stock homepage/favicons are not used by the embedding.
+            if len(rel.parts) == 1: continue
+            fail("unexpected engine subdirectory")
+        if (path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(www.resolve())
+                or item["bytes"] != path.stat().st_size): fail("unexpected engine file")
+        lock_file(path, item["sha256"])
+        key = str(PurePosixPath(*rel.parts[1:]))
+        if key in files: fail("duplicate engine entry")
+        files[key] = path
+    if not {"launcher.js","luanti.js","luanti.wasm","worker.js","volworker.js","lockworker.js","packs/base.pack","packs/certs.pack"} <= files.keys():
+        fail("missing engine runtime files")
+    with files["luanti.wasm"].open("rb") as wasm:
+        if wasm.read(8) != b"\0asm\1\0\0\0": fail("invalid WebAssembly module")
+    return files
+
+def bridge_pack(path):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        for file in sorted((Path(__file__).parent / "bridge").iterdir()):
+            raw = file.read_bytes()
+            info = tarfile.TarInfo("luanti/worlds/njupt/worldmods/studev_bridge/" + file.name)
+            info.size = len(raw); info.mode = 0o644; info.mtime = 0
+            tar.addfile(info, io.BytesIO(raw))
+    with path.open("xb") as out: subprocess.run(["zstd","-q","-19","-c"],input=buf.getvalue(),stdout=out,check=True)
+
+def copy_group(assets, key, files, tmp):
+    staged = tmp / key; staged.mkdir()
+    for name, source in files.items():
+        out = staged / name; out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, out)
+    target = assets / key
+    if target.exists():
+        existing = {str(p.relative_to(target)) for p in target.rglob('*') if not p.is_dir()}
+        if existing != set(files) or any(digest(target / f) != digest(staged / f) for f in files):
+            fail("immutable destination has different bytes")
+    else:
+        staged.rename(target)
+
+def validate_places(path):
+    m = json.loads(path.read_text())
+    if not isinstance(m, dict) or not isinstance(m.get("places"), dict): fail("invalid place index")
+    for k, p in m["places"].items():
+        if not k or not isinstance(p, list) or len(p) != 3 or not all(type(n) in (int, float) and abs(n) <= 30900 for n in p):
+            fail("invalid place anchor")
+
+def safe_world(pack):
+    # The volume is durable. Updating authored mods must never replace player saves,
+    # generated map blocks, or persistence settings in it. Check without extracting.
+    with subprocess.Popen(["zstd","-qd","-c",str(pack)],stdout=subprocess.PIPE) as proc:
+        names = set()
+        try:
+            with tarfile.open(fileobj=proc.stdout,mode="r|") as tar:
+                for e in tar:
+                    p = safe(e.name)
+                    if (not p.parts or p.parts[0] != "luanti" or (not e.isfile() and not e.isdir())
+                        or p.name.endswith((".sqlite",".sqlite3",".sqlite-wal",".sqlite-shm"))
+                        or (len(p.parts)>1 and p.parts[1] not in ("worlds","games"))
+                        or (len(p.parts)>2 and p.parts[1]=="worlds" and p.parts[2]!="njupt")
+                        or (len(p.parts)>3 and p.parts[1]=="worlds" and p.parts[3] not in ("worldmods","world.mt","map_meta.txt"))):
+                        fail("world pack contains unexpected or mutable player data")
+                    if e.isfile():
+                        if p in names: fail("duplicate world file")
+                        names.add(p)
+            # Drain the final zero padding so zstd can finish its checksum and exit normally.
+            while proc.stdout.read(65536): pass
+        finally: proc.stdout.close()
+        if proc.wait() != 0: fail("invalid Zstandard world pack")
+        if PurePosixPath("luanti/worlds/njupt/world.mt") not in names: fail("world.mt absent")
+
+def stage(args):
+    rev = args.rev.read_text().strip()
+    if not REV.fullmatch(rev): fail("world.rev must contain one full lower-case commit SHA")
+    lock_file(args.world, args.world_sha256); lock_file(args.places,args.places_sha256)
+    safe_world(args.world); validate_places(args.places)
+    args.out.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".world-assets-",dir=args.out.parent) as build:
+        tmp = Path(build)
+        if args.archive:
+            if not SHA.fullmatch(args.archive_sha256 or "") or digest(args.archive)!=args.archive_sha256:
+                fail("engine archive checksum differs from release")
+            www = normal_archive(args.archive,tmp)
+        else: www = args.www
+        files = engine_files(www, rev)
+        bridge = tmp / "bridge.pack"; bridge_pack(bridge); key = digest(bridge)
+        release = {"schema":1,"engine":rev,"world":args.world_sha256,"places":args.places_sha256,"bridge":key}
+        assets = args.out/"assets"; assets.mkdir(exist_ok=True)
+        for group, items in [(rev,files),(args.world_sha256,{"world.pack":args.world}),
+                             (args.places_sha256,{"places.json":args.places}),(key,{"bridge.pack":bridge})]:
+            copy_group(assets,group,items,tmp)
+        pointer = tmp / "release.json"; pointer.write_text(json.dumps(release,separators=(",",":"))+"\n")
+        os.replace(pointer,args.out / pointer.name)
+    return release
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__); group=p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--www",type=Path,help="extracted release www directory")
+    group.add_argument("--archive",type=Path,help="official luanti-wasm-www-<version>.tar.gz")
+    p.add_argument("--archive-sha256",help="required with --archive")
+    for name in ("world","places"):
+        p.add_argument("--"+name,type=Path,required=True)
+        p.add_argument("--"+name+"-sha256",required=True)
+    p.add_argument("--rev",type=Path,default=ROOT / "world.rev")
+    p.add_argument("--out",type=Path,default=ROOT / "public/world")
+    print(json.dumps(stage(p.parse_args()),sort_keys=True))
+if __name__ == "__main__": main()
