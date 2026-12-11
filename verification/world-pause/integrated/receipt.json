@@ -1,0 +1,79 @@
+{
+  "release": {
+    "schema": 1,
+    "engine": "dfb0b21d11a6fc6f188ba476495ece0f00978352",
+    "world": "e65e880e8f98e7d871cc618c8fe38bf86343c4c2f9004515404a133b4511938c",
+    "places": "71a5539a7607c7812e4ed31a75a499c5c08644cf3cac93871d20e3eca53b184f",
+    "bridge": "42607dcc11bf82a0be0d833672bbec48196429641bcc425cd3e867cfee93a797"
+  },
+  "browser": "151.0.7922.34",
+  "actions": [
+    "tap native trigger",
+    {
+      "action": "tap reset entry only",
+      "x": 206,
+      "y": 411
+    },
+    {
+      "action": "tap native cancel",
+      "x": 206,
+      "y": 470
+    }
+  ],
+  "errors": [],
+  "engineFiles": {
+    "launcher.js": {
+      "bytes": 167206,
+      "sha256": "9c92ad6b8d2254bb830f5dcdd3ce5feb8c36b226146657a930a3d57d6bb323bc"
+    },
+    "luanti.js": {
+      "bytes": 260312,
+      "sha256": "e1f65bb368da535b4757f878dacb2a8de3bff2b52554a05fba143dfba798ff93"
+    },
+    "luanti.wasm": {
+      "bytes": 14075646,
+      "sha256": "68c4d44ca20b98c3f0f3b6f7bf3aec66a070f3c3777281549cc6c12a9af07f69"
+    }
+  },
+  "geometry": {
+    "box": {
+      "x": 0,
+      "y": 0,
+      "width": 412,
+      "height": 789
+    },
+    "bounds": {
+      "x": 300,
+      "y": 56,
+      "width": 44,
+      "height": 44
+    }
+  },
+  "supported": true,
+  "final": [
+    {
+      "type": "first-frame",
+      "t": 1344.3450000025332
+    },
+    {
+      "type": "position",
+      "position": [
+        49,
+        -15,
+        -811
+      ],
+      "phase": "join",
+      "t": 4781.140000000596
+    },
+    {
+      "type": "world-frame",
+      "t": 10966.35000000149
+    },
+    {
+      "type": "player-ready",
+      "t": 10972.545000001788
+    }
+  ],
+  "sameDocument": true,
+  "result": "captured; visual verification required"
+}

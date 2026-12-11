@@ -23,3 +23,9 @@ WORLD_CHROMIUM=/path/to/chrome WORLD_DIST=/path/to/dist \
 ```
 
 In the runner, use `start landscape`, `pause menu`, `shot settled`, then tap with `click X Y NAME`. `events` records native telemetry; `start portrait` and `start desktop` use fresh contexts. On desktop `pause` presses real Escape. Type `end` to close the isolated context and local server. Derive the native action coordinates from the actual rendered menu for the selected profile; do not reuse landscape values on another viewport.
+
+## Final combined confirmation and cancel
+
+The integrated scenario used the real published-world capability. Host source 02df2f5a26febdf46046b298798e559326128479, engine dfb0b21d11a6fc6f188ba476495ece0f00978352 containing menu c4ca99623662d90cd6393629f9bf281d829e19b5, P14 pack e65e880e8f98e7d871cc618c8fe38bf86343c4c2f9004515404a133b4511938c. The locally served launcher, JS and WASM checksums in integrated/receipt.json matched the finalized binaries. Pixel 7 portrait 412×839, canvas 412×789. Real touch opened the supported second-step screen: integrated/portrait-confirm-settled.png shows all five lines, including “仅保留设置。” and “网站账号和其他世界不变。”, plus both actions. Tapping 取消 (206,470) returned to the five-button pause menu without navigation or page error (integrated/portrait-after-cancel-settled.png). This specific pass deliberately **did not** press the irreversible confirmation. It does not establish an actual reset, migration, unchanged-SHA persistence, device hardware or any subsequent host CSS revision.
+
+To replay this non-destructive check on the staged candidate: set WORLD_CHROMIUM, WORLD_DIST, WORLD_ENGINE (full exact SHA), and optionally WORLD_EVIDENCE_DIR; run node scripts/smoke/world-pause-confirm.mjs. The runner refuses absent real storage support, verifies the exact engine, records served binary hashes and never invokes a reset callback or presses its confirmation control.
