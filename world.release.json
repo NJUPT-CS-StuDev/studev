@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "engine": {
-    "url": "https://github.com/hicancan/luanti-wasm/releases/download/v1.1.0/luanti-wasm-www-v1.1.0.tar.gz",
-    "sha256": "a2ebd9862a77d25de3ca4d921e4289643a5987e6ccc0f139680a771bae4e2d81"
+    "url": "https://github.com/hicancan/luanti-wasm/releases/download/v1.1.1/luanti-wasm-www-v1.1.1.tar.gz",
+    "sha256": "7ebfb2db9316029c77c0ae5acd21cee85076fb74514ba6c50ea8fc4d2d0167ad"
   },
   "world": {
-    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.2/world.pack",
-    "sha256": "daf3c5494477fbb2194d32a276a5da5a85150b1b66d49c94c4603249374b703e"
+    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.3/world.pack",
+    "sha256": "e1d30f1e3c05afb73e31b40edaeee222eddb4c4ede5c5f6b28fb4a30d88ab2c8"
   },
   "places": {
-    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.2/places.json",
-    "sha256": "6f5703208fd08196ff1565e35cbd28a1347ecc4d64d6aea543fa7e048fed4749"
+    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.3/places.json",
+    "sha256": "026acb0b28725a86be392be41e8cc93570a75941effb85d8331908532b64fd5c"
   }
 }
