@@ -89,6 +89,11 @@ import top.hicancan.studev.world.Moment
     val runtime = remember(context) { NavigationRuntime.get(context) }
     val navigation by runtime.state.collectAsStateWithLifecycle()
     LaunchedEffect(navigation.active) { if (navigation.active) route.tab = "map" }
+    // "map" remains the native destination of places, routes and navigation; "world" is the game.
+    var worldMode by remember { mutableStateOf("world") }
+    val worldSelected = route.tab == "world" || route.tab == "map"
+    var gameOpened by remember { mutableStateOf(false) }
+    if (worldSelected) SideEffect { worldMode = route.tab; if (route.tab == "world") gameOpened = true }
     var mapOpened by remember { mutableStateOf(false) }
     if (route.tab == "map") mapOpened = true
     var open by remember { mutableStateOf<Pair<LineEvent, CampusLine>?>(null) }
@@ -111,15 +116,20 @@ import top.hicancan.studev.world.Moment
     CompositionLocalProvider(LocalMeAction provides { me = true }) {
     val views = rememberSaveableStateHolder()
     Scaffold(containerColor = Ink.paper, snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
-        if (!navigation.active) Row(Modifier.fillMaxWidth().background(Ink.paper).topHairline(Ink.line).navigationBarsPadding().height(50.dp).selectableGroup()) {
-            listOf("timetable" to "课表", "map" to "地图", "knowledge" to "知识", "search" to "搜索", "ai" to "AI").forEach { (key, label) ->
-                val on = route.tab == key
+        if (!navigation.active) Column(Modifier.fillMaxWidth().background(Ink.paper)) {
+            if (worldSelected) Row(Modifier.fillMaxWidth().topHairline(Ink.line).padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
+                Choice(listOf("world" to WorldCopy.game, "map" to WorldCopy.map), route.tab) { route.tab = it }
+            }
+            Row(Modifier.fillMaxWidth().background(Ink.paper).topHairline(Ink.line).navigationBarsPadding().height(50.dp).selectableGroup()) {
+            listOf("timetable" to "课表", "map" to WorldCopy.title, "knowledge" to "知识", "search" to "搜索", "ai" to "AI").forEach { (key, label) ->
+                val on = if (key == "map") worldSelected else route.tab == key
                 val color = if (on) Ink.brand else Ink.muted
-                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { route.tab = key }.testTag("tab-$key"),
+                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { route.tab = if (key == "map") worldMode else key }.testTag("tab-$key"),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                     CampusGlyph(key, 20.dp, color)
                     Plain(label, 12.sp, color, if (on) FontWeight.SemiBold else FontWeight.Medium)
                 }
+            }
             }
         }
     }) { padding ->
@@ -127,6 +137,8 @@ import top.hicancan.studev.world.Moment
         Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))) {
             // The native map keeps its surface while another entry is on top of it.
             if (mapOpened) campus?.let { loaded -> key(loaded.repository.release.map_base) { MapScreen(route, state, settings, loaded, now, runtime, onPick = { route.tab = "map" }, onHinted = { model.settings.update { it.copy(ballHinted = true) } }) } }
+            // Keep the page alive between sections without intercepting touches or accessibility when hidden.
+            if (gameOpened || route.tab == "world") WorldGame(active = route.tab == "world")
             when (route.tab) {
                 "timetable" -> views.SaveableStateProvider("timetable") {
                     Surface(Modifier.fillMaxSize(), color = Ink.paper) { TimetableScreen(route, model, state, settings, now, walk) { event, line -> open = event to line } }
