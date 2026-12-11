@@ -23,6 +23,10 @@ The host and runtime pages under `/world/` need the scoped COOP/COEP rules in `e
 
 `/world/?at=<place id>` loads the stable place ID from the matching index; Luanti moves the actual player after joining. With no ID the world owns the first spawn and the original save owns later positions. An unknown ID is reported without attempting approximate name matching or moving the player. Account IDs or session credentials are not sent to the engine.
 
+Search checks that same release's landing index before it offers a game action. Other places still open their ordinary map detail. Published points alone are not destinations, and a nearby car park never stands in for its building. The live bridge verifies the saved world's support and clearance again when joining.
+
+After staging the pinned world and building the site with its search snapshot, run `node scripts/smoke/search-world.mjs` from the repository root (set `WORLD_CHROMIUM` for a custom Chromium executable). The check mirrors the snapshot's static data locally and exercises the real search UI, engine and persistent save. It distinguishes the library from its south parking lot, checks that the unsafe south gate has no action, then reopens both rejected URLs and checks that neither changes the saved position.
+
 ## Production build input
 
 Once both releases exist, commit a reviewed `world.release.json` beside `world.rev`:
