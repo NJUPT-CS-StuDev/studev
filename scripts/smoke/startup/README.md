@@ -46,3 +46,5 @@ WORLD_OUT=worker-result.json WORLD_DIST=../candidate/dist node scripts/smoke/wor
 ```
 
 Uses the same `WORLD_CHROMIUM`. If your network requires a proxy for public data, use Chromium's trusted CA store and set `WORLD_PROXY` (the explicit HTTP proxy URL) and `PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK=1`, leaving 127.0.0.1 direct. An initial attempt sent loopback worker registration through the proxy and was refused; no game results were counted from it.
+
+The unmodified functional scenarios in the candidate's `scripts/smoke/world-web.mjs` also passed: keyboard walk 18.69 nodes, trusted touch walk 19.74 nodes, saved-position reopen error 0, and verified outdoor deep-link immediate placement error 0 nodes (ordinary post-arrival settling −1.5 vertical nodes, 0 horizontal). With an empty cache each device fetched the native glue and WASM once. [Functional receipt](functional-result.json). Production site tests 36/36, selected origin/navigation tests 5/5, worker/protocol tests 16/16, and typecheck passed.
