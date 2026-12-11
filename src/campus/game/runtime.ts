@@ -33,7 +33,9 @@ function loadScript(src: string) {
 }
 
 async function start(at: unknown, nickname: unknown) {
-  if (!crossOriginIsolated || !isSecureContext || typeof SharedArrayBuffer === 'undefined') {
+  if (!crossOriginIsolated || !isSecureContext || typeof SharedArrayBuffer === 'undefined'
+      || typeof WebAssembly === 'undefined' || !('Suspending' in WebAssembly) || !('promising' in WebAssembly)
+      || !navigator.storage?.getDirectory) {
     report({ type: 'error', reason: 'unsupported' }); return;
   }
   const release = parseRelease(await json('/world/release.json', 'no-cache'));
