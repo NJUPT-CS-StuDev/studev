@@ -51,3 +51,28 @@ Keep the Minetest Game code/media license notices in the pack; modeling credits 
 `world.mt` in the SHA-verified authored pack is the source of both independent settings. Per P14's world@83c8b92, direct Luanti 5.18 `--go` skips the startup menu's copy of these settings. The private static runtime page therefore embeds the validated world digest and its two booleans. At launch only the matching release's values are forwarded with the existing `overrideConf` before `launch`. Mismatch, missing or malformed settings do not start the engine. This adds no release schema fields and no request or mutable preference. Use the ordinary staged build; do not copy a compiled runtime page between seed revisions.
 
 A Creative singleplayer session gets the built-in fly and fast privileges without changing the saved auth record, granting noclip, or switching flight on. MTG supplies the real inventory and Luanti supplies damage/HUD semantics; no screen-layer masking. Returning players keep their normal control choices. Survival packs do **not** acquire these privileges or advertise Creative controls. Check the running global settings, actual native creative inventory, actual HP under damage and native player motion with the next P14 pack before joint release. The previous v1.0.1 pack declares survival and damage enabled and remains so until the release owner upgrades it.
+
+## Reviewing the embedded experience together
+
+The combined change relies on the enhanced embedded launcher. The site refuses
+to start it when the engine lacks the published-world storage contract; do not
+publish this site change with the old pinned engine. The release owner must
+update world.rev and both world.release.json assets (and the matching places
+asset) to actual, checksum-verified releases at the same time. This review
+branch intentionally does not guess future release URLs or publish assets.
+
+Local combined review used engine source
+dfb0b21d11a6fc6f188ba476495ece0f00978352 and the unmodified cloud build of P14
+source 83c8b92a7d5e456da46b533cd061f117f7aaf99e. The local world SHA-256 was
+e65e880e8f98e7d871cc618c8fe38bf86343c4c2f9004515404a133b4511938c.
+Run stage.py with the verified engine archive, world pack and matching places
+file. Pass a temporary --rev file containing the tested engine source, then run
+node scripts/server/build.mjs and npm run astro -- build with the real campus
+snapshot prepared. npm run build is for published pins, not that local staging.
+
+The displayed world is a disposable result of its locked content SHA. A
+different SHA or explicit, confirmed reset rebuilds the same selected world
+at the authored spawn. The engine retains global preferences, including volume,
+not old player inventory, edits, cached terrain, or old world.mt. A repeat visit
+on the same SHA without a pending reset keeps its current save. No archive,
+edit journal, predecessor list or old-format reader is involved.
