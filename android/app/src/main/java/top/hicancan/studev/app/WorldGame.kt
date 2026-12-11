@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.*
 import androidx.activity.compose.BackHandler
+import androidx.core.view.doOnPreDraw
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -14,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -34,30 +37,27 @@ private const val capabilityProbe = """(() => [
     typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function'
 ])()"""
 
-// Old full-screen browser builds omit a mobile viewport. Their canvas can expand the
-// layout viewport to a desktop width: input and pixels then cover different surfaces.
-// Do not override responsive builds, including the website's own /world/ when it sets a viewport.
-private const val mobileViewportFallback = """(() => {
-    if (!document.head || document.querySelector('meta[name="viewport" i]')) return;
-    const meta = document.createElement('meta');
-    meta.name = 'viewport'; meta.content = 'width=device-width, initial-scale=1'; document.head.append(meta);
-    const viewport = window.visualViewport; if (!viewport) return;
-    const style = document.createElement('style'); document.head.append(style);
-    const fit = () => {
-        if ([...document.querySelectorAll('meta[name="viewport" i]')].some(x => x !== meta)) {
-            viewport.removeEventListener('resize', fit); meta.remove(); style.remove(); return;
-        }
-        const h = viewport.height;
-        if (h > 0) {
-            const next = 'html{overflow:clip}html,body{height:' + h + 'px!important}';
-            if (style.textContent !== next) {
-                style.textContent = next;
-                requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+private class SizedWorldView(context: android.content.Context) : WebView(context) {
+    private var started = false
+    var acceptsInput = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        acceptsInput && super.dispatchTouchEvent(event)
+
+    fun loadWhenVisible() {
+        if (started) return
+        // Wait for a real, attached layout rather than letting WebView create its
+        // first document in the zero-size AndroidView factory or while invisible.
+        doOnPreDraw {
+            if (!started && isAttachedToWindow && isShown && windowVisibility == View.VISIBLE &&
+                width > 0 && height > 0) {
+                started = true
+                val url = Uri.parse(BuildConfig.WORLD_URL).buildUpon().appendQueryParameter("embed", "app").build()
+                loadUrl(url.toString())
             }
         }
-    };
-    viewport.addEventListener('resize', fit); fit();
-})()"""
+    }
+}
 
 private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = null) {
     // Only cancel the deactivation event after all game execution (including workers) has stopped.
@@ -95,16 +95,25 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
         onPauseOrDispose { foreground = false }
     }
     BackHandler(enabled = active && page == WorldPage.Ready && history) { browser?.goBack() }
-    Box(if (active) Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding() else Modifier.size(0.dp)) {
+    // Keep a retained document measured at the same size while switching modes.
+    // Its WebView is invisible and absent from accessibility when not selected.
+    Box(Modifier.fillMaxSize().then(if (active) Modifier.background(Ink.paper) else Modifier).statusBarsPadding()) {
         LaunchedEffect(shown) { if (shown && discarded) discarded = false }
         if (canIsolate && (shown || browser != null) && !discarded && page != WorldPage.Failed && page != WorldPage.Unavailable) key(retry) {
-            AndroidView(modifier = Modifier.fillMaxSize().testTag("world-game-view"), factory = { context ->
-                WebView(context).apply {
+            AndroidView(modifier = Modifier.fillMaxSize().then(
+                if (shown && page == WorldPage.Ready) Modifier.testTag("world-game-view") else Modifier.clearAndSetSemantics { }
+            ), factory = { context ->
+                SizedWorldView(context).apply {
                     browser = this
                     // Never extend this exception to the account or third-party pages.
                     WebViewCompat.setProfile(this, "CampusWorld")
                     WebViewCompat.getProfile(this).setCrossOriginIsolatedAllowlist(setOf(BuildConfig.WORLD_ORIGIN))
                     settings.javaScriptEnabled = true
+                    val nativePresentation = context.assets.open("world-layout.js").bufferedReader().use { it.readText() }
+                    val hasEarlyScript = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+                    if (hasEarlyScript) {
+                        WebViewCompat.addDocumentStartJavaScript(this, nativePresentation, setOf(BuildConfig.WORLD_ORIGIN))
+                    }
                     settings.domStorageEnabled = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
@@ -129,10 +138,10 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                         override fun onPageFinished(view: WebView, url: String) {
                             if (browser !== view || page == WorldPage.Failed || !trustedPage(url)) return
                             val current = epoch
+                            if (!hasEarlyScript) view.evaluateJavascript(nativePresentation, null)
                             view.evaluateJavascript(capabilityProbe) { flags ->
                                 if (browser === view && current == epoch && view.url == url) {
                                     page = if (flags == "[true,true,true]") WorldPage.Ready else WorldPage.Unavailable
-                                    if (page == WorldPage.Ready) view.evaluateJavascript(mobileViewportFallback, null)
                                     if (BuildConfig.DEBUG) android.util.Log.i("WorldGame", "capabilities=$flags")
                                 }
                             }
@@ -142,7 +151,6 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                             return true
                         }
                     }
-                    loadUrl(BuildConfig.WORLD_URL)
                 }
             }, onRelease = { view ->
                 if (browser === view) browser = null
@@ -151,7 +159,13 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                 if (crashed === view) crashed = null
             }, update = { view ->
                 // No global pauseTimers(): that would freeze unrelated account WebViews.
-                view.visibility = if (shown && page == WorldPage.Ready) View.VISIBLE else View.INVISIBLE
+                // The Compose loading overlay covers a real visible viewport; don't
+                // hand Chromium an invisible first layout.
+                view.visibility = if (shown) View.VISIBLE else View.INVISIBLE
+                view.acceptsInput = shown && page == WorldPage.Ready
+                view.importantForAccessibility = if (view.acceptsInput)
+                    View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                if (shown) view.loadWhenVisible()
             })
         }
         LaunchedEffect(browser, shown, page) {
