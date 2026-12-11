@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import strings from '../../../design/strings.json';
 import { readCachedAccount } from '../../platform/client/auth-status';
-import { CHANNEL, parseState, playerLabel } from './protocol';
+import { CHANNEL, parseState, playerLabel, type ArrivalReason } from './protocol';
 import './game.css';
 
 const copy = strings.world;
@@ -11,7 +11,7 @@ export default function WorldGame() {
   const [attempt, setAttempt] = useState(0);
   const [fraction, setFraction] = useState<number | undefined>(undefined);
   const [shown, setShown] = useState(false);
-  const [invalid, setInvalid] = useState(false);
+  const [invalid, setInvalid] = useState<ArrivalReason | null>(null);
   const [error, setError] = useState<'unsupported' | 'unavailable' | null>(null);
   useEffect(() => {
     if (!window.crossOriginIsolated || !window.isSecureContext || typeof SharedArrayBuffer === 'undefined') {
@@ -34,7 +34,7 @@ export default function WorldGame() {
         window.dispatchEvent(new Event('studev:settled'));
       }
       if (state.type === 'error') setError(state.reason);
-      if (state.type === 'invalid-place') setInvalid(true);
+      if (state.type === 'invalid-place') setInvalid(state.reason);
       if (state.type === 'progress') setFraction(state.fraction);
       window.dispatchEvent(new CustomEvent('studev:world-state', { detail: state }));
     };
@@ -42,7 +42,7 @@ export default function WorldGame() {
     setMounted(true);
     return () => window.removeEventListener('message', receive);
   }, []);
-  const retry = () => { setShown(false); setFraction(undefined); setInvalid(false); setError(null); setAttempt(n => n+1); };
+  const retry = () => { setShown(false); setFraction(undefined); setInvalid(null); setError(null); setAttempt(n => n+1); };
   return <section className="world-game" aria-label={copy.gameTitle}>
     {mounted && <iframe data-world-engine key={attempt} ref={frame} src="/world/runtime/" title={copy.gameTitle}
         allow="cross-origin-isolated; fullscreen; autoplay; gamepad" allowFullScreen />}
@@ -51,6 +51,6 @@ export default function WorldGame() {
       {!error && <progress value={fraction} max={1} aria-label={copy.loading} />}
       {error === 'unavailable' && <button type="button" onClick={retry}>{copy.retry}</button>}
     </div>}
-    {invalid && <p className="world-game-notice" role="status">{copy.invalidPlace}</p>}
+    {invalid && <p className="world-game-notice" role="status">{copy.arrival[invalid]}</p>}
   </section>;
 }

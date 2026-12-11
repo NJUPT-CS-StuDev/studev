@@ -10,10 +10,23 @@ describe('world host contract', () => {
     expect(playerLabel(' 林\n叶 ', '访客')).toBe('林 叶'); expect(playerLabel('', '访客')).toBe('访客');
   });
   it('only teleports to finite authored anchors, never using a name match', () => {
-    const index={places:{'仙林/南门':[2,3,4],'坏点':[2,Infinity,4]}};
-    expect(resolvePlace(index,'仙林/南门')).toEqual([2,3,4]);
-    expect(resolvePlace(index,'南门')).toBeNull(); expect(resolvePlace(index,'toString')).toBeNull();
-    expect(()=>resolvePlace(index,'坏点')).toThrow();
+    const world='d'.repeat(64);
+    const index={format:'studev-world-arrivals/1',source:{worldSha256:world}, places:{'仙林/南门':[2,3,4],
+      '坏点':[2,Infinity,4], '半格':[2,3.5,4]},unavailable:{'仅参考':'reference-only','界外':'outside-grid','墙内':'unsafe-support'}};
+    expect(resolvePlace(index,'仙林/南门',world)).toEqual({position:[2,3,4]});
+    for (const id of ['南门','toString','__proto__']) expect(resolvePlace(index,id,world)).toEqual({reason:'unknown-id'});
+    for (const [id,reason] of Object.entries(index.unavailable)) expect(resolvePlace(index,id,world)).toEqual({reason});
+    expect(()=>resolvePlace(index,'仙林/南门','e'.repeat(64))).toThrow();
+    expect(()=>resolvePlace(index,'半格',world)).toThrow();
+    expect(()=>resolvePlace({...index,format:'other'},'仙林/南门',world)).toThrow();
+    expect(()=>resolvePlace(index,'坏点',world)).toThrow();
+  });
+  it('only reports a recognized failed arrival, never as a successful teleport', () => {
+    for (const reason of ['unknown-id','outside-grid','reference-only','unsafe-support','blocked-arrival','arrival-unloaded']) {
+      expect(parseState({type:'invalid-place',reason})).toEqual({type:'invalid-place',reason});
+    }
+    expect(parseState({type:'invalid-place'})).toBeNull();
+    expect(parseState({type:'invalid-place',reason:'other'})).toBeNull();
   });
   it('distinguishes native startup from a submitted game scene', () => {
     expect(parseState({type:'first-frame'})).toEqual({type:'first-frame'});
