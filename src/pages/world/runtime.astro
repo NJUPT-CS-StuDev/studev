@@ -1,8 +1,12 @@
 ---
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import strings from '../../../design/strings.json';
+const launchMode = execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+  [resolve('scripts/world/launch-mode.py'), resolve('public/world')], { encoding: 'utf8' }).trim();
 ---
 <!doctype html>
 <html lang="zh-CN">
   <head><meta charset="utf-8" /><meta name="robots" content="noindex" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" /><link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} /><link rel="sitemap" type="application/xml" href={new URL("/sitemap-index.xml", Astro.site)} /><title>{strings.world.gameTitle}</title></head>
-  <body><script>import '../../campus/game/runtime';</script></body>
+  <body data-world-launch-mode={launchMode}><script>import '../../campus/game/runtime';</script></body>
 </html>

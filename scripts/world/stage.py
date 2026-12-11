@@ -81,12 +81,13 @@ def engine_files(www, rev):
         if wasm.read(8) != b"\0asm\1\0\0\0": fail("invalid WebAssembly module")
     return files
 
-def bridge_pack(path):
+def bridge_pack(path, spawn=None):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-        for file in sorted((Path(__file__).parent / "bridge").iterdir()):
-            raw = file.read_bytes()
-            info = tarfile.TarInfo("luanti/worlds/njupt/worldmods/studev_bridge/" + file.name)
+        files={f.name:f.read_bytes() for f in (Path(__file__).parent / "bridge").iterdir()}
+        files["spawn.json"]=(json.dumps(spawn,separators=(",",":"))+"\n").encode()
+        for name, raw in sorted(files.items()):
+            info = tarfile.TarInfo("luanti/worlds/njupt/worldmods/studev_bridge/" + name)
             info.size = len(raw); info.mode = 0o644; info.mtime = 0
             tar.addfile(info, io.BytesIO(raw))
     with path.open("xb") as out: subprocess.run(["zstd","-q","-19","-c"],input=buf.getvalue(),stdout=out,check=True)
@@ -139,12 +140,21 @@ def safe_world(pack):
         if values(WORLD / "map_meta.txt", "mg_name") != ["singlenode"]:
             fail("NJUPT requires the authored singlenode world")
 
+        # Direct --go skips the menu that copies these two world preferences into
+        # global settings. Preserve only canonical producer booleans, never arbitrary config.
+        mode = {}
+        for key in ("creative_mode", "enable_damage"):
+            values_here = values(WORLD / "world.mt", key)
+            if values_here not in (["true"], ["false"]): fail(f"world.mt requires one explicit boolean for {key}")
+            mode[key] = values_here == ["true"]
+        return mode
+
 def stage(args):
     rev = args.rev.read_text().strip()
     if not REV.fullmatch(rev): fail("world.rev must contain one full lower-case commit SHA")
     lock_file(args.world, args.world_sha256); lock_file(args.places,args.places_sha256)
     safe_world(args.world)
-    index = compile_index(json.loads(args.places.read_bytes()), args.world, args.world_sha256, args.places_sha256)
+    index, spawn = compile_index(json.loads(args.places.read_bytes()), args.world, args.world_sha256, args.places_sha256, with_spawn=True)
     args.out.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".world-assets-",dir=args.out.parent) as build:
         tmp = Path(build)
@@ -154,7 +164,7 @@ def stage(args):
             www = normal_archive(args.archive,tmp)
         else: www = args.www
         files = engine_files(www, rev)
-        bridge = tmp / "bridge.pack"; bridge_pack(bridge); key = digest(bridge)
+        bridge = tmp / "bridge.pack"; bridge_pack(bridge,spawn); key = digest(bridge)
         # The runtime reads the derived voxel table; do not address those new bytes with the source SHA.
         arrivals = tmp / "arrivals.json"
         arrivals.write_bytes((json.dumps(index,ensure_ascii=False,sort_keys=True,separators=(",",":"))+"\n").encode("utf-8"))

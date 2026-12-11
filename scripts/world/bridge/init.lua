@@ -1,3 +1,13 @@
+-- Local creative traversal only. Engine auth computes singleplayer grants from
+-- the registered definitions; never rewrite an old auth entry or grant noclip/admin.
+if core.is_singleplayer() and core.is_creative_enabled("") then
+    for _, name in ipairs({"fly", "fast"}) do
+        local def = table.copy(core.registered_privileges[name])
+        def.give_to_singleplayer = true
+        core.register_privilege(name, def)
+    end
+end
+
 -- Place IDs and voxel registration belong to the published world. Verify the selected
 -- cell against the *current save*; never solve an invalid link by moving it elsewhere.
 local configured = core.settings:get("studev_arrival") or ""
@@ -87,4 +97,8 @@ if observe then
             if previous and vector.distance(previous, player:get_pos()) >= 0.05 then emit(player, "move") end
         end
     end)
+end
+
+if core.is_singleplayer and core.is_singleplayer() then
+    dofile(core.get_modpath("studev_bridge") .. "/gate.lua")(check, emit)
 end
