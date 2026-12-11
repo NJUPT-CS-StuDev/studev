@@ -6,10 +6,11 @@ import { clusters, eventsOn, meetingAround, runTally, sharingSlot, type CampusEv
 import { courseIdentity, courseToneStyle, eventTone, timelineTones } from '@/timetable/model/courseColors';
 import type { ExamRecord } from '@/world/data';
 import { changeLines, changesOf, courseOf, examFileName, examTime, examVersionTime, lessonsLeft, publishedOn, sheetName, weeksText } from '@/world/exams';
-import { courseName, isRoom, roomLabel, unplaced } from '@/world/names';
-import { dateLabel, hm, momentText, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
+import { courseName, isRoom, roomLabel } from '@/world/names';
+import { dateLabel, hm, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
 import { Chevron, Sheet, TextAction } from '@/world/ui';
 import { TaskSheet } from './TaskSheet';
+import { EventLocationActions } from './EventLocationActions';
 import { EventChoices } from './EventChoices';
 import { labCourseKey } from './model/labs';
 
@@ -145,12 +146,8 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
             </Sheet>
         );
     }
-    const placed = !unplaced(event.room);
     const name = event.room ? roomLabel(event.room) : null;
-    const go = placed ? <div className="btns">
-        <a className="btn" href={`/map/?place=${encodeURI(event.room!)}&t=${momentText({ date: event.date, min: event.start })}`}>在地图上看</a>
-        <a className="btn go" href={`/map/?nav=${encodeURI(event.room!)}`}>去这里</a>
-    </div> : <div style={{ height: 12 }} />;
+    const go = <EventLocationActions event={event} />;
     const teachers = <Teachers names={event.teachers} />;
     const courseTitle = courseName(event.meeting?.course.name ?? event.lab?.course.name ?? event.exam?.course.name ?? event.name);
     const courseCode = event.meeting?.course.code ?? event.lab?.course.code ?? event.exam?.course.code;
