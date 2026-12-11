@@ -5,7 +5,7 @@ Run from repo root, using a production Astro dist with the reviewed, SHA-pinned 
 ```sh
 WORLD_CHROMIUM=/absolute/path/to/chrome-headless-shell \
 WORLD_DIST=dist WORLD_EDGE_CONFIG=dist/edgeone.json \
-WORLD_EVIDENCE_KIND=prototype WORLD_PLACES=/path/to/checked/places.json \
+WORLD_EVIDENCE_KIND=source-build WORLD_PLACES=/path/to/checked/places.json \
 WORLD_PROBE_TARGET='仙林/图书馆' WORLD_EVIDENCE_DIR=/tmp/world-smoke \
 node scripts/smoke/world-web.mjs
 ```
