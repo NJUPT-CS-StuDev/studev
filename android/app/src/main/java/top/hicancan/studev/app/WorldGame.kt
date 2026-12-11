@@ -1,7 +1,6 @@
 package top.hicancan.studev.app
 
 import android.annotation.SuppressLint
-import android.net.Uri
 import android.view.View
 import android.webkit.*
 import androidx.activity.compose.BackHandler
@@ -17,14 +16,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import top.hicancan.studev.BuildConfig
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 private enum class WorldPage { Loading, Ready, Unavailable, Failed }
 
-private fun trustedPage(uri: Uri): Boolean {
-    val origin = Uri.parse(BuildConfig.WORLD_ORIGIN)
-    return uri.userInfo == null && uri.scheme == origin.scheme && uri.host == origin.host &&
-        uri.port == origin.port && (uri.encodedPath == "/world" || uri.encodedPath.orEmpty().startsWith("/world/"))
-}
+private fun trustedPage(url: String, main: Boolean = true) = worldNavigationAllowed(BuildConfig.WORLD_ORIGIN, url, main)
 
 private const val capabilityProbe = """(() => [
     globalThis.crossOriginIsolated === true,
@@ -32,10 +30,12 @@ private const val capabilityProbe = """(() => [
     typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function'
 ])()"""
 
-private fun WebView.notifyWorld(active: Boolean) {
+private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = null) {
+    // Only cancel the deactivation event after all game execution (including workers) has stopped.
+    // A plain notification listener is not an acknowledgement and cannot retain a hidden game.
     val script = """(() => { if (!$active) { document.exitPointerLock?.(); document.activeElement?.blur?.(); }
-        window.dispatchEvent(new CustomEvent('studev:world-visibility', {detail:{active:$active}})); })()"""
-    evaluateJavascript(script, null)
+        return !window.dispatchEvent(new CustomEvent('studev:world-visibility', {cancelable:true,detail:{active:$active}})); })()"""
+    evaluateJavascript(script, done)
 }
 
 /** The page only receives browser input and a visibility event; it has no native app bridge. */
@@ -43,6 +43,8 @@ private fun WebView.notifyWorld(active: Boolean) {
 @Composable internal fun WorldGame(active: Boolean) {
     var page by remember { mutableStateOf(WorldPage.Loading) }
     var browser by remember { mutableStateOf<WebView?>(null) }
+    var discarded by remember { mutableStateOf(false) }
+    var crashed by remember { mutableStateOf<WebView?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var history by remember { mutableStateOf(false) }
     var foreground by remember { mutableStateOf(false) }
@@ -54,7 +56,8 @@ private fun WebView.notifyWorld(active: Boolean) {
     }
     BackHandler(enabled = active && page == WorldPage.Ready && history) { browser?.goBack() }
     Box(if (active) Modifier.fillMaxSize().background(Ink.paper).statusBarsPadding() else Modifier.size(0.dp)) {
-        key(retry) {
+        LaunchedEffect(shown) { if (shown && discarded) discarded = false }
+        if ((shown || browser != null) && !discarded && page != WorldPage.Failed && page != WorldPage.Unavailable) key(retry) {
             AndroidView(modifier = Modifier.fillMaxSize().testTag("world-game-view"), factory = { context ->
                 WebView(context).apply {
                     browser = this
@@ -73,10 +76,10 @@ private fun WebView.notifyWorld(active: Boolean) {
                     webViewClient = object : WebViewClient() {
                         var epoch = 0
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                            !trustedPage(request.url)
+                            !trustedPage(request.url.toString(), request.isForMainFrame)
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                             epoch++
-                            if (!trustedPage(Uri.parse(url))) { view.stopLoading(); page = WorldPage.Failed; return }
+                            if (!trustedPage(url)) { view.stopLoading(); page = WorldPage.Failed; return }
                             page = WorldPage.Loading
                         }
                         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) { history = view.canGoBack() }
@@ -87,19 +90,17 @@ private fun WebView.notifyWorld(active: Boolean) {
                             if (req.isForMainFrame) { epoch++; page = WorldPage.Failed }
                         }
                         override fun onPageFinished(view: WebView, url: String) {
-                            if (browser !== view || page == WorldPage.Failed || !trustedPage(Uri.parse(url))) return
+                            if (browser !== view || page == WorldPage.Failed || !trustedPage(url)) return
                             val current = epoch
                             view.evaluateJavascript(capabilityProbe) { flags ->
                                 if (browser === view && current == epoch && view.url == url) {
                                     page = if (flags == "[true,true,true]") WorldPage.Ready else WorldPage.Unavailable
                                     if (BuildConfig.DEBUG) android.util.Log.i("WorldGame", "capabilities=$flags")
-                                    view.notifyWorld(latestShown && page == WorldPage.Ready)
                                 }
                             }
                         }
                         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                            page = WorldPage.Failed
-                            browser = null
+                            if (browser === view) { crashed = view; history = false; page = WorldPage.Failed }
                             return true
                         }
                     }
@@ -107,7 +108,9 @@ private fun WebView.notifyWorld(active: Boolean) {
                 }
             }, onRelease = { view ->
                 if (browser === view) browser = null
-                view.stopLoading(); view.destroy()
+                if (crashed !== view) view.stopLoading()
+                view.destroy()
+                if (crashed === view) crashed = null
             }, update = { view ->
                 // No global pauseTimers(): that would freeze unrelated account WebViews.
                 view.visibility = if (shown && page == WorldPage.Ready) View.VISIBLE else View.INVISIBLE
@@ -115,12 +118,24 @@ private fun WebView.notifyWorld(active: Boolean) {
         }
         LaunchedEffect(browser, shown, page) {
             val view = browser ?: return@LaunchedEffect
-            if (shown && page in listOf(WorldPage.Ready, WorldPage.Loading)) {
+            if (page != WorldPage.Loading && page != WorldPage.Ready) return@LaunchedEffect
+            if (shown) {
                 view.onResume()
                 if (page == WorldPage.Ready) view.notifyWorld(true)
             } else {
-                if (page == WorldPage.Ready) view.notifyWorld(false)
-                view.clearFocus(); view.onPause()
+                view.clearFocus()
+                val stopped = page == WorldPage.Ready && withTimeoutOrNull(250L) {
+                    suspendCancellableCoroutine<Boolean> { reply ->
+                        view.notifyWorld(false) { result -> if (reply.isActive) reply.resume(result == "true") }
+                    }
+                } == true
+                if (browser === view && !latestShown) {
+                    if (stopped) view.onPause() else {
+                        // WebView.onPause alone cannot suspend WASM workers. Release the document;
+                        // re-entry reloads the same storage profile; never pause other WebViews.
+                        history = false; discarded = true; page = WorldPage.Loading
+                    }
+                }
             }
         }
         if (active && page != WorldPage.Ready) Column(Modifier.fillMaxSize().background(Ink.paper).padding(24.dp),
