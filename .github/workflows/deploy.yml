@@ -73,7 +73,7 @@ jobs:
         run: |
           # The CLI reports a missing project link and still exits 0, so link it first.
           mkdir -p .edgeone
-          echo '{"Name":"studev","ProjectId":"makers-xubgsi8n79pp"}' > .edgeone/project.json
+          echo '{"Name":"studev","ProjectId":"makers-y6jpnwm3oqfa"}' > .edgeone/project.json
           # The EdgeOne API drops a call now and then, here as in the deploy below.
           makers() { for try in 1 2 3 4; do npx -y edgeone@1.6.44 makers "$@" -e production -t "$EDGEONE_API_TOKEN" && return 0; sleep $((try * 15)); done; return 1; }
           # Each object store product.json names has its credentials here.
