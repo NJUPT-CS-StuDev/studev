@@ -34,6 +34,14 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
     pointer-events:none;
   }
   .world-game-tools > :global(*) { pointer-events:auto; }
+  /* The engine labels the nearby place at the top center. On narrow portrait
+     screens that label and the left-hand controls would otherwise overlap. */
+  @media (max-width:480px) and (orientation:portrait) {
+    .world-game-tools { inset-block-start:5rem; }
+  }
+  @media (max-width:360px) and (orientation:portrait) {
+    .world-game-tools { inset-block-start:6.75rem; }
+  }
   .world-credit-disclosure summary {
     display:grid; place-items:center; min-height:var(--size-target); padding-inline:.625rem;
     border:1px solid var(--line); border-radius:var(--radius-pill); background:var(--surface-raised);
