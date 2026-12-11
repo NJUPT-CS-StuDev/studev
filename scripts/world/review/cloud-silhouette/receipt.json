@@ -1,0 +1,1484 @@
+{
+  "studev_baseline": "a213b872860a536f55d3d14cd47938df14885924",
+  "studev_candidate": "9281f1459ee647455a92e8b4bfa1d73e451f7ee6",
+  "author_direction": "e98ffedadf9c03bba8846e6508e66899d764123c",
+  "engine_archive_sha256": "a2ebd9862a77d25de3ca4d921e4289643a5987e6ccc0f139680a771bae4e2d81",
+  "wasm_sha256": "441737fff69d950ea510296b79b38c260a4965aba6247171d75f2309ac9afeb7",
+  "signed_world": {
+    "schema": 1,
+    "engine": "dfb0b21d11a6fc6f188ba476495ece0f00978352",
+    "world": "daf3c5494477fbb2194d32a276a5da5a85150b1b66d49c94c4603249374b703e",
+    "places": "5f46cb717c4495b37b13f550e8942e9af8474ca94161f98b7d65cd18955699e2",
+    "bridge": "4a4549b88aa99365ef6025c0094bec87893fcdb11ff4d3af5710c71306d2c6b8"
+  },
+  "joined_life_sha256": "b92ca8badf87bde53578530f2f663632c5aaa2c4cae415e4544e039f51cd2a29",
+  "desktop": {
+    "phases": {
+      "ua": {
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.4000000059604645,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 16
+        },
+        "clouds_enabled": true,
+        "eye": 1.4700000286102295,
+        "fast": true,
+        "fluid": "air",
+        "fly": true,
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": -1
+        },
+        "fog_setting": "0.4",
+        "fov": 60,
+        "ground": "default:dirt_with_grass",
+        "phase": "ua",
+        "pitch": -0.42987456917762756,
+        "pos": {
+          "x": 57.72700119018555,
+          "y": -16.930999755859375,
+          "z": -828.9710083007812
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 246,
+            "g": 211,
+            "r": 144
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 245,
+            "g": 181,
+            "r": 97
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 204,
+            "g": 153,
+            "r": 128
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 29,
+            "g": 125,
+            "r": 244
+          },
+          "fog_tint_type": "default",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        },
+        "time": 0.4699999988079071,
+        "view_range": "200",
+        "window": {
+          "x": 864,
+          "y": 486
+        },
+        "yaw": 0.021816615015268326
+      },
+      "ud": {
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "clouds_enabled": true,
+        "eye": 1.4700000286102295,
+        "fast": true,
+        "fluid": "air",
+        "fly": true,
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": 0.6000000238418579
+        },
+        "fog_setting": "0.4",
+        "fov": 60,
+        "ground": "default:dirt_with_grass",
+        "phase": "ud",
+        "pitch": -0.429999977350235,
+        "pos": {
+          "x": 57.727378845214844,
+          "y": -16.931360244750977,
+          "z": -828.97119140625
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        },
+        "time": 0.4699999988079071,
+        "view_range": "200",
+        "window": {
+          "x": 864,
+          "y": 486
+        },
+        "yaw": 0.021844418719410896
+      },
+      "ub": {
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 77,
+            "b": 250,
+            "g": 243,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 260,
+          "shadow": {
+            "a": 255,
+            "b": 241,
+            "g": 239,
+            "r": 239
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "clouds_enabled": true,
+        "eye": 1.4700000286102295,
+        "fast": true,
+        "fluid": "air",
+        "fly": true,
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": 0.6000000238418579
+        },
+        "fog_setting": "0.4",
+        "fov": 60,
+        "ground": "default:dirt_with_grass",
+        "phase": "ub",
+        "pitch": -0.429999977350235,
+        "pos": {
+          "x": 57.727378845214844,
+          "y": -16.931360244750977,
+          "z": -828.97119140625
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        },
+        "time": 0.4699999988079071,
+        "view_range": "200",
+        "window": {
+          "x": 864,
+          "y": 486
+        },
+        "yaw": 0.021844418719410896
+      },
+      "uc": {
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "clouds_enabled": false,
+        "eye": 1.4700000286102295,
+        "fast": true,
+        "fluid": "air",
+        "fly": true,
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": 0.6000000238418579
+        },
+        "fog_setting": "0.4",
+        "fov": 60,
+        "ground": "default:dirt_with_grass",
+        "phase": "uc",
+        "pitch": -0.429999977350235,
+        "pos": {
+          "x": 57.727378845214844,
+          "y": -16.931360244750977,
+          "z": -828.97119140625
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        },
+        "time": 0.4699999988079071,
+        "view_range": "200",
+        "window": {
+          "x": 864,
+          "y": 486
+        },
+        "yaw": 0.021844418719410896
+      },
+      "ea": {
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.4000000059604645,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 16
+        },
+        "clouds_enabled": true,
+        "eye": 1.4700000286102295,
+        "fast": true,
+        "fluid": "air",
+        "fly": true,
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": -1
+        },
+        "fog_setting": "0.4",
+        "fov": 50,
+        "ground": "air",
+        "phase": "ea",
+        "pitch": -0.15999998152256012,
+        "pos": {
+          "x": 69.72737884521484,
+          "y": -15.931360244750977,
+          "z": -832.97119140625
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 246,
+            "g": 211,
+            "r": 144
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 245,
+            "g": 181,
+            "r": 97
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 204,
+            "g": 153,
+            "r": 128
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 29,
+            "g": 125,
+            "r": 244
+          },
+          "fog_tint_type": "default",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        },
+        "time": 0.7649999856948853,
+        "view_range": "200",
+        "window": {
+          "x": 864,
+          "y": 486
+        },
+        "yaw": 0.30000001192092896
+      },
+      "eb": {
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 77,
+            "b": 250,
+            "g": 243,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 260,
+          "shadow": {
+            "a": 255,
+            "b": 241,
+            "g": 239,
+            "r": 239
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "clouds_enabled": true,
+        "eye": 1.4700000286102295,
+        "fast": true,
+        "fluid": "air",
+        "fly": true,
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": 0.6000000238418579
+        },
+        "fog_setting": "0.4",
+        "fov": 50,
+        "ground": "air",
+        "phase": "eb",
+        "pitch": -0.15999998152256012,
+        "pos": {
+          "x": 69.72737884521484,
+          "y": -15.931360244750977,
+          "z": -832.97119140625
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        },
+        "time": 0.7649999856948853,
+        "view_range": "200",
+        "window": {
+          "x": 864,
+          "y": 486
+        },
+        "yaw": 0.30000001192092896
+      },
+      "ec": {
+        "cloud": {
+          "ambient": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "color": {
+            "a": 229,
+            "b": 255,
+            "g": 240,
+            "r": 240
+          },
+          "density": 0.25999999046325684,
+          "height": 120,
+          "shadow": {
+            "a": 255,
+            "b": 204,
+            "g": 204,
+            "r": 204
+          },
+          "speed": {
+            "x": 0,
+            "y": 0
+          },
+          "thickness": 3
+        },
+        "clouds_enabled": false,
+        "eye": 1.4700000286102295,
+        "fast": true,
+        "fluid": "air",
+        "fly": true,
+        "fog": {
+          "fog_color": {
+            "a": 0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "fog_distance": -1,
+          "fog_start": 0.6000000238418579
+        },
+        "fog_setting": "0.4",
+        "fov": 50,
+        "ground": "air",
+        "phase": "ec",
+        "pitch": -0.15999998152256012,
+        "pos": {
+          "x": 69.72737884521484,
+          "y": -15.931360244750977,
+          "z": -832.97119140625
+        },
+        "sky": {
+          "dawn_horizon": {
+            "a": 255,
+            "b": 240,
+            "g": 193,
+            "r": 186
+          },
+          "dawn_sky": {
+            "a": 255,
+            "b": 250,
+            "g": 186,
+            "r": 180
+          },
+          "day_horizon": {
+            "a": 255,
+            "b": 222,
+            "g": 221,
+            "r": 213
+          },
+          "day_sky": {
+            "a": 255,
+            "b": 214,
+            "g": 197,
+            "r": 168
+          },
+          "fog_moon_tint": {
+            "a": 255,
+            "b": 198,
+            "g": 175,
+            "r": 154
+          },
+          "fog_sun_tint": {
+            "a": 255,
+            "b": 149,
+            "g": 199,
+            "r": 255
+          },
+          "fog_tint_type": "custom",
+          "indoors": {
+            "a": 255,
+            "b": 100,
+            "g": 100,
+            "r": 100
+          },
+          "night_horizon": {
+            "a": 255,
+            "b": 255,
+            "g": 144,
+            "r": 64
+          },
+          "night_sky": {
+            "a": 255,
+            "b": 255,
+            "g": 107,
+            "r": 0
+          }
+        },
+        "time": 0.7649999856948853,
+        "view_range": "200",
+        "window": {
+          "x": 864,
+          "y": 486
+        },
+        "yaw": 0.30000001192092896
+      }
+    },
+    "start": {
+      "cloud": {
+        "ambient": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "color": {
+          "a": 229,
+          "b": 255,
+          "g": 240,
+          "r": 240
+        },
+        "density": 0.4000000059604645,
+        "height": 120,
+        "shadow": {
+          "a": 255,
+          "b": 204,
+          "g": 204,
+          "r": 204
+        },
+        "speed": {
+          "x": 0,
+          "y": -2
+        },
+        "thickness": 16
+      },
+      "clouds_enabled": true,
+      "eye": 1.4700000286102295,
+      "fast": false,
+      "fluid": "air",
+      "fly": false,
+      "fog": {
+        "fog_color": {
+          "a": 0,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "fog_distance": -1,
+        "fog_start": -1
+      },
+      "fog_setting": "0.4",
+      "fov": 0,
+      "ground": "campus:asphalt",
+      "phase": "joined",
+      "pitch": 0,
+      "pos": {
+        "x": 49,
+        "y": -16.5,
+        "z": -811
+      },
+      "sky": {
+        "dawn_horizon": {
+          "a": 255,
+          "b": 240,
+          "g": 193,
+          "r": 186
+        },
+        "dawn_sky": {
+          "a": 255,
+          "b": 250,
+          "g": 186,
+          "r": 180
+        },
+        "day_horizon": {
+          "a": 255,
+          "b": 246,
+          "g": 211,
+          "r": 144
+        },
+        "day_sky": {
+          "a": 255,
+          "b": 245,
+          "g": 181,
+          "r": 97
+        },
+        "fog_moon_tint": {
+          "a": 255,
+          "b": 204,
+          "g": 153,
+          "r": 128
+        },
+        "fog_sun_tint": {
+          "a": 255,
+          "b": 29,
+          "g": 125,
+          "r": 244
+        },
+        "fog_tint_type": "default",
+        "indoors": {
+          "a": 255,
+          "b": 100,
+          "g": 100,
+          "r": 100
+        },
+        "night_horizon": {
+          "a": 255,
+          "b": 255,
+          "g": 144,
+          "r": 64
+        },
+        "night_sky": {
+          "a": 255,
+          "b": 255,
+          "g": 107,
+          "r": 0
+        }
+      },
+      "time": 0.7649999856948853,
+      "view_range": "200",
+      "window": {
+        "x": 480,
+        "y": 270
+      },
+      "yaw": 0
+    },
+    "prewalk": {
+      "cloud": {
+        "ambient": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "color": {
+          "a": 229,
+          "b": 255,
+          "g": 240,
+          "r": 240
+        },
+        "density": 0.4000000059604645,
+        "height": 120,
+        "shadow": {
+          "a": 255,
+          "b": 204,
+          "g": 204,
+          "r": 204
+        },
+        "speed": {
+          "x": 0,
+          "y": -2
+        },
+        "thickness": 16
+      },
+      "clouds_enabled": true,
+      "eye": 1.4700000286102295,
+      "fast": false,
+      "fluid": "air",
+      "fly": false,
+      "fog": {
+        "fog_color": {
+          "a": 0,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "fog_distance": -1,
+        "fog_start": -1
+      },
+      "fog_setting": "0.4",
+      "fov": 0,
+      "ground": "campus:asphalt",
+      "phase": "motion",
+      "pitch": 0,
+      "pos": {
+        "x": 49,
+        "y": -16.5,
+        "z": -811
+      },
+      "sky": {
+        "dawn_horizon": {
+          "a": 255,
+          "b": 240,
+          "g": 193,
+          "r": 186
+        },
+        "dawn_sky": {
+          "a": 255,
+          "b": 250,
+          "g": 186,
+          "r": 180
+        },
+        "day_horizon": {
+          "a": 255,
+          "b": 246,
+          "g": 211,
+          "r": 144
+        },
+        "day_sky": {
+          "a": 255,
+          "b": 245,
+          "g": 181,
+          "r": 97
+        },
+        "fog_moon_tint": {
+          "a": 255,
+          "b": 204,
+          "g": 153,
+          "r": 128
+        },
+        "fog_sun_tint": {
+          "a": 255,
+          "b": 29,
+          "g": 125,
+          "r": 244
+        },
+        "fog_tint_type": "default",
+        "indoors": {
+          "a": 255,
+          "b": 100,
+          "g": 100,
+          "r": 100
+        },
+        "night_horizon": {
+          "a": 255,
+          "b": 255,
+          "g": 144,
+          "r": 64
+        },
+        "night_sky": {
+          "a": 255,
+          "b": 255,
+          "g": 107,
+          "r": 0
+        }
+      },
+      "time": 0.7649999856948853,
+      "view_range": "200",
+      "window": {
+        "x": 480,
+        "y": 270
+      },
+      "yaw": 0
+    },
+    "walk": {
+      "cloud": {
+        "ambient": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "color": {
+          "a": 229,
+          "b": 255,
+          "g": 240,
+          "r": 240
+        },
+        "density": 0.4000000059604645,
+        "height": 120,
+        "shadow": {
+          "a": 255,
+          "b": 204,
+          "g": 204,
+          "r": 204
+        },
+        "speed": {
+          "x": 0,
+          "y": -2
+        },
+        "thickness": 16
+      },
+      "clouds_enabled": true,
+      "eye": 1.4700000286102295,
+      "fast": false,
+      "fluid": "air",
+      "fly": false,
+      "fog": {
+        "fog_color": {
+          "a": 0,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "fog_distance": -1,
+        "fog_start": -1
+      },
+      "fog_setting": "0.4",
+      "fov": 0,
+      "ground": "campus:asphalt",
+      "phase": "motion",
+      "pitch": 0,
+      "pos": {
+        "x": 49,
+        "y": -16.5,
+        "z": -804.8990478515625
+      },
+      "sky": {
+        "dawn_horizon": {
+          "a": 255,
+          "b": 240,
+          "g": 193,
+          "r": 186
+        },
+        "dawn_sky": {
+          "a": 255,
+          "b": 250,
+          "g": 186,
+          "r": 180
+        },
+        "day_horizon": {
+          "a": 255,
+          "b": 246,
+          "g": 211,
+          "r": 144
+        },
+        "day_sky": {
+          "a": 255,
+          "b": 245,
+          "g": 181,
+          "r": 97
+        },
+        "fog_moon_tint": {
+          "a": 255,
+          "b": 204,
+          "g": 153,
+          "r": 128
+        },
+        "fog_sun_tint": {
+          "a": 255,
+          "b": 29,
+          "g": 125,
+          "r": 244
+        },
+        "fog_tint_type": "default",
+        "indoors": {
+          "a": 255,
+          "b": 100,
+          "g": 100,
+          "r": 100
+        },
+        "night_horizon": {
+          "a": 255,
+          "b": 255,
+          "g": 144,
+          "r": 64
+        },
+        "night_sky": {
+          "a": 255,
+          "b": 255,
+          "g": 107,
+          "r": 0
+        }
+      },
+      "time": 0.7649999856948853,
+      "view_range": "200",
+      "window": {
+        "x": 480,
+        "y": 270
+      },
+      "yaw": 0
+    },
+    "fast": {
+      "cloud": {
+        "ambient": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "color": {
+          "a": 229,
+          "b": 255,
+          "g": 240,
+          "r": 240
+        },
+        "density": 0.4000000059604645,
+        "height": 120,
+        "shadow": {
+          "a": 255,
+          "b": 204,
+          "g": 204,
+          "r": 204
+        },
+        "speed": {
+          "x": 0,
+          "y": -2
+        },
+        "thickness": 16
+      },
+      "clouds_enabled": true,
+      "eye": 1.4700000286102295,
+      "fast": true,
+      "fluid": "air",
+      "fly": false,
+      "fog": {
+        "fog_color": {
+          "a": 0,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "fog_distance": -1,
+        "fog_start": -1
+      },
+      "fog_setting": "0.4",
+      "fov": 0,
+      "ground": "campus:path",
+      "phase": "motion",
+      "pitch": 0,
+      "pos": {
+        "x": 49,
+        "y": -16.5,
+        "z": -765.0050048828125
+      },
+      "sky": {
+        "dawn_horizon": {
+          "a": 255,
+          "b": 240,
+          "g": 193,
+          "r": 186
+        },
+        "dawn_sky": {
+          "a": 255,
+          "b": 250,
+          "g": 186,
+          "r": 180
+        },
+        "day_horizon": {
+          "a": 255,
+          "b": 246,
+          "g": 211,
+          "r": 144
+        },
+        "day_sky": {
+          "a": 255,
+          "b": 245,
+          "g": 181,
+          "r": 97
+        },
+        "fog_moon_tint": {
+          "a": 255,
+          "b": 204,
+          "g": 153,
+          "r": 128
+        },
+        "fog_sun_tint": {
+          "a": 255,
+          "b": 29,
+          "g": 125,
+          "r": 244
+        },
+        "fog_tint_type": "default",
+        "indoors": {
+          "a": 255,
+          "b": 100,
+          "g": 100,
+          "r": 100
+        },
+        "night_horizon": {
+          "a": 255,
+          "b": 255,
+          "g": 144,
+          "r": 64
+        },
+        "night_sky": {
+          "a": 255,
+          "b": 255,
+          "g": 107,
+          "r": 0
+        }
+      },
+      "time": 0.7649999856948853,
+      "view_range": "200",
+      "window": {
+        "x": 480,
+        "y": 270
+      },
+      "yaw": 0
+    },
+    "rise": {
+      "cloud": {
+        "ambient": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "color": {
+          "a": 229,
+          "b": 255,
+          "g": 240,
+          "r": 240
+        },
+        "density": 0.4000000059604645,
+        "height": 120,
+        "shadow": {
+          "a": 255,
+          "b": 204,
+          "g": 204,
+          "r": 204
+        },
+        "speed": {
+          "x": 0,
+          "y": -2
+        },
+        "thickness": 16
+      },
+      "clouds_enabled": true,
+      "eye": 1.4700000286102295,
+      "fast": true,
+      "fluid": "air",
+      "fly": true,
+      "fog": {
+        "fog_color": {
+          "a": 0,
+          "b": 0,
+          "g": 0,
+          "r": 0
+        },
+        "fog_distance": -1,
+        "fog_start": -1
+      },
+      "fog_setting": "0.4",
+      "fov": 0,
+      "ground": "air",
+      "phase": "motion",
+      "pitch": 0,
+      "pos": {
+        "x": 49,
+        "y": 51.25200271606445,
+        "z": -765.0050048828125
+      },
+      "sky": {
+        "dawn_horizon": {
+          "a": 255,
+          "b": 240,
+          "g": 193,
+          "r": 186
+        },
+        "dawn_sky": {
+          "a": 255,
+          "b": 250,
+          "g": 186,
+          "r": 180
+        },
+        "day_horizon": {
+          "a": 255,
+          "b": 246,
+          "g": 211,
+          "r": 144
+        },
+        "day_sky": {
+          "a": 255,
+          "b": 245,
+          "g": 181,
+          "r": 97
+        },
+        "fog_moon_tint": {
+          "a": 255,
+          "b": 204,
+          "g": 153,
+          "r": 128
+        },
+        "fog_sun_tint": {
+          "a": 255,
+          "b": 29,
+          "g": 125,
+          "r": 244
+        },
+        "fog_tint_type": "default",
+        "indoors": {
+          "a": 255,
+          "b": 100,
+          "g": 100,
+          "r": 100
+        },
+        "night_horizon": {
+          "a": 255,
+          "b": 255,
+          "g": 144,
+          "r": 64
+        },
+        "night_sky": {
+          "a": 255,
+          "b": 255,
+          "g": 107,
+          "r": 0
+        }
+      },
+      "time": 0.7649999856948853,
+      "view_range": "200",
+      "window": {
+        "x": 480,
+        "y": 270
+      },
+      "yaw": 0
+    },
+    "errors": []
+  },
+  "images": {
+    "up": {
+      "frames": [
+        {
+          "key": "ua",
+          "png_sha256": "009e2839668f3e289660f907fa97558f7134e44d987924e63ac994da4a75961c"
+        },
+        {
+          "key": "ud",
+          "png_sha256": "5e7bf66c49eb3f3120287b5382c24f528106b5eb2692f8ea3bc57d2d9323895a"
+        },
+        {
+          "key": "ub",
+          "png_sha256": "425bab924133a800f8d76e28ccaa43dc0edb565d41034a6951ba90ce6b829fd2"
+        },
+        {
+          "key": "uc",
+          "png_sha256": "64898ec345f1326cb0d901d3cd82beb0defb4cf4dceeddf6976c71ba2312173f"
+        }
+      ],
+      "sourceSize": [
+        864,
+        486
+      ],
+      "lossless_webp": "0547c8e3ba6d5783203f65b2dbfa6dce46b613aa2af1a38ad8041e69460ddd67"
+    },
+    "pool": {
+      "frames": [
+        {
+          "key": "ea",
+          "png_sha256": "be06d928350589734f28228a0f8a7faaab8b2ab6c11162a0d5ff35c9fcb36de9"
+        },
+        {
+          "key": "eb",
+          "png_sha256": "e7823ac3b030d65b8573003f62ea1e06589eadf3ac9b09c75cf45470d31b218e"
+        },
+        {
+          "key": "ec",
+          "png_sha256": "32efc7721bf3e783ca285c1670b5a5ffaf8d2dc1038daa90906646fa1c453c3f"
+        }
+      ],
+      "sourceSize": [
+        864,
+        486
+      ],
+      "lossless_webp": "443db8db76d3d2520aa7f0e0eb2d7a5143b7671ac89acd429e5dfa194bc1223e"
+    }
+  }
+}
