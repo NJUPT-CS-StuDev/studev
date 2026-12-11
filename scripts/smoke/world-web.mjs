@@ -149,6 +149,12 @@ try {
         const error=Math.hypot(...target.map((v,i)=>v-got.position[i]));
         scenario.teleport={actual:got.position,errorNodes:error};
         assert.ok(error<=.25,'native teleport position differs from independently authored anchor'); await snapshot('teleport');
+        // Secondary observation after physics has had time to run; never replace the
+        // engine's immediate three-axis anchor assertion with a relaxed settled one.
+        await page.waitForTimeout(2500);
+        const settledTeleport=(await logs()).events.filter(pos).at(-1);
+        scenario.teleport.afterWorldLoad={position:settledTeleport.position,observedMs:settledTeleport.t,
+          horizontalDelta:distance(target,settledTeleport.position),heightDelta:settledTeleport.position[1]-target[1]};
       }
       scenario.status='pass';
     } catch(e) { scenario.status='failed';scenario.reason=String(e);scenario.lastEvents=await logs().catch(()=>null);
