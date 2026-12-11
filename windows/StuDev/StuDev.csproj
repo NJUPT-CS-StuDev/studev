@@ -40,6 +40,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The kernels and the contracts every client reads, taken from where they are made, never copied by hand. -->
+    <EmbeddedResource Include="..\..\design\world-embed\world-layout.js" LogicalName="StuDev.World.Layout" />
     <Compile Include="..\kernels\bindings\*.cs" Link="Kernels\%(Filename)%(Extension)" />
     <None Include="..\kernels\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\src\campus\world\tools.json;..\..\src\campus\world\tool-menu.json;..\..\src\campus\world\permission-modes.json;..\..\src\campus\world\assistant.json;..\..\src\campus\world\channels.json" Link="world\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
