@@ -17,6 +17,13 @@ LIMIT = 25_000_000   # decimal bytes: every deployed file is strictly smaller
 MAX_TREE = 512_000_000
 SHA = re.compile(r"[0-9a-f]{64}")
 REV = re.compile(r"[0-9a-f]{40}")
+GAME = PurePosixPath("luanti/games/njupt")
+WORLD = PurePosixPath("luanti/worlds/njupt")
+SEED_FILES = {WORLD / "world.mt", WORLD / "map_meta.txt"}
+GAME_REQUIRED = {GAME / name for name in (
+    "game.conf", "LICENSE.txt", "minetest-game.rev", "mods/default/init.lua",
+    "mods/campus/init.lua", "mods/campus/campus.json", "mods/campus/campus.bin",
+)}
 
 def fail(msg):
     raise ValueError(msg)
@@ -105,7 +112,7 @@ def safe_world(pack):
     # The volume is durable. Updating authored mods must never replace player saves,
     # generated map blocks, or persistence settings in it. Check without extracting.
     with subprocess.Popen(["zstd","-qd","-c",str(pack)],stdout=subprocess.PIPE) as proc:
-        names = set(); total = 0; world_meta = None
+        names = set(); total = 0; metadata = {}
         try:
             with tarfile.open(fileobj=proc.stdout,mode="r|") as tar:
                 for e in tar:
@@ -113,25 +120,28 @@ def safe_world(pack):
                     if (not p.parts or p.parts[0] != "luanti" or (not e.isfile() and not e.isdir())
                         or p.name.endswith((".sqlite",".sqlite3",".sqlite-wal",".sqlite-shm"))
                         or (len(p.parts)>1 and p.parts[1] not in ("worlds","games"))
-                        or (len(p.parts)>2 and p.parts[1]=="games" and p.parts[2]!="minetest_game")
-                        or (len(p.parts)>2 and p.parts[1]=="worlds" and p.parts[2]!="njupt")
-                        or p.parts[3:5] == ("worldmods","studev_bridge")
-                        or (len(p.parts)>3 and p.parts[1]=="worlds" and p.parts[3] not in ("worldmods","world.mt","map_meta.txt"))):
+                        or (len(p.parts)>2 and p.parts[2]!="njupt")
+                        or (len(p.parts)>3 and p.parts[1]=="worlds" and (p not in SEED_FILES or not e.isfile()))):
                         fail("world pack contains unexpected or mutable player data")
                     if e.isfile():
                         if p in names: fail("duplicate world file")
                         names.add(p); total += e.size
                         if total > MAX_TREE or len(names) > 32_768: fail("oversized world seed")
-                        if p == PurePosixPath("luanti/worlds/njupt/world.mt"):
-                            if e.size > 64_000: fail("unexpected world.mt")
-                            world_meta = tar.extractfile(e).read().decode("utf-8")
+                        if p in SEED_FILES or p == GAME / "minetest-game.rev":
+                            if e.size > 64_000: fail("unexpected world seed metadata")
+                            metadata[p] = tar.extractfile(e).read().decode("utf-8")
             # Drain the final zero padding so zstd can finish its checksum and exit normally.
             while proc.stdout.read(65536): pass
         finally: proc.stdout.close()
         if proc.wait() != 0: fail("invalid Zstandard world pack")
-        if PurePosixPath("luanti/games/minetest_game/game.conf") not in names: fail("Minetest Game absent")
-        if not world_meta or re.findall(r"^\s*gameid\s*=\s*(.*?)\s*$",world_meta,re.MULTILINE) != ["minetest_game"]:
-            fail("world.mt must select Minetest Game")
+        if not GAME_REQUIRED <= names or not REV.fullmatch(metadata.get(GAME / "minetest-game.rev", "").strip()):
+            fail("pinned Minetest Game foundation and authored NJUPT mod required")
+        def values(path, key):
+            return re.findall(rf"^[ \t]*{key}[ \t]*=[ \t]*([^\r\n]*?)[ \t]*$", metadata.get(path, ""), re.MULTILINE)
+        if values(WORLD / "world.mt", "gameid") != ["njupt"]:
+            fail("world.mt must select the authored njupt game")
+        if values(WORLD / "map_meta.txt", "mg_name") != ["singlenode"]:
+            fail("NJUPT requires the authored singlenode world")
 
 def stage(args):
     rev = args.rev.read_text().strip()

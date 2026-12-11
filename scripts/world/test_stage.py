@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import tarfile
+import subprocess
 import unittest
 
 spec = importlib.util.spec_from_file_location("world_stage",Path(__file__).with_name("stage.py"))
@@ -48,6 +49,31 @@ class StageTests(unittest.TestCase):
             for _ in range(2): tar.addfile(tarfile.TarInfo("www/file"))
         with self.assertRaisesRegex(ValueError,"member"): st.normal_archive(archive,self.tmp/"stage")
 
+    def world_pack(self, extra=None, gameid='njupt', revision='a'*40):
+        files = {str(path): b'fixture' for path in st.GAME_REQUIRED}
+        files[str(st.GAME/'minetest-game.rev')] = (revision+'\n').encode()
+        files[str(st.WORLD/'world.mt')] = ('gameid = '+gameid+'\n').encode()
+        files[str(st.WORLD/'map_meta.txt')] = b'mg_name = singlenode\n'
+        files.update(extra or {})
+        buf=io.BytesIO()
+        with tarfile.open(fileobj=buf,mode='w') as tar:
+            for name,data in files.items():
+                info=tarfile.TarInfo(name);info.size=len(data);tar.addfile(info,io.BytesIO(data))
+        path=self.tmp/'world.pack'
+        path.write_bytes(subprocess.run(['zstd','-q','-c'],input=buf.getvalue(),check=True,stdout=subprocess.PIPE).stdout)
+        return path
+
+    def test_uses_the_authored_game_with_a_pinned_minetest_foundation(self):
+        st.safe_world(self.world_pack())
+        with self.assertRaisesRegex(ValueError, 'authored njupt'):
+            st.safe_world(self.world_pack(gameid='minetest_game'))
+        with self.assertRaisesRegex(ValueError, 'foundation'):
+            st.safe_world(self.world_pack(revision='main'))
+
+    def test_the_authored_pack_cannot_write_saves_or_install_the_host_bridge(self):
+        for file in ('map.sqlite', 'worldmods/studev_bridge/init.lua', 'world.mt/anything'):
+            with self.assertRaises(ValueError):
+                st.safe_world(self.world_pack({f'luanti/worlds/njupt/{file}':b'fixture'}))
     def test_place_index_and_bridge_are_reproducible(self):
         p=self.tmp/"places";p.write_text(json.dumps({"places":{"仙林/南门":[3,4,5]}}));st.validate_places(p)
         for bad in ([1,None,2], [True,2,3], [1,2,99999]):
