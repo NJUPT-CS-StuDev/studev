@@ -24,6 +24,31 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
+      # Evaluate presence, not credential values, before either backup can write.
+      # Keep snapshot retention out of both the primary and mirror buckets.
+      - name: Check both backup configurations before any data access
+        env:
+          SETTINGS_READY: >-
+            ${{ vars.STUDEV_PLATFORM_URL != '' && vars.STUDEV_AGE_RECIPIENT != '' &&
+            vars.STUDEV_SOURCE_S3_ENDPOINT != '' && vars.STUDEV_SOURCE_S3_REGION != '' &&
+            vars.STUDEV_SOURCE_S3_BUCKET != '' && vars.STUDEV_R2_ENDPOINT != '' &&
+            vars.STUDEV_R2_BUCKET != '' && vars.STUDEV_MIRROR_R2_ENDPOINT != '' &&
+            vars.STUDEV_MIRROR_R2_BUCKET != '' &&
+            vars.STUDEV_SOURCE_S3_BUCKET != vars.STUDEV_R2_BUCKET &&
+            vars.STUDEV_SOURCE_S3_BUCKET != vars.STUDEV_MIRROR_R2_BUCKET &&
+            vars.STUDEV_MIRROR_R2_BUCKET != vars.STUDEV_R2_BUCKET }}
+          CREDENTIALS_READY: >-
+            ${{ secrets.STUDEV_STATE_EXPORT_TOKEN != '' &&
+            secrets.STUDEV_SOURCE_S3_ACCESS_KEY_ID != '' && secrets.STUDEV_SOURCE_S3_SECRET_ACCESS_KEY != '' &&
+            secrets.STUDEV_MIRROR_R2_ACCESS_KEY_ID != '' && secrets.STUDEV_MIRROR_R2_SECRET_ACCESS_KEY != '' &&
+            secrets.STUDEV_R2_ACCESS_KEY_ID != '' && secrets.STUDEV_R2_SECRET_ACCESS_KEY != '' &&
+            secrets.STUDEV_R2_ACCESS_KEY_ID != secrets.STUDEV_MIRROR_R2_ACCESS_KEY_ID }}
+        run: |
+          if [[ "$SETTINGS_READY" != true || "$CREDENTIALS_READY" != true ]]; then
+            echo "::error::Both backup configurations require separate buckets and scoped credentials."
+            exit 1
+          fi
+
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
