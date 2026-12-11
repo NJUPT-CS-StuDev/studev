@@ -56,7 +56,8 @@ class Arrivals(unittest.TestCase):
         self.assertEqual(self.index()['unavailable'],{'court':'outside-grid'}) # never edge-clamp
 
     def test_approximate_or_indoor_reference_not_routed(self):
-        for why in ({'category':'商店'},{'category':'景观','position_scope':'precinct'},{'category':'校门','floor_sector':'north'}):
+        for why in ({'category':'商店'},{'category':'景观','position_scope':'precinct'},{'category':'校门','floor_sector':'north'},
+                {'category':'停车场','name':'地下停车场'},{'category':'停车场','aliases':['业主专用停车场']}):
             self.f['properties']={'id':'x',**why};self.assertEqual(self.index()['unavailable'],{'x':'reference-only'})
 
     def test_refuses_occupied_cells_without_swapping_to_neighbour(self):

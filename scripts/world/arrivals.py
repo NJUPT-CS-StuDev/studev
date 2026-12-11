@@ -11,6 +11,19 @@ import tempfile
 # These categories describe outdoor destinations. An office/shop address, district
 # centroid, subway station, or an unlabeled floor is not evidence of a public door.
 OUTDOOR = {"公交站", "校门", "景观", "停车场"}
+# The broad parking category also covers indoor/underground/restricted facilities.
+# Surface terrain above a labeled underground car park is not its arrival.
+NOT_PUBLIC_SURFACE = re.compile(r"地下|室内|停车楼|立体车库|机械车库|内部专用|业主专用|不对外|非开放|私家|仅限|专用|\bB[1-9]\d*\b", re.I)
+
+
+def public_surface(prop):
+    labels = [prop['id'], prop.get('name',''), *prop.get('aliases',())]
+    need(all(isinstance(label,str) for label in labels),"invalid place label")
+    return (prop.get('category') in OUTDOOR
+        and not any(prop.get(k) for k in ('position_scope','site_scope','floor_sector','floor','level'))
+        and not any(NOT_PUBLIC_SURFACE.search(label) for label in labels))
+
+
 SOURCE_AXES = {"axis_order": ["longitude", "latitude"], "crs": "EPSG:4326",
                "semantics": "authored-reference-not-navigation", "units": "degrees"}
 PROJECT = {"bounds": "x0 <= x < x0 + w and z0 <= z < z0 + h", "project_from": "EPSG:4326",
@@ -152,7 +165,7 @@ def compile_index(doc, pack, world_sha, places_sha):
             e,n=utm50n(lon,lat);x=floor(e-h['origin_easting_northing'][0]);z=floor(n-h['origin_easting_northing'][1])
             if mesh.inside(x,z):
                 reason='reference-only'
-                if prop.get('category') in OUTDOOR and not any(prop.get(k) for k in ('position_scope','site_scope','floor_sector')):
+                if public_surface(prop):
                     p=mesh.arrival(x,z)
                     if p is not None:
                         arrivals[ident]=p;continue
