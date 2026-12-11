@@ -65,3 +65,7 @@ GEMINI.md
 # APK distribution is fetched from GitHub Releases during deployment.
 /public/download/
 /public/deployment.txt
+
+# Content-addressed browser game release staged by npm run world:stage.
+/public/world/release.json
+/public/world/assets/
