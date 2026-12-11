@@ -50,3 +50,16 @@ test('the embedded runtime does not preload the website body font', async () => 
     const home = await page();
     assert.ok(find(home, node => attr(node, 'data-local-font-preload') !== undefined).length > 0);
 });
+
+test('world credits visibly link OSM attribution and the exact source release notices', async () => {
+    const tree = await page('world');
+    const credits = find(tree, node => node.nodeName === 'aside' && attr(node, 'class') === 'world-credits').at(0);
+    assert.ok(credits);
+    const links = find(credits, node => node.nodeName === 'a');
+    assert.ok(links.some(node => attr(node, 'href') === 'https://www.openstreetmap.org/copyright' &&
+        text(node).trim() === '© OpenStreetMap contributors'));
+    assert.ok(links.some(node => attr(node, 'href') ===
+        'https://github.com/hicancan/njupt-map/blob/f03c22eebcfe04588c0120b8c3549567212d1837/bindings/terrain/README.md'));
+    assert.ok(links.some(node => attr(node, 'href')?.endsWith('/LICENSES.md')));
+    assert.ok(links.some(node => attr(node, 'href')?.includes('/minetest_game/tree/9e895af')));
+});

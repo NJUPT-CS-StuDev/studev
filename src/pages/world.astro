@@ -3,12 +3,23 @@ import strings from '../../design/strings.json';
 import SiteLayout from '../site/SiteLayout.astro';
 import WorldModes from '../site/WorldModes.astro';
 import WorldGame from '../campus/game/WorldGame';
-const { world } = strings;
+const { world, worldCredits } = strings;
+const source = 'https://github.com/hicancan/njupt-map/blob/f03c22eebcfe04588c0120b8c3549567212d1837';
+const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb98332fa1a778001442f5669bc20';
 ---
 <SiteLayout title={world.pageTitle} description={world.description} active="world" fill noPwa>
   <WorldModes mode="game" />
   <div class="world-game-pane"><WorldGame client:only="react" /></div>
+  <aside class="world-credits" aria-label={worldCredits.label}>
+    <a href={`${source}/LICENSES.md`}>{worldCredits.map}</a>
+    <a href="https://www.openstreetmap.org/copyright">{worldCredits.osm}</a>
+    <a href={`${source}/bindings/terrain/README.md`}>{worldCredits.dem}</a>
+    <a href={minetest}>{worldCredits.game}</a>
+    <a href={`${source}/LICENSES.md`}>{worldCredits.notices}</a>
+  </aside>
 </SiteLayout>
 <style>
   .world-game-pane { display:flex; flex:1; min-height:0; min-width:0; overflow:hidden; position:relative; }
+  .world-credits { display:flex; flex:none; flex-wrap:wrap; justify-content:center; gap:4px 12px; padding:4px 12px; border-top:1px solid var(--line); background:var(--paper); color:var(--muted); font-size:12px; }
+  .world-credits a { color:inherit; text-decoration:underline; text-underline-offset:0.15em; }
 </style>
