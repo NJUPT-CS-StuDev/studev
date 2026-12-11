@@ -68,4 +68,6 @@ an ETag is not generally a SHA-256.
   an ordinary rolling scan as proof of completeness at a single instant.
 
 Local, synthetic acceptance (no production credentials/data):
-`node --test src/platform/tests/state-export.test.mjs`.
+`node --test src/platform/tests/state-export.test.mjs src/platform/tests/state-export-sdk.test.mjs`.
+The latter runs the real public edge, signed Node handler and locked Blob SDK against a fully
+intercepted STS/COS wire fixture, in a process with no inherited provider credentials.
