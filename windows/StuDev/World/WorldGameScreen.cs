@@ -52,8 +52,8 @@ public sealed partial class WorldGameScreen : Screen
     {
         mapSelected = nativeMap;
         gameChoice.IsChecked = !nativeMap; mapChoice.IsChecked = nativeMap;
-        game.Show(!nativeMap && active && IsLoaded);
         game.Visibility = nativeMap ? Visibility.Collapsed : Visibility.Visible;
+        game.Show(!nativeMap && active && IsLoaded);
         if (nativeMap)
         {
             map ??= new Map.MapScreen();
@@ -87,7 +87,7 @@ internal sealed partial class WorldGame : Grid
     private readonly TextBlock status = Kit.Text("", Role.Body, "muted", wrap: true);
     private readonly Tap retry;
     private readonly Uri address = WorldAddress();
-    private WebView2? web;
+    private WebView2? web, awaitingViewport;
     private bool wanted, failed, ready;
     private readonly SemaphoreSlim gate = new(1);
 
@@ -113,9 +113,41 @@ internal sealed partial class WorldGame : Grid
         if (Uri.TryCreate(Environment.GetEnvironmentVariable("STUDEV_WORLD_PREVIEW_URL"), UriKind.Absolute, out var preview)
             && string.IsNullOrEmpty(preview.UserInfo) && preview.AbsolutePath == "/world/"
             && ((preview.IsLoopback && preview.Scheme == Uri.UriSchemeHttp) || new Uri(Product.Origin).IsBaseOf(preview)))
-            return preview;
+            return AppViewport(preview);
 #endif
-        return new Uri(new Uri(Product.Origin), "/world/");
+        return AppViewport(new Uri(new Uri(Product.Origin), "/world/"));
+    }
+
+    private static Uri AppViewport(Uri uri)
+    {
+        // Keep debug arrival targets and fragments; one presentation marker in both builds.
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        query.Set("embed", "app");
+        return new UriBuilder(uri) { Query = query.ToString() }.Uri;
+    }
+
+    private string ViewportScript()
+    {
+        // WebView2 invokes document-created scripts for subframes too. Both the top
+        // frame and the exact first-party (or permitted loopback preview) origin matter.
+        var origin = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(address.GetLeftPart(UriPartial.Authority));
+        using var stream = typeof(WorldGame).Assembly.GetManifestResourceStream("StuDev.World.Layout")
+            ?? throw new InvalidOperationException("Missing world layout resource");
+        using var reader = new StreamReader(stream);
+        return "if (window.top === window && location.origin === '" + origin + "') {\n" + reader.ReadToEnd() + "\n}";
+    }
+
+    private void NavigateWhenArranged(WebView2 w)
+    {
+        // Adding a controller to a Grid doesn't mean the first layout pass has
+        // happened. Keep the slot stretched (loading notice is an overlay) and
+        // wait for a real visible extent. Layout changes never reload a live game.
+        if (web != w || awaitingViewport != w || !wanted || !IsLoaded || !w.IsLoaded ||
+            Visibility != Visibility.Visible || w.Visibility != Visibility.Visible ||
+            w.ActualWidth <= 0 || w.ActualHeight <= 0) return;
+        awaitingViewport = null;
+        try { w.CoreWebView2.Navigate(address.AbsoluteUri); }
+        catch (Exception) { Problem(w, "loadError"); }
     }
 
     private bool SamePage(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
@@ -142,7 +174,7 @@ internal sealed partial class WorldGame : Grid
 
     private void DropBrowser()
     {
-        var old = web; web = null; ready = false;
+        var old = web; web = awaitingViewport = null; ready = false;
         if (old == null) return;
         old.Close(); browserSlot.Children.Remove(old);
     }
@@ -191,7 +223,10 @@ internal sealed partial class WorldGame : Grid
             {
                 Notice("loading");
                 var w = new WebView2();
-                web = w; browserSlot.Children.Add(w);
+                web = w;
+                w.Loaded += (_, _) => NavigateWhenArranged(w);
+                w.SizeChanged += (_, _) => NavigateWhenArranged(w);
+                browserSlot.Children.Add(w);
                 AutomationProperties.SetAutomationId(w, "world-webview");
                 await w.EnsureCoreWebView2Async();
                 if (web != w) return;
@@ -218,12 +253,16 @@ internal sealed partial class WorldGame : Grid
                     }
                     catch (Exception) { Problem(w, "loadError"); }
                 };
-                core.Navigate(address.AbsoluteUri);
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(ViewportScript());
+                if (web != w) return;
+                awaitingViewport = w;
+                NavigateWhenArranged(w);
             }
             else if (web.CoreWebView2 is { } core)
             {
                 core.Resume(); Observe("visible", core.IsSuspended);
                 web.Visibility = Visibility.Visible;
+                NavigateWhenArranged(web);
                 if (ready) await web.ExecuteScriptAsync("window.dispatchEvent(new CustomEvent('studev:world-visibility',{detail:{active:true}}));");
             }
         }

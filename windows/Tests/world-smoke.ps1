@@ -1,6 +1,7 @@
 # Run from an isolated x64 Debug build; -Artifacts uses a fresh per-run directory.
 # -Preview uses the first-party /world/ URL or a trusted HTTP loopback route; no URLs are supplied to Release.
-# Positive smoke expects the Xianlin Luanti prototype (campus.pack, irrlicht SDL swap marker).
+# Positive smoke expects the published /world/ host and its same-origin /world/runtime/ child.
+# Inspect world-after-escape-content.png for the actual pause menu; a key event is not visual proof.
 # For a controlled no-isolation page pass -Negative; for an HTTP error endpoint pass -LoadError.
 param([Parameter(Mandatory)][string]$Exe,[Parameter(Mandatory)][string]$Artifacts,[Parameter(Mandatory)][string]$Preview,[switch]$Negative,[switch]$LoadError)
 $ErrorActionPreference='Stop'
