@@ -7,3 +7,5 @@
 .world-game-status progress::-moz-progress-bar { background: var(--brand); }
 .world-game-status button { color: var(--brand); background: var(--paper); border: 1px solid var(--line); min-height: var(--size-target); padding-inline: 1rem; border-radius: var(--radius-control); cursor: pointer; }
 .world-game-notice { position: absolute; bottom: .75rem; inset-inline: .75rem; margin: 0; text-align: center; pointer-events: none; color: var(--ink); background: var(--surface-raised); border-radius: var(--radius-control); }
+
+.world-game-help { max-width: min(32rem, 88%); text-align: center; color: var(--muted); }

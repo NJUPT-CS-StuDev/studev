@@ -52,7 +52,7 @@ class StageTests(unittest.TestCase):
     def world_pack(self, extra=None, gameid='njupt', revision='a'*40):
         files = {str(path): b'fixture' for path in st.GAME_REQUIRED}
         files[str(st.GAME/'minetest-game.rev')] = (revision+'\n').encode()
-        files[str(st.WORLD/'world.mt')] = ('gameid = '+gameid+'\n').encode()
+        files[str(st.WORLD/'world.mt')] = ('gameid = '+gameid+'\ncreative_mode = false\nenable_damage = true\n').encode()
         files[str(st.WORLD/'map_meta.txt')] = b'mg_name = singlenode\n'
         files.update(extra or {})
         buf=io.BytesIO()
@@ -69,6 +69,16 @@ class StageTests(unittest.TestCase):
             st.safe_world(self.world_pack(gameid='minetest_game'))
         with self.assertRaisesRegex(ValueError, 'foundation'):
             st.safe_world(self.world_pack(revision='main'))
+
+    def test_reads_independent_author_mode_booleans_and_refuses_ambiguous_values(self):
+        self.assertEqual(st.safe_world(self.world_pack()), {"creative_mode":False,"enable_damage":True})
+        w=str(st.WORLD / "world.mt")
+        for value in (b"missing", b"creative_mode = true", b"creative_mode = yes\nenable_damage = true",
+                      b"creative_mode = true\ncreative_mode = false\nenable_damage = false"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError,"explicit boolean"):
+                st.safe_world(self.world_pack({w:b"gameid = njupt\n"+value+b"\n"}))
+        self.assertEqual(st.safe_world(self.world_pack({w:b"gameid = njupt\ncreative_mode = true\nenable_damage = false\n"})),
+                         {"creative_mode":True,"enable_damage":False})
 
     def test_the_authored_pack_cannot_write_saves_or_install_the_host_bridge(self):
         for file in ('map.sqlite', 'worldmods/studev_bridge/init.lua', 'world.mt/anything'):
