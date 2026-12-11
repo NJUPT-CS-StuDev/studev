@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup.LayoutParams
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.core.view.doOnPreDraw
@@ -104,6 +105,9 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                 if (shown && page == WorldPage.Ready) Modifier.testTag("world-game-view") else Modifier.clearAndSetSemantics { }
             ), factory = { context ->
                 SizedWorldView(context).apply {
+                    // AndroidView's Compose bounds do not set the child's layout params.
+                    // WebView treats a WRAP_CONTENT height as a zero-height layout viewport.
+                    layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
                     browser = this
                     // Never extend this exception to the account or third-party pages.
                     WebViewCompat.setProfile(this, "CampusWorld")
