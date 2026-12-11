@@ -53,11 +53,14 @@ export function parseRelease(value: unknown): WorldRelease {
 type LinkResult = { position: Position } | { reason: ArrivalReason };
 const dict = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
-/** Only the versioned index built against this exact world may select a landing voxel. */
-export function resolvePlace(index: unknown, id: string, worldSha: string): LinkResult {
+function arrivalIndex(index: unknown, worldSha: string) {
   if (!dict(index) || index.format !== 'studev-world-arrivals/1' || !dict(index.source)
     || index.source.worldSha256 !== worldSha || !DIGEST.test(worldSha)
     || !dict(index.places) || !dict(index.unavailable)) throw new Error('Invalid world arrival index');
+  return { places: index.places, unavailable: index.unavailable };
+}
+
+function lookup(index: ReturnType<typeof arrivalIndex>, id: string): LinkResult {
   if (Object.hasOwn(index.places, id)) {
     const p = index.places[id];
     if (Object.hasOwn(index.unavailable, id) || !isPosition(p) || !p.every(Number.isInteger))
@@ -69,4 +72,17 @@ export function resolvePlace(index: unknown, id: string, worldSha: string): Link
   if (reason !== 'outside-grid' && reason !== 'reference-only' && reason !== 'unsafe-support')
     throw new Error('Invalid world arrival exclusion');
   return { reason };
+}
+
+/** Only the versioned index built against this exact world may select a landing voxel. */
+export function resolvePlace(index: unknown, id: string, worldSha: string): LinkResult {
+  return lookup(arrivalIndex(index, worldSha), id);
+}
+
+/** Reuse runtime validation. Never advertise a reference point, malformed voxel or conflicting ID. */
+export function destinationIds(value: unknown, worldSha: string): ReadonlySet<string> {
+  const index = arrivalIndex(value, worldSha);
+  const ids = Object.keys(index.places);
+  for (const id of ids) lookup(index, id);
+  return new Set(ids);
 }
