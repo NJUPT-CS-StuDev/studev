@@ -27,7 +27,7 @@ async function work() {
     }
     network.requests.length = 0;
     const deploy = vi.fn(async (site: string, project: { name: string; id: string }) => {
-        expect(project).toEqual({ name: 'studev-data', id: 'makers-nmlv9rc4c2ob' });
+        expect(project).toEqual({ name: 'studev-data', id: 'makers-inwfqx2u0ewy' });
         expect(JSON.parse(await readFile(join(site, '.edgeone/project.json'), 'utf8'))).toEqual({ Name: project.name, ProjectId: project.id });
         await expect(access(join(site, 'manifest.json'))).rejects.toMatchObject({ code: 'ENOENT' });
         await expect(access(join(site, 'app-release.json'))).rejects.toMatchObject({ code: 'ENOENT' });
