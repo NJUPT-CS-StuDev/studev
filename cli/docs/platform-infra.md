@@ -34,3 +34,5 @@
 - 平台 Node 函数配置机器令牌的 SHA-256 摘要 `PLATFORM_STATE_EXPORT_TOKEN_SHA256`；GitHub 环境只持有原始 `STUDEV_STATE_EXPORT_TOKEN`。该凭据只授予 `state:export`，不使用站长身份或 EdgeOne 控制面令牌。
 - 快照桶使用 `STUDEV_R2_ACCESS_KEY_ID`、`STUDEV_R2_SECRET_ACCESS_KEY`；镜像另用目标桶的 `STUDEV_MIRROR_R2_ACCESS_KEY_ID`、`STUDEV_MIRROR_R2_SECRET_ACCESS_KEY`，以及来源桶只读 `STUDEV_SOURCE_S3_ACCESS_KEY_ID`、`STUDEV_SOURCE_S3_SECRET_ACCESS_KEY`。快照保留策略只删除快照对象；镜像不删除源端或目标附件。
 - 平台 URL、age 公钥、保留数、对象存储端点/桶/区域用 Actions 变量。保护默认 `main` 并限制 `platform-state` 环境；预发布还原及镜像验收后才设 `STUDEV_STATE_JOBS_ENABLED=true`。不要向 Actions 提供 age 私钥。
+
+两步读取是独立的滚动扫描。并发替换或删除附件时，某份记录快照里引用的旧文件未必还在镜像里；快照与镜像两步成功并不等于该快照的附件完整。需要全量可恢复的归档时，应冻结相关写入并核验指定快照的引用对象清单。
