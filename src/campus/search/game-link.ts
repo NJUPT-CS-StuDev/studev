@@ -1,7 +1,8 @@
-const XIANLIN_PLACES = 'places/仙林/';
+import { gameDestinationHref } from '../game/destinations';
 
-/** The game models Xianlin sites, not timetable rooms or other campuses. */
-export function gamePlaceHref(result: { source: string; id: string }): string | undefined {
-    if (result.source !== 'places' || !result.id.startsWith(XIANLIN_PLACES) || result.id.length === XIANLIN_PLACES.length) return;
-    return `/world/?${new URLSearchParams({ at: result.id.slice('places/'.length) })}`;
+/** Only the places search namespace carries canonical IDs from the world index. */
+export function gamePlaceHref(result: { source: string; id: string }, destinations: ReadonlySet<string>): string | undefined {
+    const prefix = 'places/';
+    if (result.source === 'places' && result.id.startsWith(prefix))
+        return gameDestinationHref(result.id.slice(prefix.length), destinations);
 }

@@ -13,11 +13,13 @@ import { useUrl } from '@/world/useUrl';
 import { Back, Chevron, Magnifier, Sheet, WeekGlyph, CampusHeader } from '@/world/ui';
 import { campusConfig } from '../../../campus.config';
 import { RoomsBrowse } from './RoomsBrowse';
+import { loadGameDestinations } from '../game/destinations';
 import { gamePlaceHref } from './game-link';
 import strings from '../../../design/strings.json';
 import '../campus.css';
 
 const PAGE_SIZE = 10;
+const NO_DESTINATIONS: ReadonlySet<string> = new Set();
 const CHANNELS = campusConfig.search.channels as readonly { id: string; label: string; sources?: readonly string[]; excluded?: readonly string[]; dated?: boolean; categories?: Readonly<Record<string, string>> }[];
 const ENTITIES = new Set(Object.keys(campusConfig.search.entities));
 /** Labels a crawl carries over from list pages that name no section of the site. */
@@ -42,7 +44,7 @@ function Marked({ text, ranges }: { text: string; ranges: [number, number][] }) 
     return <>{out}</>;
 }
 
-function Result({ result, roomState, onCourse }: { result: SearchResult; roomState: (id: string) => { busy: boolean; text: string } | null; onCourse: (name: string) => void }) {
+function Result({ result, destinations, roomState, onCourse }: { result: SearchResult; destinations: ReadonlySet<string>; roomState: (id: string) => { busy: boolean; text: string } | null; onCourse: (name: string) => void }) {
     const title = <Marked text={result.title} ranges={result.titleHighlights ?? []} />;
     // A file's page often has no text but the file's own name, which says nothing new.
     const says = (text: string) => text.replace(/\.[a-z0-9]{1,5}$/i, '').trim();
@@ -58,7 +60,7 @@ function Result({ result, roomState, onCourse }: { result: SearchResult; roomSta
             </span>
             <Chevron />
         </>;
-        const game = gamePlaceHref(result);
+        const game = gamePlaceHref(result, destinations);
         if (game) return <div className="hit-with-game">
             <a className="hit entity" href={result.url}>{body}</a>
             <a className="game-action" href={game} data-astro-reload data-astro-prefetch="false">{strings.world.goInGame}</a>
@@ -173,6 +175,16 @@ export default function SearchApp() {
 
     const currentAnswer = answer?.key === key ? answer : null;
     const results = currentAnswer?.results ?? [];
+    const hasPlaces = results.some(result => result.source === 'places');
+    const [destinations, setDestinations] = useState<ReadonlySet<string> | null>(null);
+    useEffect(() => {
+        if (!hasPlaces || destinations) return;
+        let current = true;
+        void loadGameDestinations().then(ids => {
+            if (current) setDestinations(ids);
+        }).catch(() => { /* Search and its ordinary map links still work without the game. */ });
+        return () => { current = false; };
+    }, [hasPlaces, destinations]);
     useEffect(() => {
         if (rooms || !results.some(result => result.source === 'rooms')) return;
         void Promise.all([loadPeriods(), loadRoomDay(momentNow().date)]).then(([periods, day]) => {
@@ -220,7 +232,7 @@ export default function SearchApp() {
                         {currentAnswer && currentAnswer.total > 0 && <div className="tally">{browsing ? `${currentAnswer.total.toLocaleString('zh-CN')} 条，最新的在前` : `${currentAnswer.total >= 1000 ? '超过 1000' : `约 ${currentAnswer.total.toLocaleString('zh-CN')}`} 条结果`}{currentAnswer.seconds !== null ? `（${currentAnswer.seconds.toFixed(2)} 秒）` : ''}{page > 1 ? ` · 第 ${page} 页` : ''}</div>}
                         {page === 1 && intent}
                         {failed && <div className="empty">搜索暂时出了问题，请稍后重试。</div>}
-                        <div className="hits">{results.map(result => <Result key={result.id} result={result} roomState={id => rooms?.(id) ?? null} onCourse={setCourse} />)}</div>
+                        <div className="hits">{results.map(result => <Result key={result.id} result={result} destinations={destinations ?? NO_DESTINATIONS} roomState={id => rooms?.(id) ?? null} onCourse={setCourse} />)}</div>
                         {currentAnswer?.key === key && currentAnswer.total === 0 && !failed && <div className="empty">{browsing ? '这段时间没有内容' : `没有找到“${trimmed}”${channel.id !== 'all' ? '，换到“全部”试试' : ''}`}</div>}
                         {currentAnswer?.key === key && currentAnswer.total > 0 && results.length === 0 && <div className="empty">结果只有 {Math.ceil(currentAnswer.total / PAGE_SIZE)} 页</div>}
                         {currentAnswer && <Pages page={page} total={currentAnswer.total} onPage={onPage} />}
