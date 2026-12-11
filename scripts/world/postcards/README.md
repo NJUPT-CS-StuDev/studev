@@ -110,3 +110,36 @@ use the signed 960×540, 65° VFOV recipes. This is the calibration presentation
 - Both use engine 13ce90c9d49ac0f22db1678813a46c054a7bd7fd, archive
   37208f046a0d5830b6a99738c021737dd82b1cb365a04628985c9581b9b0aeb5
   and browser e11fc9ce65c96313476f7ee9844b6fb6a9220fb048693cfe9eee00acf4170a9f.
+
+### What the first reviewer actually saw
+
+South Gate's paved forecourt reads more clearly than grass across the pool rim,
+but the black stone inscription at the end of the pool is still missing: the
+small high beam lettering does not replace this foreground focus. At Wenyuan
+the new crossing marks help establish perspective, but the stone bollards,
+paved sidewalk and built-up opposite side are absent; the near white stripes
+have a conspicuous stair-step edge. From Dingshan both frames show forests
+where the reference has a middle distance of campus roofs and roads before
+the far hills. Investigate the missing depth in the actual camera; this view
+alone does not establish whether asset coverage, loading or view distance is responsible.
+
+One independently blinded reviewer from the same Dot as the publisher (no
+second Dot yet) chose Dingshan correctly out of 117, confused South Gate
+Outside with South Gate Plaza, and answered unknown at Wenyuan. For both the
+separate likeness and appeal questions they chose the candidate for South Gate
+and Wenyuan, with no visible preference at Dingshan. The genuinely randomized
+A/B happened to place the candidate on the right in all three. Keep the draw
+and responses; this sample is not a population estimate. Three viewed out of
+twenty, one exact identification; seventeen untested. Do not claim 16/20 or
+any decision about release, route play, atmosphere, phone FPS or download size.
+
+Six game frames (both packs at all three signed cameras) passed the unchanged
+producer's actual projection readback and clean-frame check. Each kept the same
+960×540 raster and 65° frustum. Max individual pin error was 0.425 px (rounded
+up); that only verifies capture geometry. The reviewer regenerated all three
+photo digests from private tiles in fresh storage; no photo or composite was
+sent. The two sealed response digests, for curator reproduction only:
+recognition 00b1f83a38ac814a8e099a68a8dffd84b81298456ba2eb25aa84d63d9e0417ec,
+A/B and critique 5cdd76a524ba0e6c3f5b26d177f57189a5830dbabf7107854b05839cd0d544d2.
+Next: use a fresh private assignment at the next verified, independent Dot;
+send neither this report nor the filled answers alongside its blind folders.
