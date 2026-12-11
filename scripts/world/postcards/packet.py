@@ -96,6 +96,7 @@ def compare(a):
 
 
 if __name__=='__main__':
+    if not __debug__: raise SystemExit('enable evidence assertions; -O is unsupported')
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('phase',choices=['recognition','comparison'])
     for field in ('out','frames','repo'):p.add_argument('--'+field,type=Path,required=True)

@@ -84,3 +84,29 @@ of the set. Keep the answer hashes and verified Dot owner, not worker IDs. Compi
 the separate recognition/likeness/appeal findings only after responses are frozen.
 If absent, disclose the hole and invite a verified reviewer later; no extra launch
 ritual. A hero view does not go into any reviewer folder.
+
+### First pilot, immutable inputs
+
+The wide registered South Gate composition is not the separate P14 480×270,
+22° VFOV detail view; do not compare one to the other. Here all three pictures
+use the signed 960×540, 65° VFOV recipes. This is the calibration presentation
+(.47 daylight, zero clouds), not the release atmosphere or personal route replay.
+
+- huihui signed roster f6c6b3a0347145f58817ae6c441de23120764e64; producer
+  renderer 2db170f4ef5a0930a1dcc6094e7054a336fb234b. Three signed places,
+  seventeen not ready. Private source 85768499bc303656574d180da65413a133bb1f40.
+- Locally reproduced all 18 expected face digests. South Gate reference
+  b270cd72101d60686154165d3e260a41eb29d34807dba1d23f4aa908f8ef950a;
+  Wenyuan 405670a9a1a7df45b44af02a39f0f4ad80d93af4d6161dd6b268874ff0a23483;
+  Dingshan 24ce841a1ffb22d5f4ed4e704a35b2196372cef05b5b92ce2c6c66460ebfa049.
+  South Gate and Dingshan also match their independently published crop digests;
+  Wenyuan is a frozen measured value from the existing signed frustum.
+- Previous: app lock 5ba70a876cf729ddd2fae204df9c918d579fb08f,
+  world-v1.0.1 4ea484a1322d896782e591d0559fa895a08ada839204aaf174d079c8d72a6a3d.
+  Candidate: unmodified **local** P14 world build, 83c8b92a7d5e456da46b533cd061f117f7aaf99e,
+  e65e880e8f98e7d871cc618c8fe38bf86343c4c2f9004515404a133b4511938c.
+  Its subsequent changes through 2db170f only concern tests, review tools and documents,
+  not runtime campus inputs. Not a public world release.
+- Both use engine 13ce90c9d49ac0f22db1678813a46c054a7bd7fd, archive
+  37208f046a0d5830b6a99738c021737dd82b1cb365a04628985c9581b9b0aeb5
+  and browser e11fc9ce65c96313476f7ee9844b6fb6a9220fb048693cfe9eee00acf4170a9f.
