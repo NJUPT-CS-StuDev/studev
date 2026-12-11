@@ -89,12 +89,13 @@ try {
       startRequest=server.transfers.length;await write();
       await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});
       assert.equal(await page.evaluate(()=>window.crossOriginIsolated),true);
-      const ff=await waitFor('first-frame'), joined=await waitFor('join'), interactive=await waitFor('player-ready');
+      const ff=await waitFor('first-frame'), joined=await waitFor('join'), terrain=await waitFor('world-frame'), interactive=await waitFor('player-ready');
+      assert.ok(interactive.t>=terrain.t && interactive.t>=joined.t, 'frame exposed before geometry and player');
       const {t0}=await logs(); const seen=server.transfers.slice(startRequest);
       await Promise.allSettled([...externalPending]);
       const extBy=(stamp)=>externalSizes.filter(r=>Number.isFinite(r.finishedAt)&&r.finishedAt<=t0+stamp).reduce((a,r)=>a+r.bytes,0);
       const by=(stamp)=>seen.filter(r=>r.finishedAt && r.finishedAt<=t0+stamp && r.status>=200 && r.status<300).reduce((a,r)=>a+r.bytes,0);
-      scenario.cold={firstNativeFrameMs:ff.t,joinMs:joined.t,playerReadyMs:interactive.t,completedObservedExternalBodyBytes:{atNativeFrame:extBy(ff.t),atJoin:extBy(joined.t),atPlayerReady:extBy(interactive.t)},completedLocalBodyBytesAtPlayerReady:by(interactive.t),completedLocalBodyBytesAtFirstFrame:by(ff.t),
+      scenario.cold={firstNativeFrameMs:ff.t,firstWorldFrameMs:terrain.t,completedLocalBodyBytesAtWorldFrame:by(terrain.t),joinMs:joined.t,playerReadyMs:interactive.t,completedObservedExternalBodyBytes:{atNativeFrame:extBy(ff.t),atWorldFrame:extBy(terrain.t),atJoin:extBy(joined.t),atPlayerReady:extBy(interactive.t)},completedLocalBodyBytesAtPlayerReady:by(interactive.t),completedLocalBodyBytesAtFirstFrame:by(ff.t),
         completedLocalBodyBytesAtJoin:by(joined.t),requests:seen.map(({path,status,bytes})=>({path,status,bytes}))};
       assert.ok(seen.some(r=>r.path.includes('.wasm')&&r.status>=200&&r.status<300),'no native WASM transfer');
       assert.ok(seen.some(r=>/world\.pack(?:[./-]|$)/.test(r.path)&&r.status>=200&&r.status<300),'no world.pack transfer');
@@ -115,7 +116,7 @@ try {
           await page.waitForTimeout(5000);
         } finally {await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await session.detach();}
       } else {
-        await canvas.click({position:{x:Math.floor(box.width/2),y:Math.floor(box.height/2)}});
+        await canvas.focus(); // Don't rotate the camera by warping a pointer from the browser chrome.
         await page.keyboard.down('KeyW');try {await page.waitForTimeout(5000);}finally{await page.keyboard.up('KeyW');}
       }
       await page.waitForFunction(({t,p})=>window.__worldTestLog.some(e=>e.t>=t&&e.phase==='move'&&
@@ -137,7 +138,7 @@ try {
         assert.ok(scenario.restored.deltaNodes<=1 && distance(before,restored.position)>=1,'walked position was not restored');
         await page.goto('about:blank');url.searchParams.set('at',place);
         await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});await waitFor('first-frame');
-        const got=await waitFor('teleport');await waitFor('player-ready');
+        const got=await waitFor('teleport');await waitFor('world-frame');await waitFor('player-ready');
         assert.ok(distance(target,before)>2,'deep-link target must not coincide with spawn');
         const error=Math.hypot(...target.map((v,i)=>v-got.position[i]));
         scenario.teleport={actual:got.position,errorNodes:error};
