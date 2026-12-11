@@ -220,8 +220,8 @@ test('robots and HTML advertise the formal sitemap', async () => {
   }
 });
 
-test('error and all private platform pages stay outside search indexes', async () => {
-  const privatePages = new Set(['404.html', ...['login', 'signed-in', 'account', 'members', 'forms', 'moved'].map((path) => `${path}/index.html`)].map((path) => join(output, path)));
+test('error, private platform pages and the game frame stay outside search indexes', async () => {
+  const privatePages = new Set(['404.html', ...['login', 'signed-in', 'account', 'members', 'forms', 'moved', 'world/runtime'].map((path) => `${path}/index.html`)].map((path) => join(output, path)));
   for (const file of await pages(output)) {
     let robots;
     walk(parse(await readFile(file, 'utf8')), (node) => {
@@ -262,5 +262,15 @@ test('stable sitemap files revalidate without changing other asset headers', asy
   assert.match(cache, /(?:^|,\s*)must-revalidate(?:,|$)/);
   assert.doesNotMatch(cache, /immutable/);
   const cacheRules = config.headers.filter((rule) => rule.headers.some((header) => header.key.toLowerCase() === 'cache-control'));
-  assert.ok(cacheRules.every((rule) => ['/sitemap-*.xml', '/_astro/*', '/sw.js', '/app-release.json'].includes(rule.source)), 'only sitemaps, app metadata/workers and versioned shell assets may receive a cache override');
+  const worldAssets = cacheRules.find(rule => rule.source === '/world/assets/*');
+  assert.equal(worldAssets?.headers.find(header => header.key.toLowerCase() === 'cache-control')?.value, 'public, max-age=31536000, immutable');
+  const worldPointer = cacheRules.find(rule => rule.source === '/world/release.json');
+  assert.equal(worldPointer?.headers.find(header => header.key.toLowerCase() === 'cache-control')?.value, 'no-cache');
+  assert.ok(cacheRules.every((rule) => ['/sitemap-*.xml', '/_astro/*', '/sw.js', '/app-release.json', '/world/assets/*', '/world/release.json'].includes(rule.source)), 'cache overrides stay on known stable metadata and versioned asset paths');
+  const isolation = config.headers.flatMap(rule => rule.headers.filter(header => /^cross-origin-(opener|embedder)-policy$/i.test(header.key))
+    .map(header => [rule.source, header.key, header.value]));
+  assert.deepEqual(isolation, [
+    ['/world/*', 'Cross-Origin-Opener-Policy', 'same-origin'],
+    ['/world/*', 'Cross-Origin-Embedder-Policy', 'require-corp'],
+  ]);
 });
