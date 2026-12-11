@@ -14,6 +14,7 @@ local function scene(link, single, creative)
     vector = {new=function(x,y,z)return {x=x,y=y,z=z} end}
     core = {
         is_singleplayer=function()return single~=false end, is_creative_enabled=function()return creative==true end,
+        get_modpath=function(name) assert(name=="studev_bridge");return "scripts/world/bridge" end,
         registered_privileges=s.privs,register_privilege=function(k,v) assert(k=="fly" or k=="fast");s.privs[k]=v end,
         settings={get=function(_,name)return name=="studev_arrival" and (link or "anchor") or "" end,
             get_bool=function()return false end},
