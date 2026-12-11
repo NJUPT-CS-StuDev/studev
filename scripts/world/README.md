@@ -3,7 +3,7 @@
 The runtime never downloads executable code from a floating external URL. A release build has three inputs:
 
 1. The engine's official `luanti-wasm-www-<tag>.tar.gz` and SHA-256 from that release's `SHA256SUMS`. Its packaged source SHA must equal the full Git commit in `world.rev`. A locally built, already packaged `www/` from the **same** commit is accepted via `--www` for a pre-release rehearsal.
-2. WORLD-001's `world.pack`, a zstd-compressed Luanti filesystem archive with Minetest Game, the author's original mod(s), and `luanti/worlds/njupt/world.mt`. Published templates must not ship writeable player databases or generated map state: re-installing authored data must not replace the player's save.
+2. WORLD-001's `world.pack`, a zstd-compressed Luanti filesystem archive with the pinned Minetest Game foundation and original campus mod in `luanti/games/njupt/`, plus the matching `gameid = njupt` singlenode seed in `luanti/worlds/njupt/`. Published templates must not ship writeable player databases or generated map state: re-installing authored data must not replace the player's save.
 3. The corresponding WORLD-001 `places.json`: `{"places":{"<canonical place ID>":[x,y,z]}}`, UTF-8. Values are *standable arrival positions* in Luanti node space (x east, y up, z north) computed by the **same** data publisher; they are not lat/lng. Use the published checksums for **both** data inputs. Do not infer entrances from labels or release a prototype as production data.
 
 With Python ≥3.11 and the `zstd` CLI:
