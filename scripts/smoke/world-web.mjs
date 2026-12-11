@@ -132,9 +132,15 @@ try {
           return (await (await dir.getFileHandle('luanti.vol')).getFile()).size;});
         assert.ok(volume>0,'empty persistent volume');scenario.volumeBytes=volume;
         await page.waitForTimeout(Number(env.WORLD_SAVE_WAIT_MS||10000));
+        // Key-up isn't the position saved: physics can coast or the final server update
+        // can arrive afterwards. Compare the last actual position before navigation.
+        const settled=(await logs()).events.filter(pos).at(-1).position;
+        const certainty=(await logs()).events.filter(pos).at(-1).t;
+        assert.ok((await page.evaluate(()=>performance.now()))-certainty>=1000,'player still moving at save check');
         await page.goto('about:blank');await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});
         const restored=await waitFor('join');
-        scenario.restored={position:restored.position,deltaNodes:distance(after,restored.position)};
+        scenario.restored={beforeUnload:settled,position:restored.position,
+          deltaNodes:Math.hypot(...settled.map((v,i)=>v-restored.position[i]))};
         assert.ok(scenario.restored.deltaNodes<=1 && distance(before,restored.position)>=1,'walked position was not restored');
         await page.goto('about:blank');url.searchParams.set('at',place);
         await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});await waitFor('first-frame');
