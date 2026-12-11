@@ -1,0 +1,95 @@
+{
+  "errors": [],
+  "actions": [
+    "start landscape",
+    "debug",
+    "pause menu",
+    "shot settled",
+    "click 430 255 volume-transition",
+    "shot volume",
+    "click 370 164 volume-adjust",
+    "click 430 225 volume-back",
+    "click 430 211 settings",
+    "click 296 285 settings-back",
+    "click 431 123 gate",
+    "events"
+  ],
+  "geometry": {
+    "box": {
+      "x": 0,
+      "y": 0,
+      "width": 863,
+      "height": 310
+    },
+    "b": {
+      "x": 751,
+      "y": 56,
+      "width": 44,
+      "height": 44
+    },
+    "events": [
+      {
+        "type": "first-frame",
+        "t": 3897.879999998957
+      },
+      {
+        "type": "world-frame",
+        "t": 8227.570000000298
+      },
+      {
+        "type": "position",
+        "position": [
+          91,
+          -13,
+          -252
+        ],
+        "phase": "teleport",
+        "t": 17782.94000000134
+      },
+      {
+        "type": "player-ready",
+        "t": 17787.824999999255
+      }
+    ],
+    "parent": [
+      "IFRAME",
+      ""
+    ],
+    "child": "campus_pause_touch"
+  },
+  "engine": "19f5731a7d36115fa9812d6ecee2000b3070c59f",
+  "engineManifestSha256": "e524e441f8e6e4a3843d4a3039ed61744eaee006ae413fa650a08c0494555db8",
+  "wasmSha256": "0edbd10e2c96e6b43e070682373f207a38e9cd942d2d30145f52a0ee31316357",
+  "worldPackSha256": "4ea484a1322d896782e591d0559fa895a08ada839204aaf174d079c8d72a6a3d",
+  "worldRelease": "world-v1.0.1",
+  "bridgePackSha256": "e4e84df972a6f09f8c4d4d013d8f4e73ffe4fab655eee939958cd2069aaaf1ea",
+  "placesIndexSha256": "b8674274e8c5acb29c9bdc010be5e5fd7a281b2acc6cb49eaccf1a2bd2b87952",
+  "authoredPlacesSha256": "585dd6ef15409b2783ab85da13f4e83bca4a6f964e264155d34f8afad026b06f",
+  "siteViewport": "b6559e41809dc2bf7c17d3ce7585d683aa9831ed",
+  "bridgeCode": "72f4798afdc6779d916e9423849395475ee0ce65",
+  "nativeGateEvents": [
+    {
+      "type": "position",
+      "phase": "teleport",
+      "position": [
+        49,
+        -15,
+        -811
+      ],
+      "t": 318494.67500000075
+    },
+    {
+      "type": "position",
+      "phase": "move",
+      "position": [
+        49,
+        -16.5,
+        -811
+      ],
+      "t": 319845.01999999955
+    }
+  ],
+  "volumeBefore": 80,
+  "volumeAfter": 24,
+  "scope": "Native settings, volume, and gate only. Legacy pack, before final contrast adjustment. No save-reset or P14 claims."
+}

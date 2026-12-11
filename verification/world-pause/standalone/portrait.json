@@ -1,0 +1,65 @@
+{
+  "errors": [],
+  "actions": [
+    "start portrait",
+    "pause menu",
+    "shot portrait-settled"
+  ],
+  "geometry": {
+    "box": {
+      "x": 0,
+      "y": 0,
+      "width": 412,
+      "height": 789
+    },
+    "b": {
+      "x": 300,
+      "y": 56,
+      "width": 44,
+      "height": 44
+    },
+    "events": [
+      {
+        "type": "first-frame",
+        "t": 5813.114999998361
+      },
+      {
+        "type": "world-frame",
+        "t": 14963.984999999404
+      },
+      {
+        "type": "position",
+        "position": [
+          91,
+          -13,
+          -252
+        ],
+        "phase": "teleport",
+        "t": 24587.144999999553
+      },
+      {
+        "type": "player-ready",
+        "t": 24631.925000000745
+      }
+    ],
+    "parent": [
+      "IFRAME",
+      ""
+    ],
+    "child": "campus_pause_touch"
+  },
+  "engine": "46648785a0ba698004c0a1ef1a919a2a6c3902b7",
+  "engineManifestSha256": "2cfcbea1075a5e21384a5cc8fc796cc048b67e2e163bb9661ea03819be6c1ab6",
+  "wasmSha256": "9c4b1a909cbbce96c7434b0c3a5cef3d0b11cabb4b286db34812c0e2894e9c7d",
+  "worldRelease": "world-v1.0.1",
+  "worldPackSha256": "4ea484a1322d896782e591d0559fa895a08ada839204aaf174d079c8d72a6a3d",
+  "bridgePackSha256": "e4e84df972a6f09f8c4d4d013d8f4e73ffe4fab655eee939958cd2069aaaf1ea",
+  "siteViewport": "b6559e41809dc2bf7c17d3ce7585d683aa9831ed",
+  "rowsCSSAtX206": [
+    292,
+    352,
+    410,
+    470,
+    528
+  ]
+}
