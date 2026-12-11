@@ -39,6 +39,19 @@ class Arrivals(unittest.TestCase):
     def index(self):
         with patch('arrivals.read_payload',return_value=self.parts):return compile_index(self.doc,self.pack,'a'*64,'b'*64)
 
+    def test_spawn_uses_authored_cell_not_place_and_refuses_unverifiable(self):
+        def pair():
+            with patch('arrivals.read_payload', return_value=self.parts):
+                return compile_index(self.doc, self.pack, 'a'*64, 'b'*64, with_spawn=True)
+        self.assertIsNone(pair()[1])
+        self.meta['spawn'] = [-0.2, 0.8]
+        self.parts['campus.json'] = encoded(self.meta)
+        index, spawn = pair()
+        self.assertEqual(spawn, [-1, 9, 0])
+        self.assertEqual(index['places']['court'], [0, 9, 0])
+        self.parts['landmarks.json'] = encoded({'schema':1, 'solid':[[-1,9,0]], 'subjects':[]})
+        self.assertIsNone(pair()[1])
+
     def test_projection_matches_independent_proj_values(self):
         for lon,lat,e,n in [(117,0,500000,0),(118.9262688,32.1084656,681746.8733888213,3554082.6456520674),
                 (118.9267673,32.1135191,681783.8961812604,3554643.7776848036),(120,83.5,537898.6633344609,9273261.9088554),
