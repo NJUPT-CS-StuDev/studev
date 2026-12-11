@@ -134,7 +134,8 @@ test('post-read mutation, absent metadata and malformed provider pages are fail-
   assert.equal((await handler(s)({ request: request(), env })).status, 409);
   s.getMetadata = async () => null;
   assert.equal((await handler(s)({ request: request(), env })).status, 409);
-  for (const page of [{ blobs: [{ key: 'private/foreign', etag: '"x"' }] }, { blobs: [], cursor: 'never' },
+  const ambiguous = ['private/foreign', 'platform-v1/a%2Fb', 'platform-v1/./a', 'platform-v1/x//a'];
+  for (const page of [...ambiguous.map(key => ({ blobs: [{ key, etag: '"x"' }] })), { blobs: [], cursor: 'never' },
     { blobs: [{ key: key(0), etag: '1' }, { key: key(0), etag: '1' }] }]) {
     s.list = async () => page;
     assert.equal((await handler(s)({ request: request(), env })).status, 503);
