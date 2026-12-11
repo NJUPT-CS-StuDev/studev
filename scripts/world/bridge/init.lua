@@ -1,5 +1,4 @@
--- Local creative traversal only. Engine auth computes singleplayer grants from
--- the registered definitions; never rewrite an old auth entry or grant noclip/admin.
+-- Grant local creative traversal without rewriting auth.
 if core.is_singleplayer() and core.is_creative_enabled("") then
     for _, name in ipairs({"fly", "fast"}) do
         local def = table.copy(core.registered_privileges[name])
@@ -8,8 +7,7 @@ if core.is_singleplayer() and core.is_creative_enabled("") then
     end
 end
 
--- Place IDs and voxel registration belong to the published world. Verify the selected
--- cell against the *current save*; never solve an invalid link by moving it elsewhere.
+-- Verify authored arrival against the live save; never invent a fallback.
 local configured = core.settings:get("studev_arrival") or ""
 local destination = configured ~= "" and core.parse_json(configured) or nil
 local function voxel(n) return type(n) == "number" and math.abs(n) <= 30900 and n % 1 == 0 end
@@ -29,8 +27,7 @@ local function emit(player, phase)
     }))
 end
 
--- Arrival y = authored ground + 2. After placement gravity settles the feet on the
--- upper face. Clear the whole entry and settling column; vegetation/water are not air.
+-- Arrival is two nodes above ground; gravity settles the player.
 local function check(x, y, z)
     for dy = -2, 2 do
         local node = core.get_node_or_nil({x=x, y=y+dy, z=z})
@@ -46,6 +43,12 @@ local function check(x, y, z)
     return nil
 end
 core.register_on_joinplayer(function(player)
+    local sky = player:get_sky(true)
+    if sky.type == "regular" then
+        sky.sky_color.day_sky, sky.sky_color.day_horizon = "#a8c5d6", "#d5ddde"
+        player:set_sky(sky)
+        if sky.clouds then player:set_clouds({density=0.26, thickness=3}) end
+    end
     if display ~= "" then player:set_properties({ nametag = display }) end
     local name, ticket = player:get_player_name(), {}
     pending[name] = ticket
@@ -69,8 +72,7 @@ core.register_on_joinplayer(function(player)
         local x, y, z = destination[1], destination[2], destination[3]
         local status = check(x, y, z)
         if status ~= "arrival-unloaded" then return finish(status) end
-        -- Generate/load at most one column of five nodes (one or two mapblocks). Re-read every
-        -- live node after completion; never trust a stale snapshot or a late/disconnected callback.
+        -- Emerge only this column, then repeat the live check.
         core.after(12, function() finish("arrival-unloaded") end)
         local failed = false
         core.emerge_area({x=x,y=y-2,z=z}, {x=x,y=y+2,z=z}, function(_, action, remaining)
