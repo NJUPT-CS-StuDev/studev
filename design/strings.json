@@ -22,5 +22,13 @@
     },
     "retry": "重试",
     "saving": "正在保存…"
+  },
+  "worldCredits": {
+    "label": "世界数据来源与许可",
+    "map": "校园模型：hicancan / njupt-map",
+    "osm": "© OpenStreetMap contributors",
+    "dem": "高程：Copernicus WorldDEM-30",
+    "game": "Minetest Game 与模组的许可证",
+    "notices": "完整许可与高程声明"
   }
 }
