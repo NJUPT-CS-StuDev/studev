@@ -1,3 +1,4 @@
+import { launchMode } from './launch-mode';
 import strings from '../../../design/strings.json';
 import { CHANNEL, parseRelease, parseState, playerLabel, resolvePlace, type State } from './protocol';
 
@@ -40,6 +41,7 @@ async function start(at: unknown, nickname: unknown) {
     report({ type: 'error', reason: 'unsupported' }); return;
   }
   const release = parseRelease(await json('/world/release.json', 'no-cache'));
+  const mode = launchMode(document.body.dataset.worldLaunchMode, release.world);
   const asset = (hash: string, file: string) => `/world/assets/${hash}/${file}`;
   const [arrival] = await Promise.all([
     typeof at === 'string' ? json(asset(release.places, 'places.json')).then(idx => resolvePlace(idx, at, release.world)) : null,
@@ -51,6 +53,10 @@ async function start(at: unknown, nickname: unknown) {
   const launcher = new LuantiLauncher({ embedded: true });
   launcher.setStorage('volume'); // no silent fallback; opening two writers is not safe
   launcher.setLang('zh_CN', true);
+  // Native --go bypasses mainmenu's world.mt -> session settings transfer.
+  // Use the pinned world's actual values. Never use browser/user defaults for these two.
+  launcher.overrideConf('creative_mode', String(mode.creative));
+  launcher.overrideConf('enable_damage', String(mode.damage));
   launcher.setConf('touch_controls', matchMedia('(pointer:coarse)').matches ? 'true' : 'auto');
   launcher.overrideConf('studev_display_name', playerLabel(nickname, strings.world.guest));
   // Override even on ordinary joins: overrides persist in the volume across launches.

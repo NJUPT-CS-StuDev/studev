@@ -2,8 +2,10 @@
 -- The real bridge runs with deterministic Luanti calls and a small mutable saved map.
 local cases = 0
 local function test(name, run) run(); cases=cases+1; print("ok " .. cases .. " - " .. name) end
-local function scene(link)
+local function scene(link, single, creative)
     local s = {nodes={},logs={},moves={},after={},available=true}
+    s.privs={fly={give_to_singleplayer=false,give_to_admin=false,description="fly"},fast={give_to_singleplayer=false,give_to_admin=false},noclip={give_to_singleplayer=false}}
+    table.copy=function(v)local t={};for k,x in pairs(v) do t[k]=x end;return t end
     local ground, avatar = {walkable=true,liquidtype="none",drawtype="normal"}, {x=101,y=8,z=4}
     local player = {
         get_player_name=function() return "singleplayer" end, get_pos=function() return avatar end,
@@ -11,6 +13,8 @@ local function scene(link)
     }
     vector = {new=function(x,y,z)return {x=x,y=y,z=z} end}
     core = {
+        is_singleplayer=function()return single~=false end, is_creative_enabled=function()return creative==true end,
+        registered_privileges=s.privs,register_privilege=function(k,v) assert(k=="fly" or k=="fast");s.privs[k]=v end,
         settings={get=function(_,name)return name=="studev_arrival" and (link or "anchor") or "" end,
             get_bool=function()return false end},
         parse_json=function(str)return str=="anchor" and {10,12,20} or false end,
@@ -68,4 +72,12 @@ test("late callback after timeout cannot move the player",function()
     local s=scene();s.nodes[10]=false;s.join();s.run(0);s.run(12);s.nodes[10]="stone";s.loaded(nil,2,0);s.run(0);s.status("arrival-unloaded") end)
 test("late callback after leaving cannot move a new session",function()
     local s=scene();s.nodes[10]=false;s.join();s.run(0);s.leave();s.nodes[10]="stone";s.loaded(nil,2,0);s.run(0);s.run(12);assert(#s.moves==0 and #s.logs==0) end)
+test("creative traversal affects only local fly and fast, not admin or noclip",function()
+    local s=scene("",true,true)
+    assert(s.privs.fly.give_to_singleplayer and s.privs.fast.give_to_singleplayer)
+    assert(not s.privs.fly.give_to_admin and not s.privs.fast.give_to_admin and not s.privs.noclip.give_to_singleplayer)
+    assert(s.privs.fly.description=="fly")
+    assert(not scene("",false,true).privs.fly.give_to_singleplayer)
+    assert(not scene("",true,false).privs.fast.give_to_singleplayer)
+end)
 print(cases .. " bridge tests passed")

@@ -9,6 +9,8 @@
     "goInGame": "在游戏中前往",
     "gameTitle": "南邮仙林方块世界",
     "guest": "访客",
+    "creativeKeys": "创造模式：I 打开物品栏，K 切换飞行，J 切换快速移动。",
+    "creativeTouch": "创造模式：点右上角的三横线。九宫格打开物品栏，纸飞机切换飞行，跑步图标切换快速移动。",
     "loading": "正在加载世界…",
     "unavailable": "世界暂时无法加载。",
     "unsupported": "当前浏览器不支持运行游戏，可以切换到地图。",
