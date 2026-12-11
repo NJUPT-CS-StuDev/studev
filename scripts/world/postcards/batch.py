@@ -166,7 +166,7 @@ def run(a):
                     launcher=sha(engine_files['launcher.js']), browser=a.chrome_sha256,
                     python=sys.version.split()[0],dependencies={pkg:metadata.version(pkg) for pkg in ('numpy','Pillow','scipy','zstandard')},
                     bindingFiles=decision['sourceDigests'], registry=sha(Path(__file__).with_name('views.json')),
-                    orchestration=sha(Path(__file__)), packetTool=sha(Path(__file__).with_name('blind.py')),
+                    orchestration=sha(Path(__file__)),
                     projection=sha(tree/'src/world/review/camera_probe.lua'))
         pins['presentation'] = presentation_policy(pins['projection'])
         job = fingerprint(pins)
@@ -215,13 +215,6 @@ def run(a):
                         authoredAtmosphere='pending-approved-runtime-capture',
                         heroImage='separate-optional-game-only-not-blind-evidence')
         write_json(dest/'status.json', decision)
-        if a.packet or a.partial_packet:
-            if not a.partial_packet and len(verified)!=decision['registered']: fail('release packet held: incomplete capture coverage')
-            from blind import prepare
-            assignment = fingerprint({'reviewer':a.reviewer,'set':[(scene,h) for scene,_,h in verified]})
-            folder = dest/'assignments'/assignment
-            folder.mkdir(parents=True,exist_ok=True)
-            prepare(folder,job,verified,a.reviewer,pins['presentation'],partial=a.partial_packet)
         failures = sum(r['state'] == 'producer-proof-failed' for r in decision['views'])
         print(json.dumps({'job':job,'registered':20,'poseAndFramingEligible':len(candidates),
                           'verifiedPairs':len(verified),'proofFailures':failures,'blindReviewsRun':0,
@@ -244,10 +237,4 @@ if __name__ == '__main__':
     p.add_argument('--chrome-sha256',required=True,help='trusted runner browser binary digest frozen before capture')
     p.add_argument('--sources',type=Path,help='private hydrated six-face root; never sent off-host')
     p.add_argument('--capture',action='store_true',help='run verified producer capture for eligible slots')
-    group=p.add_mutually_exclusive_group()
-    group.add_argument('--packet',action='store_true',help='stage only, refuse partial coverage')
-    group.add_argument('--partial-packet',action='store_true',help='local diagnostic assignment only, never release')
-    p.add_argument('--reviewer',help='curator-verified independent reviewer ID for binding; not dispatch')
-    args=p.parse_args()
-    if (args.packet or args.partial_packet) and not (args.reviewer or '').strip(): p.error('--packet requires --reviewer')
-    run(args)
+    run(p.parse_args())
