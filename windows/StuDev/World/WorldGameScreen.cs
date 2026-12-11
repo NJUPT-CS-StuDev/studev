@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -27,7 +28,7 @@ public sealed partial class WorldGameScreen : Screen
     private readonly RadioButton mapChoice = new() { Content = WorldCopy.Get("map"), GroupName = "world-mode" };
     private readonly WorldGame game = new();
     private Map.MapScreen? map;
-    private bool mapSelected;
+    private bool mapSelected, active;
 
     public WorldGameScreen()
     {
@@ -43,7 +44,7 @@ public sealed partial class WorldGameScreen : Screen
         gameChoice.Checked += (_, _) => Select(false);
         mapChoice.Checked += (_, _) => Select(true);
         contents.Children.Add(game);
-        Loaded += (_, _) => game.Show(!mapSelected);
+        Loaded += (_, _) => game.Show(active && !mapSelected);
         Unloaded += (_, _) => game.Show(false);
     }
 
@@ -51,7 +52,7 @@ public sealed partial class WorldGameScreen : Screen
     {
         mapSelected = nativeMap;
         gameChoice.IsChecked = !nativeMap; mapChoice.IsChecked = nativeMap;
-        game.Show(!nativeMap && IsLoaded);
+        game.Show(!nativeMap && active && IsLoaded);
         game.Visibility = nativeMap ? Visibility.Collapsed : Visibility.Visible;
         if (nativeMap)
         {
@@ -63,8 +64,15 @@ public sealed partial class WorldGameScreen : Screen
             contents.Children.Remove(map); // Detach the native render surface as the original shell did.
     }
 
+    internal void Leave()
+    {
+        active = false; game.Show(false);
+        if (map != null) contents.Children.Remove(map);
+    }
+
     public override void Shown(object? argument)
     {
+        active = true;
         // Old timetable, search and /map/ links still target the native map directly.
         if (argument is Uri address && address.AbsolutePath.TrimEnd('/') == "/world") Select(false);
         else if (argument != null) Select(true, argument);
@@ -112,7 +120,17 @@ internal sealed partial class WorldGame : Grid
 
     private bool SamePage(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
         && string.IsNullOrEmpty(uri.UserInfo) && uri.Scheme == address.Scheme && uri.Authority == address.Authority
-        && (uri.AbsolutePath == "/world" || uri.AbsolutePath.StartsWith("/world/", StringComparison.Ordinal));
+        && uri.AbsolutePath.TrimEnd('/') == "/world";
+
+    [System.Diagnostics.Conditional("DEBUG")]
+    private static void Observe(string state, bool suspended)
+    {
+        // Optional test receipt from the owned profile; no URLs, messages, page contents or identities.
+        if (Environment.GetEnvironmentVariable("STUDEV_WORLD_SMOKE") != "1" ||
+            Environment.GetEnvironmentVariable("STUDEV_DATA_DIR") is not { Length: > 0 } dir) return;
+        try { File.AppendAllText(Path.Combine(dir, "world-lifecycle.tsv"), $"{DateTime.UtcNow:O}\t{state}\t{suspended}\n"); }
+        catch (IOException) { } // Diagnostics must not change game behavior.
+    }
 
     private void Notice(string key)
     {
@@ -137,6 +155,7 @@ internal sealed partial class WorldGame : Grid
 
     internal void Show(bool active)
     {
+        if (active == wanted) return;
         wanted = active;
         if (web != null && !active) web.Visibility = Visibility.Collapsed;
         _ = SyncAsync();
@@ -156,7 +175,15 @@ internal sealed partial class WorldGame : Grid
                 w.Visibility = Visibility.Collapsed;
                 if (core.IsSuspended) return;
                 if (ready) await w.ExecuteScriptAsync(@"document.exitPointerLock?.(); document.activeElement?.blur?.(); window.dispatchEvent(new CustomEvent('studev:world-visibility',{detail:{active:false}}));");
-                if (!wanted && !await core.TrySuspendAsync() && !wanted) DropBrowser(); // Never leave a hidden engine running.
+                for (var i = 0; !wanted && i < 3; i++)
+                {
+                    // WinUI updates the underlying controller visibility asynchronously after collapse.
+                    await Task.Delay(32 * (i + 1));
+                    if (wanted) return;
+                    try { if (core.IsSuspended || await core.TrySuspendAsync()) { Observe("hidden", core.IsSuspended); return; } }
+                    catch (COMException) when (i < 2) { }
+                }
+                if (!wanted) { Observe("released", false); DropBrowser(); } // Do not keep computing in an unsuspendable hidden renderer.
                 return;
             }
 
@@ -195,7 +222,7 @@ internal sealed partial class WorldGame : Grid
             }
             else if (web.CoreWebView2 is { } core)
             {
-                core.Resume();
+                core.Resume(); Observe("visible", core.IsSuspended);
                 web.Visibility = Visibility.Visible;
                 if (ready) await web.ExecuteScriptAsync("window.dispatchEvent(new CustomEvent('studev:world-visibility',{detail:{active:true}}));");
             }
