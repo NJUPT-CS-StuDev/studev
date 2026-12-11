@@ -31,11 +31,14 @@ function parseAssetUrl(raw, kind) {
 
 export function parseWorldReceipt(receipt) {
     if (receipt?.schema !== 1) throw new Error('Invalid world release receipt');
-    return Object.fromEntries(Object.keys(names).map(kind => {
+    const assets = Object.fromEntries(Object.keys(names).map(kind => {
         const item = receipt[kind];
         if (typeof item?.sha256 !== 'string' || !digest.test(item.sha256)) throw new Error('World asset requires its published SHA-256');
         return [kind, { url: parseAssetUrl(item.url, kind), sha256: item.sha256 }];
     }));
+    const directory = asset => new URL('./', asset.url).href;
+    if (directory(assets.world) !== directory(assets.places)) throw new Error('World pack and places must be from the same release');
+    return assets;
 }
 
 async function assetResponse(input) {
