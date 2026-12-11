@@ -43,3 +43,10 @@ test('game and existing map advertise different selected modes and retain their 
         assert.notEqual(attr(anchors[0], 'data-astro-reload'), undefined);
     }
 });
+
+test('the embedded runtime does not preload the website body font', async () => {
+    const frame = await page('world/runtime');
+    assert.equal(find(frame, node => attr(node, 'data-local-font-preload') !== undefined).length, 0);
+    const home = await page();
+    assert.ok(find(home, node => attr(node, 'data-local-font-preload') !== undefined).length > 0);
+});

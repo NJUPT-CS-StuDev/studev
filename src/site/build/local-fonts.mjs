@@ -60,8 +60,12 @@ async function subsetBuiltFonts(directory, { base = '/', log = () => {} } = {}) 
   }));
   if (!pages.length) return [];
 
-  const common = new Set(pages[0].characters);
-  for (const page of pages.slice(1)) {
+  // An embedded engine frame can have no visible text. It neither competes
+  // for shared glyphs nor downloads the site's body font.
+  const hasText = (page) => [...page.characters].some(character => character !== ' ');
+  const textPages = pages.filter(hasText);
+  const common = new Set(textPages[0]?.characters ?? []);
+  for (const page of textPages.slice(1)) {
     for (const character of common) if (!page.characters.has(character)) common.delete(character);
   }
   const font = await readFile(source);
@@ -90,8 +94,8 @@ async function subsetBuiltFonts(directory, { base = '/', log = () => {} } = {}) 
   const results = [];
   for (const page of pages) {
     const own = new Set([...page.characters].filter((character) => !common.has(character)));
-    const subset = await emit(own, 'page');
-    const fonts = [shared, subset].filter(Boolean);
+    const subset = hasText(page) ? await emit(own, 'page') : null;
+    const fonts = hasText(page) ? [shared, subset].filter(Boolean) : [];
     const preload = fonts.map(({ href }) => `<link data-local-font-preload rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>`).join('');
     const styles = `<style data-local-fonts>${fonts.map(({ face }) => face).join('')}</style>`;
     const original = page.html.replace(/<link data-local-font-preload[^>]*>/g, '').replace(/<style data-local-fonts>[\s\S]*?<\/style>/g, '');
