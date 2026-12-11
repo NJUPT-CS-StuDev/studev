@@ -31,6 +31,7 @@ core.register_on_joinplayer(function(player)
         else
             emit(online, "join")
         end
+        core.log("action", "[studev-world] player-ready")
     end)
 end)
 if observe then

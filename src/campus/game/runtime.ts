@@ -61,17 +61,28 @@ async function start(at: unknown, nickname: unknown) {
     tasks.set(task, progress);
     report({ type: 'progress', fraction: [...tasks.values()].reduce((a,b) => a+b,0) / tasks.size });
   };
-  launcher.onfirstframe = () => report({ type: 'first-frame' });
+  let drew = false, joined = false, acknowledged = false;
+  const checkReady = () => {
+    if (drew && joined && !acknowledged) {
+      acknowledged = true;
+      report({ type: 'player-ready' });
+    }
+  };
+  launcher.onfirstframe = () => { drew = true; report({ type: 'first-frame' }); checkReady(); };
   launcher.onerror = () => report({ type: 'error', reason: 'unavailable' });
   launcher.onexit = () => report({ type: 'error', reason: 'unavailable' });
   // On localhost only, replay tests observe the Lua player's get_pos() through real native
   // output. The receiver has no command, movement, or FS access; arbitrary text is discarded.
-  if (diagnostics) {
+  {
     let partial = '';
     launcher.onterminaldata = (text) => {
       const lines = (partial + text).split(/\r?\n/);
       partial = (lines.pop() ?? '').slice(-4096);
       for (const line of lines) {
+        if (line.trimEnd().endsWith('[studev-world] player-ready')) {
+          joined = true; checkReady(); continue;
+        }
+        if (!diagnostics) continue;
         const at = line.indexOf('[studev-position] ');
         if (at < 0) continue;
         try {

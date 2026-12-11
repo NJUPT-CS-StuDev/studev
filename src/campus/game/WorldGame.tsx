@@ -28,7 +28,7 @@ export default function WorldGame() {
       }
       const state = parseState(event.data);
       if (!state) return;
-      if (state.type === 'first-frame') {
+      if (state.type === 'player-ready') {
         setShown(true);
         frame.current?.focus({ preventScroll: true });
         window.dispatchEvent(new Event('studev:settled'));

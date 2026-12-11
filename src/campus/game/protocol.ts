@@ -6,14 +6,14 @@ export const isPosition = (p: unknown): p is Position => Array.isArray(p) && p.l
   && p.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 30_900);
 export type State =
   | { type: 'progress'; fraction: number }
-  | { type: 'invalid-place' | 'first-frame' }
+  | { type: 'invalid-place' | 'first-frame' | 'player-ready' }
   | { type: 'error'; reason: 'unavailable' | 'unsupported' }
   | { type: 'position'; phase: 'join' | 'move' | 'teleport'; position: Position };
 
 export function parseState(value: unknown): State | null {
   if (!value || typeof value !== 'object' || !('type' in value)) return null;
   switch (value.type) {
-    case 'first-frame': case 'invalid-place': return { type: value.type };
+    case 'first-frame': case 'invalid-place': case 'player-ready': return { type: value.type };
     case 'progress':
       if ('fraction' in value && typeof value.fraction === 'number' && Number.isFinite(value.fraction)
         && value.fraction >= 0 && value.fraction <= 1) return { type: 'progress', fraction: value.fraction };
