@@ -1,0 +1,27 @@
+[package]
+name = "studev"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+age = { version = "0.11", default-features = false }
+anyhow = "1"
+axum = "0.8"
+base64 = "0.22"
+bytes = "1"
+md-5 = "0.10"
+clap = { version = "4", features = ["string"] }
+futures-util = "0.3"
+hex = "0.4"
+object_store = { version = "0.12.4", features = ["aws"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots", "stream"] }
+rmcp = { version = "3.13", default-features = false, features = ["base64", "server", "transport-io", "transport-streamable-http-server"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+tempfile = "3"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
