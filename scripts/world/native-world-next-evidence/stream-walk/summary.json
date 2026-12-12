@@ -1,0 +1,139 @@
+{
+  "target": {
+    "bounds": [
+      6.575000762939453,
+      268.84600830078125,
+      110.57500076293945,
+      372.84600830078125
+    ],
+    "bytes": 128552,
+    "cameras": [
+      "P4"
+    ],
+    "file": "library-sw.glb",
+    "sha256": "b9c2336584b629515917b072b22b71108fcb2a1f2b51b59eb993af8554eea282"
+  },
+  "browser": "149.0.7827.0",
+  "backend": "webgl2",
+  "manifestSha256": "083e2f1265cb01f91211fed63a8051cd0870a3870af0489c0ff9edf32fca45c1",
+  "roiXYXY": [
+    60,
+    245,
+    260,
+    390
+  ],
+  "visibilityThresholdPixels": 500,
+  "poseMatchedSamples": 51,
+  "maxPoseDeltaZM": 0.75,
+  "keyDownEpochMs": 1797104392668.2,
+  "requestInterceptedEpochMs": 1797104412931,
+  "requestEye": [
+    56.583580017089844,
+    -12.884379119873048,
+    216.8569793701172
+  ],
+  "release": {
+    "epochMs": 1797104414911.4,
+    "eye": [
+      56.61981201171875,
+      -12.881213874816895,
+      219.10809326171875
+    ],
+    "loaded": 0,
+    "pending": 1,
+    "failed": 0
+  },
+  "httpResponse": {
+    "epochMs": 1797104414923,
+    "status": 200
+  },
+  "requestFinishedEpochMs": 1797104414926,
+  "attachObserved": {
+    "epochMs": 1797104415673.5999,
+    "eye": [
+      56.62606430053711,
+      -12.880819053649903,
+      219.498046875
+    ],
+    "loaded": 1,
+    "pending": 0,
+    "failed": 0
+  },
+  "lastPreVisibilitySample": {
+    "file": "frame-0020.png",
+    "epochMs": 1797104416449.822,
+    "meta": {
+      "offsetTop": 0,
+      "pageScaleFactor": 1,
+      "deviceWidth": 960,
+      "deviceHeight": 760,
+      "scrollOffsetX": 0,
+      "scrollOffsetY": 0,
+      "timestamp": 1797104416.449822
+    },
+    "eye": [
+      56.637203216552734,
+      -12.880677909851075,
+      220.191162109375
+    ],
+    "control": "frame-0015.png",
+    "controlEye": [
+      56.635414123535156,
+      -12.880835266113282,
+      220.23641967773438
+    ],
+    "poseDeltaZM": 0.045257568359375,
+    "changedPixelsOver32": 0
+  },
+  "firstVisibleSample": {
+    "file": "frame-0021.png",
+    "epochMs": 1797104418001.817,
+    "meta": {
+      "offsetTop": 0,
+      "pageScaleFactor": 1,
+      "deviceWidth": 960,
+      "deviceHeight": 760,
+      "scrollOffsetX": 0,
+      "scrollOffsetY": 0,
+      "timestamp": 1797104418.001817
+    },
+    "eye": [
+      56.656002044677734,
+      -12.881039352416993,
+      221.3609161376953
+    ],
+    "control": "frame-0020.png",
+    "controlEye": [
+      56.644535064697266,
+      -12.881192893981934,
+      220.79981994628906
+    ],
+    "poseDeltaZM": 0.56109619140625,
+    "changedPixelsOver32": 28929
+  },
+  "finish": {
+    "epochMs": 1797104427251,
+    "eye": [
+      56.74811553955078,
+      -12.879926414489747,
+      227.1230926513672
+    ],
+    "loaded": 1,
+    "pending": 0,
+    "failed": 0
+  },
+  "largestVerticalStepM": 0.01730632781982422,
+  "keyUpEpochMs": 1797104427258.4,
+  "requestToAttachMs": 2742.6,
+  "responseToAttachMs": 750.6,
+  "attachToFirstObservedVisibleMs": 2328.217,
+  "crossedNominalBoundary": true,
+  "appearanceAssetRequests": 1,
+  "groundAssetRequests": 1,
+  "duplicateAssetRequests": 0,
+  "witnessImageSha256": {
+    "held-at-matching-pose.png": "70bbeeef6f980353e18f20f5908fa9ca2fc649feb4f94f097e2457d47e47cfe7",
+    "before.png": "98d2501b0f8643a063d4b99b44a95cd852708479fa329077e694ca5d06f137ff",
+    "first-observed-visible.png": "27c3d906bb1202b7a9904d853a19b443b1313cf9f7011f91f3c77cd307317d5e"
+  }
+}

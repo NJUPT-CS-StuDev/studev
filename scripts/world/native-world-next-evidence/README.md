@@ -96,3 +96,8 @@ cause of the default-mode blank canvas or imply WebGPU support.
 No emulator frame timing, FPS, or inference about a physical phone.
 [Default receipts and captures](android/default/) · [Host-GPU receipts and captures](android/host/) ·
 [Emulator test fixture](../native-world-next-android/README.md).
+
+## Stream-in during walking
+
+Separate cloud QA: [mapped seam route, held control, release run, and compositor witnesses](stream-walk/).
+This does not add a Windows or Android device measurement.
