@@ -1,0 +1,340 @@
+{
+  "web_commit": "2b3d77aa32a169469a99fba8a6144daea1fd5937",
+  "author_commit": "75d781b1e618fedc67c4a55b0cb26757e8d9a088",
+  "truth_commit": "84e6b7a96ea00ffe655516219d68446366c33663",
+  "world_pack": "world-v1.0.26",
+  "world_pack_sha256": "ab8dc0e35cd33a131b1f6cb2ad6cb44d9eab1676db806feb4539263198c16ca6",
+  "site_shell_release": "v5-r20261210230631643",
+  "site_shell_release_sha256": "55ffa99ccdff64722c1b5bba62df6e0e845b9de7ad4fcb97716a218662f32a87",
+  "node": "24.24.0",
+  "blender": "4.3.2",
+  "site_archive_sha256": "a90a2ec858b44e74eb7b874c32ec0f5b7ad9e3c8db67b21fffbf25ee62cc40b4",
+  "site_archive_bytes": 4811977,
+  "files": [
+    {
+      "path": "world/next/assets/basis/basis_transcoder.js",
+      "bytes": 57529,
+      "sha256": "8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1"
+    },
+    {
+      "path": "world/next/assets/basis/basis_transcoder.wasm",
+      "bytes": 527333,
+      "sha256": "6cf17dc889352c42e9acf8897107978d127005fe3386c36a0e3845e27967630a"
+    },
+    {
+      "path": "world/next/assets/bookshop.glb",
+      "bytes": 324160,
+      "sha256": "32555ff50d367f12ed8d7eada262ab0055d24f660d2230b73bfac75b677e3550"
+    },
+    {
+      "path": "world/next/assets/context.json",
+      "bytes": 407322,
+      "sha256": "fd3dee96e4c876418b361dc5fd34af833785b5fb5de96c88ac3ebd41c31ae31e"
+    },
+    {
+      "path": "world/next/assets/library-sw.glb",
+      "bytes": 128552,
+      "sha256": "b9c2336584b629515917b072b22b71108fcb2a1f2b51b59eb993af8554eea282"
+    },
+    {
+      "path": "world/next/assets/manifest.json",
+      "bytes": 938,
+      "sha256": "f953c8ed4a4ae215b5060f667f943e54d475832fe7505678391763911658cfab"
+    },
+    {
+      "path": "world/next/index.html",
+      "bytes": 22130,
+      "sha256": "3e90cf74272afbb25e339400f6e13c9824794ff0edc936187f8383b8927ca3cd"
+    },
+    {
+      "path": "world/next/probe/index.html",
+      "bytes": 1614,
+      "sha256": "98576d2752f44857b5e572239e21464b223799a6da395593acc8610d50a01fb5"
+    },
+    {
+      "path": "_astro/AiApp.q6AEUw7s.js",
+      "bytes": 163261,
+      "sha256": "cd9805d346b966de6572b539a70f04439cf7d582e1a08da37c30c6831af5d15b"
+    },
+    {
+      "path": "_astro/ClientRouter.astro_astro_type_script_index_0_lang.CsrRgN14.js",
+      "bytes": 14184,
+      "sha256": "3cf9fb2f4dfefd477e6a86fe92d59d1c41946719a553b2a2368685a846918de6"
+    },
+    {
+      "path": "_astro/MeApp.BVgAW0HA.css",
+      "bytes": 96893,
+      "sha256": "84903520966c19141093fa7e22186ed5cf6c2596160b57358516dd65197a4842"
+    },
+    {
+      "path": "_astro/MeApp.Bhbc-56A.js",
+      "bytes": 46,
+      "sha256": "2ed742ed12598234471aed43f16769fa9a27adb272af122b1e9e785a4dc4637d"
+    },
+    {
+      "path": "_astro/MeApp.jYZuOjue.js",
+      "bytes": 15523,
+      "sha256": "e41afd5643f3c6480b53a70394b73b9f68c24909346d88c4d8e7db25a9a5cbe1"
+    },
+    {
+      "path": "_astro/PwaPanel.astro_astro_type_script_index_0_lang.BKv-eTRX.js",
+      "bytes": 4309,
+      "sha256": "6638d46f6c862895acac84705d9603b87e9d540210ad51bcc71727118f45f715"
+    },
+    {
+      "path": "_astro/SiteLayout.astro_astro_type_script_index_3_lang.VHeur7E6.js",
+      "bytes": 784,
+      "sha256": "2f0274bb435ccedb4835a38fdebf566e95cce674479bea03a763e2197f8cb3ba"
+    },
+    {
+      "path": "_astro/SiteLayout.astro_astro_type_script_index_4_lang.CaKfHS-N.js",
+      "bytes": 34,
+      "sha256": "ebc9171f61ab49616c848a7ff2e46f9143bd658db7d4c98508c3c9e5f0c20cfa"
+    },
+    {
+      "path": "_astro/SiteLayout.astro_astro_type_script_index_5_lang.CPoafBrl.js",
+      "bytes": 1508,
+      "sha256": "409ad565f420a76197fe987bc220e4c061b373c979f3138b34f84b388fd04fca"
+    },
+    {
+      "path": "_astro/SiteLayout.astro_astro_type_script_index_6_lang.D72tExNh.js",
+      "bytes": 45,
+      "sha256": "e164f2b37fa67ac00568337f01a81db4716dbea51e19c0b00069b65effc1d223"
+    },
+    {
+      "path": "_astro/TimetableSettings.DaUzTrlU.js",
+      "bytes": 25673,
+      "sha256": "d676ed936d46a2f23f47b8e0bb814f783ee17656b59d1dc18f8d101b96a5e23f"
+    },
+    {
+      "path": "_astro/api.BjDduPaa.js",
+      "bytes": 489,
+      "sha256": "0d59a15a76d15fbd6e632a713405e7b9667f669dd5c7ee6d16f4bd4a64249fe0"
+    },
+    {
+      "path": "_astro/api.Dd8Rmw9X.js",
+      "bytes": 13742,
+      "sha256": "0f1ba9af19a3435ab28568e8b2bb040fafd629367033682f868412527dd89510"
+    },
+    {
+      "path": "_astro/appearance.B2yC5fEf.js",
+      "bytes": 663,
+      "sha256": "1cf12b40d580113ade02a9d80bd3bae993d0d3fb11cc8c0c58370e052056b624"
+    },
+    {
+      "path": "_astro/appearance.BfoZ5lp9.js",
+      "bytes": 48,
+      "sha256": "7055be845e3a0eb52247b24cfd52ee88b33d36404b8413e7b5a6b8121a181b0f"
+    },
+    {
+      "path": "_astro/auth-status.ByHBb0pr.js",
+      "bytes": 1065,
+      "sha256": "c2b2f1792aa2c235bfb2eb7343d544e41334ecf369c9ee71997ed20ce8cff7cd"
+    },
+    {
+      "path": "_astro/basis_transcoder.VXdx5NbI.wasm",
+      "bytes": 527333,
+      "sha256": "6cf17dc889352c42e9acf8897107978d127005fe3386c36a0e3845e27967630a"
+    },
+    {
+      "path": "_astro/basis_transcoder.o4Hde_L7.js",
+      "bytes": 57529,
+      "sha256": "8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1"
+    },
+    {
+      "path": "_astro/client.Cm0TIjJh.js",
+      "bytes": 1881,
+      "sha256": "b23fbc2f861f3ae2f5323a4b95afba35feffdaf9105f2482ab3b98172e7175c6"
+    },
+    {
+      "path": "_astro/client.DGLTsSKz.js",
+      "bytes": 207326,
+      "sha256": "fe221b8777f675769c83d4644b5b0f0f8318ba979c5d57109518a06d8a254ab5"
+    },
+    {
+      "path": "_astro/config.BI3umw-T.js",
+      "bytes": 4580,
+      "sha256": "f448121b39228b93c469e8ebc1862552bbc4fb20c4f4fbe9b7737ca2842bd03b"
+    },
+    {
+      "path": "_astro/docstream_wasm_bg.HgSBtAKP.wasm",
+      "bytes": 2221235,
+      "sha256": "faa2a936b49ff69bd71e3f457da2ed9b1197bb89d4e118951ad06e8e3aa626c4"
+    },
+    {
+      "path": "_astro/knowledge.mGQ6ivTW.js",
+      "bytes": 16320,
+      "sha256": "2200471ba76235e55d25f227a41f8cab4286e8dad63959e99534619757a3f8c6"
+    },
+    {
+      "path": "_astro/logo.D9ioTlX2_Z2icdSb.png",
+      "bytes": 1720,
+      "sha256": "023c21d055fee1bdc56d1674facac45faea19e650156d97b85e2926879f0952e"
+    },
+    {
+      "path": "_astro/next.CmdyN5gj.css",
+      "bytes": 27750,
+      "sha256": "ca0e29e0c175207a288b835c116fc8a0bbbc9456e0fcd26445ce54e36ec874f1"
+    },
+    {
+      "path": "_astro/next.astro_astro_type_script_index_0_lang.CVXzUvEf.js",
+      "bytes": 148700,
+      "sha256": "964f0ee6f80f0bc70d562c2531c5c3e10a371c0d9accb64a0410ac24ea4fc93b"
+    },
+    {
+      "path": "_astro/page.Bx2KSkeL.js",
+      "bytes": 47,
+      "sha256": "ea7f8a6cb4cc4d7caf8058ab4ada657749eb69ca6bb0f5290f502ef341aa7a2b"
+    },
+    {
+      "path": "_astro/police-emblem.CDflPfDw_1G5npY.webp",
+      "bytes": 1824,
+      "sha256": "ca450fd1c98639c8f43d380eaf9321f2edfb0efb0fedc34199ae1f7a57ce3d33"
+    },
+    {
+      "path": "_astro/police-emblem.CDflPfDw_ZkKPYn.webp",
+      "bytes": 410,
+      "sha256": "21744bebfdf504f0072b335207915a6d97d6a60b48512d0da4c71a98cae915b9"
+    },
+    {
+      "path": "_astro/police-emblem.CDflPfDw_xJszL.webp",
+      "bytes": 1028,
+      "sha256": "46b5a09075c0fbbe11c924fad8f78e2471e683d23fcf112e913f29d68b4271cb"
+    },
+    {
+      "path": "_astro/preferences.BUo4YNvU.js",
+      "bytes": 16652,
+      "sha256": "663f182ff33b7cb5c0c5028561e26330760ac9c4b26c07a5902c0de2a0fd91e8"
+    },
+    {
+      "path": "_astro/preferences.RHHRHmh1.js",
+      "bytes": 220,
+      "sha256": "21b919e137140eae8d22b1db1b42e4a89d860f3199d91da1e0fab8dc80acc1d2"
+    },
+    {
+      "path": "_astro/prefetch.GJhwodf8.js",
+      "bytes": 2493,
+      "sha256": "5d2bf8ff8c24b804bc2e31d925c5eca9140481159458862b7a92543ee2e1d48d"
+    },
+    {
+      "path": "_astro/preload-helper.DygEbaNj.js",
+      "bytes": 1761,
+      "sha256": "69651eee0f8c1b1f949a0fc6607fe5496a0769b4dfe8ccdd55fd5063e986eecb"
+    },
+    {
+      "path": "_astro/probe.astro_astro_type_script_index_0_lang.CSV71BZo.js",
+      "bytes": 3282,
+      "sha256": "5b132892a5ac8574ade8578001427eda59ecc4e02431a82227a9f384c6bfed0b"
+    },
+    {
+      "path": "_astro/product.0w3J_XQf.js",
+      "bytes": 1211,
+      "sha256": "f3c9d4aa06568a331cab155fe83e53178fb09cd09b43069b13d3480ab40d0cc2"
+    },
+    {
+      "path": "_astro/rapier.BcnL-M2-.js",
+      "bytes": 4335104,
+      "sha256": "eba580e6ed6e22819a222beef8c8f10df2673fc258078aac38b328212612d6f5"
+    },
+    {
+      "path": "_astro/react-dom.Dcdgl52g.js",
+      "bytes": 11670,
+      "sha256": "f786280fd392c91dee7ef4f2a72171b2026f8522c41bf397be9a6b4e1a988a89"
+    },
+    {
+      "path": "_astro/release.B8DBIaV4.js",
+      "bytes": 1753,
+      "sha256": "ef7ac50bdff64b9afafb2f81580041985d8e7ca55cfe0c8c42a6f66d02e633fb"
+    },
+    {
+      "path": "_astro/rolldown-runtime.4tVxZq34.js",
+      "bytes": 237,
+      "sha256": "e1a1c25cf197ccd96571062973f07d34fb794a4745cd7284f8f64c63be00c578"
+    },
+    {
+      "path": "_astro/runtime.f7_7wBMi.js",
+      "bytes": 547,
+      "sha256": "8a834210455104753f2f617e6c25a7a946ae947703b0fb9851ecd34b64acc1e1"
+    },
+    {
+      "path": "_astro/search.DBDLCwUb.js",
+      "bytes": 3838,
+      "sha256": "3ab9f983e725bc13e170b1075d1c99914cc1f7762f711273c093eb5bc5d7288d"
+    },
+    {
+      "path": "_astro/strings.iXIrPYpc.css",
+      "bytes": 5888,
+      "sha256": "b005c8a2af938cd28ba0139f336bad9d1c60fc317c3de154ff680f13df47b2ab"
+    },
+    {
+      "path": "_astro/tasks.BQxpFVep.js",
+      "bytes": 380,
+      "sha256": "067d3160ad92b4aeae43eed6a8cdfb812a28eec96597f0a6b53e8dc383e08a50"
+    },
+    {
+      "path": "_astro/tasks.C-xZAIdr.js",
+      "bytes": 8579,
+      "sha256": "19fd17152953584c2d02984e8e0450d2ec8e87fed105bfd151fea789ea5ce266"
+    },
+    {
+      "path": "_astro/three.webgpu.BPsbJtvI.js",
+      "bytes": 13815,
+      "sha256": "e2e4d282e371ba30b78f55cd998de0d6cbd71f45dc79bd1b326285a216daae27"
+    },
+    {
+      "path": "_astro/three.webgpu.CdSnQ5uS.js",
+      "bytes": 1103134,
+      "sha256": "6b0da80887f2d43f8a42e17c420e8844a69799cdca6aee24293030313ad9fb97"
+    },
+    {
+      "path": "_astro/time.Dz2cBq7I.js",
+      "bytes": 954,
+      "sha256": "a646758e15a2c5e4c11221cac47c3292b4d213dfc116c250a7210085530d0b42"
+    },
+    {
+      "path": "_astro/wasm_search_wasm_bg-BZ84Sf0M.wasm",
+      "bytes": 779575,
+      "sha256": "21d18e658b292e8e91af75f0b7e6346c6d48ab5dc3be9493db0c666a9905fb6e"
+    },
+    {
+      "path": "_astro/wayfind_wasm_bg.DUlt9E76.wasm",
+      "bytes": 551779,
+      "sha256": "7ce90f74384601faa9fc795f259f06726821d6bea793055b9744f743c0804222"
+    },
+    {
+      "path": "_astro/wenkai-OFL.txt",
+      "bytes": 4454,
+      "sha256": "ca51aff42c7dd6af3ee80737dfed1ee1005e64a23775379a3c0fc112baa649f3"
+    },
+    {
+      "path": "_astro/wenkai-shared.ea1100dabbae.woff2",
+      "bytes": 25164,
+      "sha256": "ea1100dabbaef8792ee36f7f0a1961a44feaed2300da054f1a71b32fc4da565a"
+    },
+    {
+      "path": "_astro/worker-CcpR9ZQr.js",
+      "bytes": 15546,
+      "sha256": "0469dc4cb20701f184653dc7b0daf3e6d8e6a17dcc96a9700a15979fd2cdff44"
+    },
+    {
+      "path": "assets/hicancan-avatar.png",
+      "bytes": 21304,
+      "sha256": "52e1be98a9e1bdb61e7b123591ba632086444e39fb11d0269df67498b66a4a19"
+    },
+    {
+      "path": "assets/logo.png",
+      "bytes": 8244,
+      "sha256": "376a75e5d9424230f38538cdd321af3dcacd5c1f2a43c8fa2a42c1ced69a8902"
+    },
+    {
+      "path": "favicon.ico",
+      "bytes": 655,
+      "sha256": "09d2ac08d8cca9b6e1f90221f345a8c4dd0371c64a0dc52b6f96fc589b1e3d67"
+    },
+    {
+      "path": "favicon.svg",
+      "bytes": 633,
+      "sha256": "1fab57f4bc04b27daccfde58a11bfcf0a0bae8acf9684f4b39f60454930bae8d"
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "web": "6667ca12063e78d127059146d7803564ec037871",
+  "manifest": "f6bb4497eb7d6a8f7b9ee1a8d01d252e2e18bca7731158c58a5cdbc5115d02e1",
+  "cells": {
+    "W1-webgpu": {
+      "firstRenderMs": 903.6,
+      "firstPresentationMs": 928.348,
+      "stationary": {
+        "frames": 600,
+        "windowMs": 10000.376,
+        "fps": 59.998,
+        "medianMs": 16.657,
+        "p95Ms": 17.06,
+        "worstMs": 17.66,
+        "renderCallbacks": 601,
+        "allDisplayEvents": 600
+      },
+      "canvas": [
+        1269,
+        561
+      ],
+      "warmBlocks": 2,
+      "initialStreamPresentationMs": 1195.247,
+      "bytes": {
+        "atFirstRender": 2787683,
+        "atFirstPresentation": 2789547,
+        "atStationaryStart": 2789547,
+        "total": 2789547,
+        "decoded": 8141061,
+        "resourceTimingTransferEstimate": 2800947,
+        "appearanceBlocks": 1864,
+        "blocksRequestedBeforeFirstRender": 2
+      },
+      "stream": [
+        {
+          "at": 903.5999999642372,
+          "phase": "warm",
+          "loaded": 0,
+          "pending": 2,
+          "failed": 0
+        },
+        {
+          "at": 933.2999999523163,
+          "phase": "warm",
+          "loaded": 1,
+          "pending": 0,
+          "failed": 0
+        },
+        {
+          "at": 1161.199999988079,
+          "phase": "warm",
+          "loaded": 2,
+          "pending": 0,
+          "failed": 0
+        }
+      ],
+      "walk": {
+        "frames": 721,
+        "windowMs": 12015.841,
+        "fps": 60.004,
+        "medianMs": 16.6625,
+        "p95Ms": 17.036,
+        "worstMs": 17.366,
+        "renderCallbacks": 722,
+        "allDisplayEvents": 721,
+        "pathM": 30.7808,
+        "endpointErrorM": 0.0012,
+        "maxFromStartM": 15.3899,
+        "maxStepM": 0.0452,
+        "keySequence": "sw",
+        "newBodyBytes": 0
+      }
+    },
+    "W1-webgl2": {
+      "firstRenderMs": 1237.9,
+      "firstPresentationMs": 1258.618,
+      "stationary": {
+        "frames": 598,
+        "windowMs": 10000.385,
+        "fps": 59.798,
+        "medianMs": 16.662,
+        "p95Ms": 17.084,
+        "worstMs": 33.488,
+        "renderCallbacks": 599,
+        "allDisplayEvents": 598
+      },
+      "canvas": [
+        1269,
+        561
+      ],
+      "warmBlocks": 2,
+      "initialStreamPresentationMs": 1308.809,
+      "bytes": {
+        "atFirstRender": 2787683,
+        "atFirstPresentation": 2789547,
+        "atStationaryStart": 2789547,
+        "total": 2789547,
+        "decoded": 8141061,
+        "resourceTimingTransferEstimate": 2800947,
+        "appearanceBlocks": 1864,
+        "blocksRequestedBeforeFirstRender": 2
+      },
+      "stream": [
+        {
+          "at": 1237.9000000357628,
+          "phase": "warm",
+          "loaded": 0,
+          "pending": 2,
+          "failed": 0
+        },
+        {
+          "at": 1264.4000000357628,
+          "phase": "warm",
+          "loaded": 1,
+          "pending": 0,
+          "failed": 0
+        },
+        {
+          "at": 1279.6000000238419,
+          "phase": "warm",
+          "loaded": 2,
+          "pending": 0,
+          "failed": 0
+        }
+      ],
+      "walk": {
+        "frames": 718,
+        "windowMs": 12015.279,
+        "fps": 59.757,
+        "medianMs": 16.655,
+        "p95Ms": 17.053,
+        "worstMs": 33.822,
+        "renderCallbacks": 719,
+        "allDisplayEvents": 718,
+        "pathM": 30.4958,
+        "endpointErrorM": 0.1311,
+        "maxFromStartM": 15.3135,
+        "maxStepM": 0.0879,
+        "keySequence": "sw",
+        "newBodyBytes": 0
+      }
+    },
+    "P4-webgpu": {
+      "firstRenderMs": 726,
+      "firstPresentationMs": 843.051,
+      "stationary": {
+        "frames": 601,
+        "windowMs": 10016.192,
+        "fps": 60.003,
+        "medianMs": 16.662,
+        "p95Ms": 17.033,
+        "worstMs": 17.381,
+        "renderCallbacks": 602,
+        "allDisplayEvents": 601
+      },
+      "canvas": [
+        1269,
+        561
+      ],
+      "warmBlocks": 0,
+      "initialStreamPresentationMs": 843.051,
+      "bytes": {
+        "atFirstRender": 2772869,
+        "atFirstPresentation": 2772869,
+        "atStationaryStart": 2772869,
+        "total": 2772869,
+        "decoded": 7940453,
+        "resourceTimingTransferEstimate": 2783669,
+        "appearanceBlocks": 0,
+        "blocksRequestedBeforeFirstRender": 0
+      },
+      "stream": [
+        {
+          "at": 726,
+          "phase": "warm",
+          "loaded": 0,
+          "pending": 0,
+          "failed": 0
+        }
+      ]
+    },
+    "P4-webgl2": {
+      "firstRenderMs": 864.9,
+      "firstPresentationMs": 884.8,
+      "stationary": {
+        "frames": 600,
+        "windowMs": 10016.047,
+        "fps": 59.904,
+        "medianMs": 16.668,
+        "p95Ms": 17.063,
+        "worstMs": 33.189,
+        "renderCallbacks": 601,
+        "allDisplayEvents": 600
+      },
+      "canvas": [
+        1269,
+        561
+      ],
+      "warmBlocks": 0,
+      "initialStreamPresentationMs": 884.8,
+      "bytes": {
+        "atFirstRender": 2772869,
+        "atFirstPresentation": 2772869,
+        "atStationaryStart": 2772869,
+        "total": 2772869,
+        "decoded": 7940453,
+        "resourceTimingTransferEstimate": 2783669,
+        "appearanceBlocks": 0,
+        "blocksRequestedBeforeFirstRender": 0
+      },
+      "stream": [
+        {
+          "at": 864.8999999761581,
+          "phase": "warm",
+          "loaded": 0,
+          "pending": 0,
+          "failed": 0
+        }
+      ]
+    }
+  }
+}

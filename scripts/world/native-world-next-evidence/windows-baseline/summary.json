@@ -1,0 +1,154 @@
+{
+  "web": "2b3d77aa32a169469a99fba8a6144daea1fd5937",
+  "manifest": "f953c8ed4a4ae215b5060f667f943e54d475832fe7505678391763911658cfab",
+  "cells": {
+    "W1-webgpu": {
+      "firstRenderMs": 908.8,
+      "firstPresentationMs": 934.763,
+      "stationary": {
+        "frames": 600,
+        "windowMs": 10016.55,
+        "fps": 59.901,
+        "medianMs": 16.667,
+        "p95Ms": 17.052,
+        "worstMs": 33.757,
+        "renderCallbacks": 601,
+        "allDisplayEvents": 600
+      },
+      "canvas": [
+        1269,
+        561
+      ],
+      "bytes": {
+        "atFirstRender": 2592198,
+        "atFirstPresentation": 2592198,
+        "atStationaryStart": 2592198,
+        "total": 2592198,
+        "decoded": 7382373,
+        "resourceTimingTransferEstimate": 2602998,
+        "appearanceBlocks": 0,
+        "blocksRequestedBeforeFirstRender": 0
+      },
+      "stream": [],
+      "walk": {
+        "frames": 710,
+        "windowMs": 11999.798,
+        "fps": 59.168,
+        "medianMs": 16.658,
+        "p95Ms": 17.093,
+        "worstMs": 49.975,
+        "renderCallbacks": 711,
+        "allDisplayEvents": 710,
+        "pathM": 30.7029,
+        "endpointErrorM": 0.6107,
+        "maxFromStartM": 1.8694,
+        "maxStepM": 0.1301,
+        "keySequence": "wswswswswswswswswswswsws",
+        "newBodyBytes": 0
+      }
+    },
+    "W1-webgl2": {
+      "firstRenderMs": 1346.6,
+      "firstPresentationMs": 1363.106,
+      "stationary": {
+        "frames": 601,
+        "windowMs": 10015.702,
+        "fps": 60.006,
+        "medianMs": 16.66,
+        "p95Ms": 17.04,
+        "worstMs": 17.435,
+        "renderCallbacks": 602,
+        "allDisplayEvents": 601
+      },
+      "canvas": [
+        1269,
+        561
+      ],
+      "bytes": {
+        "atFirstRender": 2592198,
+        "atFirstPresentation": 2592198,
+        "atStationaryStart": 2592198,
+        "total": 2592198,
+        "decoded": 7382373,
+        "resourceTimingTransferEstimate": 2602998,
+        "appearanceBlocks": 0,
+        "blocksRequestedBeforeFirstRender": 0
+      },
+      "stream": [],
+      "walk": {
+        "frames": 720,
+        "windowMs": 12000.093,
+        "fps": 60.0,
+        "medianMs": 16.658,
+        "p95Ms": 17.059,
+        "worstMs": 17.674,
+        "renderCallbacks": 721,
+        "allDisplayEvents": 720,
+        "pathM": 30.5387,
+        "endpointErrorM": 0.1586,
+        "maxFromStartM": 1.2994,
+        "maxStepM": 0.0463,
+        "keySequence": "wswswswswswswswswswswsws",
+        "newBodyBytes": 0
+      }
+    },
+    "P4-webgpu": {
+      "firstRenderMs": 827.7,
+      "firstPresentationMs": 856.704,
+      "stationary": {
+        "frames": 591,
+        "windowMs": 10000.121,
+        "fps": 59.099,
+        "medianMs": 16.6555,
+        "p95Ms": 17.049,
+        "worstMs": 66.502,
+        "renderCallbacks": 593,
+        "allDisplayEvents": 592
+      },
+      "canvas": [
+        1269,
+        561
+      ],
+      "bytes": {
+        "atFirstRender": 2577384,
+        "atFirstPresentation": 2577384,
+        "atStationaryStart": 2577384,
+        "total": 2577384,
+        "decoded": 7186765,
+        "resourceTimingTransferEstimate": 2588184,
+        "appearanceBlocks": 0,
+        "blocksRequestedBeforeFirstRender": 0
+      },
+      "stream": []
+    },
+    "P4-webgl2": {
+      "firstRenderMs": 1193.4,
+      "firstPresentationMs": 1201.231,
+      "stationary": {
+        "frames": 598,
+        "windowMs": 10000.71,
+        "fps": 59.796,
+        "medianMs": 16.644,
+        "p95Ms": 17.05,
+        "worstMs": 33.501,
+        "renderCallbacks": 599,
+        "allDisplayEvents": 598
+      },
+      "canvas": [
+        1269,
+        561
+      ],
+      "bytes": {
+        "atFirstRender": 2577384,
+        "atFirstPresentation": 2577384,
+        "atStationaryStart": 2577384,
+        "total": 2577384,
+        "decoded": 7186765,
+        "resourceTimingTransferEstimate": 2588184,
+        "appearanceBlocks": 0,
+        "blocksRequestedBeforeFirstRender": 0
+      },
+      "stream": []
+    }
+  }
+}
