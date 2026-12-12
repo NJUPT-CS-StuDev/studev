@@ -17,6 +17,7 @@ $Places = (Resolve-Path -LiteralPath $Places).Path
 $Out = [IO.Path]::GetFullPath($Out)
 $null = New-Item -ItemType Directory -Force $Out
 . (Join-Path $PSScriptRoot 'windows-isolation.ps1')
+. (Join-Path $PSScriptRoot 'windows-map-viewport.ps1')
 if (![SmokeDesktop]::IsIsolated()) {
     if ($env:STUDEV_SMOKE_DESKTOP) { throw 'The map may only be tested on a separate non-input desktop.' }
     Invoke-OnSmokeDesktop $PSCommandPath @{ Exe=$Exe; HomeDir=$home_; Out=$Out; Places=$Places; Building=$Building; Origin=$Origin } $Out
@@ -28,6 +29,7 @@ $target = ($record | Where-Object id -EQ $Building | Select-Object -First 1).nam
 $fromName = ($record | Where-Object id -EQ $Origin | Select-Object -First 1).names[0]
 $start = [Diagnostics.ProcessStartInfo]::new($Exe)
 $start.Environment['STUDEV_DATA_DIR'] = $home_
+$start.Environment['STUDEV_SMOKE_MAP_VIEWPORT'] = '1'
 $start.Environment['STUDEV_SMOKE_MAP_TRACE'] = '1'
 $start.ArgumentList.Add('--background')
 $app = [Diagnostics.Process]::Start($start)
@@ -170,6 +172,7 @@ try {
     throw
 } finally {
     if (!$app.HasExited) { $app.Kill(); $app.WaitForExit(5000) | Out-Null }
+    Write-MapViewportLog $home_
     $proof = Join-Path $home_ 'twinview-map-proof.ndjson'
     if (Test-Path -LiteralPath $proof) { Copy-Item -LiteralPath $proof -Destination $Out -Force }
     foreach ($bitmap in Get-ChildItem -LiteralPath $home_ -File -Filter 'twinview-*.bmp') {
