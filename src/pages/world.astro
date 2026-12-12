@@ -58,6 +58,10 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
     flex-direction:column;
   }
   :global(html[data-world-fill]) .world-credits { max-block-size:14rem; }
+  /* The app floats its own map exit in the top-left corner of the game. */
+  :global(html[data-world-app-embed]) .world-game-tools {
+    inset-inline-start:calc(max(.5rem, env(safe-area-inset-left, 0px)) + 6rem);
+  }
   .world-game-pane { display:flex; flex:1; min-height:0; min-width:0; overflow:hidden; position:relative; }
   .world-game-tools {
     position:absolute; z-index:2; inset-block-start:.5rem;
