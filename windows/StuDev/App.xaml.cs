@@ -49,7 +49,7 @@ public partial class App : Application
             switch (uri.AbsolutePath.TrimEnd('/'))
             {
                 case "": Open("timetable", uri); return;
-                case "/map": Open("map", uri); return;
+                case "/map": case "/world": Open("map", uri); return;
                 case "/knowledge": Open("knowledge", "/knowledge/" + uri.Query + uri.Fragment); return;
                 case "/search": Open("search", uri); return;
                 case "/ai": Open("ai"); return;

@@ -15,7 +15,7 @@
     <None Include="../kernels/wayfind_native.dll" Link="wayfind_native.dll" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../StuDev/Search/NativeSearch.cs;../kernels/bindings/wasm_search_native.cs" Link="Search/%(Filename)%(Extension)" />
     <None Include="../kernels/wasm_search_native.dll" Link="wasm_search_native.dll" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../StuDev/World/*.cs" Exclude="../StuDev/World/Campus.cs" Link="World/%(Filename)%(Extension)" />
+    <Compile Include="../StuDev/World/*.cs" Exclude="../StuDev/World/Campus.cs;../StuDev/World/WorldGameScreen.cs" Link="World/%(Filename)%(Extension)" />
     <Compile Include="../StuDev/App/Product.cs" Link="App/Product.cs" />
     <Content Include="..\..\product.json" Link="product.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\src\campus\world\tool-menu.json" Link="world\tool-menu.json" CopyToOutputDirectory="PreserveNewest" />

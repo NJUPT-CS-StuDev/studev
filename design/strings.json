@@ -11,9 +11,11 @@
     "guest": "访客",
     "creativeKeys": "创造模式：I 打开物品栏，K 切换飞行；J 开启快速模式后，按住 E 疾跑。",
     "creativeTouch": "创造模式：点右上角的三横线。九宫格打开物品栏，纸飞机切换飞行，带速度线的跑步图标切换快速移动。",
+    "loadError": "游戏暂时无法加载，请重试或切换到地图。",
     "loading": "正在加载世界…",
     "unavailable": "世界暂时无法加载。",
     "unsupported": "当前浏览器不支持运行游戏，可以切换到地图。",
+    "updateWebView": "更新 Android System WebView",
     "arrival": {
       "unknown-id": "未找到这个地点，没有传送。",
       "outside-grid": "这个地点在当前方块世界之外，没有传送。",

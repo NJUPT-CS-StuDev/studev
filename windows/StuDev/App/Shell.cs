@@ -20,7 +20,7 @@ public abstract partial class Screen : Grid
 
 public sealed partial class Shell : Window
 {
-    public static readonly (string Key, string Label)[] Entries = [("timetable", "课表"), ("map", "地图"), ("knowledge", "知识"), ("search", "搜索"), ("ai", "AI")];
+    public static readonly (string Key, string Label)[] Entries = [("timetable", "课表"), ("map", World.WorldCopy.Get("title")), ("knowledge", "知识"), ("search", "搜索"), ("ai", "AI")];
     private readonly Grid root = new();
     private readonly Grid body = new();
     private readonly StackPanel nav = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Stretch };
@@ -126,14 +126,22 @@ public sealed partial class Shell : Window
                 "knowledge" => new Knowledge.KnowledgeScreen(),
                 "search" => new Search.SearchScreen(),
                 "ai" => new Ai.AiScreen(),
-                "map" => new Map.MapScreen(),
+                "map" => new World.WorldGameScreen(),
                 _ => new Later(Entries.FirstOrDefault(e => e.Key == entry).Label ?? entry),
             };
             screens[entry] = screen;
         }
         if (shown != entry)
         {
-            body.Children.Clear(); body.Children.Add(screen); shown = entry;
+            // A WebView2 controller needs to remain in the visual tree to suspend and resume its document.
+            // Other pages keep their previous detach-on-leave behavior.
+            if (screens.TryGetValue(shown, out var previous))
+            {
+                if (previous is World.WorldGameScreen world) { world.Leave(); world.Visibility = Visibility.Collapsed; }
+                else body.Children.Remove(previous);
+            }
+            if (!body.Children.Contains(screen)) body.Children.Add(screen);
+            screen.Visibility = Visibility.Visible; shown = entry;
             var rise = new TransitionCollection { new EntranceThemeTransition { FromVerticalOffset = 12 } };
             screen.Transitions = rise;
             Tabs();
