@@ -1,0 +1,22 @@
+﻿[
+    {
+        "path":  "_astro/probe.astro_astro_type_script_index_0_lang.BbnyOzfj.js",
+        "bytes":  5308,
+        "sha256":  "29a215029961b3a15d0b98a0316164ee0a40dbadb8d281177246a7adc7ac15dc"
+    },
+    {
+        "path":  "_astro/rapier.BcnL-M2-.js",
+        "bytes":  4335104,
+        "sha256":  "eba580e6ed6e22819a222beef8c8f10df2673fc258078aac38b328212612d6f5"
+    },
+    {
+        "path":  "_astro/three.webgpu.BeLDIeUF.js",
+        "bytes":  1111128,
+        "sha256":  "8f0d74e7043d1d720d28c94a8259d6e4866da31a19c92c31ee4375c3bec86f9b"
+    },
+    {
+        "path":  "world/next/probe/index.html",
+        "bytes":  1210,
+        "sha256":  "7b895b2cb9d991290516e8e39af3cee0f7e61e150f970d522c61412dc8581dec"
+    }
+]

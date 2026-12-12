@@ -29,3 +29,11 @@ Default 只做 Android / Windows 的宿主和真机验收。网页、场景、�
 - 网页可提前预留独立运行时容器：角色（玩家/NPC）、载具（自行车/校车）、情景/任务、玩家建造层。实体生命周期与流式渲染块分离；位置引用真值坐标与地点 ID；步行/载具控制复用动作输入；玩家构件单独持久化和碰撞，不回写地图骨架。课表、占用、活动、人流、真实昼夜天气是只读动态数据，宿主只拿必要的诊断回执。先定边界，不提前实现 M3/M4，也不借用外部作品素材、名称或画风。
 
 参考：[three.js WebGPURenderer 与 WebGL2 后端](https://threejs.org/manual/pages/webgpurenderer)、[Microsoft WebView2 Runtime 分发](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution)。浏览器版本是排障线索，设备实际呈现才是证据。
+
+## Windows probe completed
+
+[Raw Windows WebView2 screenshots and JSON](windows-webview-probe-evidence/README.md):
+Runtime 158.0.4370.61 selected WebGPU by default and ran both explicitly
+selected backends. This isolated probe does not change the native app or
+measure the campus scene. Next: reuse the pinned probe on a midrange Android
+device when available, then time the same playable build on both platforms.

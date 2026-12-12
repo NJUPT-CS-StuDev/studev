@@ -1,0 +1,20 @@
+{
+  "requested": "auto",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+  "crossOriginIsolated": false,
+  "sharedArrayBuffer": false,
+  "status": "complete",
+  "active": "webgpu",
+  "cssWidth": 512,
+  "cssHeight": 320,
+  "bufferWidth": 768,
+  "bufferHeight": 480,
+  "error": null,
+  "supportContact": true,
+  "supportHeightM": 0.24993011355400085,
+  "submissionCount": 592,
+  "sampleDurationMs": 10000.099999999999,
+  "submissionsPerSecond": 59.19940800591995,
+  "p50SubmissionIntervalMs": 16.600000000000364,
+  "p95SubmissionIntervalMs": 17.100000000000364
+}

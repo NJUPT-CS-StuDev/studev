@@ -1,0 +1,6 @@
+﻿{
+    "web_commit":  "4e774615129e4d6d1ba289f69b4dddd01c927a8c",
+    "site_archive_sha256":  "e65dcc815a4e9e664671aa2fe42fec2766138a635dbe51c4e3d205a0fcf7acd4",
+    "loopback":  true,
+    "note":  "Standalone WebView2 capability probe, not the StuDev production host or campus FPS."
+}
