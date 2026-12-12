@@ -3,6 +3,7 @@ import strings from '../../../design/strings.json';
 import SiteLayout from '../../site/SiteLayout.astro';
 
 const copy = strings.worldNext;
+const credits = strings.worldCredits;
 ---
 <SiteLayout title={copy.title} active="world" noindex noPwa>
   <section class="world-next" data-world-next data-failure={copy.unavailable}>
@@ -23,6 +24,14 @@ const copy = strings.worldNext;
         <button type="button" data-key="d" aria-label={copy.right}>→</button>
       </div>
     </div>
+    <details>
+      <summary>{credits.open}</summary>
+      <ul aria-label={credits.label}>
+        <li><a href="https://github.com/hicancan/njupt-map/blob/aa73326de5a28c2ab458b54b401a08a2bb67fd22/LICENSES.md">{credits.map}</a></li>
+        <li><a href="https://www.openstreetmap.org/copyright">{credits.osm}</a></li>
+        <li><a href="https://github.com/hicancan/njupt-map/blob/aa73326de5a28c2ab458b54b401a08a2bb67fd22/bindings/terrain/README.md">{credits.dem}</a></li>
+      </ul>
+    </details>
   </section>
   <script>import '../../campus/game-next/world-preview';</script>
 </SiteLayout>
