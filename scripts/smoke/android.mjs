@@ -132,7 +132,7 @@ async function seedRelease() {
 const decode = text => text.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // One connected uiautomator for the whole run (android-screen/Screen.java): the same one-second idle wait and window
 // XML as `uiautomator dump`, without its process start and accessibility connection (about 2 s) on every look.
-let screenServer;
+let screenServer, screenErrors = '';
 function startScreen() {
     const java = process.env.JAVA_HOME ?? 'D:\\Dev\\java\\jdk-21.0.13+9', build = join(evidence, 'android-screen');
     const source = fileURLToPath(new URL('./android-screen/Screen.java', import.meta.url));
@@ -142,6 +142,11 @@ function startScreen() {
     const server = spawn(adbPath, ['-s', serial, 'shell', 'CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen /data/local/tmp/screen.xml']);
     const replies = [];
     let pending = '', ready;
+    // `adb shell` carries stdout and stderr over one socket. An undrained stderr pipe stops the
+    // adb client reading it, and the adb server then stalls flushing to that client: every other
+    // adb call fails with "daemon not running". Keep only the tail, for a failure to show.
+    server.stderr.setEncoding('utf8');
+    server.stderr.on('data', chunk => { screenErrors = (screenErrors + chunk).slice(-4000); });
     server.stdout.setEncoding('utf8');
     server.stdout.on('data', chunk => {
         pending += chunk.replace(/\r/g, '');
@@ -203,7 +208,7 @@ async function find(match, step, seconds = 20) {
     // Leave what was on screen instead, so a miss can be read without rerunning.
     await capture('missing');
     const seen = (await screen()).map(node => node.text).filter(Boolean).join(' | ');
-    throw new Error(`not on screen after ${seconds}s: ${step}\non screen: ${seen}`);
+    throw new Error(`not on screen after ${seconds}s: ${step}\non screen: ${seen}${screenErrors ? `\nscreen reader stderr: ${screenErrors}` : ''}`);
 }
 async function tap(match, step, seconds) {
     const hit = await find(match, step, seconds);
