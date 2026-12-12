@@ -110,3 +110,44 @@ path the installed phone provider uses. The trace exporter and its
 device-specific token chain still need to be qualified against an
 actual capture. No emulator performance run is required for this
 offline suite.
+
+### Public raw-trace diagnostic export
+
+Use the [official Trace Processor CLI](https://perfetto.dev/docs/analysis/trace-processor)
+(v59.1 tested). For a plain Android trace, the exporter first inventories
+actual FrameTimeline rows and separately gathers trace-loss counters.
+No WebView assertion is needed to run it, and it does not produce an
+input receipt for the scorer above.
+
+```sh
+python export-frametimeline.py capture.perfetto-trace ./new-evidence-dir
+python test-frametimeline.py
+```
+
+`actual-frames.csv` keeps raw slice / process / token fields, explicit
+drop states, unresolved and ambiguous joins, and the matched display
+slice/time candidate where there is exactly one eligible SurfaceFlinger
+row. Display candidates come from actual closed SurfaceFlinger display
+slices, not the app's slice end or the expected timeline. In the tested
+parser, display rows had a null surface-token sentinel; the test suite
+also covers the documented zero sentinel. Rows from different layers
+may connect to the same display token; they are not separate display
+updates. This CSV cannot establish the physical-display ID, WebView
+content-frame identity, or provider-specific composition chain on its
+own.
+
+`loss-counters.csv` preserves trace-wide counters including writer
+packet loss and overwritten/discarded buffers. Missing standard
+counters, positive counters and no loss indicated are distinct.
+Even entirely zero counters do not establish coverage or layer
+attribution for a scored window.
+
+The [public replay receipt](fixtures/frametimeline-public-receipt.json)
+pins the two Google Perfetto suite fixture URLs and SHA-256 values;
+download each `fixtureSource`, verify `traceSha256`, and run the export
+above. On `webview_jank.pb` the parser produced 1,031 rows, including
+309 eligible display candidates and 720 surface-to-display token joins.
+On `android_startup_real.perfetto_trace` it produced 2,028 rows, 519
+eligible display candidates, 1,504 token joins, and two explicit drop
+rows. All counts are diagnostics (not world frame counts), both
+attributions remain unverified, and neither emits scene FPS.
