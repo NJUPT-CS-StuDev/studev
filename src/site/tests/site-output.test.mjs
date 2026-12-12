@@ -221,7 +221,7 @@ test('robots and HTML advertise the formal sitemap', async () => {
 });
 
 test('error, private platform pages and the game frame stay outside search indexes', async () => {
-  const privatePages = new Set(['404.html', ...['login', 'signed-in', 'account', 'members', 'forms', 'moved', 'world/runtime', 'world/next'].map((path) => `${path}/index.html`)].map((path) => join(output, path)));
+  const privatePages = new Set(['404.html', ...['login', 'signed-in', 'account', 'members', 'forms', 'moved', 'world/runtime', 'world/next', 'world/next/probe'].map((path) => `${path}/index.html`)].map((path) => join(output, path)));
   for (const file of await pages(output)) {
     let robots;
     walk(parse(await readFile(file, 'utf8')), (node) => {
