@@ -10,9 +10,12 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
 <SiteLayout title={world.pageTitle} description={world.description} active="world" fill noPwa>
   <Fragment slot="head">
     <script is:inline>
-      // This page is static: choose the app layout before the first paint.
-      if (new URLSearchParams(location.search).get('embed') === 'app')
-        document.documentElement.setAttribute('data-world-app-embed', '');
+      // This page is static: choose the layout before the first paint.
+      // Apps embed the page; touch-first browsers get the same full-viewport game.
+      const embed = new URLSearchParams(location.search).get('embed') === 'app';
+      if (embed) document.documentElement.setAttribute('data-world-app-embed', '');
+      if (embed || matchMedia('(pointer:coarse)').matches)
+        document.documentElement.setAttribute('data-world-fill', '');
     </script>
   </Fragment>
   <div class="world-game-pane">
@@ -34,27 +37,27 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
 </SiteLayout>
 <style>
   /* A WebView hands us its content box; its dvh may still describe the old view. */
-  :global(html:root[data-world-app-embed]),
-  :global(html:root[data-world-app-embed] > body) {
+  :global(html:root[data-world-fill]),
+  :global(html:root[data-world-fill] > body) {
     height:100%; min-height:0; overflow:hidden;
   }
-  :global(html:root[data-world-app-embed]) { scrollbar-gutter:auto; }
-  :global(html:root[data-world-app-embed] > body) { padding-bottom:0; }
-  :global(html[data-world-app-embed] > body > .site-header),
-  :global(html[data-world-app-embed] > body > .phone-tabs),
+  :global(html:root[data-world-fill]) { scrollbar-gutter:auto; }
+  :global(html:root[data-world-fill] > body) { padding-bottom:0; }
+  :global(html[data-world-fill] > body > .site-header),
+  :global(html[data-world-fill] > body > .phone-tabs),
   :global(html[data-world-app-embed]) .world-game-tools > :global(.world-modes) {
     display:none;
   }
-  :global(html[data-world-app-embed] > body > main.main-fill),
-  :global(html[data-world-app-embed]) .world-game-pane,
-  :global(html[data-world-app-embed]) .world-game-pane :global(.world-game),
-  :global(html[data-world-app-embed]) .world-game-pane :global(iframe[data-world-engine]) {
+  :global(html[data-world-fill] > body > main.main-fill),
+  :global(html[data-world-fill]) .world-game-pane,
+  :global(html[data-world-fill]) .world-game-pane :global(.world-game),
+  :global(html[data-world-fill]) .world-game-pane :global(iframe[data-world-engine]) {
     display:flex; flex:1; height:100%; min-height:0;
   }
-  :global(html[data-world-app-embed]) .world-game-pane :global(.world-game) {
+  :global(html[data-world-fill]) .world-game-pane :global(.world-game) {
     flex-direction:column;
   }
-  :global(html[data-world-app-embed]) .world-credits { max-block-size:14rem; }
+  :global(html[data-world-fill]) .world-credits { max-block-size:14rem; }
   .world-game-pane { display:flex; flex:1; min-height:0; min-width:0; overflow:hidden; position:relative; }
   .world-game-tools {
     position:absolute; z-index:2; inset-block-start:.5rem;
