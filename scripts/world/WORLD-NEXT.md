@@ -395,3 +395,80 @@ from the pre-toe approach. The expected climb from the *first tread* is
 different; don't use all 36 risers times rise as the climb from the higher
 pre-toe spawn. Evidence must distinguish a moving test cut short by software
 rendering from a sustained stall. Neither indicates true handset FPS.
+
+### Device lighting fixture (private, Astro dev only)
+
+Use the frozen west-stair fixture above. Verify the manifest SHA-256 is
+`d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d`
+and the library SHA-256 is
+`b1ac45744ca0e2bdb0f991a4fdd57908d512886ddfe309c8e524e4370cd01f72`.
+Use a trusted loopback or private HTTPS test origin, not the deployed
+site. These controls do not enable telemetry or disable lighting in production.
+
+- **Walking, default image:** open
+  `/world/next/?camera=walk-stair&light-check=walk&backend=webgl2`.
+  With the same facing, hold W (or the forward touch control) from E=48.5 m
+  through E≥65.08 m and ≥4.60 m ascent onto the platform. Release input there.
+  For diagnosis only, append `shadow-check=off` and/or `ao-check=off`; those
+  settings do not freeze the camera. Repeat with `backend=webgpu` only if
+  available; record the observed backend rather than assuming a fallback passed.
+- **Fixed view:** use `camera=west-profile` or `camera=P4` and
+  `shadow-check=on|off&ao-check=on|off` without `light-check=walk`.
+  Test all four combinations at each pose, without input;
+  the comparison does not change the baked contribution. Use the same
+  canvas pixel size, refresh mode, thermal/power state and warmed-up sampling
+  duration for all steady runs. Record the actual backing pixels (not just CSS
+  pixels), renderer, WebView version, device and power state. Keep live stats
+  overlays and screen recording off during scored runs.
+- **Cold milestones:** start a fresh uncached context; verify no Service Worker
+  supplies the assets. Record navigation→first *visible* scene from compositor
+  evidence independently of `world-next:first-scene-submission`. The
+  `world-next:first-motion-submitted` mark measures ≥5 cm of actual horizontal
+  travel; report how input delivery was triggered. For these fixed initial views
+  the initial near set is manifest, ground, lighting actors, library and the
+  two Basis decoder files. `world-next:initial-spawn-models-submitted` confirms
+  their first scene submission, not displayed pixels; record near-ready
+  presentation separately if available. At near submission and first movement,
+  sum `encodedBodySize` for same-origin HTML and resource bodies whose
+  `responseEnd` is at or before the milestone. Report content encoding and
+  decoded bytes separately; do not add transport overhead, cache hits, or an
+  estimate of partial in-flight bodies. Cloud dev identity transfer is not
+  production CDN download or a 5 s pass.
+- **Device cadence:** on Android use the
+  [SurfaceFlinger present-to-present histogram](https://developer.android.com/games/optimize/vitals/slow-session#how_to_measure_fps_and_detect_slow_frames)
+  for the verified world content layer (`--timestats -clear -enable`,
+  `--timestats -dump`, then `--timestats -disable`). If only the outer
+  Chrome/WebView layer can be identified, label it app-layer cadence and use
+  a short [WebView trace](https://developer.android.com/develop/ui/views/layout/webapps/trace-webview)
+  for attribution. Windows likewise measure presentation with native compositor
+  instrumentation. Submission marks and RAF are not display presents. Do not
+  count shell updates as proof of 30 fps.
+
+`WORLD_NEXT_BACKEND=webgl2 CHROME_BIN=… node scripts/world/device-lighting-smoke.mjs`
+automates the cloud wiring and route check with a 480-CSS-pixel canvas; repeat
+with `WORLD_NEXT_BACKEND=webgpu`. This smoke tests ready-set accounting,
+unchanged default pixels, independent fixed variants and the real movement
+endpoint; it does not benchmark physical cadence. Device handoff is incomplete
+until hardware results exist.
+
+For device receipts, run this in the page console **after** stopping the
+steady-state trace (or via the existing device runner, not overlaid UI):
+
+```js
+const root = document.querySelector('[data-world-next]');
+const canvas = root.querySelector('canvas');
+const bodies = [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')]
+  .filter(r => new URL(r.name).origin === location.origin && r.responseEnd > 0);
+const marks = performance.getEntriesByType('mark').filter(m => m.name.startsWith('world-next:'));
+JSON.stringify({
+  userAgent: navigator.userAgent, backend: root.dataset.backend,
+  profile: JSON.parse(root.dataset.lightCheck ?? 'null'),
+  css: [canvas.clientWidth, canvas.clientHeight], buffer: [canvas.width, canvas.height],
+  pixelRatio: devicePixelRatio, endEye: root.dataset.eye,
+  milestones: marks.map(m => ({
+    name: m.name, ms: m.startTime, detail: m.detail,
+    completedEncodedBytes: bodies.reduce((n, r) => n + (r.responseEnd <= m.startTime ? r.encodedBodySize : 0), 0),
+    completedDecodedBytes: bodies.reduce((n, r) => n + (r.responseEnd <= m.startTime ? r.decodedBodySize : 0), 0),
+  })),
+}, null, 2);
+```

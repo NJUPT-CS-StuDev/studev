@@ -5,6 +5,7 @@ import { createPreviewRuntime } from './runtime';
 import { stageLightActors, type AuthoredLightActors } from './light-actors';
 import { bindBakedIndirect } from './baked-light';
 import { createContactPass } from './post';
+import { lightCheckOptions } from './light-check';
 import { configureDaylight } from './lighting';
 import { overviewFrame, stepDirection, viewPose, type Point, type ViewMode } from './cameras';
 import { chunkStream, type Block, type Bounds } from './chunk-stream';
@@ -49,9 +50,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   if (backend === 'webgpu' && active !== backend) { renderer.dispose(); throw new Error('WebGPU unavailable'); }
   const params = new URLSearchParams(location.search);
   const requested = params.get('camera');
-  const lightCheck = import.meta.env.DEV && params.has('shadow-check');
-  // The orthographic map bypasses the screen-space perspective contact pass.
-  const contactOn = !lightCheck || params.get('ao-check') !== 'off';
+  const lightCheck = lightCheckOptions(import.meta.env.DEV, params);
   const id = requested && Object.hasOwn(manifest.cameras, requested) ? requested : 'W1';
   const spawn = manifest.cameras[id];
   if (!spawn) throw new Error('Missing preview spawn');
@@ -63,8 +62,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const camera = new THREE.PerspectiveCamera(spawn.vfov, 1, 0.1, 235);
   const overview = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250);
   const light = configureDaylight(scene, renderer, { moment: new Date('2026-09-15T15:15:00+08:00'),
-    latitude: 32.1136, longitude: 118.9283, profile: 'balanced', shadows: !lightCheck || params.get('shadow-check') !== 'off' });
-  const contact = contactOn ? createContactPass(renderer, scene, camera, { respectBakedAo:true }) : undefined;
+    latitude: 32.1136, longitude: 118.9283, profile: 'balanced', shadows: lightCheck.shadows });
+  const contact = lightCheck.contactAo ? createContactPass(renderer, scene, camera, { respectBakedAo:true }) : undefined;
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   const ktx = new KTX2Loader().setTranscoderPath(new URL('basis/', base).href).setWorkerLimit(2).detectSupport(renderer);
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
@@ -269,6 +268,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     status.textContent = root.dataset.failure ?? '';
     status.hidden = false;
   };
+  let firstSubmit = false;
+  let firstMotion = false;
   renderer.setAnimationLoop(now => {
     const dt = Math.min(.05, Math.max(0, (now - previous) / 1000));
     previous = now;
@@ -312,7 +313,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       light.syncShadowCamera(overview);
       renderer.render(scene, overview);
     } else {
-      const pose = lightCheck ? { ...spawn, up:[0,1,0] as const } : viewPose(eye, yaw, pitch, 'walk');
+      const pose = lightCheck.fixed ? { ...spawn, up:[0,1,0] as const } : viewPose(eye, yaw, pitch, 'walk');
       camera.position.fromArray(pose.position);
       camera.up.fromArray(pose.up);
       camera.lookAt(...pose.target);
@@ -321,10 +322,23 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       else renderer.render(scene, camera);
     }
     status.hidden = true;
-    if (lightCheck) {
-      root.dataset.lightCheck = JSON.stringify({ treeInstances:actors.root.userData.instances ?? 0,
-        bakedReceivers, contactAo:Boolean(contact), shadows:params.get('shadow-check') !== 'off',
-        drawCalls:renderer.info.render.drawCalls, triangles:renderer.info.render.triangles });
+    if (lightCheck.active) {
+      if (!firstSubmit) {
+        firstSubmit = true;
+        // These mark work submitted by the page, not a displayed frame.
+        performance.mark('world-next:first-scene-submission');
+        performance.mark('world-next:initial-spawn-models-submitted', {
+          detail: spawnModels.map(ref => ref.file),
+        });
+        root.dataset.lightCheck = JSON.stringify({ kind:lightCheck.fixed ? 'fixed' : 'walk',
+          treeInstances:actors.root.userData.instances ?? 0, bakedReceivers,
+          contactAo:Boolean(contact), shadows:lightCheck.shadows,
+          drawCalls:renderer.info.render.drawCalls, triangles:renderer.info.render.triangles });
+      }
+      if (lightCheck.moving && !firstMotion && Math.hypot(pos.x-home.x, pos.z-home.z) >= .05) {
+        firstMotion = true;
+        performance.mark('world-next:first-motion-submitted', { detail:eye });
+      }
     }
     root.dataset.backend = active;
     root.dataset.eye = eye.join(',');
