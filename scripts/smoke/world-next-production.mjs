@@ -45,7 +45,8 @@ await verifyHidden(dist);
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'];
 const browser = await chromium.launch({ executablePath:process.env.CHROME_BIN, headless:true, args });
 const measured = [];
-const payloadPaths = new Set(exclusiveAssets.map(it => it.path));
+const localPath = path => decodeURIComponent(path.endsWith('/') ? path + 'index.html' : path);
+const payloadPaths = new Set(exclusiveAssets.map(it => localPath(it.path)));
 try {
   for (let trial = 1; trial <= 3; trial++) {
     const offset = server.transfers.length;
@@ -72,7 +73,7 @@ try {
     }
     const stamp = await page.evaluate(() => ({ when:performance.now(), epoch:performance.timeOrigin }));
     const fetched = server.transfers.slice(offset).filter(row => row.status === 200 && row.finishedAt <= stamp.when + stamp.epoch);
-    for (const entry of fetched) payloadPaths.add(entry.path);
+    for (const entry of fetched) payloadPaths.add(localPath(entry.path));
     assert.deepEqual(errors, []);
     assert.equal(await page.evaluate(() => crossOriginIsolated), false);
     await page.locator('[data-world-next] canvas').screenshot({ path:join(out, 'trial-' + trial + '.png') });
@@ -82,7 +83,7 @@ try {
   }
   let footprint = 0;
   for (const path of payloadPaths) {
-    const local = join(dist, decodeURIComponent(path.endsWith('/') ? path + 'index.html' : path));
+    const local = join(dist, path);
     footprint += (await stat(local)).size;
   }
   console.log(JSON.stringify({ measured, previewStaticFiles:exclusiveAssets.length,
