@@ -93,12 +93,21 @@ async function device() {
     throw new Error('the emulator did not finish booting');
 }
 
+/** `adb root` restarts adbd, and the device is listed again before the new daemon answers: wait for a root shell. */
+async function asRoot() {
+    for (let i = 0; i < 30; i++) {
+        try { adb('root'); adb('wait-for-device'); if (adb('shell', 'id', '-u').trim() === '0') return; } catch { /* the daemon is restarting */ }
+        await sleep(1000);
+    }
+    throw new Error('the owned emulator does not come back with a root shell');
+}
+
 /** Populate the selected emulator's ordinary release cache before the new release is public. */
 async function seedRelease() {
     if (process.env.STUDEV_SMOKE_ONLINE === '1') return;
     if (!/^emulator-\d+$/.test(serial ?? '')) throw new Error('release seeding is restricted to the owned emulator');
     if (!/^[A-Za-z0-9._-]+$/.test(release.version)) throw new Error('invalid compiled release identity');
-    adb('root'); adb('wait-for-device');
+    await asRoot();
     const owner = adb('shell', 'stat', '-c', '%u:%g', `/data/user/0/${app}`).trim();
     if (!/^\d+:\d+$/.test(owner)) throw new Error(`invalid emulator app owner: ${owner}`);
     const cache = `/data/user/0/${app}/files/campus`;
@@ -625,8 +634,7 @@ async function aiTrace() {
     const local = join(evidence, 'ai_chat.xml');
     writeFileSync(local, `<?xml version="1.0" encoding="utf-8" standalone="yes"?><map><string name="chats">${escapeXml(JSON.stringify(kept))}</string></map>`);
     adb('shell', 'am', 'force-stop', app);
-    adb('root'); adb('wait-for-device');
-    if (adb('shell', 'id', '-u').trim() !== '0') throw new Error('the owned emulator does not permit its isolated chat fixture');
+    await asRoot();
     const owner = adb('shell', 'stat', '-c', '%u:%g', `/data/user/0/${app}`).trim();
     if (!/^\d+:\d+$/.test(owner)) throw new Error('the test application has no valid data owner');
     const incoming = `/data/local/tmp/studev-${app}-ai_chat.xml`;
