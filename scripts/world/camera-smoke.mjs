@@ -59,7 +59,9 @@ for (const [backend, mobile] of [['webgl2', false], ['webgpu', false], ['webgl2'
     const moved = await eye();
     assert.ok(Math.hypot(start[0] - moved[0], start[2] - moved[2]) > 0.25, JSON.stringify({ start, moved }));
     await canvas.screenshot({ path: join(out, name + '-walk.png') });
-    const before = await eye(), requests = assets.length;
+    const before = await eye();
+    const baseRequests = () => assets.filter(url => /\/(?:manifest|ground)\.json$/.test(url)).length;
+    const requests = baseRequests();
     await page.locator('[data-mode=overview]').click();
     assert.equal(await root.getAttribute('data-view-mode'), 'overview');
     const fixed = await eye();
@@ -71,10 +73,11 @@ for (const [backend, mobile] of [['webgl2', false], ['webgpu', false], ['webgl2'
     assert.equal(await root.getAttribute('data-view-mode'), 'walk');
     await canvas.screenshot({ path: join(out, name + '-return.png') });
     assert.ok(distance(await eye(), fixed) < 0.03);
-    assert.equal(assets.length, requests);
+    assert.equal(baseRequests(), requests);
+    assert.equal(new Set(assets).size, assets.length);
     assert.deepEqual(errors, []);
     assert.deepEqual(failures, []);
-    console.log(JSON.stringify({ backend, mobile, start, moved, fixed, returned: await eye(), requests, switchAssetRequests: 0 }));
+    console.log(JSON.stringify({ backend, mobile, start, moved, fixed, returned: await eye(), baseRequests:requests, duplicateAssetRequests:0 }));
   } finally {
     await browser.close();
   }

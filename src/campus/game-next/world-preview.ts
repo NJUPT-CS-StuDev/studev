@@ -3,15 +3,18 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createPreviewRuntime } from './runtime';
 import { configureDaylight } from './lighting';
-import { stepDirection, viewPose, type Point, type ViewMode } from './cameras';
+import { overviewFrame, stepDirection, viewPose, type Point, type ViewMode } from './cameras';
+import { chunkStream, type Block, type Bounds } from './chunk-stream';
 
 type Asset = { file: string; sha256: string };
 type Manifest = {
   cameras: Record<string, { position: Point; target: Point; vfov: number }>;
   context: Asset;
-  models: (Asset & { cameras?: string[]; position?: Point })[];
+  terrain: { bounds: Bounds; minimumUp: number };
+  chunks: Block[];
+  models: (Asset & { cameras?: string[]; position?: Point; bounds: Bounds })[];
 };
-type Context = { schema: string; positions_enu: number[]; groups: { id: string; color: string; indices: number[] }[] };
+type Context = { schema: string; positions_enu: number[]; groups: { id: string; color: string; roughness?: number; support: boolean; indices: number[] }[] };
 const base = new URL('/world/next/assets/', location.origin);
 const backend = new URLSearchParams(location.search).get('backend');
 const pressed = new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright']);
@@ -41,62 +44,76 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const active = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
   if (backend === 'webgpu' && active !== backend) { renderer.dispose(); throw new Error('WebGPU unavailable'); }
   const requested = new URLSearchParams(location.search).get('camera');
-  const id = requested === 'P4' ? requested : 'W1';
+  const id = requested && Object.hasOwn(manifest.cameras, requested) ? requested : 'W1';
   const spawn = manifest.cameras[id];
   if (!spawn) throw new Error('Missing preview spawn');
+  const terrain = manifest.terrain;
+  if (!terrain || terrain.bounds.length !== 4 || !terrain.bounds.every(Number.isFinite) ||
+      terrain.bounds[2] - terrain.bounds[0] <= 4 || terrain.bounds[3] - terrain.bounds[1] <= 4 ||
+      !Number.isFinite(terrain.minimumUp)) throw new Error('Invalid world ground bounds');
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(spawn.vfov, 1, 0.1, 235);
-  configureDaylight(scene, renderer, { moment: new Date('2026-09-15T15:15:00+08:00'),
+  const overview = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250);
+  const light = configureDaylight(scene, renderer, { moment: new Date('2026-09-15T15:15:00+08:00'),
     latitude: 32.1136, longitude: 118.9283, profile: 'balanced' });
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   const ktx = new KTX2Loader().setTranscoderPath(new URL('basis/', base).href).setWorkerLimit(2).detectSupport(renderer);
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
-  const models = manifest.models.filter(ref => !ref.cameras || ref.cameras.includes(id));
-  if (!models.length) throw new Error('Missing preview model');
-  const [ground, gltfs] = await Promise.all([
-    asset(manifest.context).then(bytes => JSON.parse(new TextDecoder().decode(bytes)) as Context),
-    Promise.all(models.map(async ref => {
-      const { scene: model } = await loader.parseAsync(await asset(ref), base.href);
-      if (ref.position) model.position.fromArray(ref.position);
-      return model;
-    })),
-  ]).finally(() => ktx.dispose());
-  if (ground.schema !== 'world-three-context/v1' || ground.positions_enu.length % 3 !== 0) throw new Error('Invalid preview ground');
-  const points = new Float32Array(ground.positions_enu.length);
-  for (let i = 0; i < points.length; i += 3) {
-    const east = ground.positions_enu[i], north = ground.positions_enu[i + 1], up = ground.positions_enu[i + 2];
-    if (east === undefined || north === undefined || up === undefined ||
-      ![east, north, up].every(Number.isFinite)) throw new Error('Invalid preview coordinates');
-    points[i] = east;
-    points[i + 1] = up;
-    points[i + 2] = -north;
-  }
-  const walkGround: number[] = [];
-  const positions = new THREE.BufferAttribute(points, 3);
-  for (const group of ground.groups) {
-    if (!group.indices.length) continue;
-    if (group.indices.length % 3 || group.indices.some(i => !Number.isInteger(i) || i < 0 || i >= positions.count)) {
-      throw new Error('Invalid preview indices');
+  const loadModel = async (ref: Manifest['models'][number]) => {
+    const { scene: model } = await loader.parseAsync(await asset(ref), base.href);
+    if (ref.position) model.position.fromArray(ref.position);
+    return model;
+  };
+  const loadContext = async (ref: Asset) => JSON.parse(new TextDecoder().decode(await asset(ref))) as Context;
+  function attachContext(context: Context, isGround: boolean) {
+    if (context.schema !== 'world-three-context/v1' || context.positions_enu.length % 3 !== 0) {
+      throw new Error('Invalid preview context');
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', positions);
-    geometry.setIndex(group.indices);
-    geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: group.color, flatShading: true }));
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    // The welded context is a prototype. Water is never standing support.
-    if (!group.id.startsWith('water')) for (const index of group.indices) walkGround.push(index);
+    const points = new Float32Array(context.positions_enu.length);
+    for (let i = 0; i < points.length; i += 3) {
+      const east = context.positions_enu[i], north = context.positions_enu[i + 1], up = context.positions_enu[i + 2];
+      if (east === undefined || north === undefined || up === undefined ||
+        ![east, north, up].every(Number.isFinite)) throw new Error('Invalid preview coordinates');
+      points[i] = east;
+      points[i + 1] = up;
+      points[i + 2] = -north;
+    }
+    const walkGround: number[] = [];
+    const positions = new THREE.BufferAttribute(points, 3);
+    const groupRoot = new THREE.Group();
+    for (const group of context.groups) {
+      if (!group.indices.length) continue;
+      if (group.indices.length % 3 || group.indices.some(i => !Number.isInteger(i) || i < 0 || i >= positions.count)) {
+        throw new Error('Invalid preview indices');
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', positions);
+      geometry.setIndex(group.indices);
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+        color:group.color, roughness:group.roughness ?? .87, flatShading:true,
+      }));
+      mesh.receiveShadow = true;
+      mesh.castShadow = !isGround;
+      groupRoot.add(mesh);
+      if (isGround && group.support) for (const index of group.indices) walkGround.push(index);
+    }
+    if (isGround) {
+      // One welded build product, with unsupported groups (water) excluded.
+      // No independently placed visual chunk can create a false collision seam.
+      if (!walkGround.length) throw new Error('Empty walking support');
+      world.createCollider(RAPIER.ColliderDesc.trimesh(points, new Uint32Array(walkGround)));
+    }
+    scene.add(groupRoot);
   }
-  world.createCollider(RAPIER.ColliderDesc.trimesh(points, new Uint32Array(walkGround)));
-  for (const model of gltfs) {
+  const attachModel = (model: InstanceType<typeof THREE.Group>) => {
     scene.add(model);
     model.updateMatrixWorld(true);
     model.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
       node.castShadow = !Array.isArray(node.material) && !node.material.transparent;
       node.receiveShadow = true;
-      // Prototype only: architecture meshes are static obstacles. Production consumes authored collision blocks.
+      // Prototype only: production still needs the separately authored collision blocks.
       const attributes = node.geometry.getAttribute('position');
       const temporary = new THREE.Vector3();
       const vertices = new Float32Array(attributes.count * 3);
@@ -107,7 +124,22 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       const triangles = indices ? Uint32Array.from(indices.array) : Uint32Array.from({ length: attributes.count }, (_, i) => i);
       if (triangles.length >= 3) world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, triangles));
     });
-  }
+  };
+  const spawnModels = manifest.models.filter(ref => ref.cameras?.includes(id));
+  const [ground, gltfs] = await Promise.all([loadContext(manifest.context), Promise.all(spawnModels.map(loadModel))]);
+  attachContext(ground, true);
+  for (const model of gltfs) attachModel(model);
+
+  // Base ground covers both views. Appearance blocks are fetched by distance
+  // from the live eye, including the other authored building when approached.
+  const modelByFile = new Map(manifest.models.filter(model => !spawnModels.includes(model)).map(model => [model.file, model]));
+  const stream = chunkStream([...manifest.chunks, ...modelByFile.values()], async ref => {
+    const model = modelByFile.get(ref.file);
+    return model ? { model:await loadModel(model) } : { context:await loadContext(ref) };
+  }, item => {
+    if (item.model) attachModel(item.model);
+    if (item.context) attachContext(item.context, false);
+  });
   const halfHeight = .54;
   const radius = .28;
   const centerHeight = halfHeight + radius;
@@ -205,7 +237,9 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       walker.computeColliderMovement(capsule, { x:dx*2.6*dt, y:velocity*dt, z:dz*2.6*dt });
       const movement = walker.computedMovement();
       const point = body.translation();
-      body.setNextKinematicTranslation({ x:point.x+movement.x, y:point.y+movement.y, z:point.z+movement.z });
+      const [w,n,e,s] = terrain.bounds;
+      body.setNextKinematicTranslation({ x:Math.max(w+2, Math.min(e-2, point.x+movement.x)),
+        y:point.y+movement.y, z:Math.max(n+2, Math.min(s-2, point.z+movement.z)) });
       world.timestep = dt;
       world.step();
       // Return to supported spawn if the walker steps out of the small checkpoint.
@@ -218,11 +252,31 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     }
     const pos = body.translation();
     const eye: Point = [pos.x,pos.y-centerHeight+eyeHeight,pos.z];
-    const pose = viewPose(eye, yaw, pitch, mode);
-    camera.position.fromArray(pose.position);
-    camera.up.fromArray(pose.up);
-    camera.lookAt(...pose.target);
-    renderer.render(scene, camera);
+    const loading = stream.tick(pos.x, pos.z, mode === 'overview' ? 115 : 52, now);
+    const encoded = JSON.stringify(loading);
+    if (root.dataset.blocks !== encoded) root.dataset.blocks = encoded;
+    if (mode === 'overview') {
+      const view = overviewFrame(eye, camera.aspect, terrain.bounds);
+      const [x,y,z] = view.center;
+      overview.left = -view.halfX;
+      overview.right = view.halfX;
+      overview.top = view.halfZ;
+      overview.bottom = -view.halfZ;
+      overview.far = Math.max(125, y + 60 - terrain.minimumUp + 8);
+      overview.up.set(0, 0, -1);
+      overview.position.set(x,y+60,z);
+      overview.lookAt(x,y,z);
+      overview.updateProjectionMatrix();
+      light.syncShadowCamera(overview);
+      renderer.render(scene, overview);
+    } else {
+      const pose = viewPose(eye, yaw, pitch, 'walk');
+      camera.position.fromArray(pose.position);
+      camera.up.fromArray(pose.up);
+      camera.lookAt(...pose.target);
+      light.syncShadowCamera(camera);
+      renderer.render(scene, camera);
+    }
     status.hidden = true;
     root.dataset.backend = active;
     root.dataset.eye = eye.join(',');

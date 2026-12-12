@@ -220,24 +220,18 @@ diagnostic eyes, or a hardware-performance measurement.
 
 ### Walk ↔ overview minimum
 
-`/world/next/` accepts the P14 static checkpoint manifest, context, selected
-GLB and Basis decoder under `public/world/next/assets/` for local runs. Copy
-those generated assets from a single checkpoint; do not copy its HTML or JS,
-do not commit the assets, and do not use the old world pack as a browser
-fallback. The page defaults to W1; `?camera=P4` uses the other spawn, and
+Use the staged stream bundle below at `/world/next/`, not the P14 capture
+page itself. The page defaults to W1; `?camera=P4` selects the other spawn.
 `backend=webgpu|webgl2` forces the requested backend. Local loopback or HTTPS
 is required by WebGPU and the asset digest check.
 
 The mode buttons set the view of one Three scene on one canvas. Overhead
-follows the player's horizontal location, with north at the top; walking
-and look controls are paused in that mode. Returning to walk preserves facing
-and uses the same Rapier body and collider. Switching never reloads assets.
-The checkpoint intentionally exposes the edges of the authored ground at
-overview scale. It is not a campus map: no streaming, labels, search, layers
-or native integration yet. GLB triangles are temporary static obstacle
-colliders; authored collision blocks and a complete ground extent are the
-next data handoff. This interaction sample does not replace the M0 lighting
-capture harness or certify image quality and device frame rate.
+follows the player's horizontal location where the ground fits, with north
+at the top. Walking and look controls are paused in that mode. Returning to
+walk preserves facing and uses the same Rapier body and collider. There are
+no map labels, search, layers or native integration yet. This interaction
+sample does not replace the lighting capture harness or certify art or hardware
+frame rate.
 
 With the checkpoint staged and the dev server running on port 4368:
 
@@ -248,5 +242,50 @@ CHROME_BIN=/path/to/chrome-headless-shell node scripts/world/camera-smoke.mjs
 This smoke drives keyboard movement, coarse-pointer hold on a 411×740
 emulated screen, and walk/overview/walk on software WebGL2 and WebGPU. It
 checks the player remains fixed overhead, then returns to the same spot
-without re-requesting the manifest or meshes. Screenshots go to
+without re-requesting any resident asset. Screenshots go to
 `WORLD_NEXT_EVIDENCE` (default `/tmp/world-next-camera-smoke`).
+
+### Continuous ground and streamed appearance
+
+Use the pinned P14 compiler (`aa73326de5a28c2ab458b54b401a08a2bb67fd22`)
+and its matching checkpoint. The previous fan-shaped checkpoint is a capture
+input, not a runtime bundle. Stage a clean directory then copy its contents
+under the gitignored `public/world/next/assets/`:
+
+```sh
+python scripts/world/stage-next-ground.py --source /path/to/njupt-map \
+  --pack /path/to/world-v1.0.26/world.pack --checkpoint /path/to/checkpoint/static \
+  --out /tmp/world-three-stream-stage --seam-fixture
+```
+
+Omit `--seam-fixture` for a regular preview. The adapter reuses the author's
+terrain and visible ground polygons, altering only the extent from camera
+fans to one 512 × 576 m rectangle. Stage checks full projected triangle
+area and that each interior edge has exactly two incident faces. Water is
+excluded from the canonical support mesh. Builds may be compared byte for
+byte; do not edit source meshes in the web checkout or treat the old pack
+as a browser fallback.
+
+The 40,851-triangle ground starts once (1,155,130 raw bytes in this fixture).
+It covers the overview before detail loads; the north-up view is fitted within
+its extent, including at the perimeter. Shadows refit to the active camera.
+Each 64 m owner cell carries whole background buildings, drawn and queued
+against their actual extents. No building is cut along a cell line. One
+unmodeled backdrop is listed in `missing_proxy_authors`, not invented.
+The loader queues near-to-far, downloads or holds at most two prepared
+blocks at a time and attaches at most one block per rendered frame. Ground
+never reloads on mode changes; overview may request more appearance blocks
+once, and both cameras share the resident cache. There is no far-block
+eviction in this bounded preview.
+
+The background blocks are **visual only**. The single welded ground provides
+support, and the two detailed architectural GLBs still supply temporary
+obstacles. This does not replace the authored collision handoff, architectural
+materials, or campus-wide streaming. No device performance claim.
+
+With the QA fixture staged and server running, run
+`CHROME_BIN=/path/to/chrome-headless-shell node scripts/world/ground-seam-smoke.mjs`.
+It holds the neighbor's appearance requests open, captures the uninterrupted
+ground in overview, and walks across the 192 m S tile line on map pedestrian
+segment `仙林/way/0490` in both directions before releasing detail. The
+ordinary camera smoke also checks both backends and emulated touch on W1.
