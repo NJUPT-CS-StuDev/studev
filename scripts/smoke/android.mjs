@@ -442,10 +442,11 @@ async function managedCourses() {
     adb('shell', 'input', 'keyevent', '4');
     await find('帮助与关于', 'back from timetable settings to the personal home');
     adb('shell', 'input', 'keyevent', '4');
-    await find('地图', 'back from the personal home to the campus entries');
+    await find('世界', 'back from the personal home to the campus entries');
 }
 async function mapFloors() {
-    await tap('地图', 'the campus map', 30);
+    await tap('世界', 'the world tab', 30);
+    await tap('地图', 'the native map mode', 30);
     await find(opening.names[0], `the projected ${opening.names[0]} building label`, 30);
     await healthy('the map has real building labels');
     await capture('map-campus');

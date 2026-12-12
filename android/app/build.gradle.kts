@@ -27,6 +27,7 @@ val campusReleases = providers.gradleProperty("studev.campusRoot")
     .map { file(it) }.orElse(rootProject.file("../public/data"))
 
 abstract class DesignTokensTask : DefaultTask() {
+    @get:InputFile abstract val stringsFile: RegularFileProperty
     @get:InputFile abstract val tokensFile: RegularFileProperty
     @get:InputFile abstract val freeServiceAvatar: RegularFileProperty
     @get:OutputDirectory abstract val kotlinDir: DirectoryProperty
@@ -58,6 +59,16 @@ abstract class DesignTokensTask : DefaultTask() {
         kotlinDir.file("top/hicancan/studev/app/Tokens.kt").get().asFile.apply {
             parentFile.mkdirs(); writeText(source)
         }
+        val world = (JsonSlurper().parse(stringsFile.get().asFile) as Map<*, *>)["world"] as Map<*, *>
+        kotlinDir.file("top/hicancan/studev/app/WorldCopy.kt").get().asFile.writeText(buildString {
+            appendLine("package top.hicancan.studev.app")
+            appendLine("internal object WorldCopy {")
+            for (name in listOf("title", "game", "map", "unsupported", "loadError", "retry", "loading", "updateWebView")) {
+                val value = world[name] as String
+                appendLine("const val $name = ${groovy.json.JsonOutput.toJson(value).replace("$", "\\$")}")
+            }
+            appendLine("}")
+        })
         val colors = tokens["color"] as Map<*, *>
         for ((theme, folder) in listOf("light" to "values", "dark" to "values-night")) {
             val palette = colors[theme] as Map<*, *>
@@ -189,6 +200,7 @@ abstract class VerifyNativeInputsTask : DefaultTask() {
     }
 }
 val generateDesignTokens = tasks.register<DesignTokensTask>("generateDesignTokens") {
+    stringsFile.set(rootProject.layout.projectDirectory.file("../design/strings.json"))
     tokensFile.set(rootProject.layout.projectDirectory.file("../design/tokens.json"))
     freeServiceAvatar.set(rootProject.layout.projectDirectory.file("../public/assets/hicancan-avatar.png"))
     kotlinDir.set(layout.buildDirectory.dir("generated/design/kotlin"))
@@ -277,12 +289,25 @@ android {
 
     buildTypes {
         debug {
+            val preview = URI(providers.gradleProperty("studev.worldPreviewOrigin").getOrElse(productOrigin))
+            require(preview.host != null && preview.userInfo == null && preview.rawQuery == null && preview.fragment == null &&
+                preview.rawPath.orEmpty() in setOf("", "/") && (preview.scheme == "https" ||
+                (preview.scheme == "http" && preview.host in setOf("localhost", "127.0.0.1")))) {
+                "The world preview must be an HTTPS origin or an explicit loopback origin."
+            }
+            val origin = preview.toASCIIString().trimEnd('/')
+            val query = providers.gradleProperty("studev.worldPreviewQuery").getOrElse("")
+            require(!query.contains('#')) { "The preview query cannot contain a fragment." }
+            buildConfigField("String", "WORLD_ORIGIN", groovy.json.JsonOutput.toJson(origin))
+            buildConfigField("String", "WORLD_URL", groovy.json.JsonOutput.toJson(origin + "/world/?embed=app" + if (query.isEmpty()) "" else "&$query"))
             applicationIdSuffix = ".debug"
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             buildConfigField("String", "DATA_HOST", "\"${providers.gradleProperty("studev.dataHost").getOrElse(campusOrigin).trimEnd('/')}\"")
             buildConfigField("String", "PLATFORM_HOST", "\"${providers.gradleProperty("studev.platformHost").getOrElse(productOrigin).trimEnd('/')}\"")
         }
         release {
+            buildConfigField("String", "WORLD_ORIGIN", groovy.json.JsonOutput.toJson(productOrigin.trimEnd('/')))
+            buildConfigField("String", "WORLD_URL", groovy.json.JsonOutput.toJson(productOrigin.trimEnd('/') + "/world/?embed=app"))
             buildConfigField("String", "DATA_HOST", "\"$campusOrigin\"")
             buildConfigField("String", "PLATFORM_HOST", "\"$productOrigin\"")
             isMinifyEnabled = true
@@ -322,6 +347,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.androidx.webkit)
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

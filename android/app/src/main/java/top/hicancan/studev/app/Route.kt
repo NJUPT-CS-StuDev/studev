@@ -70,6 +70,7 @@ class Route {
                 preview = param("preview")
                 tab = "timetable"
             }
+            "/world" -> tab = "world"
             "/map" -> {
                 place = param("place"); nav = param("nav"); from = param("from"); floor = param("f")?.toIntOrNull()
                 navMode = param("mode")?.takeIf { it == "bike" } ?: "walk"
