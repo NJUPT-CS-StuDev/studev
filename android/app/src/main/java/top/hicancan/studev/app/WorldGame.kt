@@ -53,8 +53,7 @@ private class SizedWorldView(context: android.content.Context) : WebView(context
             if (!started && isAttachedToWindow && isShown && windowVisibility == View.VISIBLE &&
                 width > 0 && height > 0) {
                 started = true
-                val url = Uri.parse(BuildConfig.WORLD_URL).buildUpon().appendQueryParameter("embed", "app").build()
-                loadUrl(url.toString())
+                loadUrl(BuildConfig.WORLD_URL)
             }
         }
     }
@@ -113,11 +112,6 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                     WebViewCompat.setProfile(this, "CampusWorld")
                     WebViewCompat.getProfile(this).setCrossOriginIsolatedAllowlist(setOf(BuildConfig.WORLD_ORIGIN))
                     settings.javaScriptEnabled = true
-                    val nativePresentation = context.assets.open("world-layout.js").bufferedReader().use { it.readText() }
-                    val hasEarlyScript = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-                    if (hasEarlyScript) {
-                        WebViewCompat.addDocumentStartJavaScript(this, nativePresentation, setOf(BuildConfig.WORLD_ORIGIN))
-                    }
                     settings.domStorageEnabled = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
@@ -142,7 +136,6 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                         override fun onPageFinished(view: WebView, url: String) {
                             if (browser !== view || page == WorldPage.Failed || !trustedPage(url)) return
                             val current = epoch
-                            if (!hasEarlyScript) view.evaluateJavascript(nativePresentation, null)
                             view.evaluateJavascript(capabilityProbe) { flags ->
                                 if (browser === view && current == epoch && view.url == url) {
                                     page = if (flags == "[true,true,true]") WorldPage.Ready else WorldPage.Unavailable

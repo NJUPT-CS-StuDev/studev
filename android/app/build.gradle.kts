@@ -299,7 +299,7 @@ android {
             val query = providers.gradleProperty("studev.worldPreviewQuery").getOrElse("")
             require(!query.contains('#')) { "The preview query cannot contain a fragment." }
             buildConfigField("String", "WORLD_ORIGIN", groovy.json.JsonOutput.toJson(origin))
-            buildConfigField("String", "WORLD_URL", groovy.json.JsonOutput.toJson(origin + "/world/" + if (query.isEmpty()) "" else "?$query"))
+            buildConfigField("String", "WORLD_URL", groovy.json.JsonOutput.toJson(origin + "/world/?embed=app" + if (query.isEmpty()) "" else "&$query"))
             applicationIdSuffix = ".debug"
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             buildConfigField("String", "DATA_HOST", "\"${providers.gradleProperty("studev.dataHost").getOrElse(campusOrigin).trimEnd('/')}\"")
@@ -307,7 +307,7 @@ android {
         }
         release {
             buildConfigField("String", "WORLD_ORIGIN", groovy.json.JsonOutput.toJson(productOrigin.trimEnd('/')))
-            buildConfigField("String", "WORLD_URL", groovy.json.JsonOutput.toJson(productOrigin.trimEnd('/') + "/world/"))
+            buildConfigField("String", "WORLD_URL", groovy.json.JsonOutput.toJson(productOrigin.trimEnd('/') + "/world/?embed=app"))
             buildConfigField("String", "DATA_HOST", "\"$campusOrigin\"")
             buildConfigField("String", "PLATFORM_HOST", "\"$productOrigin\"")
             isMinifyEnabled = true
@@ -326,7 +326,7 @@ android {
         getByName("main") {
             // The shared data pull still stages legacy map assets here for older consumers.
             // This app's data and world assets are registered explicitly by their generators.
-            assets.setSrcDirs(listOf(rootProject.file("../design/world-embed")))
+            assets.setSrcDirs(emptyList<String>())
             for (root in listOf("kernels","kernels/twin")) {
                 kotlin.directories.add(rootProject.file("$root/kotlin").absolutePath)
                 jniLibs.directories.add(rootProject.file("$root/jniLibs").absolutePath)
