@@ -23,7 +23,7 @@ public static class SceneHost {
             await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg,stream);
     }
     static async Task RunOne(Form form, WebView2 view, string page, string work, string output,
-                              string observer,string backend,string spawn) {
+                              string observer,string backend,string spawn,string viewport) {
         var id = spawn + "-" + backend;
         var prefix = Path.Combine(output,id);
         form.Text = "StuDev WebView2: " + id;
@@ -36,6 +36,7 @@ public static class SceneHost {
         core.PermissionRequested += (s,e) => e.State=CoreWebView2PermissionState.Deny;
         core.NewWindowRequested += (s,e) => e.Handled=true;
         var url=page+"?backend="+backend+"&camera="+spawn;
+        if(viewport!="legacy")url+="&measure-viewport="+viewport;
         core.NavigationStarting += (s,e) => { if(e.Uri!=url)e.Cancel=true; };
         core.AddWebResourceRequestedFilter("https://*",CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (s,e) => {
@@ -68,9 +69,13 @@ public static class SceneHost {
             var state=await core.ExecuteScriptAsync("window.__worldReceipt ? 2 : window.__worldFirst ? 1 : 0");
             if(state=="1" && firstSeen==0) {
                 firstSeen=timer.Elapsed.TotalMilliseconds;
-                await Task.Delay(900);
-                await SavePreview(core,prefix+".jpg");
-                screenshot=timer.Elapsed.TotalMilliseconds;
+                // CapturePreview perturbs the compositor. Only the legacy single-run path
+                // takes a screenshot; matrix timing runs have no frame capture in-band.
+                if(viewport=="legacy"){
+                    await Task.Delay(900);
+                    await SavePreview(core,prefix+".jpg");
+                    screenshot=timer.Elapsed.TotalMilliseconds;
+                }
             }
             if(state=="2") {
                 receipt=await Evaluate(core,"JSON.stringify(window.__worldReceipt)");
@@ -98,24 +103,27 @@ public static class SceneHost {
         if(receipt.Contains("\"success\":false"))Console.WriteLine("INVALID "+id);
         Console.WriteLine("Captured "+id+" "+DateTime.UtcNow.ToString("o"));
     }
-    static async Task All(Form form,string page,string work,string output,string observer,string cases) {
+    static async Task All(Form form,string page,string work,string output,string observer,string cases,string viewport,int width,int height) {
         foreach(string entry in cases.Split(',')) {
             var fields=entry.Split('-');
             using(var view=new WebView2{Dock=DockStyle.Fill}){
                 form.Controls.Add(view);
-                await RunOne(form,view,page,work,output,observer,fields[1],fields[0]);
+                if(viewport!="legacy" && (!Screen.FromControl(form).WorkingArea.Contains(form.Bounds)
+                    || view.Width!=width || view.Height!=height))
+                    throw new InvalidOperationException("Requested client cannot fit the current display; choose smaller dimensions.");
+                await RunOne(form,view,page,work,output,observer,fields[1],fields[0],viewport);
                 form.Controls.Remove(view);
             }
             await Task.Delay(450);
         }
     }
-    public static void Run(string page,string work,string output,string observer,string cases) {
+    public static void Run(string page,string work,string output,string observer,string cases,string viewport,int width,int height) {
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         Exception failure=null;
-        using(var form=new Form { ClientSize=new Size(2220,1510),StartPosition=FormStartPosition.CenterScreen,
+        using(var form=new Form { ClientSize=new Size(width,height),StartPosition=FormStartPosition.CenterScreen,
                   FormBorderStyle=FormBorderStyle.FixedSingle,MaximizeBox=false }) {
             form.Shown+=async(s,e)=>{
-                try {await All(form,page,work,output,observer,cases);}
+                try {await All(form,page,work,output,observer,cases,viewport,width,height);}
                 catch(Exception ex) {failure=ex;}
                 finally {form.Close();}
             };

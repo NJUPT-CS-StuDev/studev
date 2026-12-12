@@ -8,6 +8,9 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$PilotSha,
     [Parameter(Mandatory)][string]$Output,
     [ValidatePattern('^(W1|P4)-web(gpu|gl2)(,(W1|P4)-web(gpu|gl2))*$')][string]$Cases='W1-webgpu,P4-webgl2,P4-webgpu,W1-webgl2',
+    [ValidateSet('legacy','natural','matched')][string]$Viewport='legacy',
+    [ValidateRange(480,8192)][int]$ClientWidth=2220,
+    [ValidateRange(360,8192)][int]$ClientHeight=1510,
     [string]$Sdk = (Join-Path $HOME '.nuget/packages/microsoft.web.webview2/1.0.3719.77')
 )
 $ErrorActionPreference = 'Stop'
@@ -48,10 +51,12 @@ try {
     $env:PATH=(Join-Path $Sdk 'runtimes/win-x64/native')+';'+$oldPath
     [void][Reflection.Assembly]::LoadFrom($core)
     [void][Reflection.Assembly]::LoadFrom($win)
-    Add-Type -ReferencedAssemblies @('System.Windows.Forms.dll','System.Drawing.dll','System.Web.Extensions.dll',$core,$win) -TypeDefinition (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Host.cs') -Raw)
-    [ordered]@{web=$WebSha;pilot=$PilotSha;archive=$ArchiveSha256;manifest=$ManifestSha256;node=(& node.exe --version)} |
+    if (-not ('SceneHost' -as [type])) {
+        Add-Type -ReferencedAssemblies @('System.Windows.Forms.dll','System.Drawing.dll','System.Web.Extensions.dll',$core,$win) -TypeDefinition (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Host.cs') -Raw)
+    }
+    [ordered]@{web=$WebSha;pilot=$PilotSha;archive=$ArchiveSha256;manifest=$ManifestSha256;viewport=$Viewport;requestedClient=@($ClientWidth,$ClientHeight);node=(& node.exe --version)} |
         ConvertTo-Json | Set-Content (Join-Path $Output 'versions.json') -Encoding UTF8
-    [SceneHost]::Run($page,$work,$Output,(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'observe.js') -Raw),$Cases)
+    [SceneHost]::Run($page,$work,$Output,(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'observe.js') -Raw),$Cases,$Viewport,$ClientWidth,$ClientHeight)
 } finally {
     $env:PATH=$oldPath
     if ($server -and -not $server.HasExited) {Stop-Process -Id $server.Id -ErrorAction SilentlyContinue}

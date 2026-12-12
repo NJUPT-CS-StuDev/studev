@@ -11,9 +11,11 @@
   }
   const params = new URLSearchParams(location.search);
   const spawn = params.get('camera'), backend = params.get('backend');
+  const viewportMode = params.get('measure-viewport') || 'legacy';
+  const matrix = viewportMode !== 'legacy';
   const blockLog=[]; let currentBlocks;
   const errors = [], marks = {}, flags = new Set(), frames = [], route = [], snapshots = [];
-  let scene, canvas, status, first, stillStart, start, prior, pending, phase = 'loading';
+  let scene, canvas, status, first, stillStart, start, firstEye, lockedSize, prior, pending, phase = 'loading';
   const keys = ['s','w'];
   const mark = name => {marks[name] = performance.mark('scene:'+name).startTime;};
   const coord = () => scene.dataset.eye.split(',').map(Number);
@@ -31,8 +33,9 @@
   function stop(success,reason) {
     if (pending) press(false,pending);
     observer.disconnect();
+    locate.disconnect();
     window.__worldReceipt={success,reason,spawn,backend,active:scene?.dataset.backend,
-      finalView:scene?.dataset.viewMode,mode:phase,marks,frames,route,snapshots,errors,blockLog,
+      finalView:scene?.dataset.viewMode,mode:phase,viewportMode,marks,frames,route,snapshots,errors,blockLog,
       flags:[...flags],geometry:canvas?geometry():null,secure:isSecureContext,focused:document.hasFocus(),
       visible:document.visibilityState,resources:requests(), timeOrigin:performance.timeOrigin};
   }
@@ -43,6 +46,18 @@
   const observer = new MutationObserver(() => {
     if (!scene || !scene.dataset.eye) return;
     const t=performance.now();
+    if (matrix) {
+      const g = geometry();
+      const expected = [canvas.clientWidth,canvas.clientHeight].map(n=>Math.floor(n*Math.min(g.dpr,1.5)));
+      if (g.buffer[0]!==expected[0] || g.buffer[1]!==expected[1] ||
+          (g.buffer[0]===300 && g.buffer[1]===150)) {
+        if (first) flags.add('buffer-changed');
+        return;
+      }
+      const size=JSON.stringify([g.css,g.buffer,g.viewport,g.dpr]);
+      if (lockedSize && lockedSize!==size) flags.add('buffer-changed');
+      lockedSize=size;
+    }
     if (!first) {
       first=t; mark('first-render');
       window.__worldFirst=true;
@@ -71,9 +86,12 @@
       frames.push([phase,t,...coord()]);
       snapshots.push({name:'stationary-end',at:t,eye:coord(),geometry:geometry()});
       if(spawn!=='W1') return stop(true,'complete');
-      phase='walk'; start=t;mark('walk-start');
+      phase='walk'; start=t;firstEye=coord();mark('walk-start');
     }
     if (phase==='walk') {
+      const eye=coord();
+      if (!marks['first-route-motion'] && Math.hypot(eye[0]-firstEye[0],eye[2]-firstEye[2])>=0.05)
+        mark('first-route-motion');
       const leg=Math.floor((t-start)/6000);
       if(leg>=keys.length) {
         mark('walk-end');frames.push([phase,t,...coord()]);
@@ -94,6 +112,11 @@
     if(!scene) return;
     canvas = scene.querySelector('canvas');
     if(!canvas) return;
+    // Override only the canvas CSS, before arming the buffer observer.
+    if (viewportMode === 'matched') {
+      canvas.style.setProperty('width','480px','important');
+      canvas.style.setProperty('height','270px','important');
+    }
     status = scene.querySelector('[data-status]');
     locate.disconnect();
     observer.observe(scene,{attributes:true,attributeFilter:['data-eye']});
