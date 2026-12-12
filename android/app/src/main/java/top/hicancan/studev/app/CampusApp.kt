@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import top.hicancan.studev.account.LocalCampusVisible
 import top.hicancan.studev.account.PLATFORM_ORIGIN
 import top.hicancan.studev.app.*
 import top.hicancan.studev.data.CampusPackage
@@ -93,6 +94,8 @@ import top.hicancan.studev.world.Moment
     // "map" remains the native destination of places, routes and navigation; "world" is the game.
     var worldMode by remember { mutableStateOf("world") }
     val worldSelected = route.tab == "world" || route.tab == "map"
+    val playing = LocalCampusVisible.current && route.tab == "world"
+    if (playing) WorldImmersiveWindow()
     var gameOpened by remember { mutableStateOf(false) }
     if (worldSelected) SideEffect { worldMode = route.tab; if (route.tab == "world") gameOpened = true }
     var mapOpened by remember { mutableStateOf(false) }
@@ -116,8 +119,10 @@ import top.hicancan.studev.world.Moment
     }
     CompositionLocalProvider(LocalMeAction provides { me = true }) {
     val views = rememberSaveableStateHolder()
-    Scaffold(containerColor = Ink.paper, snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
-        if (!navigation.active) Column(Modifier.fillMaxWidth().background(Ink.paper)) {
+    Scaffold(containerColor = Ink.paper,
+        contentWindowInsets = if (playing) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
+        if (!playing && !navigation.active) Column(Modifier.fillMaxWidth().background(Ink.paper)) {
             if (worldSelected) Row(Modifier.fillMaxWidth().topHairline(Ink.line).padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
                 Choice(listOf("world" to WorldCopy.game, "map" to WorldCopy.map), route.tab) { route.tab = it }
             }
@@ -141,7 +146,11 @@ import top.hicancan.studev.world.Moment
                 campus?.let { loaded -> key(loaded.repository.release.map_base) { MapScreen(route, state, settings, loaded, now, runtime, onPick = { route.tab = "map" }, onHinted = { model.settings.update { it.copy(ballHinted = true) } }) } }
             }
             // Keep the page alive between sections without intercepting touches or accessibility when hidden.
-            if (gameOpened || route.tab == "world") WorldGame(active = route.tab == "world")
+            if (gameOpened || playing) WorldGame(active = playing)
+            // No bottom chrome in the game. Keep one exit clear of the left/right touch controls.
+            if (playing) Chip(WorldCopy.map, { route.tab = "map" },
+                Modifier.align(Alignment.TopCenter).displayCutoutPadding().padding(top = 6.dp)
+                    .heightIn(min = 48.dp).testTag("world-game-to-map"))
             when (route.tab) {
                 "timetable" -> views.SaveableStateProvider("timetable") {
                     Surface(Modifier.fillMaxSize(), color = Ink.paper) { TimetableScreen(route, model, state, settings, now, walk) { event, line -> open = event to line } }
