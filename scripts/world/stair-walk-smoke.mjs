@@ -28,7 +28,7 @@ try {
   await page.keyboard.down('w');
   try {
     let unmoved=0;
-    for(let n=0;n<260 && unmoved<12;n++){
+    for(let n=0;n<440 && unmoved<12;n++){
       await page.waitForTimeout(250);
       const p=await eye(), prev=path.at(-1);
       unmoved = Math.hypot(...p.map((v,i)=>v-prev[i])) < .001 ? unmoved+1 : 0;
