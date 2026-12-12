@@ -11,6 +11,7 @@ from math import floor, isclose
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 
 def write(root, relative, data):
@@ -21,7 +22,7 @@ def write(root, relative, data):
     return {"file": relative, "sha256": hashlib.sha256(contents).hexdigest(), "bytes": len(contents)}
 
 
-def stage(source, pack, checkpoint, out, seam_fixture=False):
+def stage(source, pack, checkpoint, out, seam_fixture=False, lighting_details=False):
     # The existing appearance compiler owns the surface geometry, datum and
     # materials. This adapter supplies a rectangular extent, not new grades.
     sys.path[:0] = [str(source / "world-three/truth"), str(source)]
@@ -90,7 +91,44 @@ def stage(source, pack, checkpoint, out, seam_fixture=False):
     ):
         raise ValueError("ground fails welded area and edge-incidence checks")
 
-    manifest["context"] = write(out, "ground.json", mesh_data(ground, True))
+    ground_data = mesh_data(ground, True)
+    if lighting_details:
+        from context import trees, library_row
+        from entries import install
+        from riser_paint import bind_risers
+        rows, _ = trees(scene, area, height)
+        rows.extend(library_row(scene, area, height, rows))
+        ground_data["trees"] = rows
+        ground_data["plant_camera"] = manifest["cameras"]["P4"]["position"]
+        for g in ground_data["groups"]:
+            g["ground_triangles"] = len(g["indices"]) // 3
+        for entry in scene.entries:
+            install(ground_data, entry, scene.seat(entry.owner), scene.materials[entry.material])
+        bind_risers(ground_data, scene.entries, scene.seat)
+        # Identify the actual raised forms, using the same map entry geometry;
+        # ordinary coplanar ground never casts onto itself.
+        for g in ground_data["groups"]:
+            g["support"] = g["id"] != "water"
+            g["shadow_triangles"] = []
+            for entry in scene.entries:
+                if g["id"] != entry.material:
+                    continue
+                from shapely.geometry import Point
+                for i in range(0, len(g["indices"]), 3):
+                    ids = g["indices"][i:i+3]
+                    pts = [ground_data["positions_enu"][v*3:v*3+3] for v in ids]
+                    x,y = (sum(q[a] for q in pts) / 3 for a in (0,1))
+                    if entry.area.covers(Point(x, y)):
+                        g["shadow_triangles"].append(i // 3)
+            g["shadow_triangles"] = sorted(set(g["shadow_triangles"]))
+        with TemporaryDirectory(prefix="world-light-stage-") as temp:
+            base = Path(temp)
+            write(base, "source.json", ground_data)
+            subprocess.run(["node", str(Path(__file__).with_name("export-lighting-actors.mjs").resolve()),
+                            str(source), str(base / "source.json"), str(base / "actors.json")], check=True)
+            manifest["lightingActors"] = write(out, "lighting-actors.json", json.loads((base / "actors.json").read_bytes()))
+        del ground_data["trees"], ground_data["plant_camera"], ground_data["riser_paint"]
+    manifest["context"] = write(out, "ground.json", ground_data)
     x0, n0, x1, n1 = area.bounds
     manifest["terrain"] = {"bounds": [x0, -n1, x1, -n0], "minimumUp": min(v[2] for v in vertices)}
     manifest["ground_source"] = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
@@ -152,5 +190,6 @@ if __name__ == "__main__":
     for name in ("source", "pack", "checkpoint", "out"):
         p.add_argument("--" + name, required=True, type=Path)
     p.add_argument("--seam-fixture", action="store_true", help="add a QA-only spawn on a real pedestrian seam")
+    p.add_argument("--lighting-details", action="store_true", help="include authored stair and instanced casters")
     a = p.parse_args()
-    stage(a.source.resolve(), a.pack.resolve(), a.checkpoint.resolve(), a.out.resolve(), a.seam_fixture)
+    stage(a.source.resolve(), a.pack.resolve(), a.checkpoint.resolve(), a.out.resolve(), a.seam_fixture, a.lighting_details)

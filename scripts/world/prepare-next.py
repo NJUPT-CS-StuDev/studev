@@ -60,7 +60,8 @@ def stage(blob, lock, target):
         if (manifest["ground_source"] != lock["source"] or set(manifest["cameras"]) != {"W1", "P4"}):
             raise ValueError("world preview source or camera inventory differs from the receipt")
         allowed = {"manifest.json", *BASIS}
-        for record in [manifest["context"], *manifest["models"], *manifest["chunks"]]:
+        optional = [manifest["lightingActors"]] if "lightingActors" in manifest else []
+        for record in [manifest["context"], *manifest["models"], *manifest["chunks"], *optional]:
             name = record["file"]
             if name in allowed or inventory.get(name) != (record["bytes"], record["sha256"]):
                 raise ValueError("world preview contents do not match its manifest")
