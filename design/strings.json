@@ -33,7 +33,8 @@
   "worldNext": {
     "title": "仙林世界 · 渲染试点",
     "pending": "邮苑书店与图书馆西南角的试点场景尚未接入。",
-    "back": "返回现有世界"
+    "back": "返回现有世界",
+    "probeTitle": "渲染与碰撞设备自检"
   },
   "worldCredits": {
     "label": "世界数据来源与许可",

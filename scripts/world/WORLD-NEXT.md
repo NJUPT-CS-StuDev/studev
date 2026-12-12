@@ -4,6 +4,52 @@ The candidate has a standalone, unlinked, noindex `/world/next/` route. It does
 not import or stage the Luanti world and currently shows a waiting state. Do
 not deploy/merge it as a playable scene before the model checkpoint.
 
+## First implementation plan
+
+One web scene is the eventual target for desktop browsers and both native
+shells. Walk and map will be camera/control policies over the same scene,
+coordinates, entity IDs and streaming scheduler, not separate renderers.
+Do not migrate features or remove the production voxel path in M0. The
+live voxel stack receives production fixes only.
+
+| Layer | Runtime boundary |
+| --- | --- |
+| Truth | Read-only, version-pinned njupt-map terrain, route graph, building/floor/room IDs and places. Convert coordinates once at load and retain the source ID. |
+| Appearance | Read-only versioned blocks from P14: original authored and baked GLB/KTX2 plus collision derived from the same map inputs. Load spawn support and visible nearby blocks first, and share cache/visibility between cameras. Never treat a render mesh or texture as a new truth source. |
+| Dynamic | Time, weather, timetable, room occupancy, events and pedestrian state are overlays keyed to stable IDs, with explicit timestamps. In M0 use a frozen capture time. Attach future players, campus vehicles and NPCs through an actor root with pose, input and collision separate from author data. |
+| Play | Keep interactive state, tasks and user-authored construction in a separate layer/log against the world pin; no writes to truth, appearance, or published collision. Preserve hooks, not feature implementations. M4 can add walking, bike and campus bus interactions, schedule-driven NPCs, events and original modular building. No borrowed assets, names or art style and no violence. |
+
+M0: consume only the two proof-of-quality places, pin the producer receipt,
+and render the fixed W1/P4 cameras without altering the old world. At each
+place, review references first, compare the capture, and fix the single
+largest observed mismatch before considering extra detail. Builders do
+not score their own scenes. M1 begins only after the M0 quality checkpoint
+is accepted: walk South Gate to South Canteen 1, add the overhead camera,
+and connect existing search, labels and floor UI to the same entities.
+M2 expands to the whole campus and cuts over the web and native shells,
+then removes the duplicated voxel/native renderers. M3 is dynamic
+integration and M4 is play. Do not build future systems speculatively.
+
+## Early handoff for native WebView checks
+
+On a controlled development origin with this branch (no production deploy),
+load `/world/next/probe/` as a top-level WebView document. For WebGPU, use
+HTTPS or a loopback origin the WebView treats as secure; do not draw a
+hardware-support conclusion from an insecure LAN HTTP URL.
+
+1. Try `?backend=webgpu`, then `?backend=webgl2`, then no query for auto.
+   An explicit request reports unsupported if a different backend wins.
+2. Let the demo finish its 2 s warmup and 10 s recording in the foreground.
+   Save the JSON and a screenshot showing the actual canvas (a blank
+   canvas is a failure even if an API initialized). Run three times per
+   configuration without changing viewport or power mode. Record hardware,
+   OS, WebView/runtime version and any graphics errors alongside it.
+3. The report gives CSS/buffer dimensions, selected backend, Rapier floor
+   contact and render **submission** intervals. This deliberately simple
+   instanced scene is a capability probe, not campus performance or
+   screen-presented frame telemetry. Use the same pinned campus scene to
+   measure the eventual actual-frame and download gates.
+
 ## Prove the browser assumptions
 
 ```sh
