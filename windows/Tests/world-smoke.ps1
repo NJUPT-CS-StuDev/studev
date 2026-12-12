@@ -20,6 +20,20 @@ using System;using System.Runtime.InteropServices;
 public static class WorldWin {
  [StructLayout(LayoutKind.Sequential)]public struct Rect{public int Left,Top,Right,Bottom;}
  [DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr hwnd,out Rect r);
+ [StructLayout(LayoutKind.Sequential)]struct MonitorInfo{public int size; public Rect monitor,work; public int flags;}
+ [DllImport("user32.dll")]static extern IntPtr MonitorFromWindow(IntPtr hwnd,uint flags);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool GetMonitorInfo(IntPtr monitor,ref MonitorInfo info);
+ [DllImport("user32.dll")]static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+ public static string Bounds(IntPtr hwnd,bool monitor){
+   // GetWindowRect can be DPI-virtualized; GetMonitorInfo returns screen coordinates.
+   var previous=SetThreadDpiAwarenessContext(new IntPtr(-4));
+   try {
+     Rect r;
+     if(monitor){var i=new MonitorInfo{size=Marshal.SizeOf(typeof(MonitorInfo))};if(!GetMonitorInfo(MonitorFromWindow(hwnd,2),ref i))throw new Exception("No monitor");r=i.monitor;}
+     else if(!GetWindowRect(hwnd,out r))throw new Exception("No window bounds");
+     return r.Left+","+r.Top+","+r.Right+","+r.Bottom;
+   } finally { if(previous!=IntPtr.Zero)SetThreadDpiAwarenessContext(previous); }
+ }
  public delegate bool Each(IntPtr h, IntPtr ctx);
  [DllImport("user32.dll")]static extern bool EnumWindows(Each cb, IntPtr ctx);
  [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
@@ -63,6 +77,13 @@ function InvokeId([string]$id){
     try{$e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()}
     catch{$e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()}
 }
+function AssertWorldWindow([string]$label,[string]$bounds){
+    for($i=0;$i -lt 30;$i++){
+        if((ById 'world-fullscreen').Current.Name -ceq $label -and [WorldWin]::Bounds($h,$false) -eq $bounds){return}
+        Start-Sleep -Milliseconds 100
+    }
+    throw "Expected '$label' and window bounds $bounds, got '$((ById 'world-fullscreen').Current.Name)' and $([WorldWin]::Bounds($h,$false))"
+}
 try {
     $h=[IntPtr]::Zero; for($i=0;$i -lt 90 -and !$h.ToInt64();$i++){if($app.HasExited){throw "Startup failed $($app.ExitCode)"};Start-Sleep -Milliseconds 300;$app.Refresh();$h=[WorldWin]::Of([uint32]$app.Id)}
     if(!$h.ToInt64()){throw 'No window owned by test process'}; [WorldWin]::ShowWindow($h,4)|Out-Null; $win=$A::FromHandle($h); $label=(ById 'map').Current.Name
@@ -83,13 +104,23 @@ try {
         & node "$PSScriptRoot/world-view-probe.mjs" $port $Preview $Artifacts
         if($LASTEXITCODE){throw "Embedded page probe failed (rc $LASTEXITCODE)"}
         Grab 'world-game-window'
+        $copy=(Get-Content -LiteralPath (Join-Path $root 'design/strings.json') -Raw | ConvertFrom-Json).world
+        $before=[WorldWin]::Bounds($h,$false);$display=[WorldWin]::Bounds($h,$true)
+        AssertWorldWindow $copy.enterFullscreen $before
+        InvokeId 'world-fullscreen'; AssertWorldWindow $copy.exitFullscreen $display
+        Grab 'world-game-fullscreen'
+        InvokeId 'world-fullscreen'; AssertWorldWindow $copy.enterFullscreen $before
+        # Leave fullscreen via the map switch rather than using the exit button.
+        InvokeId 'world-fullscreen'; AssertWorldWindow $copy.exitFullscreen $display
     }
     InvokeId 'world-map'; Start-Sleep -Milliseconds 700
     if(!(ById 'world-map').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected){throw 'Map selection failed'}
+    if(!$Negative -and !$LoadError -and [WorldWin]::Bounds($h,$false) -ne $before){throw 'Map did not restore the previous window bounds'}
     Grab 'world-map-window'
     InvokeId 'world-game'; Start-Sleep -Milliseconds 600; InvokeId 'timetable'; Start-Sleep -Milliseconds 700;InvokeId 'map';Start-Sleep -Milliseconds 700
     if(!(ById 'world-game').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected){throw 'Return to game failed'}
     if(!$Negative -and !$LoadError){
+      AssertWorldWindow $copy.enterFullscreen $before
       & node "$PSScriptRoot/world-view-probe.mjs" $port $Preview $Artifacts resume
       if($LASTEXITCODE){throw 'Resume probe failed'}
       $events=Get-Content "$dir/world-lifecycle.tsv"
