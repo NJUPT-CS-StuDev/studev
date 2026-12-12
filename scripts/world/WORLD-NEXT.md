@@ -125,3 +125,26 @@ one another. This isn't a rule for future terrain and hill occlusion.
 Baked indirect light and local AO aren't in this pass; don't count them
 twice when P14 supplies the lightmaps. Trees and materials stay unchanged.
 These are diagnostic views, not the final likeness bar or mobile signoff.
+
+### Lighting controls for the unattended M0 loop
+
+Use WORLD_LIGHT_LOOK=contrast for the stronger starting point: sun 4.40,
+sky/ground fill 0.29 (formerly 2.95 and 0.60), the same solar position and
+ACES output, initially exposure 1.12. The render receipt records all three
+values. The archived daylight setting remains available for A/B. The exact
+ratios are engine light settings, not measured illumination at the campus.
+The comparison harness also accepts WORLD_LIGHT_FILL, WORLD_LIGHT_SUN and
+WORLD_LIGHT_EXPOSURE for bounded individual overrides. In the browser these
+are fill, sun and exposure query options in the static experiment only.
+
+The contrast setting adds half-resolution GTAO for short contact shadows
+from depth; WORLD_LIGHT_AO=off turns it off. GTAO is not a source of bounce
+light. For Cycles-baked indirect/AO comparisons, set WORLD_LIGHT_AO=off for
+**both** the baked and unbaked image (WORLD_LIGHT_BAKED=on also suppresses it
+as a safety guard). Do not mistake this guard flag for loading a lightmap:
+the render assets must contain the approved bake and its UVs.
+
+The long loop may tune these using the frozen cameras without waiting at
+each iteration. Record the single largest visible gap, the changes and the
+render receipt per iteration. Keep the final W1/P4 captures separate for
+two fresh paired judges against 1.0.26. No wider route before the M0 decision.
