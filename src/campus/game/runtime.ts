@@ -60,6 +60,10 @@ async function start(at: unknown, nickname: unknown) {
   launcher.overrideConf('creative_mode', String(mode.creative));
   launcher.overrideConf('enable_damage', String(mode.damage));
   launcher.setConf('touch_controls', matchMedia('(pointer:coarse)').matches ? 'true' : 'auto');
+  // A free joystick centres on the first touch and moves only after a drag, and
+  // touches right of the left third turn the camera: taps on the drawn stick do nothing.
+  // The fixed stick moves as soon as a finger lands in its circle.
+  launcher.overrideConf('fixed_virtual_joystick', 'true');
   launcher.overrideConf('studev_display_name', playerLabel(nickname, strings.world.guest));
   // Override even on ordinary joins: overrides persist in the volume across launches.
   launcher.overrideConf('studev_arrival', pos ? JSON.stringify(pos) : '');

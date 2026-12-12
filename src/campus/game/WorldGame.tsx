@@ -40,6 +40,19 @@ export default function WorldGame() {
       }
       if (state.type === 'player-ready') {
         setShown(true);
+        // Touch-first browsers play like a game: full screen, held in landscape.
+        // Browsers grant full screen only on a user gesture, and the orientation lock
+        // only in full screen, so the first touch in the game asks for both, once.
+        // Where either is refused (iPhone Safari), the page still fills the viewport.
+        const root = document.documentElement;
+        if (root.hasAttribute('data-world-fill') && !root.hasAttribute('data-world-app-embed')
+            && document.fullscreenEnabled && !document.fullscreenElement)
+          frame.current?.contentWindow?.addEventListener('pointerdown', () => {
+            if (document.fullscreenElement) return;
+            root.requestFullscreen({ navigationUI: 'hide' })
+              .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+              .catch(() => {});
+          }, { once: true, capture: true });
         frame.current?.focus({ preventScroll: true });
         window.dispatchEvent(new Event('studev:settled'));
       }
