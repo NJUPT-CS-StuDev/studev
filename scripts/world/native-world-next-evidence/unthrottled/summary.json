@@ -1,0 +1,258 @@
+[
+  {
+    "browser": "149.0.7827.0",
+    "backend": "webgl2",
+    "camera": "W1",
+    "manifestSha256": "083e2f1265cb01f91211fed63a8051cd0870a3870af0489c0ff9edf32fca45c1",
+    "firstSceneSubmissionMs": 1234,
+    "witnesses": {
+      "first-scene.png": {
+        "file": "frame-0005.png",
+        "epochMs": 1797107007643.3352,
+        "scrollOffsetY": 0,
+        "navigationMs": 2478.335,
+        "eyeEstimate": [
+          210.78720092773438,
+          -12.88009521484375,
+          506.8596496582031
+        ],
+        "spread": 64.319
+      }
+    },
+    "cutoffs": {
+      "firstMovement": {
+        "navigationMs": 1410.6,
+        "completedResponses": 37,
+        "bodyBytes": 2799875,
+        "gzipBodyBytes": 2761074,
+        "identityBodyBytes": 38801,
+        "decodedBytes": 8151975,
+        "inFlightCompletingByEnd": []
+      },
+      "initialNearbyReady": {
+        "navigationMs": 1303.8,
+        "completedResponses": 37,
+        "bodyBytes": 2799875,
+        "gzipBodyBytes": 2761074,
+        "identityBodyBytes": 38801,
+        "decodedBytes": 8151975,
+        "inFlightCompletingByEnd": []
+      }
+    },
+    "firstSceneObservedMs": 2478.335
+  },
+  {
+    "browser": "149.0.7827.0",
+    "backend": "webgl2",
+    "camera": "seam",
+    "manifestSha256": "083e2f1265cb01f91211fed63a8051cd0870a3870af0489c0ff9edf32fca45c1",
+    "firstSceneSubmissionMs": 540.4,
+    "thresholdRequestEye": [
+      56.583534240722656,
+      -12.8822314453125,
+      216.94635009765625
+    ],
+    "requestStartMs": 21799.9,
+    "bodyCompleteMs": 21804.8,
+    "libraryBodyBytes": 33459,
+    "attach": {
+      "navigationMs": 22465.8,
+      "eye": [
+        56.58771896362305,
+        -12.880863876342774,
+        217.20542907714844
+      ]
+    },
+    "firstObservedLibrary": {
+      "file": "frame-0028.png",
+      "epochMs": 1797107038126.53,
+      "scrollOffsetY": 0,
+      "navigationMs": 24730.43,
+      "eyeEstimate": [
+        56.618988037109375,
+        -12.880811424255372,
+        219.15545654296875
+      ],
+      "darkPixelCount": 16103
+    },
+    "walkEndEye": [
+      56.74613952636719,
+      -12.875943870544434,
+      227.12710571289062
+    ],
+    "witnesses": {
+      "before-library.png": {
+        "file": "frame-0027.png",
+        "epochMs": 1797107037584.05,
+        "scrollOffsetY": 0,
+        "navigationMs": 24187.95,
+        "eyeEstimate": [
+          56.61342239379883,
+          -12.880839080810548,
+          218.80865478515625
+        ],
+        "darkPixelCount": 0
+      },
+      "library-visible.png": {
+        "file": "frame-0028.png",
+        "epochMs": 1797107038126.53,
+        "scrollOffsetY": 0,
+        "navigationMs": 24730.43,
+        "eyeEstimate": [
+          56.618988037109375,
+          -12.880811424255372,
+          219.15545654296875
+        ],
+        "darkPixelCount": 16103
+      }
+    },
+    "cutoffs": {
+      "firstMovement": {
+        "navigationMs": 745.1,
+        "completedResponses": 32,
+        "bodyBytes": 2486950,
+        "gzipBodyBytes": 2448149,
+        "identityBodyBytes": 38801,
+        "decodedBytes": 7237953,
+        "inFlightCompletingByEnd": []
+      },
+      "initialNearbyReady": {
+        "navigationMs": 540.4,
+        "completedResponses": 32,
+        "bodyBytes": 2486950,
+        "gzipBodyBytes": 2448149,
+        "identityBodyBytes": 38801,
+        "decodedBytes": 7237953,
+        "inFlightCompletingByEnd": []
+      }
+    }
+  },
+  {
+    "browser": "149.0.7827.0",
+    "backend": "webgpu",
+    "camera": "W1",
+    "manifestSha256": "083e2f1265cb01f91211fed63a8051cd0870a3870af0489c0ff9edf32fca45c1",
+    "firstSceneSubmissionMs": 609.2,
+    "witnesses": {
+      "first-scene.png": {
+        "file": "frame-0005.png",
+        "epochMs": 1797107058060.22,
+        "scrollOffsetY": 0,
+        "navigationMs": 1972.12,
+        "eyeEstimate": [
+          210.82997131347656,
+          -12.880032272338868,
+          506.8519592285156
+        ],
+        "spread": 64.31
+      }
+    },
+    "cutoffs": {
+      "firstMovement": {
+        "navigationMs": 1705.3,
+        "completedResponses": 37,
+        "bodyBytes": 2799875,
+        "gzipBodyBytes": 2761074,
+        "identityBodyBytes": 38801,
+        "decodedBytes": 8151975,
+        "inFlightCompletingByEnd": []
+      },
+      "initialNearbyReady": {
+        "navigationMs": 1705.3,
+        "completedResponses": 37,
+        "bodyBytes": 2799875,
+        "gzipBodyBytes": 2761074,
+        "identityBodyBytes": 38801,
+        "decodedBytes": 8151975,
+        "inFlightCompletingByEnd": []
+      }
+    },
+    "firstSceneObservedMs": 1972.12
+  },
+  {
+    "browser": "149.0.7827.0",
+    "backend": "webgpu",
+    "camera": "seam",
+    "manifestSha256": "083e2f1265cb01f91211fed63a8051cd0870a3870af0489c0ff9edf32fca45c1",
+    "firstSceneSubmissionMs": 378.3,
+    "thresholdRequestEye": [
+      56.583152770996094,
+      -12.882416458129883,
+      216.93988037109375
+    ],
+    "requestStartMs": 21289.5,
+    "bodyCompleteMs": 21336.8,
+    "libraryBodyBytes": 33459,
+    "attach": {
+      "navigationMs": 21649.1,
+      "eye": [
+        56.58733367919922,
+        -12.880863876342774,
+        217.198974609375
+      ]
+    },
+    "firstObservedLibrary": {
+      "file": "frame-0048.png",
+      "epochMs": 1797107081998.089,
+      "scrollOffsetY": 0,
+      "navigationMs": 22541.089,
+      "eyeEstimate": [
+        56.593597412109375,
+        -12.879156799316407,
+        217.5889129638672
+      ],
+      "darkPixelCount": 16200
+    },
+    "walkEndEye": [
+      56.74518585205078,
+      -12.879933090209962,
+      227.07730102539062
+    ],
+    "witnesses": {
+      "before-library.png": {
+        "file": "frame-0047.png",
+        "epochMs": 1797107081247.996,
+        "scrollOffsetY": 0,
+        "navigationMs": 21790.996,
+        "eyeEstimate": [
+          56.591514587402344,
+          -12.880870552062989,
+          217.45895385742188
+        ],
+        "darkPixelCount": 0
+      },
+      "library-visible.png": {
+        "file": "frame-0048.png",
+        "epochMs": 1797107081998.089,
+        "scrollOffsetY": 0,
+        "navigationMs": 22541.089,
+        "eyeEstimate": [
+          56.593597412109375,
+          -12.879156799316407,
+          217.5889129638672
+        ],
+        "darkPixelCount": 16200
+      }
+    },
+    "cutoffs": {
+      "firstMovement": {
+        "navigationMs": 429.7,
+        "completedResponses": 32,
+        "bodyBytes": 2486950,
+        "gzipBodyBytes": 2448149,
+        "identityBodyBytes": 38801,
+        "decodedBytes": 7237953,
+        "inFlightCompletingByEnd": []
+      },
+      "initialNearbyReady": {
+        "navigationMs": 378.3,
+        "completedResponses": 32,
+        "bodyBytes": 2486950,
+        "gzipBodyBytes": 2448149,
+        "identityBodyBytes": 38801,
+        "decodedBytes": 7237953,
+        "inFlightCompletingByEnd": []
+      }
+    }
+  }
+]

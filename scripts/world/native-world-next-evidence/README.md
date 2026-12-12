@@ -101,3 +101,7 @@ No emulator frame timing, FPS, or inference about a physical phone.
 
 Separate cloud QA: [mapped seam route, held control, release run, and compositor witnesses](stream-walk/).
 This does not add a Windows or Android device measurement.
+
+At the locked 80b28fa web baseline, [the unthrottled replay](unthrottled/)
+adds both software backends, initial-movement / nearby-readiness byte
+cutoffs, and an independent reconciliation to gzip HTTP bodies.

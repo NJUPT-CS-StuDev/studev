@@ -1,0 +1,720 @@
+{
+  "browser": "149.0.7827.0",
+  "backend": "webgl2",
+  "camera": "W1",
+  "manifestSha256": "083e2f1265cb01f91211fed63a8051cd0870a3870af0489c0ff9edf32fca45c1",
+  "box": {
+    "x": 16,
+    "y": 188.453125,
+    "width": 918,
+    "height": 471.1875
+  },
+  "input": {
+    "down": 1797107006545.1,
+    "up": 1797107006577.4
+  },
+  "required": [
+    "/world/next/assets/manifest.json",
+    "/world/next/assets/ground.json",
+    "/world/next/assets/bookshop.glb",
+    "/world/next/assets/blocks/3_7.json",
+    "/world/next/assets/blocks/4_8.json"
+  ],
+  "expectedStreamCount": 2,
+  "requests": [
+    "/world/next/",
+    "/_astro/strings.iXIrPYpc.css",
+    "/_astro/next.CmdyN5gj.css",
+    "/_astro/MeApp.BVgAW0HA.css",
+    "/_astro/page.Bx2KSkeL.js",
+    "/_astro/prefetch.GJhwodf8.js",
+    "/_astro/three.webgpu.CdSnQ5uS.js",
+    "/_astro/runtime.f7_7wBMi.js",
+    "/_astro/preload-helper.DygEbaNj.js",
+    "/_astro/appearance.B2yC5fEf.js",
+    "/_astro/preferences.BUo4YNvU.js",
+    "/_astro/time.Dz2cBq7I.js",
+    "/_astro/auth-status.ByHBb0pr.js",
+    "/_astro/api.Dd8Rmw9X.js",
+    "/_astro/product.0w3J_XQf.js",
+    "/_astro/MeApp.Bhbc-56A.js",
+    "/_astro/MeApp.jYZuOjue.js",
+    "/_astro/rolldown-runtime.4tVxZq34.js",
+    "/_astro/react-dom.Dcdgl52g.js",
+    "/_astro/config.BI3umw-T.js",
+    "/_astro/release.B8DBIaV4.js",
+    "/_astro/client.Cm0TIjJh.js",
+    "/_astro/client.DGLTsSKz.js",
+    "/_astro/wenkai-shared.c56594ef0697.woff2",
+    "/_astro/next.astro_astro_type_script_index_0_lang.CORDiY8_.js",
+    "/_astro/SiteLayout.astro_astro_type_script_index_3_lang.VHeur7E6.js",
+    "/_astro/SiteLayout.astro_astro_type_script_index_4_lang.CaKfHS-N.js",
+    "/_astro/police-emblem.CDflPfDw_ZkKPYn.webp",
+    "/world/next/assets/manifest.json",
+    "/_astro/three.webgpu.BPsbJtvI.js",
+    "/_astro/rapier.BcnL-M2-.js",
+    "/world/next/assets/ground.json",
+    "/world/next/assets/bookshop.glb",
+    "/world/next/assets/basis/basis_transcoder.js",
+    "/world/next/assets/basis/basis_transcoder.wasm",
+    "http://127.0.0.1:41069/899202e3-8f89-4b4f-9241-b94af51f0893",
+    "/world/next/assets/blocks/4_8.json",
+    "/world/next/assets/blocks/3_7.json"
+  ],
+  "frames": [
+    {
+      "file": "frame-0000.png",
+      "epochMs": 1797107005229.316,
+      "scrollOffsetY": 0
+    },
+    {
+      "file": "frame-0001.png",
+      "epochMs": 1797107005666.148,
+      "scrollOffsetY": 0
+    },
+    {
+      "file": "frame-0002.png",
+      "epochMs": 1797107005699.176,
+      "scrollOffsetY": 0
+    },
+    {
+      "file": "frame-0003.png",
+      "epochMs": 1797107005765.449,
+      "scrollOffsetY": 0
+    },
+    {
+      "file": "frame-0004.png",
+      "epochMs": 1797107007158.607,
+      "scrollOffsetY": 0
+    },
+    {
+      "file": "frame-0005.png",
+      "epochMs": 1797107007643.3352,
+      "scrollOffsetY": 0
+    }
+  ],
+  "timeOrigin": 1797107005165,
+  "trace": [
+    {
+      "at": 1234,
+      "eye": [
+        210.70199584960938,
+        -12.875000686645508,
+        506.875
+      ],
+      "loaded": 0,
+      "pending": 2,
+      "failed": 0
+    },
+    {
+      "at": 1268.2000000029802,
+      "eye": [
+        210.70199584960938,
+        -12.880190582275391,
+        506.875
+      ],
+      "loaded": 0,
+      "pending": 2,
+      "failed": 0
+    },
+    {
+      "at": 1272.7000000029802,
+      "eye": [
+        210.70199584960938,
+        -12.880090446472169,
+        506.875
+      ],
+      "loaded": 0,
+      "pending": 2,
+      "failed": 0
+    },
+    {
+      "at": 1283.7999999970198,
+      "eye": [
+        210.70199584960938,
+        -12.879990310668946,
+        506.875
+      ],
+      "loaded": 1,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1303.7999999970198,
+      "eye": [
+        210.70199584960938,
+        -12.880090446472169,
+        506.875
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1316.5,
+      "eye": [
+        210.70199584960938,
+        -12.879990310668946,
+        506.875
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1332.5,
+      "eye": [
+        210.70199584960938,
+        -12.880090446472169,
+        506.875
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1354.2000000029802,
+      "eye": [
+        210.70199584960938,
+        -12.879990310668946,
+        506.875
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1362,
+      "eye": [
+        210.70199584960938,
+        -12.880090446472169,
+        506.875
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1379,
+      "eye": [
+        210.70199584960938,
+        -12.879990310668946,
+        506.875
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1394.0999999940395,
+      "eye": [
+        210.74447631835938,
+        -12.879934043884278,
+        506.86737060546875
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1410.5999999940395,
+      "eye": [
+        210.78720092773438,
+        -12.879917831420899,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1427,
+      "eye": [
+        210.78720092773438,
+        -12.88009521484375,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1443.7000000029802,
+      "eye": [
+        210.78720092773438,
+        -12.879995079040528,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1463,
+      "eye": [
+        210.78720092773438,
+        -12.880096168518067,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1478.5,
+      "eye": [
+        210.78720092773438,
+        -12.879996032714844,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1494.7000000029802,
+      "eye": [
+        210.78720092773438,
+        -12.88009521484375,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1511.0999999940395,
+      "eye": [
+        210.78720092773438,
+        -12.879995079040528,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1978.7000000029802,
+      "eye": [
+        210.78720092773438,
+        -12.880096168518067,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 1996,
+      "eye": [
+        210.78720092773438,
+        -12.879996032714844,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 2411.9000000059605,
+      "eye": [
+        210.78720092773438,
+        -12.88009521484375,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    },
+    {
+      "at": 2482.0999999940395,
+      "eye": [
+        210.78720092773438,
+        -12.879995079040528,
+        506.8596496582031
+      ],
+      "loaded": 2,
+      "pending": 0,
+      "failed": 0
+    }
+  ],
+  "start": {
+    "at": 1234,
+    "eye": [
+      210.70199584960938,
+      -12.875000686645508,
+      506.875
+    ],
+    "loaded": 0,
+    "pending": 2,
+    "failed": 0
+  },
+  "attach": {
+    "at": 1283.7999999970198,
+    "eye": [
+      210.70199584960938,
+      -12.879990310668946,
+      506.875
+    ],
+    "loaded": 1,
+    "pending": 0,
+    "failed": 0
+  },
+  "nearbyReady": {
+    "at": 1303.7999999970198,
+    "eye": [
+      210.70199584960938,
+      -12.880090446472169,
+      506.875
+    ],
+    "loaded": 2,
+    "pending": 0,
+    "failed": 0
+  },
+  "firstMovement": {
+    "at": 1410.5999999940395,
+    "eye": [
+      210.78720092773438,
+      -12.879917831420899,
+      506.8596496582031
+    ],
+    "loaded": 2,
+    "pending": 0,
+    "failed": 0
+  },
+  "resources": [
+    {
+      "path": "/world/next/",
+      "responseStatus": 200,
+      "startMs": 0,
+      "endMs": 4.5999999940395355,
+      "encoded": 7811,
+      "decoded": 22951,
+      "transfer": 8111
+    },
+    {
+      "path": "/_astro/strings.iXIrPYpc.css",
+      "responseStatus": 200,
+      "startMs": 8.200000002980232,
+      "endMs": 10.700000002980232,
+      "encoded": 1843,
+      "decoded": 5888,
+      "transfer": 2143
+    },
+    {
+      "path": "/_astro/next.CmdyN5gj.css",
+      "responseStatus": 200,
+      "startMs": 8.599999994039536,
+      "endMs": 15.099999994039536,
+      "encoded": 6606,
+      "decoded": 27750,
+      "transfer": 6906
+    },
+    {
+      "path": "/_astro/MeApp.BVgAW0HA.css",
+      "responseStatus": 200,
+      "startMs": 8.799999997019768,
+      "endMs": 16.299999997019768,
+      "encoded": 17949,
+      "decoded": 96893,
+      "transfer": 18249
+    },
+    {
+      "path": "/_astro/page.Bx2KSkeL.js",
+      "responseStatus": 200,
+      "startMs": 9,
+      "endMs": 16.400000005960464,
+      "encoded": 47,
+      "decoded": 47,
+      "transfer": 347
+    },
+    {
+      "path": "/_astro/prefetch.GJhwodf8.js",
+      "responseStatus": 200,
+      "startMs": 9.299999997019768,
+      "endMs": 37.900000005960464,
+      "encoded": 1125,
+      "decoded": 2493,
+      "transfer": 1425
+    },
+    {
+      "path": "/_astro/three.webgpu.CdSnQ5uS.js",
+      "responseStatus": 200,
+      "startMs": 9.400000005960464,
+      "endMs": 61.099999994039536,
+      "encoded": 298875,
+      "decoded": 1103134,
+      "transfer": 299175
+    },
+    {
+      "path": "/_astro/runtime.f7_7wBMi.js",
+      "responseStatus": 200,
+      "startMs": 9.5,
+      "endMs": 39.099999994039536,
+      "encoded": 375,
+      "decoded": 547,
+      "transfer": 675
+    },
+    {
+      "path": "/_astro/appearance.B2yC5fEf.js",
+      "responseStatus": 200,
+      "startMs": 9.700000002980232,
+      "endMs": 40.29999999701977,
+      "encoded": 410,
+      "decoded": 663,
+      "transfer": 710
+    },
+    {
+      "path": "/_astro/preload-helper.DygEbaNj.js",
+      "responseStatus": 200,
+      "startMs": 9.700000002980232,
+      "endMs": 40.20000000298023,
+      "encoded": 880,
+      "decoded": 1761,
+      "transfer": 1180
+    },
+    {
+      "path": "/_astro/preferences.BUo4YNvU.js",
+      "responseStatus": 200,
+      "startMs": 9.799999997019768,
+      "endMs": 41.29999999701977,
+      "encoded": 7083,
+      "decoded": 16652,
+      "transfer": 7383
+    },
+    {
+      "path": "/_astro/time.Dz2cBq7I.js",
+      "responseStatus": 200,
+      "startMs": 10,
+      "endMs": 45.70000000298023,
+      "encoded": 598,
+      "decoded": 954,
+      "transfer": 898
+    },
+    {
+      "path": "/_astro/auth-status.ByHBb0pr.js",
+      "responseStatus": 200,
+      "startMs": 10,
+      "endMs": 45.79999999701977,
+      "encoded": 556,
+      "decoded": 1065,
+      "transfer": 856
+    },
+    {
+      "path": "/_astro/api.Dd8Rmw9X.js",
+      "responseStatus": 200,
+      "startMs": 10.099999994039536,
+      "endMs": 46.79999999701977,
+      "encoded": 5799,
+      "decoded": 13742,
+      "transfer": 6099
+    },
+    {
+      "path": "/_astro/product.0w3J_XQf.js",
+      "responseStatus": 200,
+      "startMs": 10.200000002980232,
+      "endMs": 46,
+      "encoded": 835,
+      "decoded": 1211,
+      "transfer": 1135
+    },
+    {
+      "path": "/_astro/MeApp.Bhbc-56A.js",
+      "responseStatus": 200,
+      "startMs": 10.299999997019768,
+      "endMs": 47.29999999701977,
+      "encoded": 46,
+      "decoded": 46,
+      "transfer": 346
+    },
+    {
+      "path": "/_astro/MeApp.jYZuOjue.js",
+      "responseStatus": 200,
+      "startMs": 10.299999997019768,
+      "endMs": 53,
+      "encoded": 5713,
+      "decoded": 15523,
+      "transfer": 6013
+    },
+    {
+      "path": "/_astro/rolldown-runtime.4tVxZq34.js",
+      "responseStatus": 200,
+      "startMs": 10.400000005960464,
+      "endMs": 52.5,
+      "encoded": 196,
+      "decoded": 237,
+      "transfer": 496
+    },
+    {
+      "path": "/_astro/release.B8DBIaV4.js",
+      "responseStatus": 200,
+      "startMs": 10.599999994039536,
+      "endMs": 55.099999994039536,
+      "encoded": 827,
+      "decoded": 1753,
+      "transfer": 1127
+    },
+    {
+      "path": "/_astro/config.BI3umw-T.js",
+      "responseStatus": 200,
+      "startMs": 10.599999994039536,
+      "endMs": 54.900000005960464,
+      "encoded": 2247,
+      "decoded": 4580,
+      "transfer": 2547
+    },
+    {
+      "path": "/_astro/react-dom.Dcdgl52g.js",
+      "responseStatus": 200,
+      "startMs": 10.599999994039536,
+      "endMs": 53.20000000298023,
+      "encoded": 4079,
+      "decoded": 11670,
+      "transfer": 4379
+    },
+    {
+      "path": "/_astro/client.Cm0TIjJh.js",
+      "responseStatus": 200,
+      "startMs": 10.700000002980232,
+      "endMs": 56.70000000298023,
+      "encoded": 953,
+      "decoded": 1881,
+      "transfer": 1253
+    },
+    {
+      "path": "/_astro/wenkai-shared.c56594ef0697.woff2",
+      "responseStatus": 200,
+      "startMs": 10.900000005960464,
+      "endMs": 16.900000005960464,
+      "encoded": 38264,
+      "decoded": 38264,
+      "transfer": 38564
+    },
+    {
+      "path": "/_astro/client.DGLTsSKz.js",
+      "responseStatus": 200,
+      "startMs": 10.900000005960464,
+      "endMs": 60.70000000298023,
+      "encoded": 64272,
+      "decoded": 207326,
+      "transfer": 64572
+    },
+    {
+      "path": "/_astro/next.astro_astro_type_script_index_0_lang.CORDiY8_.js",
+      "responseStatus": 200,
+      "startMs": 11.400000005960464,
+      "endMs": 21.099999994039536,
+      "encoded": 52702,
+      "decoded": 150954,
+      "transfer": 53002
+    },
+    {
+      "path": "/_astro/SiteLayout.astro_astro_type_script_index_3_lang.VHeur7E6.js",
+      "responseStatus": 200,
+      "startMs": 11.599999994039536,
+      "endMs": 20.200000002980232,
+      "encoded": 483,
+      "decoded": 784,
+      "transfer": 783
+    },
+    {
+      "path": "/_astro/SiteLayout.astro_astro_type_script_index_4_lang.CaKfHS-N.js",
+      "responseStatus": 200,
+      "startMs": 11.799999997019768,
+      "endMs": 20.599999994039536,
+      "encoded": 34,
+      "decoded": 34,
+      "transfer": 334
+    },
+    {
+      "path": "/_astro/police-emblem.CDflPfDw_ZkKPYn.webp",
+      "responseStatus": 200,
+      "startMs": 126.90000000596046,
+      "endMs": 128.79999999701977,
+      "encoded": 410,
+      "decoded": 410,
+      "transfer": 710
+    },
+    {
+      "path": "/world/next/assets/manifest.json",
+      "responseStatus": 200,
+      "startMs": 158.20000000298023,
+      "endMs": 161.29999999701977,
+      "encoded": 2090,
+      "decoded": 4691,
+      "transfer": 2390
+    },
+    {
+      "path": "/_astro/three.webgpu.BPsbJtvI.js",
+      "responseStatus": 200,
+      "startMs": 159,
+      "endMs": 162.09999999403954,
+      "encoded": 4310,
+      "decoded": 13815,
+      "transfer": 4610
+    },
+    {
+      "path": "/_astro/rapier.BcnL-M2-.js",
+      "responseStatus": 200,
+      "startMs": 159.29999999701977,
+      "endMs": 230.5,
+      "encoded": 1644885,
+      "decoded": 4335104,
+      "transfer": 1645185
+    },
+    {
+      "path": "/world/next/assets/ground.json",
+      "responseStatus": 200,
+      "startMs": 374.09999999403954,
+      "endMs": 384.5,
+      "encoded": 314647,
+      "decoded": 1155130,
+      "transfer": 314947
+    },
+    {
+      "path": "/world/next/assets/bookshop.glb",
+      "responseStatus": 200,
+      "startMs": 374.29999999701977,
+      "endMs": 381.09999999403954,
+      "encoded": 48273,
+      "decoded": 324160,
+      "transfer": 48573
+    },
+    {
+      "path": "/world/next/assets/basis/basis_transcoder.js",
+      "responseStatus": 200,
+      "startMs": 403.59999999403954,
+      "endMs": 406.29999999701977,
+      "encoded": 15169,
+      "decoded": 57529,
+      "transfer": 15469
+    },
+    {
+      "path": "/world/next/assets/basis/basis_transcoder.wasm",
+      "responseStatus": 200,
+      "startMs": 403.79999999701977,
+      "endMs": 410,
+      "encoded": 247619,
+      "decoded": 527333,
+      "transfer": 247919
+    },
+    {
+      "path": "/world/next/assets/blocks/4_8.json",
+      "responseStatus": 200,
+      "startMs": 880.2999999970198,
+      "endMs": 882.0999999940395,
+      "encoded": 1466,
+      "decoded": 4170,
+      "transfer": 1766
+    },
+    {
+      "path": "/world/next/assets/blocks/3_7.json",
+      "responseStatus": 200,
+      "startMs": 880.4000000059605,
+      "endMs": 882.5999999940395,
+      "encoded": 398,
+      "decoded": 830,
+      "transfer": 698
+    }
+  ]
+}
