@@ -32,7 +32,15 @@
   },
   "worldNext": {
     "title": "仙林世界 · 渲染试点",
-    "pending": "邮苑书店与图书馆西南角的试点场景尚未接入。",
+    "loading": "正在加载试点场景…",
+    "unavailable": "试点场景未能加载。现有世界仍可访问。",
+    "walk": "步行",
+    "overview": "俯瞰",
+    "instructions": "WASD 或方向键移动；拖动画面转头。触屏可按住方向按钮移动。",
+    "up": "前进",
+    "down": "后退",
+    "left": "向左",
+    "right": "向右",
     "back": "返回现有世界",
     "probeTitle": "渲染与碰撞设备自检"
   },

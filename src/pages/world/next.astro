@@ -5,13 +5,36 @@ import SiteLayout from '../../site/SiteLayout.astro';
 const copy = strings.worldNext;
 ---
 <SiteLayout title={copy.title} active="world" noindex noPwa>
-  <section class="world-next">
+  <section class="world-next" data-world-next data-failure={copy.unavailable}>
     <h1>{copy.title}</h1>
-    <p>{copy.pending}</p>
-    <a href="/world/">{copy.back}</a>
+    <p>{copy.instructions}</p>
+    <div class="toolbar" aria-label={copy.title}>
+      <button type="button" data-mode="walk" aria-pressed="true" disabled>{copy.walk}</button>
+      <button type="button" data-mode="overview" aria-pressed="false" disabled>{copy.overview}</button>
+      <a href="/world/">{copy.back}</a>
+    </div>
+    <div class="viewport">
+      <canvas tabindex="0" aria-label={copy.title}></canvas>
+      <p class="status" data-status role="status">{copy.loading}</p>
+      <div class="directions" data-directions hidden>
+        <button type="button" data-key="a" aria-label={copy.left}>←</button>
+        <button type="button" data-key="w" aria-label={copy.up}>↑</button>
+        <button type="button" data-key="s" aria-label={copy.down}>↓</button>
+        <button type="button" data-key="d" aria-label={copy.right}>→</button>
+      </div>
+    </div>
   </section>
+  <script>import '../../campus/game-next/world-preview';</script>
 </SiteLayout>
 
 <style>
-  .world-next { max-inline-size: 50rem; margin-inline: auto; padding: var(--space-4, 1rem); }
+  .world-next { max-inline-size: 75rem; margin-inline: auto; padding: var(--space-4, 1rem); }
+  .toolbar { display:flex; align-items:center; gap:.5rem; margin-block-end:.5rem; }
+  .toolbar button[aria-pressed="true"] { font-weight:bold; }
+  .viewport { position:relative; block-size:clamp(19rem,62vh,48rem); background:#162228; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; }
+  .status { position:absolute; inset:1rem auto auto 1rem; color:white; }
+  .directions { display:none; position:absolute; inset:auto 0 0; justify-content:center; gap:.45rem; padding:.65rem; pointer-events:none; }
+  .directions button { min-width:2.75rem; min-height:2.75rem; pointer-events:auto; touch-action:none; }
+  @media (pointer:coarse) { .directions:not([hidden]) { display:flex; } }
 </style>
