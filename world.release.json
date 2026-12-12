@@ -5,11 +5,11 @@
     "sha256": "7ebfb2db9316029c77c0ae5acd21cee85076fb74514ba6c50ea8fc4d2d0167ad"
   },
   "world": {
-    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.20/world.pack",
-    "sha256": "b5496d253f6824d4446bc956efb5f3fe20a3de7742d6519e61163ec48c86d9d1"
+    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.21/world.pack",
+    "sha256": "9e17b26a9852f8c59f0ebb3f1028ba5b7dd99843c7a36981187f9629b0a14654"
   },
   "places": {
-    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.20/places.json",
-    "sha256": "1c8d7c070c7cb42f5fa6d00459b3ea527a55088ce1fd2ab59f7c38bad9ec8089"
+    "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.21/places.json",
+    "sha256": "a01c44fa90306c2bc44e059756db6519f63529fe1af29acb3cb0fe87efd58d77"
   }
 }
