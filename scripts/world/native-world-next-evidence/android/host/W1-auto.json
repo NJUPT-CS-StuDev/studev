@@ -1,0 +1,29 @@
+{
+  "backend": "webgl2",
+  "blocks": {
+    "failed": 0,
+    "loaded": 2,
+    "pending": 0
+  },
+  "bufferHeight": 456,
+  "bufferWidth": 1324,
+  "camera": "W1",
+  "cssHeight": 304,
+  "cssWidth": 883,
+  "eye": "210.70199584960938,-12.880090446472169,506.875",
+  "gpuApi": true,
+  "path": "\/world\/next\/",
+  "secure": true,
+  "statusHidden": true,
+  "viewMode": "walk",
+  "visible": "visible",
+  "loaded": true,
+  "requested": "auto",
+  "provider": "com.google.android.webview",
+  "providerVersion": "133.0.6943.137",
+  "androidApi": 36,
+  "model": "sdk_gphone64_x86_64",
+  "emulator": true,
+  "consoleErrors": "Access to fetch at 'https:\/\/data.studev.cn\/campus-pointer-v5.json' from origin 'http:\/\/127.0.0.1:56219' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. If an opaque response serves your needs, set the request's mode to 'no-cors' to fetch the resource with CORS disabled.; ",
+  "pixelCopyCode": 0
+}

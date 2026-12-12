@@ -75,3 +75,24 @@ Windows sample was excluded, not averaged.
 
 Captures: [W1 GPU](windows/W1-webgpu.jpg) · [W1 GL2](windows/W1-webgl2.jpg) ·
 [P4 GPU](windows/P4-webgpu.jpg) · [P4 GL2](windows/P4-webgl2.jpg).
+
+## Android emulator compatibility (6667ca1)
+
+Same pinned site and manifest as Windows. Android 36 x86_64 emulator,
+Google Android System WebView **133.0.6943.137**. For both W1 and P4 the
+Auto page reported **WebGL2**, `loaded=true` and no pending/failed blocks.
+Nevertheless, both screenshots show the shell and a dark scene canvas
+rather than the campus. **Default emulator (SwiftShader) did not pass visible scene
+loading.** The page exposed `navigator.gpu`, which does not establish the
+backend used. The intentionally isolated host blocked the external campus
+metadata request; the matching console warning is not an asset-load error.
+
+On a separate emulator run with only the emulator's `-gpu host` option
+changed (NVIDIA RTX 5060 Laptop via the host), both W1 and P4 visibly
+rendered. The actual backend was **WebGL2** in Auto for both. This
+distinguishes the observed GPU modes; it does not establish the root
+cause of the default-mode blank canvas or imply WebGPU support.
+
+No emulator frame timing, FPS, or inference about a physical phone.
+[Default receipts and captures](android/default/) · [Host-GPU receipts and captures](android/host/) ·
+[Emulator test fixture](../native-world-next-android/README.md).

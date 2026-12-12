@@ -1,0 +1,10 @@
+{
+  "archiveSha256": "222ce873b6619adfad5426deb937a15606fd6655334abf8560eccd7a0d1e52df",
+  "manifestSha256": "f6bb4497eb7d6a8f7b9ee1a8d01d252e2e18bca7731158c58a5cdbc5115d02e1",
+  "device": "Android emulator",
+  "avd": "studev-2",
+  "app": "dev.studev.worldnext.smoke",
+  "network": "trusted loopback over adb reverse",
+  "gpu": "host",
+  "surfaceFlingerGles": "GLES: Google (NVIDIA Corporation), Android Emulator OpenGL ES Translator (NVIDIA GeForce RTX 5060 Laptop GPU/PCIe/SSE2), OpenGL ES 3.1 (4.5.0 NVIDIA 616.56)\r"
+}
