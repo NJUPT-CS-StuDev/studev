@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { color, dot, mix, positionWorldDirection, smoothstep, uniform } from 'three/tsl';
+import { neutralLightLevel } from './white-balance';
 import { solarEus } from './sun';
 import { referenceSolar, type ReferenceSun } from './solar-reference';
 
@@ -41,6 +42,11 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
   // is not a substitute for bounce lighting.
   const hemi = new THREE.HemisphereLight('#d7e7fc', '#b3a48d', levels.fill * (0.35 + 0.65 * solarStrength.value));
   const sun = new THREE.DirectionalLight('#ffebce', levels.sun * solarStrength.value);
+  // Keep direct and fill energy, material color, exposure, fog and sky intact.
+  for (const lampColor of [sun.color, hemi.color, hemi.groundColor]) {
+    const y = neutralLightLevel(lampColor.r,lampColor.g,lampColor.b);
+    lampColor.setRGB(y,y,y);
+  }
   sun.position.copy(toSun).multiplyScalar(250);
   sun.castShadow = solarStrength.value > 0;
   sun.shadow.mapSize.setScalar(1536);
