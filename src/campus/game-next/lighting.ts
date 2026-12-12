@@ -3,8 +3,25 @@ import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { color, dot, mix, positionWorldDirection, smoothstep, vec3 } from 'three/tsl';
 import { solarEus } from './sun';
 
-type DaylightOptions = { moment: Date; latitude: number; longitude: number };
+export type DaylightProfile = 'daylight' | 'contrast';
+type DaylightLevels = { fill: number; sun: number; exposure: number };
+type DaylightOptions = { moment: Date; latitude: number; longitude: number; profile?: DaylightProfile;
+  levels?: Partial<DaylightLevels> };
+
+const profiles = {
+  daylight: { fill: 0.60, sun: 2.95, exposure: 1.12 },
+  contrast: { fill: 0.29, sun: 4.40, exposure: 1.12 },
+} satisfies Record<DaylightProfile, DaylightLevels>;
 export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURenderer, options: DaylightOptions) {
+  const profile = options.profile ?? 'daylight';
+  const levels: DaylightLevels = { ...profiles[profile] };
+  const bounds = { fill: [0, 2], sun: [0, 10], exposure: [0.2, 3] } as const;
+  for (const key of ['fill', 'sun', 'exposure'] as const) {
+    const v = options.levels?.[key];
+    if (v === undefined) continue;
+    if (!Number.isFinite(v) || v < bounds[key][0] || v > bounds[key][1]) throw new RangeError('Invalid daylight ' + key);
+    levels[key] = v;
+  }
   const sunPosition = solarEus(options.moment, options.latitude, options.longitude);
   const [east, up, south] = sunPosition.eus;
   const toSun = new THREE.Vector3(east, up, south);
@@ -16,10 +33,10 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
   scene.fog = new THREE.FogExp2(horizon, 0.00165);
 
   // Keep the fill lower than the direct sun so real overhangs still read as shade.
-  // The P14 lightmap, when supplied, will carry local indirect diffuse/occlusion;
-  // no screen-space AO or duplicate baked sun in this pass.
-  const hemi = new THREE.HemisphereLight('#d7e7fc', '#b3a48d', 0.36 + 0.24 * daylight);
-  const sun = new THREE.DirectionalLight('#ffebce', 2.95 * daylight);
+  // Baked indirect light is supplied by the asset; the optional contact pass
+  // is not a substitute for bounce lighting.
+  const hemi = new THREE.HemisphereLight('#d7e7fc', '#b3a48d', levels.fill * (0.35 + 0.65 * daylight));
+  const sun = new THREE.DirectionalLight('#ffebce', levels.sun * daylight);
   sun.position.copy(toSun).multiplyScalar(250);
   sun.castShadow = daylight > 0;
   sun.shadow.mapSize.setScalar(1536);
@@ -40,7 +57,7 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
-  return { instant: options.moment.toISOString(), lightSource: sunPosition, cascadesM: [13, 46, 160],
+  renderer.toneMappingExposure = levels.exposure;
+  return { profile, irradiance: { fill: hemi.intensity, sun: sun.intensity }, exposure: levels.exposure, instant: options.moment.toISOString(), lightSource: sunPosition, cascadesM: [13, 46, 160],
     shadowEdgePx: 1536, fogDensity: scene.fog.density, toneMapping: 'ACES Filmic' };
 }
