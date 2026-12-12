@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "engine": {
-    "url": "https://github.com/hicancan/luanti-wasm/releases/download/v1.1.2/luanti-wasm-www-v1.1.2.tar.gz",
-    "sha256": "76dff3a52585292e3702e9868beb35724edb12f528a3c8294a3b8b134744f42e"
+    "url": "https://github.com/hicancan/luanti-wasm/releases/download/v1.1.3/luanti-wasm-www-v1.1.3.tar.gz",
+    "sha256": "299a6f4bd34cf16227c4b914ed827539143f3043fa4211126ba30f1dc58fd0b7"
   },
   "world": {
     "url": "https://github.com/hicancan/njupt-map/releases/download/world-v1.0.21/world.pack",
