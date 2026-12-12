@@ -1,0 +1,15 @@
+packet {
+  timestamp: 100
+  process_tree {
+    processes { pid: 620 ppid: 1 cmdline: "dev.studev.worldnext.smoke" }
+  }
+}
+packet {
+  ftrace_events {
+    cpu: 0
+    event { pid: 620 timestamp: 1000 print { buf: "S|620|wvattr.world|1\n" } }
+    event { pid: 620 timestamp: 1230 print { buf: "F|620|wvattr.world|1\n" } }
+    event { pid: 620 timestamp: 1860 print { buf: "S|620|wvattr.shell|2\n" } }
+    event { pid: 620 timestamp: 2160 print { buf: "F|620|wvattr.shell|2\n" } }
+  }
+}

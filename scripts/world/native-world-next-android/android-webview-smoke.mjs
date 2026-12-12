@@ -1,9 +1,10 @@
 // Run on Windows with Node 22+, JDK, SDK build-tools 36.0.0 and a test AVD.
 // Usage: node android-webview-smoke.mjs SITE_TAR_GZ SHA256 NEW_OUTPUT_DIR [AVD] [auto|host]
+// For SDK build only, use --build-only in place of AVD; this does not invoke adb or the emulator.
 // The smoke checks load/backend only. No JS bridge or external resources.
 import {spawn, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join, resolve, extname, sep} from 'node:path';
@@ -11,6 +12,7 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 
 const [archive, sha256, output, avd='studev-2', gpu='auto'] = process.argv.slice(2);
+const buildOnly = avd === '--build-only';
 if (!['auto','host'].includes(gpu)) throw Error('Unknown AVD graphics mode');
 const here = fileURLToPath(new URL('.', import.meta.url));
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
@@ -110,40 +112,48 @@ const check = async (id, backend) => {
 try {
   run('tar.exe',['-xzf',resolve(archive),'-C',site]);
   if (!existsSync(join(site,'world','next','index.html'))) throw Error('Not a world next site');
-  if (/^emulator-/m.test(adb('devices')) || /qemu-system|emulator\.exe/i.test(run('tasklist.exe',['/FO','CSV','/NH'])))
-    throw Error('An emulator is already running; not starting a second');
-  if (!run(emulator,['-list-avds']).split(/\r?\n/).includes(avd)) throw Error('Missing emulator');
-  build();
-  console.log('Temporary app ready.');
-  await new Promise((accept,reject)=>server.listen(0,'127.0.0.1',accept).once('error',reject));
-  const port = String(server.address().port);
-  avdProcess = spawn(emulator,['-avd',avd,'-port','5584','-read-only','-no-snapshot','-no-window','-no-audio','-no-boot-anim',...(gpu==='host'?['-gpu','host']:[])],
-    {cwd:scratch,windowsHide:true,stdio:'ignore'});
-  for (let attempt=0; attempt<120; attempt++) {
-    await sleep(1250);
-    if (avdProcess.exitCode !== null) throw Error('AVD stopped: '+avdProcess.exitCode);
-    if (!adb('devices').includes(serial+'\tdevice')) continue;
-    const name = device('emu','avd','name').split(/\r?\n/)[0].trim();
-    if (name !== avd) throw Error('AVD ownership check failed');
-    connected = true;
-    if (shell('getprop','sys.boot_completed') === '1') break;
-  }
-  if (!connected || shell('getprop','sys.boot_completed') !== '1') throw Error('AVD boot incomplete');
-  console.log('AVD ready.');
-  if (run(adbPath,['-s',serial,'shell','pm','path',pkg],true)) throw Error('Temporary package name already installed');
-  if (!device('install','-t',join(scratch,'smoke.apk')).includes('Success')) throw Error('Smoke install failed');
-  installed = true;
-  console.log('Temporary WebView package installed.');
-  device('reverse','--no-rebind','tcp:'+port,'tcp:'+port);
-  reverse = port;
-  shell('input','keyevent','KEYCODE_WAKEUP');
-  shell('wm','dismiss-keyguard');
-  const manifest = readFileSync(join(site,'world','next','assets','manifest.json'));
-  writeFileSync(join(result,'site.json'),JSON.stringify({archiveSha256:sha256, manifestSha256:hash(manifest),
-    device:'Android emulator',avd,app:pkg,network:'trusted loopback over adb reverse',gpu:gpu==='host'?'host':'AVD default',
-    surfaceFlingerGles:shell('dumpsys','SurfaceFlinger').split('\n').find(l=>l.startsWith('GLES:'))},null,2)+'\n');
-  for (const id of ['W1','P4']) {
-    if (!await check(id,'auto')) await check(id,'webgl2');
+  if (buildOnly) {
+    build();
+    copyFileSync(join(scratch,'smoke.apk'),join(result,'probe.apk'));
+    const manifest = readFileSync(join(site,'world','next','assets','manifest.json'));
+    writeFileSync(join(result,'site.json'),JSON.stringify({archiveSha256:sha256,
+      manifestSha256:hash(manifest),scope:'build_only',app:pkg},null,2)+'\n');
+  } else {
+    if (/^emulator-/m.test(adb('devices')) || /qemu-system|emulator\.exe/i.test(run('tasklist.exe',['/FO','CSV','/NH'])))
+      throw Error('An emulator is already running; not starting a second');
+    if (!run(emulator,['-list-avds']).split(/\r?\n/).includes(avd)) throw Error('Missing emulator');
+    build();
+    console.log('Temporary app ready.');
+    await new Promise((accept,reject)=>server.listen(0,'127.0.0.1',accept).once('error',reject));
+    const port = String(server.address().port);
+    avdProcess = spawn(emulator,['-avd',avd,'-port','5584','-read-only','-no-snapshot','-no-window','-no-audio','-no-boot-anim',...(gpu==='host'?['-gpu','host']:[])],
+      {cwd:scratch,windowsHide:true,stdio:'ignore'});
+    for (let attempt=0; attempt<120; attempt++) {
+      await sleep(1250);
+      if (avdProcess.exitCode !== null) throw Error('AVD stopped: '+avdProcess.exitCode);
+      if (!adb('devices').includes(serial+'\tdevice')) continue;
+      const name = device('emu','avd','name').split(/\r?\n/)[0].trim();
+      if (name !== avd) throw Error('AVD ownership check failed');
+      connected = true;
+      if (shell('getprop','sys.boot_completed') === '1') break;
+    }
+    if (!connected || shell('getprop','sys.boot_completed') !== '1') throw Error('AVD boot incomplete');
+    console.log('AVD ready.');
+    if (run(adbPath,['-s',serial,'shell','pm','path',pkg],true)) throw Error('Temporary package name already installed');
+    if (!device('install','-t',join(scratch,'smoke.apk')).includes('Success')) throw Error('Smoke install failed');
+    installed = true;
+    console.log('Temporary WebView package installed.');
+    device('reverse','--no-rebind','tcp:'+port,'tcp:'+port);
+    reverse = port;
+    shell('input','keyevent','KEYCODE_WAKEUP');
+    shell('wm','dismiss-keyguard');
+    const manifest = readFileSync(join(site,'world','next','assets','manifest.json'));
+    writeFileSync(join(result,'site.json'),JSON.stringify({archiveSha256:sha256, manifestSha256:hash(manifest),
+      device:'Android emulator',avd,app:pkg,network:'trusted loopback over adb reverse',gpu:gpu==='host'?'host':'AVD default',
+      surfaceFlingerGles:shell('dumpsys','SurfaceFlinger').split('\n').find(l=>l.startsWith('GLES:'))},null,2)+'\n');
+    for (const id of ['W1','P4']) {
+      if (!await check(id,'auto')) await check(id,'webgl2');
+    }
   }
 } finally {
   if (connected && avdProcess?.exitCode === null) {
