@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 
+internal val LocalCampusVisible = compositionLocalOf { true }
+
 @Composable fun AccountHost(campusLink: String?, content: @Composable (onAccount: () -> Unit) -> Unit) {
     val context = LocalContext.current
     val client = remember { Accounts.get(context) }
@@ -20,7 +22,7 @@ import androidx.compose.ui.platform.testTag
         if (path == "/account" || path == "/login") open = true
     }
     Box(Modifier.fillMaxSize()) {
-        content { open = true }
+        CompositionLocalProvider(LocalCampusVisible provides !open) { content { open = true } }
         if (open) Surface(Modifier.fillMaxSize().testTag("account-host")) {
             BackHandler { open = false }
             AccountScreen(client, onBack = { open = false })
