@@ -446,6 +446,13 @@ async function managedCourses() {
 }
 async function mapFloors() {
     await tap('世界', 'the world tab', 30);
+    // The game goes immersive, and Android confirms that once per app with a notice
+    // that covers the whole window until it is dismissed.
+    for (let i = 0; i < 16; i++) {
+        const notice = (await screen()).find(node => node.text === 'Got it' || node.text === '知道了');
+        if (notice) { adb('shell', 'input', 'tap', String(Math.round(notice.x)), String(Math.round(notice.y))); await sleep(900); break; }
+        await sleep(500);
+    }
     await tap('地图', 'the native map mode', 30);
     await find(opening.names[0], `the projected ${opening.names[0]} building label`, 30);
     await healthy('the map has real building labels');
