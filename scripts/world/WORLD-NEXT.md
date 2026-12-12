@@ -388,6 +388,7 @@ cost from lighting and shadow differences at different times of day. The
 first timestamp is observed after `renderer.render`, not proof of a displayed
 frame. The runner sends a real W key at the correctly sized canvas, records
 first 5 cm of motion, and samples render-loop intervals while continuing to
-walk. Count only HTTP bodies finished by that first movement. Render-loop
+walk for at least 1.2 seconds and eight intervals. Extremely slow software
+adapters can take longer to supply eight intervals. Count only HTTP bodies finished by that first movement. Render-loop
 intervals on SwiftShader are neither GPU timings nor physical WebView FPS.
 The test does not certify visual holdouts or decide the release.

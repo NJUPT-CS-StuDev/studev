@@ -40,7 +40,7 @@ try {
   const plan = { base:'92f932ae38c4125d73072d24f8083eff309fed30',head:'8ab52b4b9a56b58b593c442c4ae5962a2d085ad4',
     instant, viewport, dpr:1, software:'SwiftShader', encoding:'identity', warmups:'one per arm/backend; only scored rows reported',
     firstSubmit:'first mutation after renderer.render; not a presented frame',
-    firstMove:'W key; 0.05 m planar displacement', walkSampleMs:1200,
+    firstMove:'W key; 0.05 m planar displacement', walkSampleMinMs:1200, walkSampleMinIntervals:8,
     frameGap:'intervals between completed render calls observed via eye mutations; not GPU durations',
     bytes:'completed HTTP bodies at first 0.05 m planar motion, not CDN bytes',
     manifestSha, assetHashes, schedule };
@@ -74,7 +74,7 @@ try {
           if (!receipt.motion) return;
           if (receipt.last != null) receipt.gaps.push(now-receipt.last);
           receipt.last = now;
-          if (now-receipt.motion >= 1200) {
+          if (now-receipt.motion >= 1200 && receipt.gaps.length>=8) {
             receipt.finish = eye; receipt.done = now; setup.disconnect();
           }
         });
@@ -103,13 +103,13 @@ try {
       await page.keyboard.down('w');
       let r;
       try {
-        await page.waitForFunction(()=>window.__walkReceipt.done,null,{polling:10,timeout:20000});
+        await page.waitForFunction(()=>window.__walkReceipt.done,null,{polling:10,timeout:45000});
         r = await page.evaluate(()=>({...window.__walkReceipt,timeOrigin:performance.timeOrigin,userAgent:navigator.userAgent}));
       } finally { await page.keyboard.up('w'); }
       assert.deepEqual(errors,[]);
       assert.equal(r.backend,entry.backend);
       assert.deepEqual(r.buffer,[viewport.width,viewport.height]);
-      assert.ok(r.key>=r.ready && r.motion>=r.key && r.ready>=r.firstSubmit && r.gaps.length>=3);
+      assert.ok(r.key>=r.ready && r.motion>=r.key && r.ready>=r.firstSubmit && r.gaps.length>=8);
       const walkM = Math.hypot(r.finish[0]-r.start[0],r.finish[2]-r.start[2]);
       assert.ok(walkM>=.05);
       const received = host.transfers.slice(cursor).filter(row=>[200,206].includes(row.status) && row.finishedAt<=r.timeOrigin+r.motion);
