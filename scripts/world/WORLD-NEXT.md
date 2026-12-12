@@ -343,3 +343,26 @@ a 411×740 touch run with the old site's erroneous 50px body-height rule
 simulated. The WebView-size case is a browser simulation, not native testing.
 Compare full-viewport device cadence at the actual backing-buffer size;
 the framed lighting device run is not a substitute.
+
+### Interleaved cold-start attribution
+
+The immersive performance runner uses only the already built
+`80b28fa` and `92f932a` pages with the same production scene lock:
+
+```sh
+WORLD_NEXT_BASE_DIST=/path/to/base-dist WORLD_NEXT_EVIDENCE=/path/to/receipt \
+  CHROME_BIN=/path/to/chrome-headless-shell node scripts/smoke/world-next-immersive-perf.mjs
+```
+
+It writes and reads back the trial plan before the first scored sample. One
+cloud browser, fresh contexts, 960×760 at DPR 1, WebGL2/SwiftShader, cold
+loopback HTTP bodies with identity encoding; fixed ABBA/BAAB blocks with the
+two conditions alternating in order. The matched condition sets both
+canvases to 880×464 **before** runtime initialization; the natural condition
+keeps the unmodified framed/fullscreen sizes. No production asset or
+quality setting changes. The page observer distinguishes the first reported
+render tick (which may still use the canvas's default 300×150) from the
+first at the target dimensions. It logs the actual key-down and ≥5 cm of
+positional movement, not simulated button latency or physical presents.
+Review both per-block deltas and the medians. A weak or contradictory result
+from this software run does not clear the phone FPS gate.
