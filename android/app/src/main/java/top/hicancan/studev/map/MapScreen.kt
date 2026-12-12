@@ -245,7 +245,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             for (building in active.buildings) {
                 val place = campus.byId[building.id]; val name = place?.names?.firstOrNull() ?: continue
                 val rule = Labels.rule(place, campus.byId, building.id in teaching)!!
-                add(LabelInfo(building.id, name, boundsOf(building.geometry).centre, building.height, rule.minZoom, rule.priority, building.id in freeBy, false))
+                add(LabelInfo(building.id, name, boundsOf(building.geometry).centre, building.height, rule.minZoom, rule.priority, building.id in teaching, false))
             }
             for (place in campus.places) {
                 val name = place.names.firstOrNull() ?: continue
@@ -303,19 +303,14 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             LaunchedEffect(controller.surface,watched) { controller.watchLabels(watched) }
             val projected = controller.projected
             val zoom = controller.pose.zoom
-            val placed = remember(projected, zoom, scene, open, labels, freeBy, paints, canvas, day, rows, cores, visible) {
+            val placed = remember(projected, zoom, scene, open, labels, freeBy, paints, canvas, density, day, rows, cores, visible) {
                 if (active == null || canvas.width == 0) emptyList() else buildList<Placed> {
-                    val taken = mutableListOf<FloatArray>()
+                    val placement = LabelPlacement(canvas.width, canvas.height, density, if (day != null) freeBy else null)
                     for (label in labels) {
                         if (zoom < label.minZoom || (open && (label.id == active.openBuilding || label.place))) continue
                         val (x,y) = projected["label/"+label.id] ?: continue
-                        if (x < -40 || x > canvas.width + 40 || y < 0 || y > canvas.height) continue
-                        val w = (label.text.length * (if (label.teach) 13 else 11) + if (label.teach) 40 else 8) * density
-                        val h = (if (label.teach) 26 else 16) * density
-                        val box = floatArrayOf(x - w / 2, y - h / 2 - 6, x + w / 2, y + h / 2 + 2)
-                        if (taken.any { box[0] < it[2] && it[0] < box[2] && box[1] < it[3] && it[1] < box[3] }) continue
-                        taken += box
-                        add(Placed(label.id, label.text, if (label.teach && day != null) freeBy[label.id]?.first ?: 0 else null, x.toInt(), y.toInt(), if (label.teach) "teach" else if (label.priority >= 3) "minor" else "plain") { route.place = label.id; route.floor = null; snap = 0 })
+                        val card = placement.place(label.id, label.text, label.teach, x, y) ?: continue
+                        add(Placed(label.id, label.text, card.count, card.x, card.y, if (label.teach) "teach" else if (label.priority >= 3) "minor" else "plain") { route.place = label.id; route.floor = null; snap = 0 })
                     }
                     fun wide(key: String, limit: Int): Boolean {
                         val a=projected["$key/lo"] ?: return false
