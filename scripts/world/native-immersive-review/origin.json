@@ -1,0 +1,175 @@
+{
+  "manifest": "f6bb4497eb7d6a8f7b9ee1a8d01d252e2e18bca7731158c58a5cdbc5115d02e1",
+  "sceneFiles": 25,
+  "legacyEngineFiles": 17,
+  "oldReleaseUnchanged": true,
+  "onlyLegacyBundleChange": "shared help copy and resulting hashes",
+  "origins": [
+    {
+      "label": "base",
+      "routes": [
+        {
+          "path": "/world/",
+          "policies": {
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-embedder-policy": "require-corp",
+            "document-isolation-policy": "isolate-and-require-corp"
+          }
+        },
+        {
+          "path": "/world/?embed=app",
+          "policies": {
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-embedder-policy": "require-corp",
+            "document-isolation-policy": "isolate-and-require-corp"
+          }
+        },
+        {
+          "path": "/world/runtime/",
+          "policies": {
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-embedder-policy": "require-corp",
+            "document-isolation-policy": "isolate-and-require-corp"
+          }
+        },
+        {
+          "path": "/world/release.json",
+          "policies": {
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-embedder-policy": "require-corp",
+            "document-isolation-policy": "isolate-and-require-corp"
+          }
+        },
+        {
+          "path": "/world/next/",
+          "policies": {
+            "cross-origin-opener-policy": null,
+            "cross-origin-embedder-policy": null,
+            "document-isolation-policy": null
+          }
+        },
+        {
+          "path": "/world/next/?embed=app",
+          "policies": {
+            "cross-origin-opener-policy": null,
+            "cross-origin-embedder-policy": null,
+            "document-isolation-policy": null
+          }
+        },
+        {
+          "path": "/world/next/probe/",
+          "policies": {
+            "cross-origin-opener-policy": null,
+            "cross-origin-embedder-policy": null,
+            "document-isolation-policy": null
+          }
+        }
+      ],
+      "htmlXmlScanned": 46
+    },
+    {
+      "label": "head",
+      "routes": [
+        {
+          "path": "/world/",
+          "policies": {
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-embedder-policy": "require-corp",
+            "document-isolation-policy": "isolate-and-require-corp"
+          }
+        },
+        {
+          "path": "/world/?embed=app",
+          "policies": {
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-embedder-policy": "require-corp",
+            "document-isolation-policy": "isolate-and-require-corp"
+          }
+        },
+        {
+          "path": "/world/runtime/",
+          "policies": {
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-embedder-policy": "require-corp",
+            "document-isolation-policy": "isolate-and-require-corp"
+          }
+        },
+        {
+          "path": "/world/release.json",
+          "policies": {
+            "cross-origin-opener-policy": "same-origin",
+            "cross-origin-embedder-policy": "require-corp",
+            "document-isolation-policy": "isolate-and-require-corp"
+          }
+        },
+        {
+          "path": "/world/next/",
+          "policies": {
+            "cross-origin-opener-policy": null,
+            "cross-origin-embedder-policy": null,
+            "document-isolation-policy": null
+          }
+        },
+        {
+          "path": "/world/next/?embed=app",
+          "policies": {
+            "cross-origin-opener-policy": null,
+            "cross-origin-embedder-policy": null,
+            "document-isolation-policy": null
+          }
+        },
+        {
+          "path": "/world/next/probe/",
+          "policies": {
+            "cross-origin-opener-policy": null,
+            "cross-origin-embedder-policy": null,
+            "document-isolation-policy": null
+          }
+        }
+      ],
+      "htmlXmlScanned": 46
+    }
+  ],
+  "links": [
+    {
+      "label": "base",
+      "mobile": false,
+      "canvasAfterBack": {
+        "x": 131,
+        "y": 245.453125,
+        "width": 1168,
+        "height": 558
+      }
+    },
+    {
+      "label": "base",
+      "mobile": true,
+      "canvasAfterBack": {
+        "x": 16,
+        "y": 214.84375,
+        "width": 379,
+        "height": 458.796875
+      }
+    },
+    {
+      "label": "head",
+      "mobile": false,
+      "canvasAfterBack": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "head",
+      "mobile": true,
+      "canvasAfterBack": {
+        "x": 0,
+        "y": 0,
+        "width": 411,
+        "height": 740
+      }
+    }
+  ]
+}
