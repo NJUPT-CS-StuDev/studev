@@ -1,0 +1,2 @@
+# Windows evidence is stored byte-for-byte.
+*.json -text
