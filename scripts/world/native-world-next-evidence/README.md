@@ -105,3 +105,7 @@ This does not add a Windows or Android device measurement.
 At the locked 80b28fa web baseline, [the unthrottled replay](unthrottled/)
 adds both software backends, initial-movement / nearby-readiness byte
 cutoffs, and an independent reconciliation to gzip HTTP bodies.
+
+For the later frozen west-stair lighting candidate, see the
+[cloud preflight and physical-device checklist](../native-world-next-stair/README.md).
+It locks different appearance inputs from this preview baseline.

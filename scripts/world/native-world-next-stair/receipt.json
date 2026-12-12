@@ -1,0 +1,480 @@
+[
+  {
+    "route": {
+      "backend": "webgl2",
+      "changedFraction": 0.004912361623616236,
+      "start": [
+        48.50061798095703,
+        -13.393133850097657,
+        193.4713897705078
+      ],
+      "finish": [
+        65.10078430175781,
+        -8.654937477111817,
+        193.4737548828125
+      ],
+      "fixedBoots": 8
+    },
+    "receipts": [
+      {
+        "mode": "ordinary",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": null,
+        "motion": null,
+        "firstSceneSubmissionMs": null,
+        "activeShadows": null,
+        "activeContactAo": null
+      },
+      {
+        "mode": "walk",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 2205.2,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 6549.6,
+          "inFlightCompletingByEnd": 0
+        },
+        "firstSceneSubmissionMs": 2205.1,
+        "activeShadows": true,
+        "activeContactAo": true
+      },
+      {
+        "mode": "west-profile-off-off",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1815.2,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1815.1,
+        "activeShadows": false,
+        "activeContactAo": false
+      },
+      {
+        "mode": "west-profile-off-on",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1868.6,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1868.3,
+        "activeShadows": false,
+        "activeContactAo": true
+      },
+      {
+        "mode": "west-profile-on-off",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 2066.7,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 2066.5,
+        "activeShadows": true,
+        "activeContactAo": false
+      },
+      {
+        "mode": "west-profile-on-on",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 2135.8,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 2135.7,
+        "activeShadows": true,
+        "activeContactAo": true
+      },
+      {
+        "mode": "P4-off-off",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1693,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1693,
+        "activeShadows": false,
+        "activeContactAo": false
+      },
+      {
+        "mode": "P4-off-on",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1706.6,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1706.5,
+        "activeShadows": false,
+        "activeContactAo": true
+      },
+      {
+        "mode": "P4-on-off",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1888.2,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1888,
+        "activeShadows": true,
+        "activeContactAo": false
+      },
+      {
+        "mode": "P4-on-on",
+        "backend": "webgl2",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 2028.1,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 2028,
+        "activeShadows": true,
+        "activeContactAo": true
+      }
+    ]
+  },
+  {
+    "route": {
+      "backend": "webgpu",
+      "changedFraction": 0,
+      "start": [
+        48.50022888183594,
+        -13.394787521362305,
+        193.4713897705078
+      ],
+      "finish": [
+        65.08735656738281,
+        -8.659903259277344,
+        193.4751739501953
+      ],
+      "fixedBoots": 8
+    },
+    "receipts": [
+      {
+        "mode": "ordinary",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": null,
+        "motion": null,
+        "firstSceneSubmissionMs": null,
+        "activeShadows": null,
+        "activeContactAo": null
+      },
+      {
+        "mode": "walk",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1630.3,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 5959.6,
+          "inFlightCompletingByEnd": 0
+        },
+        "firstSceneSubmissionMs": 1630.2,
+        "activeShadows": true,
+        "activeContactAo": true
+      },
+      {
+        "mode": "west-profile-off-off",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1792.6,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1792.6,
+        "activeShadows": false,
+        "activeContactAo": false
+      },
+      {
+        "mode": "west-profile-off-on",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1552.4,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1552.3,
+        "activeShadows": false,
+        "activeContactAo": true
+      },
+      {
+        "mode": "west-profile-on-off",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1589.7,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1589.7,
+        "activeShadows": true,
+        "activeContactAo": false
+      },
+      {
+        "mode": "west-profile-on-on",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1507.9,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1507.7,
+        "activeShadows": true,
+        "activeContactAo": true
+      },
+      {
+        "mode": "P4-off-off",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1605.8,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1605.7,
+        "activeShadows": false,
+        "activeContactAo": false
+      },
+      {
+        "mode": "P4-off-on",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1531.4,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1531.2,
+        "activeShadows": false,
+        "activeContactAo": true
+      },
+      {
+        "mode": "P4-on-off",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1667.9,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1667.8,
+        "activeShadows": true,
+        "activeContactAo": false
+      },
+      {
+        "mode": "P4-on-on",
+        "backend": "webgpu",
+        "buffer": [
+          480,
+          270
+        ],
+        "manifestSha": "d26465782547a9862c30a02d4bd8611c9631928a58fba2739ec07afa35bdf66d",
+        "near": {
+          "bodies": 106,
+          "encoded": 9432807,
+          "decoded": 32715869,
+          "gzip": 9432397,
+          "identity": 410,
+          "markMs": 1782.3,
+          "inFlightCompletingByEnd": 0
+        },
+        "motion": null,
+        "firstSceneSubmissionMs": 1782.3,
+        "activeShadows": true,
+        "activeContactAo": true
+      }
+    ]
+  }
+]
