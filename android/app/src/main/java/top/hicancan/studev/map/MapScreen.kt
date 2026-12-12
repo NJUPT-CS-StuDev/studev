@@ -54,7 +54,6 @@ import kotlin.math.*
 private const val RULER_START = 7 * 60
 private const val RULER_END = 22 * 60
 
-private class LabelInfo(val id: String, val text: String, val at: DoubleArray, val height: Double, val minZoom: Double, val priority: Int, val teach: Boolean, val place: Boolean)
 private data class ScenePackage(val repository: AcademicRepository, val files: TwinFiles)
 private class Placed(val key: String, val text: String, val count: Int?, val x: Int, val y: Int, val kind: String, val tap: (() -> Unit)?)
 
@@ -252,7 +251,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                 val rule = place.centre?.let { Labels.rule(place, campus.byId) } ?: continue
                 add(LabelInfo(place.id, name, place.centre.toDoubleArray(), 0.0, rule.minZoom, rule.priority, false, true))
             }
-        }.sortedBy { it.priority }
+        }.inPlacementOrder()
     }
     Box(Modifier.fillMaxSize().background(Ink.sunken)) {
         var canvas by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
