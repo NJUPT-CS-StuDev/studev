@@ -19,6 +19,7 @@ const excludedSitemapPaths = new Set([
   '/members',
   '/forms',
   '/world/runtime',
+  '/world/next',
   '/life/organizational-genesis',
   '/life/anti-formalism-council',
 ]);
