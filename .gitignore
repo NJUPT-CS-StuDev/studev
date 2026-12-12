@@ -69,6 +69,7 @@ GEMINI.md
 # Content-addressed browser game release staged by npm run world:stage.
 /public/world/release.json
 /public/world/assets/
+/public/world/next/assets/
 
 # World build helper bytecode
 /scripts/world/__pycache__/

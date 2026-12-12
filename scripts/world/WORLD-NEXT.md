@@ -217,3 +217,36 @@ in both frames, move only `WORLD_LIGHT_FILL` from 0.29 to 0.43. At the fixed
 door-shadow sample [140,127,156,140), Rec.709 median luma rises 33.1→47.1/255.
 That is direct evidence for W1 at this frozen eye, not P4, the newer photo
 diagnostic eyes, or a hardware-performance measurement.
+
+### Walk ↔ overview minimum
+
+`/world/next/` accepts the P14 static checkpoint manifest, context, selected
+GLB and Basis decoder under `public/world/next/assets/` for local runs. Copy
+those generated assets from a single checkpoint; do not copy its HTML or JS,
+do not commit the assets, and do not use the old world pack as a browser
+fallback. The page defaults to W1; `?camera=P4` uses the other spawn, and
+`backend=webgpu|webgl2` forces the requested backend. Local loopback or HTTPS
+is required by WebGPU and the asset digest check.
+
+The mode buttons set the view of one Three scene on one canvas. Overhead
+follows the player's horizontal location, with north at the top; walking
+and look controls are paused in that mode. Returning to walk preserves facing
+and uses the same Rapier body and collider. Switching never reloads assets.
+The checkpoint intentionally exposes the edges of the authored ground at
+overview scale. It is not a campus map: no streaming, labels, search, layers
+or native integration yet. GLB triangles are temporary static obstacle
+colliders; authored collision blocks and a complete ground extent are the
+next data handoff. This interaction sample does not replace the M0 lighting
+capture harness or certify image quality and device frame rate.
+
+With the checkpoint staged and the dev server running on port 4368:
+
+```sh
+CHROME_BIN=/path/to/chrome-headless-shell node scripts/world/camera-smoke.mjs
+```
+
+This smoke drives keyboard movement, coarse-pointer hold on a 411×740
+emulated screen, and walk/overview/walk on software WebGL2 and WebGPU. It
+checks the player remains fixed overhead, then returns to the same spot
+without re-requesting the manifest or meshes. Screenshots go to
+`WORLD_NEXT_EVIDENCE` (default `/tmp/world-next-camera-smoke`).
