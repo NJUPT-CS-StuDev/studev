@@ -1,0 +1,70 @@
+package top.hicancan.studev.app
+
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import top.hicancan.studev.BuildConfig
+import top.hicancan.studev.MainActivity
+
+/** Tests the real shell. A provider with no JSPI must still offer a working native exit. */
+class WorldImmersionTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun expectWindow(playing: Boolean) {
+        val orientation = if (playing) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        compose.waitUntil(10_000) {
+            compose.runOnUiThread {
+                val activity = compose.activity
+                val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                activity.requestedOrientation == orientation && insets != null &&
+                    insets.isVisible(WindowInsetsCompat.Type.statusBars()) == !playing &&
+                    insets.isVisible(WindowInsetsCompat.Type.navigationBars()) == !playing
+            }
+        }
+    }
+
+    @Test fun mapAndSystemBackRestoreTheShellAfterPlaying() {
+        compose.onNodeWithTag("tab-map").performClick()
+        expectWindow(true)
+        compose.onNodeWithTag("tab-timetable").assertDoesNotExist()
+        val map = compose.onNodeWithTag("world-game-to-map").assertIsDisplayed()
+        val viewport = compose.onNodeWithTag("world-game-viewport").assertIsDisplayed()
+        val mapBounds = map.getUnclippedBoundsInRoot()
+        val gameBounds = viewport.getUnclippedBoundsInRoot()
+        assertTrue("The map action must float in the top-start corner",
+            mapBounds.right - mapBounds.left <= 88.dp &&
+                mapBounds.top >= gameBounds.top && mapBounds.bottom < (gameBounds.top + gameBounds.bottom) / 2f &&
+                mapBounds.left >= gameBounds.left && mapBounds.right < (gameBounds.left + gameBounds.right) / 2f)
+        map.performClick()
+        expectWindow(false)
+        compose.onNodeWithTag("tab-map").assertIsSelected()
+        compose.onNodeWithText(WorldCopy.game).performClick()
+        expectWindow(true)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        expectWindow(false)
+        compose.onNodeWithTag("world-game-to-map").assertDoesNotExist()
+        compose.onNodeWithTag("tab-timetable").assertIsSelected()
+    }
+
+    @Test fun deepLinkChangingTabsReleasesTheGameWindow() {
+        compose.onNodeWithTag("tab-map").performClick()
+        expectWindow(true)
+        compose.runOnUiThread {
+            val activity = compose.activity
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SITE_ORIGIN}/search/"))
+                .setClass(activity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        expectWindow(false)
+        compose.onNodeWithTag("tab-search").assertIsSelected()
+        compose.onNodeWithTag("world-game-to-map").assertDoesNotExist()
+    }
+}

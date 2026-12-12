@@ -8,7 +8,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.webkit.*
-import androidx.activity.compose.BackHandler
 import androidx.core.view.doOnPreDraw
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -86,7 +85,6 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
     // A provider without origin isolation cannot run the game, even if the page is online.
     // Show the update action offline too; do not create a WebView just to observe a network error.
     val display = if (!canIsolate) WorldPage.Unavailable else page
-    var history by remember { mutableStateOf(false) }
     var foreground by remember { mutableStateOf(false) }
     val shown = foreground && active
     val latestShown by rememberUpdatedState(shown)
@@ -94,10 +92,9 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
         foreground = true
         onPauseOrDispose { foreground = false }
     }
-    BackHandler(enabled = active && page == WorldPage.Ready && history) { browser?.goBack() }
     // Keep a retained document measured at the same size while switching modes.
     // Its WebView is invisible and absent from accessibility when not selected.
-    Box(Modifier.fillMaxSize().then(if (active) Modifier.background(Ink.paper) else Modifier).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().then(if (active) Modifier.background(Ink.paper) else Modifier)) {
         LaunchedEffect(shown) { if (shown && discarded) discarded = false }
         if (canIsolate && (shown || browser != null) && !discarded && page != WorldPage.Failed && page != WorldPage.Unavailable) key(retry) {
             AndroidView(modifier = Modifier.fillMaxSize().then(
@@ -126,7 +123,6 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                             if (!trustedPage(url)) { view.stopLoading(); page = WorldPage.Failed; return }
                             page = WorldPage.Loading
                         }
-                        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) { history = view.canGoBack() }
                         override fun onReceivedError(view: WebView, req: WebResourceRequest, error: WebResourceError) {
                             if (req.isForMainFrame) { epoch++; page = WorldPage.Failed }
                         }
@@ -144,7 +140,7 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                             }
                         }
                         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                            if (browser === view) { crashed = view; history = false; page = WorldPage.Failed }
+                            if (browser === view) { crashed = view; page = WorldPage.Failed }
                             return true
                         }
                     }
@@ -182,7 +178,7 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                     if (stopped) view.onPause() else {
                         // WebView.onPause alone cannot suspend WASM workers. Release the document;
                         // re-entry reloads the same storage profile; never pause other WebViews.
-                        history = false; discarded = true; page = WorldPage.Loading
+                        discarded = true; page = WorldPage.Loading
                     }
                 }
             }
@@ -203,7 +199,7 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                     catch (_: SecurityException) { false }
                 }
             })
-            if (display != WorldPage.Loading) TextAction(WorldCopy.retry, { page = WorldPage.Loading; history = false; retry++ })
+            if (display != WorldPage.Loading) TextAction(WorldCopy.retry, { page = WorldPage.Loading; retry++ })
         }
     }
 }
