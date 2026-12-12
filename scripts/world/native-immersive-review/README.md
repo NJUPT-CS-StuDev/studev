@@ -94,3 +94,10 @@ the author's full local regression receipt is separate.
 change, and old launch/navigation/response-header behavior. Not a
 certificate for native hardware, later candidates, or a production
 deployment. Runtime owns the authorized fast-forward and live checks.
+
+[Completed control replay](controls.json): desktop, 411×740 touch, and
+411×740 touch with the synthetic stale-body-height rule all passed.
+Walking displaced the camera 0.260–0.347 m; turn captures changed visibly;
+return from overview differed by less than 0.20 mm. The two touch backing
+buffers were 616×1110. The stale-height case is a browser emulation,
+not a physical WebView or display-cutout test.
