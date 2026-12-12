@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "scope": "synthetic",
+  "window": {
+    "startNs": 0,
+    "endNs": 50000001,
+    "phase": "walk"
+  },
+  "capture": {
+    "startNs": 0,
+    "endNs": 66000000,
+    "clock": "trace_ns",
+    "loss": "none",
+    "coverage": "complete"
+  },
+  "content": {
+    "role": "world",
+    "displayId": "built-in",
+    "layerId": "11",
+    "ownerUpid": "42",
+    "generation": "1",
+    "worldChangeWitness": "synthetic-world-change",
+    "shellControlWitness": "synthetic-shell-only-control"
+  },
+  "displays": [
+    {
+      "id": "built-in",
+      "token": "d1",
+      "timeNs": 0,
+      "source": "sf-actual-display"
+    },
+    {
+      "id": "built-in",
+      "token": "d2",
+      "timeNs": 16666667,
+      "source": "sf-actual-display"
+    },
+    {
+      "id": "built-in",
+      "token": "d3",
+      "timeNs": 33333333,
+      "source": "sf-actual-display"
+    },
+    {
+      "id": "built-in",
+      "token": "d4",
+      "timeNs": 50000000,
+      "source": "sf-actual-display"
+    }
+  ],
+  "surface": [
+    {
+      "timeNs": 0,
+      "frameId": "a",
+      "state": "joined",
+      "source": "sf-layer-join",
+      "layerId": "11",
+      "ownerUpid": "42",
+      "generation": "1",
+      "displayId": "built-in",
+      "displayToken": "d1"
+    },
+    {
+      "timeNs": 10000000,
+      "frameId": "a",
+      "state": "joined",
+      "source": "sf-layer-join",
+      "layerId": "11",
+      "ownerUpid": "42",
+      "generation": "1",
+      "displayId": "built-in",
+      "displayToken": "d2"
+    },
+    {
+      "timeNs": 33333333,
+      "frameId": "b",
+      "state": "feedback",
+      "source": "chromium",
+      "layerId": "11",
+      "ownerUpid": "42",
+      "generation": "1"
+    },
+    {
+      "timeNs": 48000000,
+      "frameId": "c",
+      "state": "joined",
+      "source": "sf-layer-join",
+      "layerId": "11",
+      "ownerUpid": "42",
+      "generation": "1",
+      "displayId": "built-in",
+      "displayToken": "d4"
+    },
+    {
+      "timeNs": 48000000,
+      "frameId": "c",
+      "state": "joined",
+      "source": "sf-layer-join",
+      "layerId": "11",
+      "ownerUpid": "42",
+      "generation": "1",
+      "displayId": "built-in",
+      "displayToken": "d4"
+    }
+  ]
+}
