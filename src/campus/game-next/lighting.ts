@@ -59,6 +59,18 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = levels.exposure;
-  return { profile, irradiance: { fill: hemi.intensity, sun: sun.intensity }, exposure: levels.exposure, instant: options.moment.toISOString(), lightSource: sunPosition, cascadesM: [13, 46, 160],
+  let shadowProjection: number[] = [];
+  const syncShadowCamera = (camera: THREE.Camera) => {
+    // The node connects itself on the first render. Refitting afterward
+    // keeps both the perspective and orthographic frustums in the same rig.
+    if (!csm.camera) return;
+    const current = camera.projectionMatrix.elements;
+    if (csm.camera === camera && shadowProjection.length === current.length &&
+      shadowProjection.every((n,i) => n === current[i])) return;
+    csm.camera = camera;
+    shadowProjection = [...current];
+    csm.updateFrustums();
+  };
+  return { syncShadowCamera, profile, irradiance: { fill: hemi.intensity, sun: sun.intensity }, exposure: levels.exposure, instant: options.moment.toISOString(), lightSource: sunPosition, cascadesM: [13, 46, 160],
     shadowEdgePx: 1536, fogDensity: scene.fog.density, toneMapping: 'ACES Filmic' };
 }
