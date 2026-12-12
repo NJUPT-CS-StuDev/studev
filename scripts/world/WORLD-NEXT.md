@@ -165,3 +165,55 @@ With an actual occlusion bake bound (including bake=ao) the default is to
 leave runtime GTAO off. For a GTAO-only A/B use bake=off on both sides,
 toggle WORLD_LIGHT_AO, and check both the runtimeAo receipt and the final
 PNG hashes. For the Cycles A/B keep GTAO off explicitly on both sides.
+
+### W1: verify the bake reaches the final pixels
+
+This is a frozen-eye W1 diagnostic, not artwork approval. Use the P14 capture
+source at `aa73326de5a28c2ab458b54b401a08a2bb67fd22`. Build the checkpoint
+against the published 1.0.26 pack, replace its W1 GLB with the following
+deterministic bake, and update that asset's SHA-256 in `static/manifest.json`.
+Run the lighting harness adapter above once before capturing.
+
+```sh
+python world-three/tools/export.py --author world-three/authors/bookshop.py \
+  --spec "$OUT/truth/bookshop.json" --output "$OUT/static/bookshop.glb" \
+  --bake-size 256 --bake-samples 128 \
+  --bake-light world-three/tools/daylight-a4ccadf.json
+
+for backend in webgl2 webgpu; do
+  for mode in off ao on; do
+    WORLD_LIGHT_LOOK=daylight WORLD_LIGHT_AO=off \
+      python world-three/tools/capture.py "$OUT/static" --camera W1 \
+        --backend "$backend" --bake "$mode" --software \
+        --out "$OUT/evidence/W1-$backend-$mode.png"
+  done
+done
+```
+
+Verify that all six captures have identical pose, sun, exposure and assets,
+one W1 bake receiver, and `runtimeAo: false`. This W1 GLB reproduces the p9/p10
+handoff hash `543f3eb1ef163ecdf363b153bfe6a955aa8fdf09a316ed348fe56371bcc8e0ce`.
+The surrounding context was built from the published pack with the above
+capture source (`4144ff3e12cddf1c3c49365595b2f73f01474ee42810609745732fbe86a8c3fd`).
+The one 21,795-byte embedded KTX2 atlas hashes to
+`5bae0e02414e19aa7146c7affeace2b9f73f6aee277ab88709c0f767607ceccb`:
+linear transfer, `TEXCOORD_1` with the declared texture transform. Red is
+glTF occlusion; GBA is square-root encoded **indirect diffuse**, not direct
+sun, transparency, or a Three `lightMap`. The P14 node adapter explicitly
+adds its squared channels after AO; a GLB load alone does not verify bounce.
+
+Both WebGL2 and WebGPU (Chromium 151 software) change the same narrow
+soffit band. All >2/255 RGB differences across `off` / `ao` / `on` stay in
+full-frame rows 107–116. For pixels whose maximum channel difference exceeds
+2/255, median Rec.709 luma decreases by 34/255 with AO alone; adding bounce
+back raises it by 40/255 on both backends (measured on each step's changed
+pixels). Full on vs. off is visually slight. The diagonal sun shadow and
+dark storefronts do not materially change: this atlas binds, but it does
+not illuminate the doors. Do not use more exposure as a fix for any missing
+receiver coverage.
+
+Separately, with WebGL2, `WORLD_LIGHT_LOOK=balanced`, bake on and GTAO off
+in both frames, move only `WORLD_LIGHT_FILL` from 0.29 to 0.43. At the fixed
+door-shadow sample [140,127,156,140), Rec.709 median luma rises 33.1→47.1/255.
+That is direct evidence for W1 at this frozen eye, not P4, the newer photo
+diagnostic eyes, or a hardware-performance measurement.
