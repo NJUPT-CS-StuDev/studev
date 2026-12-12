@@ -358,3 +358,40 @@ sides, then adds the contact pass as a third witness. This is visual and
 mechanical evidence on software WebGL2 and WebGPU, not phone FPS signoff.
 Test Default's mid-range handset at the same two views and during movement
 before changing the release receipt.
+
+#### Frozen west stairs follow-up (local QA only)
+
+Re-export the library from `njupt-map@3a8e6d2` with the west-rails
+recipe and the original v1.0.26 pack. Require the authored spec SHA
+`54b44f2bca9139d48d3aab7330ac1407c0f1b78ae3a56819868eed5ff4e72a4e`
+and the GLB SHA
+`b1ac45744ca0e2bdb0f991a4fdd57908d512886ddfe309c8e524e4370cd01f72`.
+Put that exact GLB in the previous pilot checkpoint's library slot, update
+its manifest hash, and run `stage-next-ground.py --lighting-details` with the
+same map checkout and pack. The expanded runtime ground is a derived asset;
+it is not the smaller context JSON in the appearance viewer. Neither the
+published asset receipt nor the existing preview is changed.
+
+Add the private `ec94049` profile receipt to the **local** staged manifest
+under `west-profile`: EUS position is the eye, target is eye plus forward,
+and vertical FOV in degrees is `2 atan(imageHeight / (2 * fy))`. This side
+profile has centered intrinsics. Keep the older runtime P4 position and lens
+fixed for its A/B; it is not the appearance viewer's separate off-axis image.
+Add `walk-stair` at local EUS `[48.5,-13.5,193.471397]` looking one metre east
+(at 60° vertical FOV); this is an input-replay point, not a photo pose.
+Ensure the library model is a required initial model for both new fixture
+names. Don't ship either camera in the scene release.
+
+```sh
+WORLD_NEXT_LIGHTING_VIEWS=west-profile,P4 node scripts/world/lighting-runtime-smoke.mjs
+node scripts/world/stair-walk-smoke.mjs
+```
+
+The second script uses the ordinary walking controller, not the fixed
+lighting camera or a separate character simulator. It holds W, saves the
+observed eye trace and captures at the toe, middle, and endpoint. It requires
+east >= 65.08 m (past the 36th tread onto the platform) and a climb >4.60 m
+from the pre-toe approach. The expected climb from the *first tread* is
+different; don't use all 36 risers times rise as the climb from the higher
+pre-toe spawn. Evidence must distinguish a moving test cut short by software
+rendering from a sustained stall. Neither indicates true handset FPS.
