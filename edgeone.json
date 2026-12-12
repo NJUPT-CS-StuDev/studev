@@ -11,7 +11,63 @@
       ]
     },
     {
-      "source": "/world/*",
+      "source": "/world",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
+        { "key": "Document-Isolation-Policy", "value": "isolate-and-require-corp" }
+      ]
+    },
+    {
+      "source": "/world/",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
+        { "key": "Document-Isolation-Policy", "value": "isolate-and-require-corp" }
+      ]
+    },
+    {
+      "source": "/world/index.html",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
+        { "key": "Document-Isolation-Policy", "value": "isolate-and-require-corp" }
+      ]
+    },
+    {
+      "source": "/world/runtime",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
+        { "key": "Document-Isolation-Policy", "value": "isolate-and-require-corp" }
+      ]
+    },
+    {
+      "source": "/world/runtime/",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
+        { "key": "Document-Isolation-Policy", "value": "isolate-and-require-corp" }
+      ]
+    },
+    {
+      "source": "/world/runtime/index.html",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
+        { "key": "Document-Isolation-Policy", "value": "isolate-and-require-corp" }
+      ]
+    },
+    {
+      "source": "/world/assets/*",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
+        { "key": "Document-Isolation-Policy", "value": "isolate-and-require-corp" }
+      ]
+    },
+    {
+      "source": "/world/release.json",
       "headers": [
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
         { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },

@@ -1,0 +1,17 @@
+---
+import strings from '../../../design/strings.json';
+import SiteLayout from '../../site/SiteLayout.astro';
+
+const copy = strings.worldNext;
+---
+<SiteLayout title={copy.title} active="world" noindex noPwa>
+  <section class="world-next">
+    <h1>{copy.title}</h1>
+    <p>{copy.pending}</p>
+    <a href="/world/">{copy.back}</a>
+  </section>
+</SiteLayout>
+
+<style>
+  .world-next { max-inline-size: 50rem; margin-inline: auto; padding: var(--space-4, 1rem); }
+</style>

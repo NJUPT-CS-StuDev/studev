@@ -221,7 +221,7 @@ test('robots and HTML advertise the formal sitemap', async () => {
 });
 
 test('error, private platform pages and the game frame stay outside search indexes', async () => {
-  const privatePages = new Set(['404.html', ...['login', 'signed-in', 'account', 'members', 'forms', 'moved', 'world/runtime'].map((path) => `${path}/index.html`)].map((path) => join(output, path)));
+  const privatePages = new Set(['404.html', ...['login', 'signed-in', 'account', 'members', 'forms', 'moved', 'world/runtime', 'world/next'].map((path) => `${path}/index.html`)].map((path) => join(output, path)));
   for (const file of await pages(output)) {
     let robots;
     walk(parse(await readFile(file, 'utf8')), (node) => {
@@ -267,10 +267,17 @@ test('stable sitemap files revalidate without changing other asset headers', asy
   const worldPointer = cacheRules.find(rule => rule.source === '/world/release.json');
   assert.equal(worldPointer?.headers.find(header => header.key.toLowerCase() === 'cache-control')?.value, 'no-cache');
   assert.ok(cacheRules.every((rule) => ['/sitemap-*.xml', '/_astro/*', '/sw.js', '/app-release.json', '/world/assets/*', '/world/release.json'].includes(rule.source)), 'cache overrides stay on known stable metadata and versioned asset paths');
-  const isolation = config.headers.flatMap(rule => rule.headers.filter(header => /^cross-origin-(opener|embedder)-policy$/i.test(header.key))
-    .map(header => [rule.source, header.key, header.value]));
-  assert.deepEqual(isolation, [
-    ['/world/*', 'Cross-Origin-Opener-Policy', 'same-origin'],
-    ['/world/*', 'Cross-Origin-Embedder-Policy', 'require-corp'],
-  ]);
+  const isolated = [
+    '/world', '/world/', '/world/index.html', '/world/runtime', '/world/runtime/',
+    '/world/runtime/index.html', '/world/assets/*', '/world/release.json',
+  ];
+  for (const [key, value] of [
+    ['Cross-Origin-Opener-Policy', 'same-origin'],
+    ['Cross-Origin-Embedder-Policy', 'require-corp'],
+    ['Document-Isolation-Policy', 'isolate-and-require-corp'],
+  ]) {
+    const rules = config.headers.filter(rule => rule.headers.some(header =>
+      header.key.toLowerCase() === key.toLowerCase() && header.value === value));
+    assert.deepEqual(rules.map(rule => rule.source), isolated);
+  }
 });

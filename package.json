@@ -32,6 +32,7 @@
     "@astrojs/markdown-remark": "^7.3.5",
     "@astrojs/react": "^7.1.2",
     "@astrojs/sitemap": "^3.7.4",
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@edgeone/pages-blob": "^0.0.17",
     "@local-runtime-mcp/browser-extension": "https://github.com/hicancan/local-runtime-mcp/releases/download/v14.2.0/local-runtime-mcp-web-sdk-14.2.0.tgz",
     "@noble/hashes": "^2.4.0",
@@ -41,6 +42,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "three": "0.187.0",
     "twinview": "https://github.com/hicancan/twinview/releases/download/v0.2.3/twinview-0.2.3.tgz",
     "wasm-search": "https://github.com/hicancan/wasm-search/releases/download/v6.5.0/wasm-search-6.5.0.tgz",
     "wayfind": "https://github.com/hicancan/wayfind/releases/download/v0.4.1/wayfind-0.4.1.tgz"
@@ -56,6 +58,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "0.187.0",
     "esbuild": "^0.28.2",
     "parse5": "^8.0.1",
     "playwright-core": "1.57.0",
