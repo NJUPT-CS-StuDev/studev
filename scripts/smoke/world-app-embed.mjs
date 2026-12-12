@@ -38,6 +38,7 @@ try {
       const measure = () => page.evaluate(selectors => ({
         height: document.documentElement.clientHeight,
         embed: document.documentElement.hasAttribute('data-world-app-embed'),
+        fill: document.documentElement.hasAttribute('data-world-fill'),
         webNav: [...document.querySelectorAll('nav[aria-label="主导航"]')].filter(n => n.getClientRects().length).length,
         modeVisible: document.querySelector('.world-modes').getClientRects().length > 0,
         boxes: selectors.map(s => {
@@ -45,8 +46,10 @@ try {
           return { top, left, width, height };
         }),
       }), selectors);
-      assert.equal(await page.locator('.site-header').evaluate(el => getComputedStyle(el).display !== 'none'), !embedded, name);
-      assert.equal(await page.locator('.phone-tabs').isVisible(), !embedded, name);
+      // On touch-first pages, both the app and ordinary web layout fill the
+      // viewport. Only the app removes the game/map control.
+      assert.equal(await page.locator('.site-header').isVisible(), false, name);
+      assert.equal(await page.locator('.phone-tabs').isVisible(), false, name);
       assert.equal(await page.locator('.world-credit-disclosure summary').isVisible(), true, name);
       await page.locator('.world-credit-disclosure summary').click();
       assert.equal(await page.locator('.world-credits a:visible').count(), 5, name);
@@ -57,10 +60,10 @@ try {
         const actual = await measure();
         assert.equal(actual.height, height, name);
         assert.equal(actual.embed, embedded, name);
-        assert.equal(actual.webNav, embedded ? 0 : 1, name);
+        assert.equal(actual.fill, true, name);
+        assert.equal(actual.webNav, 0, name);
         assert.equal(actual.modeVisible, !embedded, name);
-        if (embedded) assert.deepEqual(actual.boxes, selectors.map(() => ({ top: 0, left: 0, width: 411, height })), name);
-        else assert.ok(actual.boxes.at(-1).height > 0 && actual.boxes.at(-1).height < height, name);
+        assert.deepEqual(actual.boxes, selectors.map(() => ({ top: 0, left: 0, width: 411, height })), name);
         console.log(name, JSON.stringify(actual));
       }
       if (name === 'other-value') continue;
@@ -78,6 +81,15 @@ try {
       }
     } finally { await context.close(); }
   }
+  const desktop = await browser.newContext({ viewport: { width: 1100, height: 740 }, hasTouch: false });
+  try {
+    const page = await desktop.newPage();
+    await page.goto(server.origin + '/world/', { waitUntil: 'domcontentloaded' });
+    assert.equal(await page.locator('html').getAttribute('data-world-fill'), null);
+    assert.equal(await page.locator('.site-header').isVisible(), true);
+    assert.equal(await page.locator('.world-modes').isVisible(), true);
+  } finally { await desktop.close(); }
+
   const context = await browser.newContext({ viewport: { width: 411, height: 740 }, isMobile: true, hasTouch: true });
   try {
     const page = await context.newPage();
