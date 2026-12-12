@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -146,24 +145,14 @@ import top.hicancan.studev.world.Moment
             if (mapOpened) Box(if (route.tab == "world") Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
                 campus?.let { loaded -> key(loaded.repository.release.map_base) { MapScreen(route, state, settings, loaded, now, runtime, onPick = { route.tab = "map" }, onHinted = { model.settings.update { it.copy(ballHinted = true) } }) } }
             }
-            // Give the exit its own space rather than drawing over the game's HUD.
-            // Keep that space even with a retained, hidden document so hiding the
-            // action alone doesn't resize the WebView.
-            if (gameOpened || playing) Column(Modifier.fillMaxSize()) {
-                Box(
-                    Modifier.fillMaxWidth().windowInsetsPadding(
-                        WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .then(if (playing) Modifier.background(Ink.paper) else Modifier)
-                        .padding(horizontal = 8.dp).height(48.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (playing) Chip(WorldCopy.map, { route.tab = "map" },
-                        Modifier.heightIn(min = 48.dp).testTag("world-game-to-map"))
-                }
-                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("world-game-viewport")) {
-                    WorldGame(active = playing)
-                }
+            // Keep the retained WebView full size. The embedded page reserves
+            // its top-left corner for this native action.
+            if (gameOpened || playing) Box(Modifier.fillMaxSize().testTag("world-game-viewport")) {
+                WorldGame(active = playing)
             }
+            if (playing) Chip(WorldCopy.map, { route.tab = "map" },
+                Modifier.align(Alignment.TopStart).displayCutoutPadding().padding(start = 8.dp, top = 6.dp)
+                    .widthIn(max = 88.dp).heightIn(min = 48.dp).testTag("world-game-to-map"))
             when (route.tab) {
                 "timetable" -> views.SaveableStateProvider("timetable") {
                     Surface(Modifier.fillMaxSize(), color = Ink.paper) { TimetableScreen(route, model, state, settings, now, walk) { event, line -> open = event to line } }
