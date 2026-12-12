@@ -27,6 +27,7 @@ public sealed partial class WorldGameScreen : Screen
     private readonly RadioButton gameChoice = new() { Content = WorldCopy.Get("game"), GroupName = "world-mode" };
     private readonly RadioButton mapChoice = new() { Content = WorldCopy.Get("map"), GroupName = "world-mode" };
     private readonly WorldGame game = new();
+    private readonly Tap fullscreen;
     private Map.MapScreen? map;
     private bool mapSelected, active;
 
@@ -34,7 +35,10 @@ public sealed partial class WorldGameScreen : Screen
     {
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition());
-        var modes = Kit.Line(12, gameChoice, mapChoice);
+        fullscreen = Kit.Action(WorldCopy.Get("enterFullscreen"), ToggleFullscreen);
+        AutomationProperties.SetAutomationId(fullscreen, "world-fullscreen");
+        var modes = Kit.Line(12, gameChoice, mapChoice, fullscreen);
+        UpdateFullscreenButton();
         modes.Margin = new Thickness(16, 4, 16, 4);
         Children.Add(modes);
         Grid.SetRow(contents, 1); Children.Add(contents);
@@ -45,12 +49,38 @@ public sealed partial class WorldGameScreen : Screen
         mapChoice.Checked += (_, _) => Select(true);
         contents.Children.Add(game);
         Loaded += (_, _) => game.Show(active && !mapSelected);
-        Unloaded += (_, _) => game.Show(false);
+        Unloaded += (_, _) => { ExitFullscreen(); game.Show(false); };
+    }
+
+    internal bool CanToggleFullscreen => active && !mapSelected && IsLoaded && App.Window?.SheetOpen == false;
+
+    internal void ToggleFullscreen()
+    {
+        if (!CanToggleFullscreen || App.Window is not { } shell) return;
+        shell.SetWorldFullscreen(!shell.WorldFullscreen);
+        UpdateFullscreenButton();
+    }
+
+    private void ExitFullscreen()
+    {
+        App.Window?.SetWorldFullscreen(false);
+        UpdateFullscreenButton();
+    }
+
+    private void UpdateFullscreenButton()
+    {
+        string label = WorldCopy.Get(App.Window?.WorldFullscreen == true ? "exitFullscreen" : "enterFullscreen");
+        ((TextBlock)fullscreen.Content).Text = label;
+        AutomationProperties.SetName(fullscreen, label);
+        AutomationProperties.SetAcceleratorKey(fullscreen, "F11");
+        ToolTipService.SetToolTip(fullscreen, $"{label} (F11)");
     }
 
     private void Select(bool nativeMap, object? argument = null)
     {
+        if (nativeMap) ExitFullscreen();
         mapSelected = nativeMap;
+        fullscreen.Visibility = nativeMap ? Visibility.Collapsed : Visibility.Visible;
         gameChoice.IsChecked = !nativeMap; mapChoice.IsChecked = nativeMap;
         game.Visibility = nativeMap ? Visibility.Collapsed : Visibility.Visible;
         game.Show(!nativeMap && active && IsLoaded);
@@ -66,7 +96,7 @@ public sealed partial class WorldGameScreen : Screen
 
     internal void Leave()
     {
-        active = false; game.Show(false);
+        active = false; ExitFullscreen(); game.Show(false);
         if (map != null) contents.Children.Remove(map);
     }
 

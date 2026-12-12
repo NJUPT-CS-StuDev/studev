@@ -4,6 +4,8 @@
     "pageTitle": "世界 — StuDev",
     "description": "在方块世界里探索南邮仙林，或打开三维校园地图。",
     "modeLabel": "世界模式",
+    "enterFullscreen": "全屏",
+    "exitFullscreen": "退出全屏",
     "game": "游戏",
     "map": "地图",
     "goInGame": "在游戏中前往",
