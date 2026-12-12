@@ -6,7 +6,7 @@ import { solarEus } from './sun';
 export type DaylightProfile = 'daylight' | 'contrast' | 'balanced';
 type DaylightLevels = { fill: number; sun: number; exposure: number };
 type DaylightOptions = { moment: Date; latitude: number; longitude: number; profile?: DaylightProfile;
-  levels?: Partial<DaylightLevels> };
+  levels?: Partial<DaylightLevels>; shadows?: boolean };
 
 const profiles = {
   daylight: { fill: 0.60, sun: 2.95, exposure: 1.12 },
@@ -39,7 +39,7 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
   const hemi = new THREE.HemisphereLight('#d7e7fc', '#b3a48d', levels.fill * (0.35 + 0.65 * daylight));
   const sun = new THREE.DirectionalLight('#ffebce', levels.sun * daylight);
   sun.position.copy(toSun).multiplyScalar(250);
-  sun.castShadow = daylight > 0;
+  sun.castShadow = daylight > 0 && options.shadows !== false;
   sun.shadow.mapSize.setScalar(1536);
   sun.shadow.normalBias = 0.036;
   sun.shadow.bias = -0.00017;
@@ -55,7 +55,7 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
   csm.fade = true;
   sun.shadow.shadowNode = csm;
   scene.add(hemi, sun, sun.target);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = options.shadows !== false;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = levels.exposure;

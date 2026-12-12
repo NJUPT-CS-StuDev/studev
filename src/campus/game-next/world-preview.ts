@@ -2,6 +2,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createPreviewRuntime } from './runtime';
+import { stageLightActors, type AuthoredLightActors } from './light-actors';
+import { bindBakedIndirect } from './baked-light';
+import { createContactPass } from './post';
 import { configureDaylight } from './lighting';
 import { overviewFrame, stepDirection, viewPose, type Point, type ViewMode } from './cameras';
 import { chunkStream, type Block, type Bounds } from './chunk-stream';
@@ -10,11 +13,12 @@ type Asset = { file: string; sha256: string };
 type Manifest = {
   cameras: Record<string, { position: Point; target: Point; vfov: number }>;
   context: Asset;
+  lightingActors?: Asset;
   terrain: { bounds: Bounds; minimumUp: number };
   chunks: Block[];
   models: (Asset & { cameras?: string[]; position?: Point; bounds: Bounds })[];
 };
-type Context = { schema: string; positions_enu: number[]; groups: { id: string; color: string; roughness?: number; support: boolean; indices: number[] }[] };
+type Context = { schema: string; positions_enu: number[]; groups: { id: string; color: string; roughness?: number; support: boolean; ground_triangles?: number; shadow_triangles?: number[]; indices: number[] }[] };
 const base = new URL('/world/next/assets/', location.origin);
 const backend = new URLSearchParams(location.search).get('backend');
 const pressed = new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright']);
@@ -43,7 +47,11 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   ]);
   const active = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
   if (backend === 'webgpu' && active !== backend) { renderer.dispose(); throw new Error('WebGPU unavailable'); }
-  const requested = new URLSearchParams(location.search).get('camera');
+  const params = new URLSearchParams(location.search);
+  const requested = params.get('camera');
+  const lightCheck = import.meta.env.DEV && params.has('shadow-check');
+  // The orthographic map bypasses the screen-space perspective contact pass.
+  const contactOn = !lightCheck || params.get('ao-check') !== 'off';
   const id = requested && Object.hasOwn(manifest.cameras, requested) ? requested : 'W1';
   const spawn = manifest.cameras[id];
   if (!spawn) throw new Error('Missing preview spawn');
@@ -55,7 +63,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const camera = new THREE.PerspectiveCamera(spawn.vfov, 1, 0.1, 235);
   const overview = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250);
   const light = configureDaylight(scene, renderer, { moment: new Date('2026-09-15T15:15:00+08:00'),
-    latitude: 32.1136, longitude: 118.9283, profile: 'balanced' });
+    latitude: 32.1136, longitude: 118.9283, profile: 'balanced', shadows: !lightCheck || params.get('shadow-check') !== 'off' });
+  const contact = contactOn ? createContactPass(renderer, scene, camera, { respectBakedAo:true }) : undefined;
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   const ktx = new KTX2Loader().setTranscoderPath(new URL('basis/', base).href).setWorkerLimit(2).detectSupport(renderer);
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
@@ -65,7 +74,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     return model;
   };
   const loadContext = async (ref: Asset) => JSON.parse(new TextDecoder().decode(await asset(ref))) as Context;
-  function attachContext(context: Context, isGround: boolean) {
+  let bakedReceivers = 0;
+  function attachContext(context: Context, isGround: boolean, paint?: Awaited<ReturnType<typeof stageLightActors>>['risers']) {
     if (context.schema !== 'world-three-context/v1' || context.positions_enu.length % 3 !== 0) {
       throw new Error('Invalid preview context');
     }
@@ -86,17 +96,42 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       if (group.indices.length % 3 || group.indices.some(i => !Number.isInteger(i) || i < 0 || i >= positions.count)) {
         throw new Error('Invalid preview indices');
       }
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', positions);
-      geometry.setIndex(group.indices);
-      geometry.computeVertexNormals();
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-        color:group.color, roughness:group.roughness ?? .87, flatShading:true,
-      }));
-      mesh.receiveShadow = true;
-      mesh.castShadow = !isGround;
-      groupRoot.add(mesh);
-      if (isGround && group.support) for (const index of group.indices) walkGround.push(index);
+      const marked = new Set(group.shadow_triangles ?? []);
+      const painted = paint?.group === group.id ? paint : undefined;
+      const mural = new Set(painted?.tris ?? []);
+      const lists = new Map<string, number[]>();
+      for (let i = 0; i < group.indices.length; i += 3) {
+        const tri = i / 3;
+        const key = (marked.has(tri) || !isGround ? 'cast' : 'receive') + (mural.has(tri) ? '-paint' : '');
+        const list = lists.get(key) ?? [];
+        list.push(...group.indices.slice(i, i + 3));
+        lists.set(key, list);
+      }
+      for (const [role, indices] of lists) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', positions);
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        const material = new THREE.MeshStandardMaterial({
+          color:group.color, roughness:group.roughness ?? .87, flatShading:true,
+        });
+        if (role.endsWith('-paint') && painted) {
+          const uv = new THREE.BufferAttribute(new Float32Array(positions.count * 2), 2);
+          painted.rows.forEach((row,i) => row.forEach((v,c) =>
+            uv.setXY(v,c%2,(i+(c>>1))/painted.rows.length)));
+          geometry.setAttribute('uv',uv);
+          material.color.set(0xffffff);
+          material.map = painted.texture;
+        }
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.receiveShadow = true;
+        mesh.castShadow = role.startsWith('cast');
+        groupRoot.add(mesh);
+      }
+      // Only the author's upward support prefix participates in floor contact.
+      const supportEnd = (group.ground_triangles ?? group.indices.length / 3) * 3;
+      if (supportEnd > group.indices.length || supportEnd < 0) throw new Error('Invalid support prefix');
+      if (isGround && group.support) for (let i=0; i<supportEnd; i++) walkGround.push(group.indices[i]!);
     }
     if (isGround) {
       // One welded build product, with unsupported groups (water) excluded.
@@ -111,7 +146,9 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     model.updateMatrixWorld(true);
     model.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
-      node.castShadow = !Array.isArray(node.material) && !node.material.transparent;
+      bakedReceivers += bindBakedIndirect(renderer, node);
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      node.castShadow = materials.some(material => !material.transparent || material.alphaTest > 0);
       node.receiveShadow = true;
       // Prototype only: production still needs the separately authored collision blocks.
       const attributes = node.geometry.getAttribute('position');
@@ -126,8 +163,13 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     });
   };
   const spawnModels = manifest.models.filter(ref => ref.cameras?.includes(id));
-  const [ground, gltfs] = await Promise.all([loadContext(manifest.context), Promise.all(spawnModels.map(loadModel))]);
-  attachContext(ground, true);
+  const [ground, gltfs, actors] = await Promise.all([
+    loadContext(manifest.context), Promise.all(spawnModels.map(loadModel)),
+    manifest.lightingActors ? asset(manifest.lightingActors).then(bytes =>
+      stageLightActors(JSON.parse(new TextDecoder().decode(bytes)) as AuthoredLightActors)) : stageLightActors(),
+  ]);
+  scene.add(actors.root);
+  attachContext(ground, true, actors.risers);
   for (const model of gltfs) attachModel(model);
 
   // Base ground covers both views. Appearance blocks are fetched by distance
@@ -270,14 +312,20 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       light.syncShadowCamera(overview);
       renderer.render(scene, overview);
     } else {
-      const pose = viewPose(eye, yaw, pitch, 'walk');
+      const pose = lightCheck ? { ...spawn, up:[0,1,0] as const } : viewPose(eye, yaw, pitch, 'walk');
       camera.position.fromArray(pose.position);
       camera.up.fromArray(pose.up);
       camera.lookAt(...pose.target);
       light.syncShadowCamera(camera);
-      renderer.render(scene, camera);
+      if (contact) contact.render();
+      else renderer.render(scene, camera);
     }
     status.hidden = true;
+    if (lightCheck) {
+      root.dataset.lightCheck = JSON.stringify({ treeInstances:actors.root.userData.instances ?? 0,
+        bakedReceivers, contactAo:Boolean(contact), shadows:params.get('shadow-check') !== 'off',
+        drawCalls:renderer.info.render.drawCalls, triangles:renderer.info.render.triangles });
+    }
     root.dataset.backend = active;
     root.dataset.eye = eye.join(',');
   });

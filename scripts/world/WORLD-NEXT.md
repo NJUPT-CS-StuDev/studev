@@ -318,3 +318,43 @@ is navigation to the first observed 5 cm of successful keyboard movement;
 first-view bytes count completed same-origin uncompressed HTTP response
 bodies by that cutoff. This is a local software-rendered baseline, not CDN
 transfer measurement or physical-device signoff.
+
+### Runtime exterior lighting check
+
+Keep the reviewed `80b28fa` preview asset pin unchanged. The separate lighting
+branch needs the appearance source carrying the real stairs and trees
+(`njupt-map world-three-pilot@c0a31c9` for this check). Build its checkpoint
+using the pinned appearance tools, and stage the same ground with
+`stage-next-ground.py --lighting-details` and `CHROME_BIN` set. The stage
+adapter emits the authored stone/paint attachment and tree instances. It
+rasterizes P14's original mural, shares one alpha atlas and serializes typed
+geometry; it does not execute external scene JavaScript in the player.
+
+The boot scene keeps the single sun and three cascades. Raised authored surface
+triangles and alpha-tested foliage contribute shadow casters; coplanar ground
+receives their shadow without casting on itself. The underlying ground collision
+still uses the author's support prefix, not the artwork. Material extras
+`campusBounce: gba-sqrt-v1` bind the linear UV1 indirect atlas; its conventional
+red AO remains intact. The half-resolution contact pass reads normals plus a
+per-material mask, leaving already-occluded pixels out of dynamic AO. The
+north-up map bypasses the perspective contact pass. No building-specific sun,
+exposure or color overrides are used.
+
+For the two-view check, re-export the current library GLB with
+`--bake-size 512 --bake-samples 32 --bake-light world-three/tools/daylight-a4ccadf.json`,
+and update its manifest bytes and SHA. For a **local diagnostic only**, add the
+frozen west camera from the private P14 west-facade receipt as `west-stair` in
+the staged manifest and add that camera to the library model; do not edit or
+ship the original private camera record. Leave the original logical P4 pose
+from the checkpoint manifest unchanged. Run:
+
+```sh
+CHROME_BIN=/path/to/chrome-headless-shell node scripts/world/lighting-runtime-smoke.mjs
+```
+
+The comparison locks material content, camera, heading, exposure and sun
+direction. It compares direct shadows off/on while contact AO is off on both
+sides, then adds the contact pass as a third witness. This is visual and
+mechanical evidence on software WebGL2 and WebGPU, not phone FPS signoff.
+Test Default's mid-range handset at the same two views and during movement
+before changing the release receipt.
