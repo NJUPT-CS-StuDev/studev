@@ -318,3 +318,28 @@ is navigation to the first observed 5 cm of successful keyboard movement;
 first-view bytes count completed same-origin uncompressed HTTP response
 bodies by that cutoff. This is a local software-rendered baseline, not CDN
 transfer measurement or physical-device signoff.
+
+### Full viewport candidate
+
+The immersive diff starts at StuDev `80b28fa` (the existing production
+preview), not the unmerged lighting branch. It changes the page box and
+floating controls only; the scene release, camera math, renderer, collision,
+controls, and asset URLs stay the same. `/world/` keeps its existing
+head rules and embedded layout.
+
+Build the base and candidate separately with the same release receipt. Run
+the candidate against both built directories:
+
+```sh
+WORLD_NEXT_BASE_DIST=/path/to/base-dist CHROME_BIN=/path/to/chrome-headless-shell \
+  node scripts/smoke/world-next-immersive.mjs
+```
+
+W1 and P4 replay with an identical 480×270 canvas and no floating UI in
+the capture. These are fixed regression views, not new blind holdouts.
+Check the actual full viewport separately: desktop mouse and keyboard,
+411×740 touch walking and turning, both cameras, help and credits, and
+a 411×740 touch run with the old site's erroneous 50px body-height rule
+simulated. The WebView-size case is a browser simulation, not native testing.
+Compare full-viewport device cadence at the actual backing-buffer size;
+the framed lighting device run is not a substitute.
