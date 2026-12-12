@@ -9,3 +9,22 @@
 .world-game-notice { position: absolute; bottom: .75rem; inset-inline: .75rem; margin: 0; text-align: center; pointer-events: none; color: var(--ink); background: var(--surface-raised); border-radius: var(--radius-control); }
 
 .world-game-help { max-width: min(32rem, 88%); text-align: center; color: var(--muted); }
+
+.world-rotate-hint {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: max(10rem, calc(env(safe-area-inset-top, 0px) + 8rem));
+  inset-inline: 0;
+  margin: 0 auto;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 1.5rem);
+  padding: .375rem .625rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: .8125rem var(--font-sans);
+  pointer-events: none;
+}
+@media (orientation: landscape), (max-height: 420px) {
+  .world-rotate-hint { display: none; }
+}
