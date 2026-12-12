@@ -435,7 +435,8 @@ public sealed partial class MapScreen : Screen
         bool Visible(int index) => depth is not { } known || known.Generation != labelGeneration
             || index >= known.Visible.Length || known.Visible[index];
         var taken = new List<LabelBox>();
-        bool PlaceLabel(FrameworkElement el, ScreenPoint p, bool teachingPin = false)
+        var ownership = new LabelOwnership(surface.RenderedBuildingAt);
+        bool PlaceLabel(FrameworkElement el, ScreenPoint p, bool teachingPin = false, string? teachingBuilding = null)
         {
             if (p.X < -40 || p.X > width + 40 || p.Y < 0 || p.Y > height)
             { el.Visibility = Visibility.Collapsed; return false; }
@@ -443,7 +444,8 @@ public sealed partial class MapScreen : Screen
             // Even a visible element's DesiredSize can be stale after its contents change.
             el.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             var (w, h) = (el.DesiredSize.Width, el.DesiredSize.Height);
-            if (LabelPlacement.Find(p.X, p.Y, w, h, width, height, taken, teachingPin) is not { } slot)
+            if (LabelPlacement.Find(p.X, p.Y, w, h, width, height, taken, teachingPin,
+                    teachingBuilding is null ? null : (card, moved) => ownership.Accepts(teachingBuilding, card, moved)) is not { } slot)
             { el.Visibility = Visibility.Collapsed; return false; }
             taken.Add(slot.Box);
             Canvas.SetLeft(el, slot.Left); Canvas.SetTop(el, slot.Top);
@@ -470,7 +472,7 @@ public sealed partial class MapScreen : Screen
             if (zoom < rule.MinZoom || (open && (id == openBuilding || place))
                 || !LabelPlacement.KeepsAnchor(pin, Visible(index)) || point is not { } projected)
             { el.Visibility = Visibility.Collapsed; continue; }
-            PlaceLabel(el, projected, pin);
+            PlaceLabel(el, projected, pin, !place && rule.Priority == 0 ? id : null);
         }
         foreach (var i in Enumerable.Range(0, contextLabels.Count).OrderBy(i => contextLabels[i].Label.Tier))
         {

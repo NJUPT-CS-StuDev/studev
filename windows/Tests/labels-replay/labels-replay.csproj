@@ -8,5 +8,6 @@
     <ItemGroup>
         <Compile Include="../../StuDev/Map/LabelPlacement.cs" Link="LabelPlacement.cs" />
         <None Include="camera-fixture.json" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="ownership-fixture.json" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 </Project>
