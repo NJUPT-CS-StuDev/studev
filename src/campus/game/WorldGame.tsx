@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import strings from '../../../design/strings.json';
 import { readCachedAccount } from '../../platform/client/auth-status';
 import { CHANNEL, parseState, playerLabel, type ArrivalReason } from './protocol';
+import { startMobileImmersive } from './mobile-immersive';
 import './game.css';
 
 const copy = strings.world;
@@ -11,6 +12,7 @@ export default function WorldGame() {
   const [attempt, setAttempt] = useState(0);
   const [fraction, setFraction] = useState<number | undefined>(undefined);
   const [shown, setShown] = useState(false);
+  const [rotateHint, setRotateHint] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const checked = useRef(false);
   const [invalid, setInvalid] = useState<ArrivalReason | null>(null);
@@ -19,6 +21,8 @@ export default function WorldGame() {
     if (!window.crossOriginIsolated || !window.isSecureContext || typeof SharedArrayBuffer === 'undefined') {
       setError('unsupported'); return;
     }
+    let stopImmersive: (() => void) | undefined;
+    let immersiveFrame: Window | undefined;
     const receive = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow
           || event.data?.channel !== CHANNEL) return;
@@ -40,21 +44,12 @@ export default function WorldGame() {
       }
       if (state.type === 'player-ready') {
         setShown(true);
-        // Touch-first browsers play like a game: full screen, held in landscape.
-        // Browsers grant full screen only on a user gesture, and a touch counts as one
-        // when the finger lifts, not when it lands; the orientation lock needs full
-        // screen. So the first lift in the game asks for both, once: leaving full
-        // screen is respected. Where either is refused (iPhone Safari), the page
-        // still fills the viewport.
-        const root = document.documentElement;
-        if (root.hasAttribute('data-world-fill') && !root.hasAttribute('data-world-app-embed')
-            && document.fullscreenEnabled && !document.fullscreenElement)
-          frame.current?.contentWindow?.addEventListener('pointerup', () => {
-            if (document.fullscreenElement) return;
-            root.requestFullscreen({ navigationUI: 'hide' })
-              .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
-              .catch(() => {});
-          }, { once: true, capture: true });
+        const game = frame.current?.contentWindow;
+        if (game && game !== immersiveFrame) {
+          stopImmersive?.();
+          immersiveFrame = game;
+          stopImmersive = startMobileImmersive(game, setRotateHint);
+        }
         frame.current?.focus({ preventScroll: true });
         window.dispatchEvent(new Event('studev:settled'));
       }
@@ -65,9 +60,9 @@ export default function WorldGame() {
     };
     window.addEventListener('message', receive);
     setMounted(true);
-    return () => window.removeEventListener('message', receive);
+    return () => { stopImmersive?.(); window.removeEventListener('message', receive); };
   }, []);
-  const retry = () => { checked.current = false; setHint(null); setShown(false); setFraction(undefined); setInvalid(null); setError(null); setAttempt(n => n+1); };
+  const retry = () => { checked.current = false; setHint(null); setRotateHint(false); setShown(false); setFraction(undefined); setInvalid(null); setError(null); setAttempt(n => n+1); };
   return <section className="world-game" aria-label={copy.gameTitle}>
     {mounted && <iframe data-world-engine key={attempt} ref={frame} src="/world/runtime/" title={copy.gameTitle} aria-describedby={hint ? 'world-controls-help' : undefined}
         allow="cross-origin-isolated; fullscreen; autoplay; gamepad" allowFullScreen />}
@@ -78,6 +73,7 @@ export default function WorldGame() {
       {!error && <progress value={fraction} max={1} aria-label={copy.loading} />}
       {error === 'unavailable' && <button type="button" onClick={retry}>{copy.retry}</button>}
     </div>}
+    {shown && !error && rotateHint && <p className="world-rotate-hint" role="status">{copy.rotateHint}</p>}
     {invalid && <p className="world-game-notice" role="status">{copy.arrival[invalid]}</p>}
   </section>;
 }
