@@ -3,7 +3,7 @@ import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { color, dot, mix, positionWorldDirection, smoothstep, vec3 } from 'three/tsl';
 import { solarEus } from './sun';
 
-export type DaylightProfile = 'daylight' | 'contrast';
+export type DaylightProfile = 'daylight' | 'contrast' | 'balanced';
 type DaylightLevels = { fill: number; sun: number; exposure: number };
 type DaylightOptions = { moment: Date; latitude: number; longitude: number; profile?: DaylightProfile;
   levels?: Partial<DaylightLevels> };
@@ -11,6 +11,7 @@ type DaylightOptions = { moment: Date; latitude: number; longitude: number; prof
 const profiles = {
   daylight: { fill: 0.60, sun: 2.95, exposure: 1.12 },
   contrast: { fill: 0.29, sun: 4.40, exposure: 1.12 },
+  balanced: { fill: 0.43, sun: 4.40, exposure: 1.12 },
 } satisfies Record<DaylightProfile, DaylightLevels>;
 export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURenderer, options: DaylightOptions) {
   const profile = options.profile ?? 'daylight';
