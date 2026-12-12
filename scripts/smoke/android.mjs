@@ -1,7 +1,7 @@
 // Exercise the APK itself over the released campus data: an upgrade preserving its cache,
 // then a fresh start, search, knowledge links, the map and a route.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -132,21 +132,20 @@ async function seedRelease() {
 const decode = text => text.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // One connected uiautomator for the whole run (android-screen/Screen.java): the same one-second idle wait and window
 // XML as `uiautomator dump`, without its process start and accessibility connection (about 2 s) on every look.
-let screenServer, screenErrors = '';
+let screenServer;
 function startScreen() {
     const java = process.env.JAVA_HOME ?? 'D:\\Dev\\java\\jdk-21.0.13+9', build = join(evidence, 'android-screen');
     const source = fileURLToPath(new URL('./android-screen/Screen.java', import.meta.url));
     execFileSync(join(java, 'bin', 'javac.exe'), ['--release', '11', '-nowarn', '-cp', join(sdk, 'platforms', 'android-36', 'android.jar'), '-d', build, source], { stdio: 'ignore' });
     execFileSync(join(sdk, 'build-tools', '36.1.0', 'd8.bat'), ['--min-api', '26', '--output', build, join(build, 'Screen.class')], { stdio: 'ignore', shell: true, env: { ...process.env, JAVA_HOME: java } });
     adb('push', join(build, 'classes.dex'), '/data/local/tmp/screen.dex');
-    const server = spawn(adbPath, ['-s', serial, 'shell', 'CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen /data/local/tmp/screen.xml']);
+    // `adb shell` carries stdout and stderr over one socket, and the adb server's single event thread
+    // stalls flushing to a client that stops reading: then every adb call times out. Node cannot read
+    // a pipe while a synchronous adb call blocks it, so stderr goes straight to a file instead.
+    const errors = openSync(join(evidence, 'screen-stderr.log'), 'w');
+    const server = spawn(adbPath, ['-s', serial, 'shell', 'CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen /data/local/tmp/screen.xml'], { stdio: ['pipe', 'pipe', errors] });
     const replies = [];
     let pending = '', ready;
-    // `adb shell` carries stdout and stderr over one socket. An undrained stderr pipe stops the
-    // adb client reading it, and the adb server then stalls flushing to that client: every other
-    // adb call fails with "daemon not running". Keep only the tail, for a failure to show.
-    server.stderr.setEncoding('utf8');
-    server.stderr.on('data', chunk => { screenErrors = (screenErrors + chunk).slice(-4000); });
     server.stdout.setEncoding('utf8');
     server.stdout.on('data', chunk => {
         pending += chunk.replace(/\r/g, '');
@@ -208,7 +207,7 @@ async function find(match, step, seconds = 20) {
     // Leave what was on screen instead, so a miss can be read without rerunning.
     await capture('missing');
     const seen = (await screen()).map(node => node.text).filter(Boolean).join(' | ');
-    throw new Error(`not on screen after ${seconds}s: ${step}\non screen: ${seen}${screenErrors ? `\nscreen reader stderr: ${screenErrors}` : ''}`);
+    throw new Error(`not on screen after ${seconds}s: ${step}\non screen: ${seen}`);
 }
 async function tap(match, step, seconds) {
     const hit = await find(match, step, seconds);
