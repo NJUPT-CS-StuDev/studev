@@ -54,7 +54,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(spawn.vfov, 1, 0.1, 235);
   const overview = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250);
-  const light = configureDaylight(scene, renderer, { moment: new Date('2026-09-15T15:15:00+08:00'),
+  const light = configureDaylight(scene, renderer, { moment: new Date(),
     latitude: 32.1136, longitude: 118.9283, profile: 'balanced' });
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   const ktx = new KTX2Loader().setTranscoderPath(new URL('basis/', base).href).setWorkerLimit(2).detectSupport(renderer);
@@ -227,7 +227,13 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     status.textContent = root.dataset.failure ?? '';
     status.hidden = false;
   };
+  let clockCheck = performance.now();
   renderer.setAnimationLoop(now => {
+    // Sample the wall clock sparingly and recover immediately after resuming a tab.
+    if (now - clockCheck >= 1000) {
+      clockCheck = now;
+      light.syncClock(new Date());
+    }
     const dt = Math.min(.05, Math.max(0, (now - previous) / 1000));
     previous = now;
     if (mode === 'walk' && dt > 0) {
