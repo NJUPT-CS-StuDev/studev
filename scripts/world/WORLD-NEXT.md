@@ -148,3 +148,20 @@ The long loop may tune these using the frozen cameras without waiting at
 each iteration. Record the single largest visible gap, the changes and the
 render receipt per iteration. Keep the final W1/P4 captures separate for
 two fresh paired judges against 1.0.26. No wider route before the M0 decision.
+
+### Segmented runtime checkpoint
+
+The next-segment handoff lives in the runtime lane of the private world board.
+Do not run Persistent: use direct Astra 6.3 xhigh for decisions/visual review,
+high only for mechanical work. Each independently reproducible checkpoint
+is pushed with its evidence, next action and blocker.
+
+For the brighter shadow detail without moving the sun, try
+WORLD_LIGHT_LOOK=balanced (sun 4.40, fill 0.43, ACES exposure 1.12).
+This is a candidate, not the locked art direction. The capture adapter
+supports the old one-draw harness and the newer bake harness, in which the
+last presentation draw must also call the selected post-processing path.
+With an actual occlusion bake bound (including bake=ao) the default is to
+leave runtime GTAO off. For a GTAO-only A/B use bake=off on both sides,
+toggle WORLD_LIGHT_AO, and check both the runtimeAo receipt and the final
+PNG hashes. For the Cycles A/B keep GTAO off explicitly on both sides.

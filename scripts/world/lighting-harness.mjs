@@ -15,12 +15,13 @@ function patchOnce(text, old, next) {
 }
 let code = "import { configureDaylight } from './lighting.ts';\nimport { createContactPass } from './post.ts';\n" + await readFile(main, 'utf8');
 code = patchOnce(code, '  configureLight(scene, camera, { ...manifest.light, ...pose.light });', `  const look = params.get('look') || 'daylight';
+  if (!['baseline', 'daylight', 'contrast', 'balanced'].includes(look)) throw new Error('Unknown diagnostic look');
   report.look = look;
   if (look === 'baseline') configureLight(scene, camera, { ...manifest.light, ...pose.light });
   else report.daylight = configureDaylight(scene, renderer, {
     moment: new Date('2026-09-15T15:15:00+08:00'),
     latitude: 32.1136, longitude: 118.9283,
-    profile: look === 'contrast' ? 'contrast' : 'daylight',
+    profile: look,
     levels: Object.fromEntries(['fill', 'sun', 'exposure'].flatMap(key =>
       params.get(key) ? [[key, Number(params.get(key))]] : [])),
   });`);
@@ -31,7 +32,9 @@ code = patchOnce(code, '  if (ground) report.context = addContext(scene, ground,
     scene.traverse(node => { if (groundFinish.has(node.name)) node.castShadow = false; });
   }`);
 code = patchOnce(code, '  renderer.info.reset();\n  renderer.render(scene, camera);', `  // CSM creates the cascade lights on first material setup.
-  const contact = look === 'contrast' && params.get('ao') !== 'off' && params.get('baked') !== 'on'
+  const bakedOcclusion = params.get('baked') === 'on' ||
+    report.bake === 'ao' || (report.bake === 'on' && report.models.some(model => model.receivers > 0));
+  const contact = ['contrast', 'balanced'].includes(look) && params.get('ao') !== 'off' && !bakedOcclusion
     ? createContactPass(renderer, scene, camera) : undefined;
   report.runtimeAo = Boolean(contact);
   const draw = () => contact ? contact.render() : renderer.render(scene, camera);
@@ -41,7 +44,16 @@ code = patchOnce(code, '  renderer.info.reset();\n  renderer.render(scene, camer
   await nextFrame();
   renderer.info.reset();
   draw();`);
-const capture = patchOnce(await readFile(cam, 'utf8'), '"backend": backend}))', '"backend": backend, "look": os.getenv("WORLD_LIGHT_LOOK", "daylight"), "ao": os.getenv("WORLD_LIGHT_AO", "on"), "baked": os.getenv("WORLD_LIGHT_BAKED", "off"), **{key: os.environ["WORLD_LIGHT_" + key.upper()] for key in ("fill", "sun", "exposure") if "WORLD_LIGHT_" + key.upper() in os.environ}}))');
+// The newer bake harness redraws after the measured submission. Routing only
+// the measured draw through the composer left the captured canvas uncomposited.
+const lastDraw = '  renderer.render(scene, camera);\n  message.hidden = true;';
+if (code.includes(lastDraw)) code = patchOnce(code, lastDraw, '  draw();\n  message.hidden = true;');
+assert.equal(code.split('renderer.render(scene, camera);').length, 2,
+  'A raw render would overwrite the post-processed evidence');
+const cameraSource = await readFile(cam, 'utf8');
+const oldTail = cameraSource.includes('"bake": bake}))') ? '"bake": bake}))' : '"backend": backend}))';
+const capture = patchOnce(cameraSource, oldTail, oldTail.slice(0, -3) + ', "look": os.getenv("WORLD_LIGHT_LOOK", "daylight"), "ao": os.getenv("WORLD_LIGHT_AO", "on"), "baked": os.getenv("WORLD_LIGHT_BAKED", "off"), **{key: os.environ["WORLD_LIGHT_" + key.upper()] for key in ("fill", "sun", "exposure") if "WORLD_LIGHT_" + key.upper() in os.environ}}))');
+
 for (const file of ['lighting.ts','sun.ts','post.ts']) {
   await copyFile(new URL('../../src/campus/game-next/' + file, import.meta.url), resolve(runtime, file));
 }
