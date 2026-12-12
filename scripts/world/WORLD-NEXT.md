@@ -102,3 +102,26 @@ render/readback works. This is not a phone or Android WebView test.
 Budget this checkpoint to route/headers/loader, two camera captures and
 one input/collision path. No wider campus asset production or native
 integration here. Durable commits and this record are handoff points.
+
+## M0 lighting-only A/B
+
+In a disposable njupt-map checkout of world-three-pilot at 31a63bd, fetch
+the world-v1.0.26 tag as well so the truth compiler can verify its pinned
+inputs. Build the frozen static directory per P14's runtime README. Run
+`node scripts/world/lighting-harness.mjs /disposable/njupt-map /built/checkpoint/static`,
+then run P14's capture.py with the same W1/P4 cameras, WebGL2 and signed crop.
+Set WORLD_LIGHT_LOOK=baseline and WORLD_LIGHT_LOOK=daylight to select the
+two looks. Use different output files. Do not apply the harness to the
+author's working tree or to the production page.
+
+Both looks use the same bundle (Three r180 in the capture harness), exact
+geometry and materials, the same fixed poses and the same frame warmup.
+The solar time is a reproducible test condition, not an inferred photo
+timestamp: 2026-09-15 15:15 CST, 32.1136° N / 118.9283° E; altitude 35.75°,
+azimuth 247.91° from north. Changes are lower cool sky fill, one solar
+direction, three feathered cascades (13/46/160 m), ACES Filmic and light depth haze.
+The coplanar diagnostic ground finishes receive shadows but don't cast on
+one another. This isn't a rule for future terrain and hill occlusion.
+Baked indirect light and local AO aren't in this pass; don't count them
+twice when P14 supplies the lightmaps. Trees and materials stay unchanged.
+These are diagnostic views, not the final likeness bar or mobile signoff.
