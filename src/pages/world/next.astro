@@ -5,18 +5,36 @@ import SiteLayout from '../../site/SiteLayout.astro';
 const copy = strings.worldNext;
 const credits = strings.worldCredits;
 ---
-<SiteLayout title={copy.title} active="world" noindex noPwa>
-  <section class="world-next" data-world-next data-failure={copy.unavailable}>
-    <h1>{copy.title}</h1>
-    <p>{copy.instructions}</p>
-    <div class="toolbar" aria-label={copy.title}>
-      <button type="button" data-mode="walk" aria-pressed="true" disabled>{copy.walk}</button>
-      <button type="button" data-mode="overview" aria-pressed="false" disabled>{copy.overview}</button>
-      <a href="/world/">{copy.back}</a>
-    </div>
+<SiteLayout title={copy.title} active="world" fill noindex noPwa>
+  <Fragment slot="head">
+    <script is:inline>document.documentElement.setAttribute('data-world-next-fill', '');</script>
+  </Fragment>
+  <section class="world-next" aria-label={copy.title} data-world-next data-failure={copy.unavailable}>
     <div class="viewport">
       <canvas tabindex="0" aria-label={copy.title}></canvas>
       <p class="status" data-status role="status">{copy.loading}</p>
+      <div class="toolbar">
+        <div class="modes" role="group" aria-label={copy.title}>
+          <button type="button" data-mode="walk" aria-pressed="true" disabled>{copy.walk}</button>
+          <button type="button" data-mode="overview" aria-pressed="false" disabled>{copy.overview}</button>
+        </div>
+        <a class="control" href="/world/">{copy.back}</a>
+        <details name="world-next-info" data-world-next-help>
+          <summary class="control">{copy.help}</summary>
+          <div class="popover">
+            <h1>{copy.title}</h1>
+            <p>{copy.instructions}</p>
+          </div>
+        </details>
+        <details name="world-next-info" data-world-next-credits>
+          <summary class="control">{credits.open}</summary>
+          <ul class="popover credits" aria-label={credits.label}>
+            <li><a href="https://github.com/hicancan/njupt-map/blob/aa73326de5a28c2ab458b54b401a08a2bb67fd22/LICENSES.md">{credits.map}</a></li>
+            <li><a href="https://www.openstreetmap.org/copyright">{credits.osm}</a></li>
+            <li><a href="https://github.com/hicancan/njupt-map/blob/aa73326de5a28c2ab458b54b401a08a2bb67fd22/bindings/terrain/README.md">{credits.dem}</a></li>
+          </ul>
+        </details>
+      </div>
       <div class="directions" data-directions hidden>
         <button type="button" data-key="a" aria-label={copy.left}>←</button>
         <button type="button" data-key="w" aria-label={copy.up}>↑</button>
@@ -24,26 +42,67 @@ const credits = strings.worldCredits;
         <button type="button" data-key="d" aria-label={copy.right}>→</button>
       </div>
     </div>
-    <details>
-      <summary>{credits.open}</summary>
-      <ul aria-label={credits.label}>
-        <li><a href="https://github.com/hicancan/njupt-map/blob/aa73326de5a28c2ab458b54b401a08a2bb67fd22/LICENSES.md">{credits.map}</a></li>
-        <li><a href="https://www.openstreetmap.org/copyright">{credits.osm}</a></li>
-        <li><a href="https://github.com/hicancan/njupt-map/blob/aa73326de5a28c2ab458b54b401a08a2bb67fd22/bindings/terrain/README.md">{credits.dem}</a></li>
-      </ul>
-    </details>
   </section>
   <script>import '../../campus/game-next/world-preview';</script>
 </SiteLayout>
 
 <style>
-  .world-next { max-inline-size: 75rem; margin-inline: auto; padding: var(--space-4, 1rem); }
-  .toolbar { display:flex; align-items:center; gap:.5rem; margin-block-end:.5rem; }
-  .toolbar button[aria-pressed="true"] { font-weight:bold; }
-  .viewport { position:relative; block-size:clamp(19rem,62vh,48rem); background:#162228; }
+  /* Percentages follow the host box, including WebViews with a stale dvh. */
+  :global(html:root[data-world-next-fill]),
+  :global(html:root[data-world-next-fill] > body) {
+    block-size:100%; min-block-size:0; overflow:hidden; scrollbar-gutter:auto;
+  }
+  :global(html:root[data-world-next-fill] > body) { padding-block-end:0; }
+  :global(html[data-world-next-fill] > body > .site-header),
+  :global(html[data-world-next-fill] > body > .phone-tabs) { display:none; }
+
+  .world-next { position:relative; flex:1; min-block-size:0; min-inline-size:0; }
+  .viewport { position:absolute; inset:0; background:#162228; }
   canvas { display:block; width:100%; height:100%; touch-action:none; }
-  .status { position:absolute; inset:1rem auto auto 1rem; color:white; }
-  .directions { display:none; position:absolute; inset:auto 0 0; justify-content:center; gap:.45rem; padding:.65rem; pointer-events:none; }
-  .directions button { min-width:2.75rem; min-height:2.75rem; pointer-events:auto; touch-action:none; }
+  .toolbar {
+    position:absolute; z-index:1;
+    inset:max(.5rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-right))
+      auto max(.5rem, env(safe-area-inset-left));
+    display:flex; flex-wrap:wrap; align-items:center; gap:.375rem;
+    pointer-events:none;
+  }
+  .modes { display:inline-flex; }
+  .toolbar button, .control, .directions button {
+    display:inline-grid; place-items:center; pointer-events:auto;
+    min-block-size:var(--size-target, 2.75rem);
+    padding-inline:.625rem; border:1px solid var(--line);
+    border-radius:var(--radius-control); background:var(--surface-raised); color:var(--ink);
+    font:inherit; font-size:.8125rem; line-height:1.25; white-space:nowrap;
+  }
+  .toolbar button:not(:disabled), .control { cursor:pointer; }
+  .toolbar button:disabled { opacity:.7; }
+  .toolbar button[aria-pressed="true"] { font-weight:700; color:var(--brand); }
+  .modes button:first-child { border-start-end-radius:0; border-end-end-radius:0; }
+  .modes button:last-child { border-start-start-radius:0; border-end-start-radius:0; }
+  .modes button + button { margin-inline-start:-1px; }
+  summary { list-style:none; }
+  summary::-webkit-details-marker { display:none; }
+  .popover {
+    position:absolute; inset-block-start:calc(100% + .375rem); inset-inline-start:0; z-index:1;
+    inline-size:min(100%, 22rem); max-block-size:min(38vh, 12rem);
+    margin:0; padding:.625rem .75rem; overflow:auto; pointer-events:auto;
+    border:1px solid var(--line); border-radius:var(--radius-control);
+    color:var(--ink); background:var(--paper); font-size:.875rem;
+  }
+  .popover h1 { margin:0; font-size:1rem; }
+  .popover p { margin:.25rem 0 0; }
+  .credits { padding-inline-start:1.75rem; }
+  .credits a { text-decoration:underline; text-underline-offset:.15em; }
+  .status {
+    position:absolute; inset:50% auto auto 50%; transform:translate(-50%, -50%);
+    inline-size:max-content; max-inline-size:calc(100% - 2rem); margin:0; padding:.5rem .75rem;
+    border-radius:var(--radius-control); color:var(--ink); background:var(--surface-raised);
+    pointer-events:none;
+  }
+  .directions {
+    display:none; position:absolute; inset:auto 0 max(.65rem, env(safe-area-inset-bottom)); z-index:1;
+    justify-content:center; gap:.45rem; pointer-events:none;
+  }
+  .directions button { min-inline-size:2.75rem; min-block-size:2.75rem; touch-action:none; }
   @media (pointer:coarse) { .directions:not([hidden]) { display:flex; } }
 </style>

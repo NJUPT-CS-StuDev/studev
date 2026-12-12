@@ -42,6 +42,7 @@
     "left": "向左",
     "right": "向右",
     "back": "返回现有世界",
+    "help": "操作说明",
     "probeTitle": "渲染与碰撞设备自检"
   },
   "worldCredits": {
