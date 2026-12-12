@@ -1,0 +1,79 @@
+{
+  "views": [
+    {
+      "camera": "W1",
+      "eyeDeltaM": 0,
+      "pixelFraction": 0
+    },
+    {
+      "camera": "P4",
+      "eyeDeltaM": 0.00010013580322265625,
+      "pixelFraction": 0
+    }
+  ],
+  "controls": [
+    {
+      "tag": "desktop",
+      "css": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "buffer": [
+        1440,
+        900
+      ],
+      "doc": [
+        1440,
+        900
+      ],
+      "nav": 0,
+      "movedM": 0.2600072748664867,
+      "turnedFraction": 0.4672908950617284,
+      "returnDeltaM": 0.0000782012939453125
+    },
+    {
+      "tag": "touch",
+      "css": [
+        0,
+        0,
+        411,
+        740
+      ],
+      "buffer": [
+        616,
+        1110
+      ],
+      "doc": [
+        411,
+        740
+      ],
+      "nav": 0,
+      "movedM": 0.3465540164519933,
+      "turnedFraction": 0.3785715459985533,
+      "returnDeltaM": 0.00019741058349609375
+    },
+    {
+      "tag": "webview-box",
+      "css": [
+        0,
+        0,
+        411,
+        740
+      ],
+      "buffer": [
+        616,
+        1110
+      ],
+      "doc": [
+        411,
+        740
+      ],
+      "nav": 0,
+      "movedM": 0.3031578056044658,
+      "turnedFraction": 0.3773961004800421,
+      "returnDeltaM": 0.00019550323486328125
+    }
+  ]
+}
