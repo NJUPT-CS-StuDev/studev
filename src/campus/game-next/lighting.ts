@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import { color, dot, mix, positionWorldDirection, smoothstep, vec3 } from 'three/tsl';
+import { color, dot, mix, positionWorldDirection, smoothstep, uniform } from 'three/tsl';
 import { solarEus } from './sun';
+import { referenceSolar, type ReferenceSun } from './solar-reference';
 
 export type DaylightProfile = 'daylight' | 'contrast' | 'balanced';
 type DaylightLevels = { fill: number; sun: number; exposure: number };
-type DaylightOptions = { moment: Date; latitude: number; longitude: number; profile?: DaylightProfile;
+type DaylightOptions = { moment: Date; reference?: ReferenceSun; latitude: number; longitude: number; profile?: DaylightProfile;
   levels?: Partial<DaylightLevels> };
 
 const profiles = {
@@ -23,23 +24,25 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
     if (!Number.isFinite(v) || v < bounds[key][0] || v > bounds[key][1]) throw new RangeError('Invalid daylight ' + key);
     levels[key] = v;
   }
-  const sunPosition = solarEus(options.moment, options.latitude, options.longitude);
-  const [east, up, south] = sunPosition.eus;
-  const toSun = new THREE.Vector3(east, up, south);
-  const daylight = THREE.MathUtils.smoothstep(up, 0, 0.28);
+  let instant = options.moment;
+  let sunPosition = options.reference ? referenceSolar(options.reference, options.latitude, options.longitude)
+    : solarEus(instant, options.latitude, options.longitude);
+  const toSun = new THREE.Vector3(...sunPosition.eus);
+  const solarDir = uniform(toSun);
+  const solarStrength = uniform(THREE.MathUtils.smoothstep(toSun.y, 0, 0.28));
   const sky = new THREE.Color('#6ba7dd'), horizon = new THREE.Color('#cfdee8');
-  const visibleSun = smoothstep(0.955, 1.0, dot(positionWorldDirection, vec3(east, up, south)));
+  const visibleSun = smoothstep(0.955, 1.0, dot(positionWorldDirection, solarDir));
   const skyGradient = mix(color(horizon), color(sky), smoothstep(0, 0.84, positionWorldDirection.y));
-  scene.backgroundNode = mix(skyGradient, color('#fdf0d7'), visibleSun.mul(0.27 * daylight));
+  scene.backgroundNode = mix(skyGradient, color('#fdf0d7'), visibleSun.mul(solarStrength.mul(0.27)));
   scene.fog = new THREE.FogExp2(horizon, 0.00165);
 
   // Keep the fill lower than the direct sun so real overhangs still read as shade.
   // Baked indirect light is supplied by the asset; the optional contact pass
   // is not a substitute for bounce lighting.
-  const hemi = new THREE.HemisphereLight('#d7e7fc', '#b3a48d', levels.fill * (0.35 + 0.65 * daylight));
-  const sun = new THREE.DirectionalLight('#ffebce', levels.sun * daylight);
+  const hemi = new THREE.HemisphereLight('#d7e7fc', '#b3a48d', levels.fill * (0.35 + 0.65 * solarStrength.value));
+  const sun = new THREE.DirectionalLight('#ffebce', levels.sun * solarStrength.value);
   sun.position.copy(toSun).multiplyScalar(250);
-  sun.castShadow = daylight > 0;
+  sun.castShadow = solarStrength.value > 0;
   sun.shadow.mapSize.setScalar(1536);
   sun.shadow.normalBias = 0.036;
   sun.shadow.bias = -0.00017;
@@ -71,6 +74,20 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
     shadowProjection = [...current];
     csm.updateFrustums();
   };
-  return { syncShadowCamera, profile, irradiance: { fill: hemi.intensity, sun: sun.intensity }, exposure: levels.exposure, instant: options.moment.toISOString(), lightSource: sunPosition, cascadesM: [13, 46, 160],
+  const syncClock = (now: Date) => {
+    if (options.reference || Math.floor(now.getTime()/60000) === Math.floor(instant.getTime()/60000)) return;
+    instant = now;
+    sunPosition = solarEus(instant, options.latitude, options.longitude);
+    toSun.fromArray(sunPosition.eus);
+    const daylight = THREE.MathUtils.smoothstep(toSun.y, 0, 0.28);
+    solarStrength.value = daylight;
+    sun.position.copy(toSun).multiplyScalar(250);
+    sun.castShadow = daylight > 0;
+    sun.intensity = levels.sun * daylight;
+    hemi.intensity = levels.fill * (0.35 + 0.65 * daylight);
+  };
+  return { syncShadowCamera, syncClock, profile, get irradiance() { return {fill:hemi.intensity,sun:sun.intensity}; },
+    exposure: levels.exposure, get instant() { return options.reference?.kind === 'shadow-estimate' ? null :
+      (options.reference?.capturedAt ?? instant.toISOString()); }, get lightSource() { return sunPosition; }, cascadesM: [13, 46, 160],
     shadowEdgePx: 1536, fogDensity: scene.fog.density, toneMapping: 'ACES Filmic' };
 }
