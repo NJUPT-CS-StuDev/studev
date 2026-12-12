@@ -1,0 +1,55 @@
+[
+  {
+    "scope": "frametimeline_diagnostics_only",
+    "worldAttribution": "unverified",
+    "rowCount": 1031,
+    "rowKinds": {
+      "surface": 721,
+      "sf_display": 310
+    },
+    "dispositions": {
+      "token_join_candidate": 720,
+      "sf_display_candidate": 309,
+      "unproven_presentation": 1,
+      "incomplete_slice": 1
+    },
+    "positiveJoinCandidates": 720,
+    "loss": {
+      "status": "no_loss_indicated",
+      "counterRows": 34,
+      "missingExpected": [],
+      "nonzero": []
+    },
+    "traceSha256": "c9c268e09755625d8b5fad404ccca2e657a8b061417d7e10f03984887e942548",
+    "processor": "Perfetto v59.1-1e9c61e98 (1e9c61e9844affd7dccd3d42d9ea9f3a3d10cf6d)",
+    "publicFixture": "webview_jank.pb",
+    "fixtureSource": "https://storage.googleapis.com/perfetto/test_data/webview_jank.pb-c9c268e09755625d8b5fad404ccca2e657a8b061417d7e10f03984887e942548"
+  },
+  {
+    "scope": "frametimeline_diagnostics_only",
+    "worldAttribution": "unverified",
+    "rowCount": 2028,
+    "rowKinds": {
+      "surface": 1509,
+      "sf_display": 519
+    },
+    "dispositions": {
+      "token_join_candidate": 1504,
+      "sf_display_candidate": 519,
+      "unproven_presentation": 2,
+      "explicit_drop": 2,
+      "incomplete_slice": 1
+    },
+    "positiveJoinCandidates": 1504,
+    "loss": {
+      "status": "no_loss_indicated",
+      "counterRows": 44,
+      "missingExpected": [],
+      "nonzero": []
+    },
+    "traceSha256": "e5dcbdf8b87cea287268648d89262e8eeafd975e195d9ef9b14e574ce176ede3",
+    "processor": "Perfetto v59.1-1e9c61e98 (1e9c61e9844affd7dccd3d42d9ea9f3a3d10cf6d)",
+    "publicFixture": "android_startup_real.perfetto_trace",
+    "fixtureSource": "https://storage.googleapis.com/perfetto/test_data/android_startup_real.perfetto_trace-e5dcbdf8b87cea287268648d89262e8eeafd975e195d9ef9b14e574ce176ede3"
+  }
+]
