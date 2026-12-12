@@ -2,6 +2,7 @@ using System.Text.Json;
 using StuDev.Map;
 
 var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+OwnershipReplay.Run(args.SequenceEqual(["--old-slots"]), opts);
 var fixture = JsonSerializer.Deserialize<Fixture>(
     File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "camera-fixture.json")), opts)!;
 var legacy = args.SequenceEqual(["--legacy"]);

@@ -5,7 +5,7 @@ using StuDev.Data;
 namespace StuDev.Map;
 
 internal sealed record ContextLabel(string Kind, string Text, double[] At, int Tier, double? Bearing);
-internal sealed record TwinAssets(byte[] Manifest, byte[] Pack, List<ContextLabel> Labels)
+internal sealed record TwinAssets(byte[] Manifest, byte[] Pack, List<ContextLabel> Labels, string[] BuildingIds)
 {
     internal const string Format = "njupt-twin/2";
     internal const string WayfindFormat = "wayfind-graph/2";
@@ -33,7 +33,9 @@ internal sealed record TwinAssets(byte[] Manifest, byte[] Pack, List<ContextLabe
         using var json = JsonDocument.Parse(manifest.Result);
         if (json.RootElement.GetProperty("format").GetString() != Format || json.RootElement.GetProperty("pack").GetString() != "twin.pack")
             throw new InvalidDataException("孪生地图清单不符合当前格式。");
-        return new TwinAssets(manifest.Result, pack.Result, ReadLabels(json.RootElement));
+        var buildings = json.RootElement.GetProperty("buildings").EnumerateArray().Select(id => id.GetString()
+            ?? throw new InvalidDataException("孪生地图建筑编号无效。")).ToArray();
+        return new TwinAssets(manifest.Result, pack.Result, ReadLabels(json.RootElement), buildings);
     }
 
     private static void Verify(byte[] data, TwinAsset asset)

@@ -31,3 +31,27 @@ labels and close/indoor occlusion have not been relaxed.
 
 This is not a Windows UIA/WebView2 or Android emulator result. The release smoke
 must still invoke the rendered 教3 label itself, never a substitute.
+
+## Wrong-building guard
+
+```sh
+dotnet run --project windows/Tests/labels-replay -- --old-slots  # expected exit 1
+dotnet run --project windows/Tests/labels-replay                 # expected exit 0
+```
+
+The 70° fixture keeps the same camera center, bearing, zoom, and counts.
+It records the frontmost building at the centre, corners, and four edges of
+each possible card. These are same-frame CPU picks from the pinned renderer
+and public pack, not invented depth flags. Sizes are representative 57 × 25
+and 66 × 30 DIP cards, not a claim of exact Windows font measurement. The
+free-slot-only policy at 70° swaps 教3 and 教4. The ownership policy keeps
+all four teaching names at 52° with the 57 × 25 card, and still keeps 教3
+at 52° with the 66 × 30 card. At 70°, only 教1 has a safe slot in the
+captured view. There is no special case for any building.
+
+A shifted card requires this building at every probe. A centered card may
+overhang empty ground but cannot cover a different visible building at a
+probe. The runtime uses the native numeric entity picker in the same frame,
+not asynchronous depth. It makes at most 64 probes per frame and prefers
+omitting a card to using any unverified slot. The windowed performance and
+UIA smoke still need Windows verification.
