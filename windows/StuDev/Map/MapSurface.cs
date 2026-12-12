@@ -56,6 +56,7 @@ internal sealed partial class MapSurface : SwapChainPanel
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<uint> pointers = [];
     private TwinPanelRenderer? native;
+    private string[] buildingIds = [];
     private Window? hostWindow;
     private bool windowActive = true;
     private bool mapFocused;
@@ -105,6 +106,7 @@ internal sealed partial class MapSurface : SwapChainPanel
         // A valid raw pose for the ABI; the shared map camera replaces it before the first draw.
         var seed = new TwinPanelRenderer.View { X = -40, Y = -705, Z = 113, Qw = 1, Fov = 45 };
         native = TwinPanelRenderer.Attach(this, assets.Manifest, assets.Pack, seed, iso);
+        buildingIds = assets.BuildingIds;
         if (MapProof.Enabled)
         {
             MapProof.Note("attach", new JsonObject { ["adapter"] = native.Adapter(), ["iso"] = iso });
@@ -293,6 +295,13 @@ internal sealed partial class MapSurface : SwapChainPanel
             Command(new JsonObject { ["type"] = "visibility", ["generation"] = generation, ["points"] = Positions(points) });
     }
     private static JsonArray Positions(IReadOnlyList<MapAnchor> points) => new(points.Select(p => (JsonNode?)p.Json()).ToArray());
+    internal string? RenderedBuildingAt(double x, double y)
+    {
+        var w = ActualWidth; var h = ActualHeight;
+        if (native is null || w <= 0 || h <= 0 || x < 0 || x >= w || y < 0 || y >= h) return null;
+        var id = native.Pick((float)(x / w), (float)(y / h));
+        return id is { } index && index < buildingIds.Length ? buildingIds[(int)index] : null;
+    }
     internal MapHit? Pick(ScreenPoint p)
     {
         if (native is null) return null;

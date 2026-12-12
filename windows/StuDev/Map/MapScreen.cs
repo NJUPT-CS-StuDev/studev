@@ -49,6 +49,7 @@ public sealed partial class MapScreen : Screen
     private double flattened = 1;
     private Ball ball = null!;
     private readonly List<(FrameworkElement El, double[] At, LabelRule Rule, string Id, bool Place)> buildingLabels = [];
+    private readonly Dictionary<string, TextBlock> teachingBadges = new(StringComparer.Ordinal);
     private readonly List<(FrameworkElement El, double[] At, double[] Box, bool Picked, double Min)> roomLabels = [];
     private List<ContextLabel> context = [];
     private readonly List<ContextText> contextLabels = [];
@@ -97,6 +98,7 @@ public sealed partial class MapScreen : Screen
             Grid.SetRow(panel, compact ? 1 : 0);
             panel.BorderThickness = compact ? new Thickness(0, 1, 0, 0) : new Thickness(0, 0, 1, 0);
         };
+        surface.SizeChanged += (_, _) => labelGeneration++;
         surface.Shown += Place;
         surface.Shown += _ => { if (surface.Shot is { } shot) ball.Show(shot.Bearing, shot.Pitch); };
         surface.Tapped2 += point => _ = Tap(point);
@@ -259,21 +261,25 @@ public sealed partial class MapScreen : Screen
     private void Labels()
     {
         if (space is null || model is null) return;
-        labels.Children.Clear(); buildingLabels.Clear(); roomLabels.Clear(); contextLabels.Clear();
+        labels.Children.Clear(); buildingLabels.Clear(); teachingBadges.Clear(); roomLabels.Clear(); contextLabels.Clear();
         labelGeneration++;
         if (meDot is not null) labels.Children.Add(meDot);
-        var teaching = roomIndex!.Rooms.Where(World.Rooms.Classroom).Select(r => $"{r.Campus}/{r.Building}").ToHashSet();
+        var teaching = roomIndex!.Rooms.Where(World.Rooms.Classroom).GroupBy(r => $"{r.Campus}/{r.Building}")
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         foreach (var building in model.Buildings)
         {
             if (space.ById.GetValueOrDefault(building.Id) is not { } place || place.Names.FirstOrDefault() is not { } name) continue;
-            var teach = teaching.Contains(building.Id);
+            var rooms = teaching.GetValueOrDefault(building.Id);
+            var teach = rooms > 0;
             var rule = LabelRules.Of(place, space.ById, teach)!;
-            var el = LabelElement(name, teach ? "teach" : rule.Priority > 1 ? "minor" : "", building.Id, false, teach);
+            var el = LabelElement(name, teach ? "teach" : rule.Priority > 1 ? "minor" : "", building.Id, rooms);
             buildingLabels.Add((el, Centre(building.Geometry), rule, building.Id, false));
         }
+        var modelLabels = buildingLabels.Select(label => label.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var place in space.Places)
-            if (place.Centre is not null && place.Names.FirstOrDefault() is { } name && LabelRules.Of(place, space.ById) is { } rule)
-                buildingLabels.Add((LabelElement(name, "minor", place.Id, true, false), place.Centre, rule, place.Id, true));
+            if (!modelLabels.Contains(place.Id) && place.Centre is not null
+                && place.Names.FirstOrDefault() is { } name && LabelRules.Of(place, space.ById) is { } rule)
+                buildingLabels.Add((LabelElement(name, "minor", place.Id, 0), place.Centre, rule, place.Id, true));
         foreach (var label in context)
         {
             var text = new ContextText(label);
@@ -325,16 +331,23 @@ public sealed partial class MapScreen : Screen
         }
     }
 
-    private FrameworkElement LabelElement(string text, string kind, string id, bool place, bool teach)
+    private FrameworkElement LabelElement(string text, string kind, string id, int rooms)
     {
         FrameworkElement el;
-        if (teach)
+        if (rooms > 0)
         {
-            var words = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold };
-            words.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = text });
-            words.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " " });
-            words.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "", FontWeight = FontWeights.SemiBold });
-            el = new Border { Child = words, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Tag = "teach" };
+            var words = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold };
+            var count = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Right };
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
+            // Allocate the counter from the room index, once. Loading a day or changing the number
+            // must not change the layout or remove the building name from the automation tree.
+            count.Text = new string('8', rooms.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
+            count.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            count.Width = Math.Ceiling(count.DesiredSize.Width);
+            count.Text = "";
+            teachingBadges.Add(id, count);
+            el = new Border { Child = Kit.Line(4, words, count), Padding = new Thickness(8, 4, 8, 4),
+                CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Tag = "teach" };
         }
         else el = new TextBlock { Text = text, FontSize = kind == "minor" ? 10.5 : 11.5, FontWeight = kind == "minor" ? FontWeights.Normal : FontWeights.Medium, Tag = kind };
         Dress(el);
@@ -349,7 +362,7 @@ public sealed partial class MapScreen : Screen
     /** A label's colours: dark words with a pale halo by day, pale words by night; teaching buildings on a card. */
     private static void Dress(FrameworkElement el)
     {
-        if (el is Border card && card.Child is TextBlock words)
+        if (el is Border card && card.Child is StackPanel row && row.Children[0] is TextBlock words)
         {
             card.Background = Paint.Brush("paper"); card.BorderBrush = Paint.Brush("line"); words.Foreground = Paint.Brush("ink");
             return;
@@ -366,14 +379,12 @@ public sealed partial class MapScreen : Screen
             var key = $"{room.Campus}/{room.Building}";
             if (!reader.At(day, room.Id, moment.Min).Busy) free[key] = free.GetValueOrDefault(key) + 1; else free.TryAdd(key, 0);
         }
-        foreach (var (tap, _, _, id, _) in buildingLabels)
-            if (((Tap)tap).Tag is Border { Child: TextBlock words } && words.Inlines.Count == 3 && words.Inlines[2] is Microsoft.UI.Xaml.Documents.Run count)
-            {
-                var n = free.GetValueOrDefault(id);
-                if (words.Inlines[1] is Microsoft.UI.Xaml.Documents.Run gap) gap.Text = day is null ? "" : " ";
-                count.Text = day is null ? "" : n.ToString();
-                count.Foreground = n > 0 ? Paint.Brush("free") : Paint.Brush("faint");
-            }
+        foreach (var (id, badge) in teachingBadges)
+        {
+            var n = free.GetValueOrDefault(id);
+            badge.Text = day is null ? "" : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            badge.Foreground = n > 0 ? Paint.Brush("free") : Paint.Brush("faint");
+        }
     }
 
     private static double[] Centre(JsonElement geometry)
@@ -392,11 +403,18 @@ public sealed partial class MapScreen : Screen
         var zoom = camera.Zoom;
         var width = surface.ActualWidth; var height = surface.ActualHeight;
         var open = openBuilding is not null && HasFloors(openBuilding);
-        var buildings = buildingLabels.OrderBy(l => l.Rule.Priority).ToArray();
+        var buildings = buildingLabels.OrderBy(l => l.Rule.Priority).ThenBy(l => l.Id, StringComparer.Ordinal).ToArray();
         var points = new List<MapAnchor>();
         int Add(MapAnchor anchor) { points.Add(anchor); return points.Count - 1; }
         var buildingAnchors = buildings.Select(l => Add(l.Place ? new MapAnchor(l.At)
             : new MapAnchor(l.At, Building: l.Id))).ToArray();
+        // A view-independent location is available even while the roof chunk has not streamed.
+        // Only overview teaching pins use it; room and contextual labels keep their depth test.
+        var teachingPins = buildings.Select(l => !l.Place && walkingFloor is null
+            && LabelPlacement.IsTeachingPin(l.Rule.Priority, open, zoom, camera.Pitch)).ToArray();
+        // Keep batch indices fixed as the camera enters and leaves overview mode.
+        var overviewAnchors = buildings.Select(l => !l.Place && l.Rule.Priority == 0
+            ? Add(new MapAnchor(l.At)) : -1).ToArray();
         var roomAnchors = roomLabels.Select(l => (Centre: Add(new MapAnchor(l.At, .03, Floor: true)),
             First: Add(new MapAnchor([l.Box[0], l.Box[1]], .03, Floor: true)),
             Last: Add(new MapAnchor([l.Box[2], l.Box[3]], .03, Floor: true)))).ToArray();
@@ -416,17 +434,21 @@ public sealed partial class MapScreen : Screen
         surface.CheckVisibility(labelGeneration, points);
         bool Visible(int index) => depth is not { } known || known.Generation != labelGeneration
             || index >= known.Visible.Length || known.Visible[index];
-        var taken = new List<(double L, double T, double R, double B)>();
-        bool PlaceLabel(FrameworkElement el, ScreenPoint p, bool reserve)
+        var taken = new List<LabelBox>();
+        var ownership = new LabelOwnership(surface.RenderedBuildingAt);
+        bool PlaceLabel(FrameworkElement el, ScreenPoint p, bool teachingPin = false, string? teachingBuilding = null)
         {
-            var (x, y) = (p.X, p.Y);
-            if (x < -40 || x > width + 40 || y < 0 || y > height) { el.Visibility = Visibility.Collapsed; return false; }
-            if (el.Visibility == Visibility.Collapsed) { el.Visibility = Visibility.Visible; el.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity)); }
+            if (p.X < -40 || p.X > width + 40 || p.Y < 0 || p.Y > height)
+            { el.Visibility = Visibility.Collapsed; return false; }
+            el.Visibility = Visibility.Visible;
+            // Even a visible element's DesiredSize can be stale after its contents change.
+            el.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             var (w, h) = (el.DesiredSize.Width, el.DesiredSize.Height);
-            var box = (x - w / 2 - 4, y - h / 2 - 6, x + w / 2 + 4, y + h / 2 + 2);
-            if (taken.Any(o => box.Item1 < o.R && o.L < box.Item3 && box.Item2 < o.B && o.T < box.Item4)) { el.Visibility = Visibility.Collapsed; return false; }
-            if (reserve) taken.Add(box);
-            Canvas.SetLeft(el, x - w / 2); Canvas.SetTop(el, y - 2 - h / 2);
+            if (LabelPlacement.Find(p.X, p.Y, w, h, width, height, taken, teachingPin,
+                    teachingBuilding is null ? null : (card, moved) => ownership.Accepts(teachingBuilding, card, moved)) is not { } slot)
+            { el.Visibility = Visibility.Collapsed; return false; }
+            taken.Add(slot.Box);
+            Canvas.SetLeft(el, slot.Left); Canvas.SetTop(el, slot.Top);
             return true;
         }
         if (MapProof.Enabled && depth is { } roofDepth && roofDepth.Generation == labelGeneration && roofProof != labelGeneration)
@@ -445,9 +467,12 @@ public sealed partial class MapScreen : Screen
         {
             var (el, _, rule, id, place) = buildings[i];
             var index = buildingAnchors[i];
-            if (zoom < rule.MinZoom || (open && (id == openBuilding || place)) || !Visible(index) || drawn[index] is not { } point)
+            var pin = teachingPins[i];
+            var point = drawn[pin ? overviewAnchors[i] : index];
+            if (zoom < rule.MinZoom || (open && (id == openBuilding || place))
+                || !LabelPlacement.KeepsAnchor(pin, Visible(index)) || point is not { } projected)
             { el.Visibility = Visibility.Collapsed; continue; }
-            PlaceLabel(el, point, true);
+            PlaceLabel(el, projected, pin, !place && rule.Priority == 0 ? id : null);
         }
         foreach (var i in Enumerable.Range(0, contextLabels.Count).OrderBy(i => contextLabels[i].Label.Tier))
         {
@@ -458,7 +483,7 @@ public sealed partial class MapScreen : Screen
                 || basePoint.X < -40 || basePoint.X > width + 40 || basePoint.Y < 0 || basePoint.Y > height)
             { el.Visibility = Visibility.Collapsed; continue; }
             text.Size(zoom);
-            if (PlaceLabel(el, basePoint, true) && b >= 0 && drawn[b] is { } next)
+            if (PlaceLabel(el, basePoint) && b >= 0 && drawn[b] is { } next)
             {
                 var angle = Math.Atan2(next.Y - basePoint.Y, next.X - basePoint.X) * 180 / Math.PI;
                 while (angle > 90) angle -= 180; while (angle < -90) angle += 180;
