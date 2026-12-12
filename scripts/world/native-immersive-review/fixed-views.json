@@ -1,0 +1,14 @@
+[
+  {
+    "camera": "W1",
+    "width": 480,
+    "height": 270,
+    "rgbDeltaOver8": 0
+  },
+  {
+    "camera": "P4",
+    "width": 480,
+    "height": 270,
+    "rgbDeltaOver8": 0
+  }
+]
