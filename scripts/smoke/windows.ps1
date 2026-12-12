@@ -4,6 +4,7 @@
 param([Parameter(Mandatory)] [string]$Exe, [switch]$KeepData, [switch]$Online, [switch]$RoutesOnly, [switch]$Conversations, [switch]$ParallelReplies)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows-isolation.ps1')
+. (Join-Path $PSScriptRoot 'windows-map-viewport.ps1')
 $tempBase = 'D:\Temp\codex\studev-windows-smoke'
 if (![SmokeDesktop]::IsIsolated()) {
     if ($env:STUDEV_SMOKE_DESKTOP) { throw 'The app can only be tested on an isolated, non-input desktop.' }
@@ -121,6 +122,7 @@ if (-not $Online) {
 }
 $start = [Diagnostics.ProcessStartInfo]::new($Exe)
 $start.Environment['STUDEV_DATA_DIR'] = $home_
+$start.Environment['STUDEV_SMOKE_MAP_VIEWPORT'] = '1'
 $start.ArgumentList.Add('--background')
 $app = [Diagnostics.Process]::Start($start)
 $crashLog = Join-Path $home_ 'crash.log'
@@ -665,6 +667,7 @@ try {
     throw
 } finally {
     if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit(5000) | Out-Null }
+    Write-MapViewportLog $home_
     if ($fixture -and !$fixture.HasExited) { $fixture.Kill(); $fixture.WaitForExit(5000) | Out-Null }
     $resolvedHome = (Resolve-Path -LiteralPath $home_).Path
     if (-not $resolvedHome.StartsWith($tempBase + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Unexpected smoke directory: $resolvedHome" }
