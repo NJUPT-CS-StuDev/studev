@@ -41,9 +41,9 @@ class WorldImmersionTest {
         val mapBounds = map.getUnclippedBoundsInRoot()
         val gameBounds = viewport.getUnclippedBoundsInRoot()
         assertTrue("The map action must float in the top-start corner",
-            mapBounds.width <= 88.dp &&
-                mapBounds.top >= gameBounds.top && mapBounds.bottom < gameBounds.center.y &&
-                mapBounds.left >= gameBounds.left && mapBounds.right < gameBounds.center.x)
+            mapBounds.right - mapBounds.left <= 88.dp &&
+                mapBounds.top >= gameBounds.top && mapBounds.bottom < (gameBounds.top + gameBounds.bottom) / 2f &&
+                mapBounds.left >= gameBounds.left && mapBounds.right < (gameBounds.left + gameBounds.right) / 2f)
         map.performClick()
         expectWindow(false)
         compose.onNodeWithTag("tab-map").assertIsSelected()
