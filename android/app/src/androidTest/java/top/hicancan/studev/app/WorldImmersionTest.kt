@@ -7,6 +7,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import top.hicancan.studev.BuildConfig
@@ -34,7 +35,11 @@ class WorldImmersionTest {
         compose.onNodeWithTag("tab-map").performClick()
         expectWindow(true)
         compose.onNodeWithTag("tab-timetable").assertDoesNotExist()
-        compose.onNodeWithTag("world-game-to-map").assertIsDisplayed().performClick()
+        val map = compose.onNodeWithTag("world-game-to-map").assertIsDisplayed()
+        val viewport = compose.onNodeWithTag("world-game-viewport").assertIsDisplayed()
+        assertTrue("The map action must be outside the game viewport",
+            map.getUnclippedBoundsInRoot().bottom <= viewport.getUnclippedBoundsInRoot().top)
+        map.performClick()
         expectWindow(false)
         compose.onNodeWithTag("tab-map").assertIsSelected()
         compose.onNodeWithText(WorldCopy.game).performClick()
