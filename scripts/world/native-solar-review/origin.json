@@ -1,0 +1,43 @@
+{
+  "counts": {
+    "world/next/assets": 25,
+    "world/assets": 17
+  },
+  "unchangedFiles": [
+    "world/release.json",
+    "edgeone.json",
+    "world/runtime/index.html"
+  ],
+  "response": {
+    "/world/": [
+      200,
+      "same-origin",
+      "require-corp",
+      "isolate-and-require-corp"
+    ],
+    "/world/?embed=app": [
+      200,
+      "same-origin",
+      "require-corp",
+      "isolate-and-require-corp"
+    ],
+    "/world/runtime/": [
+      200,
+      "same-origin",
+      "require-corp",
+      "isolate-and-require-corp"
+    ],
+    "/world/next/": [
+      200,
+      null,
+      null,
+      null
+    ],
+    "/world/next/probe/": [
+      200,
+      null,
+      null,
+      null
+    ]
+  }
+}
