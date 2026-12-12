@@ -289,3 +289,32 @@ It holds the neighbor's appearance requests open, captures the uninterrupted
 ground in overview, and walks across the 192 m S tile line on map pedestrian
 segment `仙林/way/0490` in both directions before releasing detail. The
 ordinary camera smoke also checks both backends and emulated touch on W1.
+
+### Review and publish the preview artifact
+
+`world-next.release.json` names this preview's immutable archive. The archive
+contains only generated scene data and the Basis decoder; no reference media,
+review poses, QA spawn, or source checkout. Do not commit the generated
+assets. Preview staging checks the compressed bytes, rejects unexpected
+members, and validates the manifest's source, inventory and per-file hashes.
+
+For a local production review, pass the supplied archive and run the normal
+build. The existing Luanti preparation still uses `world.release.json`
+unchanged. For a clean automated deployment, first attach these exact bytes
+as `world-three-pilot.tar.gz` to the pinned njupt-map release; then review and
+merge the code. A missing or modified release asset fails the build rather
+than publishing a blank playground. The preview does not publish a release or
+initiate deployment itself.
+
+```sh
+WORLD_NEXT_ARCHIVE=/absolute/path/world-three-pilot.tar.gz npm run build
+CHROME_BIN=/path/to/chrome-headless-shell node scripts/smoke/world-next-production.mjs
+```
+
+The second command checks the built route's navigation and sitemap exclusion,
+every preview asset hash, and the old world's three isolation headers. It
+does three cold desktop trials in separate Chromium contexts. First-walk time
+is navigation to the first observed 5 cm of successful keyboard movement;
+first-view bytes count completed same-origin uncompressed HTTP response
+bodies by that cutoff. This is a local software-rendered baseline, not CDN
+transfer measurement or physical-device signoff.
