@@ -23,6 +23,9 @@ public sealed partial class Shell : Window
     public static readonly (string Key, string Label)[] Entries = [("timetable", "课表"), ("map", World.WorldCopy.Get("title")), ("knowledge", "知识"), ("search", "搜索"), ("ai", "AI")];
     private readonly Grid root = new();
     private readonly Grid body = new();
+    private readonly Grid header;
+    private AppWindowPresenter? previousWorldPresenter;
+    private GridLength previousHeaderHeight;
     private readonly StackPanel nav = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly Grid layer = new() { Visibility = Visibility.Collapsed };
     private readonly Dictionary<string, Screen> screens = new();
@@ -49,7 +52,7 @@ public sealed partial class Shell : Window
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var bar = new Grid { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(20, 0, 0, 0) };
+        var bar = header = new Grid { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(20, 0, 0, 0) };
         foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto }) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         bar.ColumnDefinitions.Add(inset);
         var mark = Kit.Text("StuDev", Role.Body, bold: true); mark.FontSize = 17; mark.FontWeight = Microsoft.UI.Text.FontWeights.Bold; mark.CharacterSpacing = -30;
@@ -88,6 +91,18 @@ public sealed partial class Shell : Window
         Grid.SetRow(body, 1); root.Children.Add(body);
         Grid.SetRowSpan(layer, 2); root.Children.Add(layer);
         Content = root;
+        root.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.F11 || shown != "map" ||
+                screens[shown] is not World.WorldGameScreen { CanToggleFullscreen: true } world) return;
+            static bool Down(Windows.System.VirtualKey key) =>
+                InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            if (Down(Windows.System.VirtualKey.Control) || Down(Windows.System.VirtualKey.Shift) ||
+                Down(Windows.System.VirtualKey.Menu) || Down(Windows.System.VirtualKey.LeftWindows) ||
+                Down(Windows.System.VirtualKey.RightWindows)) return;
+            e.Handled = true;
+            if (!e.KeyStatus.WasKeyDown) world.ToggleFullscreen();
+        };
         root.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Escape && layer.Visibility == Visibility.Visible) { Close(); e.Handled = true; } };
         root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => RenewOnInput()), true);
         root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, _) => RenewOnInput()), true);
@@ -106,6 +121,31 @@ public sealed partial class Shell : Window
             App.Syncing?.Soon();
         };
         Place();
+    }
+
+    internal bool WorldFullscreen => previousWorldPresenter != null;
+
+    internal void SetWorldFullscreen(bool enabled)
+    {
+        if (enabled == WorldFullscreen) return;
+        if (enabled)
+        {
+            if (shown != "map" || SheetOpen || AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen) return;
+            var previous = AppWindow.Presenter;
+            AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+            previousWorldPresenter = previous;
+            previousHeaderHeight = root.RowDefinitions[0].Height;
+            root.RowDefinitions[0].Height = new GridLength(0);
+            header.Visibility = Visibility.Collapsed;
+        }
+        else if (previousWorldPresenter is { } previous)
+        {
+            // Restore the same presenter, including its overlapped/maximized placement.
+            AppWindow.SetPresenter(previous);
+            previousWorldPresenter = null;
+            root.RowDefinitions[0].Height = previousHeaderHeight;
+            header.Visibility = Visibility.Visible;
+        }
     }
 
     private static void RenewOnInput()
