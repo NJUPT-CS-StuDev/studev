@@ -64,6 +64,10 @@ async function start(at: unknown, nickname: unknown) {
   // touches right of the left third turn the camera: taps on the drawn stick do nothing.
   // The fixed stick moves as soon as a finger lands in its circle.
   launcher.overrideConf('fixed_virtual_joystick', 'true');
+  // With tap interaction a quick tap on the camera side digs (instantly, in creative)
+  // or places. Dig and place get their own buttons and a crosshair; the right side
+  // of the screen only turns the view.
+  launcher.overrideConf('touch_interaction_style', 'buttons_crosshair');
   launcher.overrideConf('studev_display_name', playerLabel(nickname, strings.world.guest));
   // Override even on ordinary joins: overrides persist in the volume across launches.
   launcher.overrideConf('studev_arrival', pos ? JSON.stringify(pos) : '');
