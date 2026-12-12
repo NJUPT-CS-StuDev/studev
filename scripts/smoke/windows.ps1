@@ -42,47 +42,7 @@ $affectedExam = $examChanges | Where-Object { $_.class -in $classIds } | Select-
 if (-not $affectedExam -or -not ($examIndex.history | Where-Object baseline)) { throw 'the actual release has no exam baseline or affected class' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type -AssemblyName System.Drawing
-Add-Type -TypeDefinition @"
-using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
-public static class Owned {
-    [StructLayout(LayoutKind.Sequential)] public struct Bounds { public int Left, Top, Right, Bottom; }
-    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Bounds bounds);
-    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
-    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr context, uint flags);
-    delegate bool Each(IntPtr window, IntPtr context);
-    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr context);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int length);
-    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
-    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
-    public static uint Owner(IntPtr window) { GetWindowThreadProcessId(window, out var process); return process; }
-    // A test instance stays behind the user's work and outside the taskbar; all input uses its own UIA provider.
-    public static void ShowForTest(IntPtr window) {
-        var style = GetWindowLongPtr(window, -20).ToInt64();
-        SetWindowLongPtr(window, -20, new IntPtr((style & ~0x40000L) | 0x80L | 0x08000000L));
-        ShowWindow(window, 4);
-        SetWindowPos(window, new IntPtr(1), 0, 0, 0, 0, 0x33);
-    }
-    public static void ResizeForTest(IntPtr window, int width, int height) {
-        // Test viewports are logical DIPs; Win32 window dimensions are physical pixels.
-        var dpi = GetDpiForWindow(window);
-        if (dpi == 0) throw new InvalidOperationException("cannot read the owned test window DPI");
-        width = (int)Math.Round(width * dpi / 96d); height = (int)Math.Round(height * dpi / 96d);
-        // Do not let a headless desktop's small work area cap this isolated window's tracking size.
-        if (!SetWindowPos(window, IntPtr.Zero, 0, 0, width, height, 0x416)) throw new InvalidOperationException("cannot resize the owned test window");
-        if (!GetWindowRect(window, out var bounds) || bounds.Right - bounds.Left != width || bounds.Bottom - bounds.Top != height)
-            throw new InvalidOperationException("the owned test window did not reach its requested size");
-    }
-    // A desktop widget belongs to the desktop's icon view, so it sits outside the automation tree's desktop children.
-    public static List<IntPtr> Of(uint process, string title) {
-        var found = new List<IntPtr>();
-        EnumWindows((window, _) => { GetWindowThreadProcessId(window, out var owner); var text = new StringBuilder(128); GetWindowTextW(window, text, 128); if (owner == process && text.ToString() == title) found.Add(window); return true; }, IntPtr.Zero);
-        return found;
-    }
-}
-"@
+Add-Type -Path (Join-Path $PSScriptRoot 'windows-owned.cs')
 $A = [System.Windows.Automation.AutomationElement]
 $Tree = [System.Windows.Automation.TreeScope]
 $home_ = Join-Path $tempBase ([guid]::NewGuid().ToString('N'))
@@ -171,21 +131,13 @@ function Alive([string]$step) {
     Write-Output "ok  $step"
 }
 function Windows() { $A::RootElement.FindAll($Tree::Children, [System.Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $app.Id)) }
-function Main() {
-    $hwnd = [Owned]::Of([uint32]$app.Id, 'StuDev') | Select-Object -First 1
-    if ($hwnd) { [Owned]::ShowForTest($hwnd); return $A::FromHandle($hwnd) }
-    $null
-}
 function Capture([string]$name) {
-    $hwnd = [Owned]::Of([uint32]$app.Id, 'StuDev') | Select-Object -First 1
-    if (-not $hwnd) { throw "no owned window to capture: $name" }
-    $bounds_ = [Owned+Bounds]::new()
-    if (-not [Owned]::GetWindowRect($hwnd, [ref]$bounds_)) { throw "cannot read owned window bounds: $name" }
+    $bounds_ = [Owned]::CaptureBounds($mainHandle, $app.Id)
     $bitmap_ = [System.Drawing.Bitmap]::new($bounds_.Right - $bounds_.Left, $bounds_.Bottom - $bounds_.Top)
     $graphics_ = [System.Drawing.Graphics]::FromImage($bitmap_)
     try {
         $context_ = $graphics_.GetHdc()
-        try { if (-not [Owned]::PrintWindow($hwnd, $context_, 2)) { throw "cannot capture owned window: $name" } }
+        try { if (-not [Owned]::PrintWindow($mainHandle, $context_, 2)) { throw "cannot capture owned window: $name" } }
         finally { $graphics_.ReleaseHdc($context_) }
         $directory_ = Join-Path $home_ 'screenshots'
         New-Item -ItemType Directory -Path $directory_ -Force | Out-Null
@@ -368,8 +320,7 @@ function ExamHistory {
     Press $window { param($e) $e.Current.Name.StartsWith('第二学期') } 'open the published second term'
     Find $window $Pressable { param($e) $e.Current.Name.StartsWith('暑假 ·') } 'the second term has its published summer break' | Out-Null
     Capture 'timetable-second-term'
-    $examWindow = [Owned]::Of([uint32]$app.Id, 'StuDev')[0]
-    [Owned]::ResizeForTest($examWindow, 1280, 880)
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     Press $window '考试' 'open the personal exam arrangements'
     $latest = $examIndex.history[-1]
     $count = @($examChanges | Where-Object { $_.version -eq $latest.id -and $_.class -eq 'B240402' }).Count
@@ -383,8 +334,8 @@ function ExamHistory {
     Capture 'exam-wide'
     $baseline = $examIndex.history | Where-Object baseline | Select-Object -First 1
     Press $window { param($e) $e.Current.AutomationId -eq "exam-version:$($baseline.id)" } 'open the original exam baseline'
-    [Owned]::ResizeForTest($examWindow, 600, 880)
-    [Owned]::ResizeForTest($examWindow, 1280, 880)
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     Find $window (Is $A::AutomationIdProperty "exam-version:$($baseline.id)") { param($e) $e.Current.HelpText -eq '已展开' } 'the selected history survives a responsive redraw' | Out-Null
     Find $window (Is $A::NameProperty '当前版本') $null 'the current version remains identified while viewing history' | Out-Null
     Capture 'exam-unaffected-baseline'
@@ -539,17 +490,25 @@ function ParallelAcceptance() {
 }
 
 try {
-    for ($i = 0; -not ($window = Main) -and $i -lt 120; $i++) { Start-Sleep -Milliseconds 250 }
-    if (-not $window) { throw 'the main window never appeared' }
-    [Owned]::ResizeForTest([Owned]::Of([uint32]$app.Id, 'StuDev')[0], 600, 880)
+    for ($i = 0; $i -lt 120; $i++) {
+        $mainHandle = [Owned]::Of([uint32]$app.Id, 'StuDev') | Select-Object -First 1
+        if ($mainHandle) { break }
+        Start-Sleep -Milliseconds 250
+    }
+    if (!$mainHandle) { throw 'the main window never appeared' }
+    [Owned]::ShowForTest($mainHandle)
+    $window = $A::FromHandle($mainHandle)
+    # The title is set before Shell.Place(); the first tab exists only after that startup resize.
+    Find $window (Is $A::AutomationIdProperty 'timetable') $null 'the shell completed its initial placement' 30 | Out-Null
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
     Alive 'open the app'
     if ($ParallelReplies) {
-        [Owned]::ResizeForTest([Owned]::Of([uint32]$app.Id, 'StuDev')[0], 1280, 880)
+        [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
         ParallelAcceptance
         return
     }
     if ($Conversations) {
-        [Owned]::ResizeForTest([Owned]::Of([uint32]$app.Id, 'StuDev')[0], 1280, 880)
+        [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
         ConversationAcceptance
         Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'open the personal page'
         Press $window '帮助与关于' 'the Help page'
@@ -614,7 +573,7 @@ try {
     SearchNavigation
     ExamHistory
     ManagedCourses
-    [Owned]::ResizeForTest([Owned]::Of([uint32]$app.Id, 'StuDev')[0], 600, 880)
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
     Press $window '世界' 'the world tab'
     $mapMode = Find $window (Is $A::AutomationIdProperty 'world-map') $null 'the native map mode'
     $mapMode.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
@@ -628,7 +587,7 @@ try {
     MapHealthy
     Find $window (Is $A::NameProperty "$($building.names[0]) 1 层") $null 'the selected floor in a narrow window' 30 | Out-Null
     Capture 'map-narrow-floor'
-    [Owned]::ResizeForTest([Owned]::Of([uint32]$app.Id, 'StuDev')[0], 1280, 880)
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     Find $window (Both $Pressable (Is $A::NameProperty '1 层')) { param($e) -not $e.Current.IsOffscreen } 'the same floor controls after widening the window' 30 | Out-Null
     Capture 'map-wide-floor'
     Alive 'the map and floor controls work in both narrow and wide windows'
@@ -645,7 +604,7 @@ try {
         Alive "the $travel route has a distance, duration and guidance"
     }
     Press $window '结束导航' 'finish navigation'
-    [Owned]::ResizeForTest([Owned]::Of([uint32]$app.Id, 'StuDev')[0], 600, 880)
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
     Press $window '搜索' 'the search board'
     Fill $window { param($e) $e.Current.Name -eq '搜索' } '计算机' 'search 计算机'
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '条结果' } 'search results (the search kernel)' 30 | Out-Null
@@ -682,7 +641,7 @@ try {
     Find $window (Is $A::NameProperty '关联资料') $null 'the returned topic references' 30 | Out-Null
     Alive 'course to topic to material and back to topic'
     ReferenceGroups
-    [Owned]::ResizeForTest([Owned]::Of([uint32]$app.Id, 'StuDev')[0], 1280, 880)
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     ConversationAcceptance
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'the me board'
     Find $window (Both $Pressable (Is $A::NameProperty '收集')) $null 'collections have a browser entry' | Out-Null

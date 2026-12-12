@@ -34,66 +34,7 @@ $app = [Diagnostics.Process]::Start($start)
 $crashLog = Join-Path $home_ 'crash.log'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type -AssemblyName System.Drawing
-Add-Type -TypeDefinition @"
-using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
-public static class Owned {
-    [StructLayout(LayoutKind.Sequential)] public struct Bounds { public int Left, Top, Right, Bottom; }
-    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Bounds bounds);
-    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
-    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr context, uint flags);
-    [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr window, ref Pt point);
-    [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr parent, Pt point, uint options);
-    [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
-    [StructLayout(LayoutKind.Sequential)] struct Pt { public int X, Y; public Pt(int x, int y) { X=x; Y=y; } }
-    static IntPtr Pack(int x, int y) => new IntPtr((x & 0xFFFF) | (y << 16));
-    public static void Mouse(IntPtr window, int x, int y, uint message, int flags) {
-        var result = window;
-        for (int i = 0; i < 8; ++i) {
-            var client = new Pt(x, y);
-            ScreenToClient(result, ref client);
-            var child = ChildWindowFromPointEx(result, client, 3);
-            if (child == IntPtr.Zero || child == result || Owner(child) != Owner(window)) break;
-            result = child;
-        }
-        var local = new Pt(x, y);
-        ScreenToClient(result, ref local);
-        if (!PostMessageW(result, message, new IntPtr(flags), message == 0x020A ? Pack(x, y) : Pack(local.X, local.Y)))
-            throw new InvalidOperationException("Cannot queue input for the owned window.");
-    }
-    delegate bool Each(IntPtr window, IntPtr context);
-    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr context);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int length);
-    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
-    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
-    public static uint Owner(IntPtr window) { GetWindowThreadProcessId(window, out var process); return process; }
-    // A test instance stays behind the user's work and outside the taskbar; all input uses its own UIA provider.
-    public static void ShowForTest(IntPtr window) {
-        var style = GetWindowLongPtr(window, -20).ToInt64();
-        SetWindowLongPtr(window, -20, new IntPtr((style & ~0x40000L) | 0x80L | 0x08000000L));
-        ShowWindow(window, 4);
-        SetWindowPos(window, new IntPtr(1), 0, 0, 0, 0, 0x33);
-    }
-    public static void ResizeForTest(IntPtr window, int width, int height) {
-        // Test viewports are logical DIPs; Win32 window dimensions are physical pixels.
-        var dpi = GetDpiForWindow(window);
-        if (dpi == 0) throw new InvalidOperationException("cannot read the owned test window DPI");
-        width = (int)Math.Round(width * dpi / 96d); height = (int)Math.Round(height * dpi / 96d);
-        // Do not let a headless desktop's small work area cap this isolated window's tracking size.
-        if (!SetWindowPos(window, IntPtr.Zero, 0, 0, width, height, 0x416)) throw new InvalidOperationException("cannot resize the owned test window");
-        if (!GetWindowRect(window, out var bounds) || bounds.Right - bounds.Left != width || bounds.Bottom - bounds.Top != height)
-            throw new InvalidOperationException("the owned test window did not reach its requested size");
-    }
-    // A desktop widget belongs to the desktop's icon view, so it sits outside the automation tree's desktop children.
-    public static List<IntPtr> Of(uint process, string title) {
-        var found = new List<IntPtr>();
-        EnumWindows((window, _) => { GetWindowThreadProcessId(window, out var owner); var text = new StringBuilder(128); GetWindowTextW(window, text, 128); if (owner == process && text.ToString() == title) found.Add(window); return true; }, IntPtr.Zero);
-        return found;
-    }
-}
-"@
+Add-Type -Path (Join-Path $PSScriptRoot 'windows-owned.cs')
 $A = [System.Windows.Automation.AutomationElement]
 $Tree = [System.Windows.Automation.TreeScope]
 function Alive([string]$step) {
@@ -102,21 +43,13 @@ function Alive([string]$step) {
     Write-Output "ok  $step"
 }
 function Windows() { $A::RootElement.FindAll($Tree::Children, [System.Windows.Automation.PropertyCondition]::new($A::ProcessIdProperty, $app.Id)) }
-function Main() {
-    $hwnd = [Owned]::Of([uint32]$app.Id, 'StuDev') | Select-Object -First 1
-    if ($hwnd) { [Owned]::ShowForTest($hwnd); return $A::FromHandle($hwnd) }
-    $null
-}
 function Capture([string]$name) {
-    $hwnd = [Owned]::Of([uint32]$app.Id, 'StuDev') | Select-Object -First 1
-    if (-not $hwnd) { throw "no owned window to capture: $name" }
-    $bounds_ = [Owned+Bounds]::new()
-    if (-not [Owned]::GetWindowRect($hwnd, [ref]$bounds_)) { throw "cannot read owned window bounds: $name" }
+    $bounds_ = [Owned]::CaptureBounds($mainHandle, $app.Id)
     $bitmap_ = [System.Drawing.Bitmap]::new($bounds_.Right - $bounds_.Left, $bounds_.Bottom - $bounds_.Top)
     $graphics_ = [System.Drawing.Graphics]::FromImage($bitmap_)
     try {
         $context_ = $graphics_.GetHdc()
-        try { if (-not [Owned]::PrintWindow($hwnd, $context_, 2)) { throw "cannot capture owned window: $name" } }
+        try { if (-not [Owned]::PrintWindow($mainHandle, $context_, 2)) { throw "cannot capture owned window: $name" } }
         finally { $graphics_.ReleaseHdc($context_) }
         $directory_ = $Out
         New-Item -ItemType Directory -Path $directory_ -Force | Out-Null
@@ -151,10 +84,17 @@ function AssertLabel([string]$name, [int]$seconds=25) {
     Find $window (Is $A::NameProperty $name) { param($e) -not $e.Current.IsOffscreen } "visible $name" $seconds | Out-Null
 }
 try {
-    for ($i=0; $i -lt 120 -and !($window=Main); $i++) { Start-Sleep -Milliseconds 250 }
-    if (!$window) { throw 'The app window did not open.' }
-    $hwnd = [Owned]::Of([uint32]$app.Id, 'StuDev')[0]
-    [Owned]::ResizeForTest($hwnd, 1280, 880)
+    for ($i = 0; $i -lt 120; $i++) {
+        $mainHandle = [Owned]::Of([uint32]$app.Id, 'StuDev') | Select-Object -First 1
+        if ($mainHandle) { break }
+        Start-Sleep -Milliseconds 250
+    }
+    if (!$mainHandle) { throw 'the main window never appeared' }
+    [Owned]::ShowForTest($mainHandle)
+    $window = $A::FromHandle($mainHandle)
+    # The title is set before Shell.Place(); the first tab exists only after that startup resize.
+    Find $window (Is $A::AutomationIdProperty 'timetable') $null 'the shell completed its initial placement' 30 | Out-Null
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     try {
         $picker = Find $window (Is $A::NameProperty '你在哪个班？') $null 'optional first-run class picker' 6
         if ($picker) {
@@ -177,10 +117,10 @@ try {
     AssertLabel "$target 1 层"
     Start-Sleep -Milliseconds 350
     Capture '02-floor-wide'
-    [Owned]::ResizeForTest($hwnd, 600, 880)
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
     AssertLabel "$target 1 层"
     Capture '03-floor-narrow'
-    [Owned]::ResizeForTest($hwnd, 1280, 880)
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
 
     # The app's ordinary WinUI pointer path is tried without switching the user's input desktop.
     $evening = $false
@@ -189,10 +129,10 @@ try {
     $bounds = $ruler.Current.BoundingRectangle
     $x = [int]($bounds.Left + $bounds.Width * .92)
     $y = [int]($bounds.Top + 13)
-    [Owned]::Mouse($hwnd,$x,$y,0x0200,0)
-    [Owned]::Mouse($hwnd,$x,$y,0x0201,1)
+    [Owned]::Mouse($mainHandle,$x,$y,0x0200,0)
+    [Owned]::Mouse($mainHandle,$x,$y,0x0201,1)
     Start-Sleep -Milliseconds 150
-    [Owned]::Mouse($hwnd,$x,$y,0x0202,0)
+    [Owned]::Mouse($mainHandle,$x,$y,0x0202,0)
     Start-Sleep -Milliseconds 1200
     $evening = @($window.FindAll($Tree::Descendants, (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text))) |
         Where-Object {$_.Current.Name -match '^(20|21):[0-5][0-9]$'}).Count -gt 0
