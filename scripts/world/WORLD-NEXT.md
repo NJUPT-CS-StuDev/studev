@@ -367,3 +367,27 @@ with `WORLD_NEXT_BASE_DIST` and `CHROME_BIN`. It holds the old afternoon
 instant for the white-balance A/B in both software backends, then modifies the
 clock on the same new page through a day/night/day cycle; current time and the
 fixed photo setup are tested separately. It does not attest to device FPS.
+
+For the separate software performance receipt, build the two locked product
+commits with the same published 25 scene files in each output. From the
+candidate project (with its production build in `dist`):
+
+```sh
+WORLD_NEXT_BASE_DIST=/path/to/92f932a/dist \
+WORLD_NEXT_EVIDENCE=/tmp/solar-performance-new-run \
+CHROME_BIN=/path/to/chrome-headless-shell \
+node scripts/smoke/world-next-solar-perf.mjs
+```
+
+Use an empty evidence directory: the benchmark writes and rereads its plan
+before warming up or taking scored samples. Each backend runs 16 cold browser
+contexts (eight per arm), paired in alternating ABBA / BAAB blocks. Both
+production builds serve identical scene bytes over loopback with identity
+encoding. W1 stays at the base's afternoon solar instant to isolate code
+cost from lighting and shadow differences at different times of day. The
+first timestamp is observed after `renderer.render`, not proof of a displayed
+frame. The runner sends a real W key at the correctly sized canvas, records
+first 5 cm of motion, and samples render-loop intervals while continuing to
+walk. Count only HTTP bodies finished by that first movement. Render-loop
+intervals on SwiftShader are neither GPU timings nor physical WebView FPS.
+The test does not certify visual holdouts or decide the release.
