@@ -1,0 +1,17 @@
+# Attribution calibration only. Bounded capture, no screen video, input logs or scheduling.
+duration_ms: 12000
+buffers { size_kb: 16384 fill_policy: DISCARD }
+buffers { size_kb: 4096 fill_policy: DISCARD }
+data_sources {
+  config { name: "android.surfaceflinger.frametimeline" target_buffer: 0 }
+}
+data_sources {
+  config {
+    name: "linux.ftrace"
+    target_buffer: 1
+    ftrace_config {
+      atrace_categories: "gfx"
+      atrace_apps: "dev.studev.worldnext.smoke"
+    }
+  }
+}

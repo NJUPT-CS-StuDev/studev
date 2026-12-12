@@ -151,3 +151,106 @@ On `android_startup_real.perfetto_trace` it produced 2,028 rows, 519
 eligible display candidates, 1,504 token joins, and two explicit drop
 rows. All counts are diagnostics (not world frame counts), both
 attributions remain unverified, and neither emits scene FPS.
+
+### Short device attribution calibration (prepare offline, run only on an authorized target)
+
+This mode identifies which compositor stream is worth scoring later.
+It is a **diagnostic capture, not M1 FPS**. It needs an authorized Android
+12+ phone, the pinned production scene archive, and the disposable
+probe APK. It never requires production signing. The emulator path
+remains a separate check.
+
+1. Produce the disposable APK on the SDK build computer without ADB:
+   `node android-webview-smoke.mjs SITE_TAR_GZ SHA256 NEW_OUTPUT_DIR --build-only`.
+   The resulting `probe.apk` and `site.json` pin the archive and
+   manifest. Keep those locks with the device receipt. The probe package
+   is `dev.studev.worldnext.smoke`, not the installed production app.
+2. When the owner has set aside the target, serve that exact verified
+   static archive on loopback. The existing
+   [local receipt server](../native-world-next-windows/serve.cjs) accepts
+   `DIST READY_FILE HTTP_JSONL` and writes the port to `READY_FILE`.
+   Bind it only to localhost and use a free forwarded port on the target.
+   Install only the disposable probe package (stop if a package with
+   that name already exists; do not overwrite). Below `$serial` must
+   explicitly name the authorized device; use the same isolated port for
+   laptop and device.
+
+   ```sh
+   adb -s "$serial" install probe.apk
+   adb -s "$serial" reverse --no-rebind "tcp:$port" "tcp:$port"
+   adb -s "$serial" shell am start -W -n dev.studev.worldnext.smoke/.PreviewActivity \
+     --es camera W1 --ei port "$port" --ez attribution true
+   ```
+
+3. Wait for **Start attribution**. Start the 12-second Perfetto capture,
+   then tap once as it starts. This trace captures graphics /
+   FrameTimeline and the probe's phase markers. It does not record
+   screenshots or touch logs. System graphics events can include
+   other surface names; keep the trace private and avoid notification
+   overlays or app switches. Use a fresh device-side path.
+
+   ```sh
+   adb -s "$serial" push attribution-perfetto.pbtxt /data/local/tmp/world-attribution.pbtxt
+   adb -s "$serial" shell perfetto --txt -c /data/local/tmp/world-attribution.pbtxt \
+     -o /data/misc/perfetto-traces/world-attribution.pftrace
+   adb -s "$serial" pull /data/misc/perfetto-traces/world-attribution.pftrace .
+   adb -s "$serial" exec-out run-as dev.studev.worldnext.smoke cat files/W1-attribution.json > W1-attribution.json
+   ```
+
+   The first window (`wvattr.world`) is a warm W-key replay on the
+   visible W1 canvas, checked by a real ≥5 cm pose change. It is
+   synthetic input, not touch acceptance. The second (`wvattr.shell`)
+   is a native repaint in the same Activity with the WebView hidden.
+   The visibility transition is outside both windows. It is a
+   shell-only **negative control**, not an attempt to measure a frozen
+   visible WebView. Missing marker, insufficient motion or lost focus
+   makes the attempt unusable. Retain raw trace and receipt.
+4. Discover the phase markers and raw display evidence offline:
+
+   ```sh
+   trace_processor query --format csv -f attribution-phases.sql world-attribution.pftrace > phases.csv
+   python check-attribution-phases.py phases.csv W1-attribution.json
+   python export-frametimeline.py world-attribution.pftrace ./world-attribution-diagnostics
+   ```
+
+   The checker requires one closed, nonoverlapping marker of each
+   kind on the same process and a usable host receipt; still confirm
+   that both fall inside complete trace coverage. Reject incomplete markers
+   or relevant loss. The Activity times are supplemental; anchors and
+   actual display slice times must use the same normalized trace clock.
+   Compare the positive visible world frame chain with the shell-only
+   negative control. If a raw FrameTimeline app token represents both
+   WebView and native chrome, it cannot establish world ownership.
+
+If needed, repeat this calibration with `--ez browserTrace true`.
+The optional provider tracing controller writes `files/W1-browser.json`
+asynchronously once the phases have ended. Wait for it to finish writing
+before pulling it (a missing/empty export or truncated stream is not
+success). It may expose `wvattr.world.begin` / `wvattr.world.end` User
+Timing anchors and compositor frame/flow IDs. Actual provider events
+and joinability must be checked, not assumed. Qualify a matching
+WebView producer + frame/lifetime → specific host or SurfaceFlinger
+surface frame → actual display token; never infer that chain from
+nearest timestamps, a phase marker, visual-state callback, RAF,
+or generic Chromium presentation feedback. A device with only the
+shell link is **unverified**. Optional browser tracing is for
+attribution only; do not enable it for a scored performance run.
+
+After artifact readback, stop only the temporary package, remove only
+the owned reverse mapping and temporary files, and uninstall the
+probe only if installed by this run. Keep device traces private; only
+publish a reviewed receipt. Offline compiler/config checks do not
+prove physical device compatibility or capture quality.
+
+Offline reproduction: `python test-attribution-phases.py` covers incomplete,
+duplicate or overlapping windows, a process restart, and a bad host receipt.
+The [synthetic trace textproto](fixtures/attribution-phase.synthetic.textproto)
+contains a probe process and two ATrace begin/end pairs only. Encode it as
+`perfetto.protos.Trace` from the official Perfetto v59.1
+`protos/perfetto/trace/perfetto_trace.proto`, and run
+`attribution-phases.sql` and `check-attribution-phases.py` against the
+[synthetic host receipt](fixtures/attribution-host.synthetic.json).
+Expected windows are 1000–1230 ns and 1860–2160 ns, with
+`worldAttribution: unverified`. These synthetic clock values only
+exercise phase extraction, not real durations. The capture configuration
+also parses as the official v59.1 `perfetto.protos.TraceConfig`.
