@@ -20,6 +20,7 @@ code = patchOnce(code, '  configureLight(scene, camera, { ...manifest.light, ...
   if (look === 'baseline') configureLight(scene, camera, { ...manifest.light, ...pose.light });
   else report.daylight = configureDaylight(scene, renderer, {
     moment: new Date('2026-09-15T15:15:00+08:00'),
+    reference: pose.light?.referenceSun,
     latitude: 32.1136, longitude: 118.9283,
     profile: look,
     levels: Object.fromEntries(['fill', 'sun', 'exposure'].flatMap(key =>
@@ -54,7 +55,7 @@ const cameraSource = await readFile(cam, 'utf8');
 const oldTail = cameraSource.includes('"bake": bake}))') ? '"bake": bake}))' : '"backend": backend}))';
 const capture = patchOnce(cameraSource, oldTail, oldTail.slice(0, -3) + ', "look": os.getenv("WORLD_LIGHT_LOOK", "daylight"), "ao": os.getenv("WORLD_LIGHT_AO", "on"), "baked": os.getenv("WORLD_LIGHT_BAKED", "off"), **{key: os.environ["WORLD_LIGHT_" + key.upper()] for key in ("fill", "sun", "exposure") if "WORLD_LIGHT_" + key.upper() in os.environ}}))');
 
-for (const file of ['lighting.ts','sun.ts','post.ts']) {
+for (const file of ['lighting.ts','sun.ts','solar-reference.ts','white-balance.ts','post.ts']) {
   await copyFile(new URL('../../src/campus/game-next/' + file, import.meta.url), resolve(runtime, file));
 }
 await writeFile(main, code);

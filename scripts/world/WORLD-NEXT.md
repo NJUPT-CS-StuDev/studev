@@ -343,3 +343,27 @@ a 411×740 touch run with the old site's erroneous 50px body-height rule
 simulated. The WebView-size case is a browser simulation, not native testing.
 Compare full-viewport device cadence at the actual backing-buffer size;
 the framed lighting device run is not a substitute.
+
+### Campus clock and photograph light
+
+The interactive page uses the wall-clock instant and the Xianlin coordinates,
+not the viewer's local hour or a date baked into the scene. The lighting rig
+samples at most once a second, recalculates the solar vector at a minute
+boundary (including after resume), and moves the existing sun and shadow
+cascades without reloading the scene. Light colors are neutral by default,
+with each original light's linear luminance retained independently.
+
+A review pose can carry `light.referenceSun` in the local capture manifest:
+`{kind:'capture-time',capturedAt:'2026-07-03T07:15:00+08:00'}` requires a
+known offset and actual exposure time. Without it, an independently supported
+`{kind:'shadow-estimate',azimuthDeg,altitudeDeg,evidence}` may provide an
+estimated bearing (clockwise from the pose's north) and altitude, never an
+invented timestamp. Save source hashes, geometry/picks and uncertainty with
+the review pose. Reference sun is immutable during a capture and does not
+change the live page. Archive uncertain images as such.
+
+After building both product trees, run `scripts/smoke/world-next-solar.mjs`
+with `WORLD_NEXT_BASE_DIST` and `CHROME_BIN`. It holds the old afternoon
+instant for the white-balance A/B in both software backends, then modifies the
+clock on the same new page through a day/night/day cycle; current time and the
+fixed photo setup are tested separately. It does not attest to device FPS.
