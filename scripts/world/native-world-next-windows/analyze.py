@@ -25,7 +25,7 @@ require(hashlib.sha256((folder/'manifest.json').read_bytes()).hexdigest()==versi
 manifest=read('manifest.json')
 journal=[json.loads(line) for line in (folder/'server.jsonl').read_text().splitlines() if line]
 out={'web':versions['web'],'manifest':versions['manifest'],'cells':{}}
-for code in ('W1-webgpu','W1-webgl2','P4-webgpu','P4-webgl2'):
+for code in (sys.argv[2:] or ('W1-webgpu','W1-webgl2','P4-webgpu','P4-webgl2')):
     view,backend=code.split('-')
     d=read(code+'.json')
     t=read(code+'-presentation.json')
@@ -36,6 +36,16 @@ for code in ('W1-webgpu','W1-webgl2','P4-webgpu','P4-webgl2'):
     require(d['geometry']['buffer'][0]>0 and d['geometry']['buffer'][1]>0, code+' empty canvas')
     require(dist(d['frames'][0][2:],manifest['cameras'][view]['position'])<.1,code+' spawn mismatch')
     marks=t['marks']; first=marks['first-render']
+    viewport=versions.get('viewport','legacy')
+    if viewport!='legacy':
+        require(d['viewportMode']==viewport and h['clientPixels']==versions['requestedClient'],
+                code+' unexpected viewport or native client')
+        require(d['focused'] and not h['navToCapturedSceneMs'],code+' focus or in-band capture')
+        require(all(r['geometry']['buffer']==d['geometry']['buffer'] for r in d['snapshots']),
+                code+' changing drawing buffer')
+        if viewport=='matched':
+            require(d['geometry']['css']==[480,270],code+' CSS match not applied')
+
     display=set(t['displayed'])
     presented=[r for r in t['frames'] if r['state']=='STATE_PRESENTED_ALL' and r.get('present') in display and r.get('submit',0)>=first['ts']]
     frames=sorted({r['present'] for r in presented})
@@ -45,7 +55,8 @@ for code in ('W1-webgpu','W1-webgl2','P4-webgpu','P4-webgl2'):
         display_at=min(r['present'] for r in presented if r['submit']>=m['ts'])
         return round(m['offset']+(display_at-m['ts'])/1000,3)
     cell={'firstRenderMs':round(first['offset'],3),'firstPresentationMs':after('first-render'),
-          'stationary':{},'canvas':d['geometry']['buffer']}
+          'stationary':{},'canvas':d['geometry']['buffer'],'geometry':d['geometry'],
+          'native':{key:h[key] for key in ('runtime','sdk','os','screen','clientPixels','dpi','ac')}}
     # Loading can report pending=0 while another prepared block still awaits attachment.
     initial=[r for r in d.get('blockLog',[]) if r['phase']=='warm']
     if initial:
@@ -82,6 +93,10 @@ for code in ('W1-webgpu','W1-webgl2','P4-webgpu','P4-webgl2'):
             cell[phase]['maxStepM']=round(max(delta),4)
             cell[phase]['keySequence']=''.join(r['key'] for r in d['route'])
             cell[phase]['newBodyBytes']=total([r for r in rows if r['startMs']>=marks['walk-start']['offset']],'encoded')
+            if viewport!='legacy':
+                motion=marks['first-route-motion']
+                cell[phase]['firstRouteMotionMs']=round((motion['ts']-a)/1000,3)
+                cell[phase]['encodedAtFirstRouteMotion']=total([r for r in rows if r['endMs']<=motion['offset']],'encoded')
             require(max(delta)<.25 and sum(delta)>20,code+' no continuous walking')
     out['cells'][code]=cell
 print(json.dumps(out,ensure_ascii=False,indent=2))

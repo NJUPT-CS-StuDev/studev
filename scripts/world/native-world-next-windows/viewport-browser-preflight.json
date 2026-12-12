@@ -1,0 +1,191 @@
+{
+  "scope": "Cold browser buffer/projection preflight only; not WebView2 or device timing.",
+  "environment": "Cloud Chromium 149.0.7827.0; software SwiftShader; 960x760 CSS viewport, DPR 1.25.",
+  "buildArchives": {
+    "base": {
+      "sha256": "af26c959671bd892759edade695e1643c551c5ef6d9fe59d551fe7b95e1dbea1",
+      "web": "80b28fa5ad1f369d42a9a380653b9d3f0ed9e263"
+    },
+    "head": {
+      "sha256": "2a428ffd28723b993b259fabd38d774f9f81172a9e006e39cc90767a7049882b",
+      "web": "92f932ae38c4125d73072d24f8083eff309fed30"
+    }
+  },
+  "sharedManifest": "f6bb4497eb7d6a8f7b9ee1a8d01d252e2e18bca7731158c58a5cdbc5115d02e1",
+  "sharedAssetFiles": 25,
+  "matrixUnitTests": 8,
+  "buffers": {
+    "webgl2": {
+      "base-matched": {
+        "mode": "walk",
+        "backend": "webgl2",
+        "css": [
+          480,
+          270
+        ],
+        "buffer": [
+          600,
+          337
+        ],
+        "viewport": [
+          960,
+          760
+        ],
+        "xy": [
+          16,
+          188.453125
+        ],
+        "dpr": 1.25
+      },
+      "base-natural": {
+        "mode": "walk",
+        "backend": "webgl2",
+        "css": [
+          918,
+          471.1875
+        ],
+        "buffer": [
+          1147,
+          588
+        ],
+        "viewport": [
+          960,
+          760
+        ],
+        "xy": [
+          16,
+          144.453125
+        ],
+        "dpr": 1.25
+      },
+      "head-matched": {
+        "mode": "walk",
+        "backend": "webgl2",
+        "css": [
+          480,
+          270
+        ],
+        "buffer": [
+          600,
+          337
+        ],
+        "viewport": [
+          960,
+          760
+        ],
+        "xy": [
+          0,
+          0
+        ],
+        "dpr": 1.25
+      },
+      "head-natural": {
+        "mode": "walk",
+        "backend": "webgl2",
+        "css": [
+          960,
+          760
+        ],
+        "buffer": [
+          1200,
+          950
+        ],
+        "viewport": [
+          960,
+          760
+        ],
+        "xy": [
+          0,
+          0
+        ],
+        "dpr": 1.25
+      }
+    },
+    "webgpu": {
+      "base-matched": {
+        "mode": "walk",
+        "backend": "webgpu",
+        "css": [
+          480,
+          270
+        ],
+        "buffer": [
+          600,
+          337
+        ],
+        "viewport": [
+          960,
+          760
+        ],
+        "xy": [
+          16,
+          188.453125
+        ],
+        "dpr": 1.25
+      },
+      "base-natural": {
+        "mode": "walk",
+        "backend": "webgpu",
+        "css": [
+          918,
+          471.1875
+        ],
+        "buffer": [
+          1147,
+          588
+        ],
+        "viewport": [
+          960,
+          760
+        ],
+        "xy": [
+          16,
+          144.453125
+        ],
+        "dpr": 1.25
+      },
+      "head-matched": {
+        "mode": "walk",
+        "backend": "webgpu",
+        "css": [
+          480,
+          270
+        ],
+        "buffer": [
+          600,
+          337
+        ],
+        "viewport": [
+          960,
+          760
+        ],
+        "xy": [
+          0,
+          0
+        ],
+        "dpr": 1.25
+      },
+      "head-natural": {
+        "mode": "walk",
+        "backend": "webgpu",
+        "css": [
+          960,
+          760
+        ],
+        "buffer": [
+          1200,
+          950
+        ],
+        "viewport": [
+          960,
+          760
+        ],
+        "xy": [
+          0,
+          0
+        ],
+        "dpr": 1.25
+      }
+    }
+  }
+}
