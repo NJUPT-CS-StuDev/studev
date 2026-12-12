@@ -115,7 +115,7 @@ internal sealed partial class WorldGame : Grid
             && ((preview.IsLoopback && preview.Scheme == Uri.UriSchemeHttp) || new Uri(Product.Origin).IsBaseOf(preview)))
             return AppViewport(preview);
 #endif
-        return AppViewport(new Uri(new Uri(Product.Origin), "/world/"));
+        return new Uri(new Uri(Product.Origin), "/world/?embed=app");
     }
 
     private static Uri AppViewport(Uri uri)
@@ -124,17 +124,6 @@ internal sealed partial class WorldGame : Grid
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
         query.Set("embed", "app");
         return new UriBuilder(uri) { Query = query.ToString() }.Uri;
-    }
-
-    private string ViewportScript()
-    {
-        // WebView2 invokes document-created scripts for subframes too. Both the top
-        // frame and the exact first-party (or permitted loopback preview) origin matter.
-        var origin = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(address.GetLeftPart(UriPartial.Authority));
-        using var stream = typeof(WorldGame).Assembly.GetManifestResourceStream("StuDev.World.Layout")
-            ?? throw new InvalidOperationException("Missing world layout resource");
-        using var reader = new StreamReader(stream);
-        return "if (window.top === window && location.origin === '" + origin + "') {\n" + reader.ReadToEnd() + "\n}";
     }
 
     private void NavigateWhenArranged(WebView2 w)
@@ -253,8 +242,6 @@ internal sealed partial class WorldGame : Grid
                     }
                     catch (Exception) { Problem(w, "loadError"); }
                 };
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(ViewportScript());
-                if (web != w) return;
                 awaitingViewport = w;
                 NavigateWhenArranged(w);
             }

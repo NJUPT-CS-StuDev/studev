@@ -2,7 +2,7 @@ package top.hicancan.studev.app
 
 import java.net.URI
 
-/** Keep the top-level game on its designated document. Same-origin frame content must also stay under /world/. */
+/** Keep the top-level game on its designated document, regardless of presentation queries such as ?embed=app. Same-origin frames stay under /world/. */
 internal fun worldNavigationAllowed(origin: String, destination: String, main: Boolean): Boolean = runCatching {
     val expected = URI(origin)
     val target = URI(destination)
