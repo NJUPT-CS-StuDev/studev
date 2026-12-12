@@ -66,6 +66,7 @@ internal sealed partial class MapSurface : SwapChainPanel
     private double[]? proofWalkFoot;
     private WalkingFloor? committedWalkingFloor;
     private ulong lastProofFrame;
+    private (double Width, double Height, uint Dpi)? lastProofViewport;
     private (string Phase, long At)? proofCapture;
     internal Task Ready => ready.Task;
     internal CameraShot? Shot { get; private set; }
@@ -79,8 +80,8 @@ internal sealed partial class MapSurface : SwapChainPanel
         // The existing map panel takes keyboard input; no overlay or mode toggle.
         IsTabStop = true;
         UseSystemFocusVisuals = false;
-        Loaded += (_, _) => { ready.TrySetResult(); SendFocus(); Start(); };
-        Unloaded += (_, _) => { CancelInput(); SendFocus(false); Stop(); };
+        Loaded += (_, _) => { TraceViewport(); ready.TrySetResult(); SendFocus(); Start(); };
+        Unloaded += (_, _) => { lastProofViewport = null; CancelInput(); SendFocus(false); Stop(); };
         GotFocus += (_, _) => { mapFocused = true; SendFocus(); };
         LostFocus += (_, _) => { mapFocused = false; CancelInput(); SendFocus(); };
         KeyDown += (_, e) => Key(e, true);
@@ -168,8 +169,19 @@ internal sealed partial class MapSurface : SwapChainPanel
     {
         if (pumping) { CompositionTarget.Rendering -= Pump; pumping = false; }
     }
+    private void TraceViewport()
+    {
+        if (!MapProof.ViewportEnabled || !IsLoaded || ActualWidth < 1 || ActualHeight < 1 || App.Window is not { } window) return;
+        // ActualWidth/Height are XAML layout DIPs, not pixels or the outer HWND dimensions.
+        var viewport = (ActualWidth, ActualHeight, Native.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)));
+        if (lastProofViewport == viewport) return;
+        lastProofViewport = viewport;
+        MapProof.Viewport(viewport.Item1, viewport.Item2, viewport.Item3);
+    }
+
     private void Resize()
     {
+        TraceViewport();
         if (ActualWidth >= 1 && ActualHeight >= 1 && native is not null) Checked(() => native.Resize(this));
     }
     private void Checked(Action work)
