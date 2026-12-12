@@ -1,5 +1,17 @@
 package top.hicancan.studev.map
 
+internal class LabelInfo(
+    val id: String, val text: String, val at: DoubleArray, val height: Double,
+    val minZoom: Double, val priority: Int, val teach: Boolean, val place: Boolean,
+)
+
+/**
+ * Model labels precede entity labels. A modelled building also appears in entities.json;
+ * its second, ground-level entry would overwrite the roof under the same projection key.
+ * Resolve identity before ranking so entity-only places still have their own anchor.
+ */
+internal fun List<LabelInfo>.inPlacementOrder() = distinctBy { it.id }.sortedBy { it.priority }
+
 /**
  * One camera frame, in surface pixels. Call in map priority order. A teaching card reserves
  * its full badge space even before the day's data arrives; only its text can depend on it.

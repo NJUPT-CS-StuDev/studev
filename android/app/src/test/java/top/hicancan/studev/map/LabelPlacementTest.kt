@@ -11,6 +11,16 @@ class LabelPlacementTest {
     private val totals = listOf(33, 62, 54, 37)
     private val atTwo = listOf(33, 61, 53, 34)
 
+    @Test fun repeatedEntityCannotReplaceTheModelAnchorOrCreateASecondTapTarget() {
+        val roof = LabelInfo("仙林/教3", "教3", doubleArrayOf(118.9250728, 32.1107707), 18.5, 14.5, 0, true, false)
+        val alias = LabelInfo(roof.id, roof.text, doubleArrayOf(118.92503893, 32.11074918), 0.0, 15.1, 1, false, true)
+        val gate = LabelInfo("gate", "门", doubleArrayOf(118.9, 32.1), 0.0, 15.6, 2, false, true)
+        val labels = listOf(roof, alias, gate).inPlacementOrder()
+        assertEquals(listOf(roof, gate), labels)
+        // The watched anchor map is keyed by id. Last-write-wins must never choose the alias.
+        assertEquals(roof, labels.associateBy { it.id }[roof.id])
+    }
+
     @Test fun narrowDesktopViewportAtAndroidZoom() = verify(600, 880, listOf(
         253.500f to 501.094f, 235.867f to 448.562f, 268.157f to 405.861f, 298.053f to 366.764f,
     ))

@@ -275,8 +275,10 @@ public sealed partial class MapScreen : Screen
             var el = LabelElement(name, teach ? "teach" : rule.Priority > 1 ? "minor" : "", building.Id, rooms);
             buildingLabels.Add((el, Centre(building.Geometry), rule, building.Id, false));
         }
+        var modelLabels = buildingLabels.Select(label => label.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var place in space.Places)
-            if (place.Centre is not null && place.Names.FirstOrDefault() is { } name && LabelRules.Of(place, space.ById) is { } rule)
+            if (!modelLabels.Contains(place.Id) && place.Centre is not null
+                && place.Names.FirstOrDefault() is { } name && LabelRules.Of(place, space.ById) is { } rule)
                 buildingLabels.Add((LabelElement(name, "minor", place.Id, 0), place.Centre, rule, place.Id, true));
         foreach (var label in context)
         {
