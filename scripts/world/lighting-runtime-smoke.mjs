@@ -6,7 +6,7 @@ import sharp from 'sharp';
 
 const origin = new URL(process.env.WORLD_NEXT_ORIGIN ?? 'http://127.0.0.1:4368');
 const out = process.env.WORLD_NEXT_EVIDENCE ?? '/tmp/world-next-lighting';
-const names = ['west-stair', 'P4'];
+const names = (process.env.WORLD_NEXT_LIGHTING_VIEWS ?? 'west-stair,P4').split(',');
 await mkdir(out,{recursive:true});
 for (const backend of ['webgl2','webgpu']) {
   const args = ['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
