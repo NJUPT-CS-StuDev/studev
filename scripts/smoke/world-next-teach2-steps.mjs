@@ -16,7 +16,11 @@ const station = JSON.parse(await readFile(join(out,'station.json')));
 const officialGround = await readFile(join(assets,'ground.json'));
 assert.equal(sha(officialGround),'35495248e52d98d5b70bba893e26e0223baaf9af7d849a21b1bb6f27dd6ede68');
 const manifest = await readFile(join(assets,'manifest.json'));
-assert.equal(sha(manifest),'1a167ef7a11480800ec423fbf085594acea3e058ee1a61e6187656b57a306634');
+assert.equal(sha(manifest),'7b53e0791d0c0e489fc6b71e1b5d07f5bab463894e5acc0f8331f33ade21e84c');
+const original = await readFile(join(assets,'teach2-south.glb'));
+const originalSha = sha(original);
+assert.equal(originalSha,'66ad0f6a0aa3611b0a5ef323d8861b68e57e17b9eb64a5018c46107f8fbdef21');
+
 
 function toGlb(removed) {
   const rings=shell.coordinates.map(r=>r.slice(0,-1).map(([e,n])=>new Vector2(e+(removed?10000:0),-n)));
@@ -56,11 +60,13 @@ const stats=xs=>{
   const sorted=[...xs].sort((a,b)=>a-b);
   return {p50: sorted[Math.ceil(.5*sorted.length)-1],p95:sorted[Math.ceil(.95*sorted.length)-1],max:sorted.at(-1)};
 };
-async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=false,physicsOnly=true}={}){
+const matchedStarts=new Map();
+async function run(label,{physics,guard=false,removed=false,deltas,stress=false,physicsOnly=true}={}){
   const pose=guard?wall:station;
   const j=JSON.parse(manifest);
-  const hull=toGlb(removed);
-  j.contact_audit_hull={file:'teach2-step-audit.glb',sha256:sha(hull)};
+  // Never override the production GLB except in the missing-wall negative control.
+  const hull=removed ? toGlb(true) : null;
+  if(hull) j.contact_audit_hull={file:'teach2-step-audit.glb',sha256:sha(hull)};
   j.preview_starts={...j.preview_starts,case:pose};
   const page=await browser.newPage({viewport:stress?{width:960,height:600}:{width:640,height:400},serviceWorkers:'block'});
   if(deltas) await page.addInitScript(v=>window.worldAuditDeltas=v,deltas);
@@ -71,7 +77,7 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
     const url=new URL(r.request().url());
     if(url.origin!==site.origin)return r.abort();
     if(url.pathname===prefix+'manifest.json')return r.fulfill({json:j});
-    if(url.pathname===prefix+j.contact_audit_hull.file)return r.fulfill({body:hull,contentType:'model/gltf-binary'});
+    if(hull && url.pathname===prefix+j.contact_audit_hull.file)return r.fulfill({body:hull,contentType:'model/gltf-binary'});
     if(url.pathname.startsWith(prefix)){
       const file=url.pathname.slice(prefix.length);
       if(!/^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:json|glb|js|wasm)$/.test(file)) return r.abort();
@@ -80,7 +86,7 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
     return r.continue();
   });
   try{
-    await page.goto(site.origin+'/world/next/?start=case&backend=webgl2&physics='+(fixed?'fixed':'variable')+(physicsOnly?'&physicsOnly=1':''),{waitUntil:'domcontentloaded'});
+    await page.goto(site.origin+'/world/next/?start=case&backend=webgl2&physics='+(physics??'variable')+'&commonWarmup=1'+(physicsOnly?'&physicsOnly=1':''),{waitUntil:'domcontentloaded'});
     const root=page.locator('[data-world-next][data-backend=webgl2]');
     await root.waitFor({timeout:90000});
     await page.waitForFunction(()=>Number(JSON.parse(document.querySelector('[data-world-next]').dataset.blocks??'{}').ready??0)>=0);
@@ -89,20 +95,14 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
     await page.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>e.name.endsWith('/teach2-south.glb')),{},{timeout:90000});
     await page.waitForFunction(()=>JSON.parse(document.querySelector('[data-world-next]').dataset.blocks??'{}').pending===0,{},{timeout:90000});
     const start=(await root.getAttribute('data-eye')).split(',').map(Number);
+    const warm=JSON.parse(await root.getAttribute('data-audit-warm'));
+    const key=guard?'wall':'approach';
+    if(!removed && matchedStarts.has(key)) assert.deepEqual(warm,matchedStarts.get(key),'Warmup must be identical');
+    if(!removed && !matchedStarts.has(key)) matchedStarts.set(key,warm);
     assert.ok(Math.hypot(start[0]-pose.position[0],start[2]-pose.position[2])<.001);
     const n=Math.hypot(pose.target[0]-pose.position[0],pose.target[2]-pose.position[2]);
     const heading=[(pose.target[0]-pose.position[0])/n,(pose.target[2]-pose.position[2])/n];
     await root.locator('canvas').focus();
-    if (!deltas && physicsOnly) await page.evaluate(() => {
-      // Real RAF timestamps under a reproducible bursty main-thread load.
-      let n=0;
-      const timer=setInterval(()=>{
-        const ms=[0,12,31,0,68,5,91,19][n++%8];
-        const end=performance.now()+ms;
-        while(performance.now()<end){}
-        if(n===400) clearInterval(timer);
-      },43);
-    });
     await page.keyboard.down('w');
     try{
       await page.waitForFunction(({traceLength})=>{
@@ -114,13 +114,14 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
     const end=(await root.getAttribute('data-eye')).split(',').map(Number);
     const alongM=(end[0]-start[0])*heading[0]+(end[2]-start[2])*heading[1];
     const steps=JSON.parse(await root.getAttribute('data-contact-audit')??'[]');
-    const hitShell=steps.some(s=>s.contacts.some(c=>c.shape==='teach2-south.glb:diagnostic-shell'));
+    const hitShell=steps.some(s=>s.contacts.some(c=>c.shape.startsWith('teach2-south.glb:') && !c.shape.endsWith(':diagnostic-shell')));
     assert.deepEqual(errors,[]);
-    if(label.endsWith('-fixed') && !removed && !physicsOnly)
+    if(!removed && !physicsOnly)
       await root.locator('canvas').screenshot({path:join(out,label+'.png'),timeout:30000});
-    const row={label, start, end, alongM, passed:guard?end[2]>677.777:alongM>=station.minimum_m, hitShell,
-      hull:sha(hull), rawMs:stats(frames.map(r=>r[0]*1000)), costMs:stats(frames.map(r=>r[3])),
-      simulatedS:frames.reduce((sum,r)=>sum+r[1],0),clampedFrames:frames.filter(r=>r[1]===.05).length,
+    const row={label,physics,warm, start, end, alongM, passed:guard?end[2]>677.777:alongM>=station.minimum_m, hitShell,
+      hull:hull?sha(hull):originalSha, rawMs:stats(frames.map(r=>r[0]*1000)), costMs:stats(frames.map(r=>r[3])),
+      simulatedS:frames.reduce((sum,r)=>sum+r[1],0),stepsTotal:frames.reduce((sum,r)=>sum+r[2],0), firstSolverDt:frames[0]?.[4], residualSeconds:frames.at(-1)?.[5],
+      clampedFrames:frames.filter(r=>r[1]===.05).length,
       stepsByFrame:frames.reduce((a,r)=>(a[r[2]]=(a[r[2]]??0)+1,a),{}),frames};
     rows.push(row);
     await writeFile(join(out,'receipt.json'),JSON.stringify({manifest:sha(manifest),ground:sha(officialGround),shell:sha(source),rows},null,2)+'\n');
@@ -129,16 +130,26 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
   }finally{await page.close();}
 }
 try {
-  for(const stress of [false,true]){
-    const label=stress?'mixed-browser':'capped-browser';
-    const capture=replay?.rows.find(row=>row.label===(stress?'mixed-browser-live':'640x400-live')) ??
-      await run(label+'-live',{stress,physicsOnly:stress});
-    assert.ok(capture?.frames.length,'Missing native frame trace');
-    const deltas=capture.frames.map(r=>r[1]);
-    if(stress) assert.ok(deltas.some(s=>s<.024) && deltas.some(s=>s>.026 && s<.044) && deltas.some(s=>s>=.049),'Mixed browser cadence did not vary');
-    await run(label+'-variable',{deltas,stress});
-    await run(label+'-fixed',{deltas,fixed:true,stress});
-    for(const fixed of [false,true]) await run(label+'-wall-'+(fixed?'fixed':'variable'),{deltas,fixed,guard:true,stress});
-    await run(label+'-no-wall-fixed',{deltas,fixed:true,guard:true,removed:true,stress});
+  assert.ok(replay,'Supply captured raw timing receipt via WORLD_STEP_REPLAY');
+  const mixed=replay.rows.find(row=>row.label==='mixed-browser-live');
+  const capped=replay.rows.find(row=>row.label==='640x400-live');
+  assert.ok(mixed && capped);
+  const profiles={
+    '22hz':Array.from({length:Math.ceil(7.5*22)},()=>1/22),
+    '28hz':Array.from({length:Math.ceil(7.5*28)},()=>1/28),
+    '31hz':Array.from({length:Math.ceil(7.5*31)},()=>1/31),
+    mixed:mixed.frames.map(r=>Math.min(.05,r[0])),
+    capped:capped.frames.map(r=>Math.min(.05,r[0])),
+  };
+  const requested=process.env.WORLD_STEP_PROFILES?.split(',')??Object.keys(profiles);
+  for(const key of requested){
+    const deltas=profiles[key];
+    assert.ok(deltas?.length);
+    for(const physics of ['variable','aligned','fix60','fix120']){
+      await run(key+'-'+physics,{deltas,physics});
+      await run(key+'-wall-'+physics,{deltas,physics,guard:true});
+    }
   }
+  const tail=requested.at(-1);
+  await run(tail+'-no-wall-fix60',{deltas:profiles[tail],physics:'fix60',guard:true,removed:true});
 }finally{await browser.close();await site.close();}
