@@ -343,3 +343,35 @@ a 411×740 touch run with the old site's erroneous 50px body-height rule
 simulated. The WebView-size case is a browser simulation, not native testing.
 Compare full-viewport device cadence at the actual backing-buffer size;
 the framed lighting device run is not a substitute.
+
+### Teaching court /04, an isolated controller walk
+
+Use the published `92f932a` production dist and the exterior handoff's exact
+`2a1da50` author build. Build it with Blender 4.3.2, world-v1.0.26, the
+handoff's frozen profile, and the six listed South Gate / teaching-wing
+options. Use the exterior handoff's `teach2-exterior.json`, not the
+200-metre lecture-court fixture.
+
+```sh
+CHROME_BIN=/path/to/chrome-headless-shell \
+  node scripts/smoke/world-next-teach2-walk.mjs \
+    /path/to/92f932a/dist /path/to/author-build /path/to/teach2-exterior.json \
+    /tmp/teach2-exterior-new-run
+```
+
+The script verifies all 11 authored stage files and the production controller
+module's hash. It uses a throwaway serving tree. The schema adapter marks dry
+faces as physical support without changing vertices or triangles; it installs
+the four authored GLBs and only changes the spawn to the registered fixture.
+The two taps into the built JS only read Rapier contacts and post-physics
+position; nothing in the product is replaced with a second controller. The
+driver holds a real W key, turns via pointer drag at the join, and stops before
+/04. No per-step pose or physics override. Trace, three snapshots, errors and
+lock receipt are separate from the disposable `fixture/` tree.
+
+The stock controller's mesh collider policy remains in force; the author
+viewer’s trees, proxies and decorative shading aren't reproduced by this
+adapter. The locked collision JSON belongs to the separate author audit and
+is not claimed as the controller’s collision input. This is an exterior
+controller check, not a permission/curb/door/independent-reference sign-off,
+a full M1 route, or a real-device performance measurement.
