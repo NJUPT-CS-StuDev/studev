@@ -1,3 +1,4 @@
+import { createWalkClock, walkStepSeconds } from './walk-clock.js';
 import { readRiserPaint } from './riser-layout';
 import { paintRisers } from './riser-paint';
 import {decodeTreeInstances,readTreePalette,type TreeRow} from './tree-instances';
@@ -256,6 +257,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   let yaw = Math.atan2(spawn.target[0] - spawn.position[0], spawn.position[2] - spawn.target[2]);
   let pitch = 0;
   let mode: ViewMode = 'walk';
+  const walkClock = createWalkClock();
   const keys = new Set<string>();
   const fingers = new Map<number, string>();
   const clear = () => { keys.clear(); fingers.clear(); };
@@ -263,6 +265,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const directions = root.querySelector<HTMLElement>('[data-directions]');
   const streetFog=.00065;
   const setMode = (next: ViewMode) => {
+    if (mode !== next) walkClock.reset();
     mode = next;
     // Campus overview uses the same geometry without street-level haze.
     // Keep the same fog node and restore exactly the walking density on return.
@@ -363,36 +366,40 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   let lastShadow='';
 
   renderer.setAnimationLoop(now => {
-    const dt = Math.min(.05, Math.max(0, (now - previous) / 1000));
+    const walking = mode === 'walk' && !photoView;
+    const substeps = walking ? walkClock.advance(now - previous) : 0;
     previous = now;
-    if (mode === 'walk' && !photoView && dt > 0) {
+    if (walking) {
       const foot=body.translation();
       const waiting=queuedSupport.findIndex(({bounds})=>distanceToBounds(foot.x,foot.z,bounds)<=42);
       if(waiting>=0) queuedSupport.splice(waiting,1)[0]!.install();
       const [dx,dz] = stepDirection(yaw, held('d','arrowright') - held('a','arrowleft'),
         held('w','arrowup') - held('s','arrowdown'));
-      velocity = Math.max(-15, velocity - 9.81 * dt);
-      const point = body.translation();
-      const x = dx*2.6*dt, z = dz*2.6*dt;
-      const groundFraction=(dx:number,dz:number)=>terrainBlocks.length
-        ? constrainGroundStep(groundReady,point.x,point.z,dx,dz,radius+.02) : 1;
-      const inputFraction = Math.min(groundFraction(x,z),limitStep(noWalk,point,x,z));
-      walker.computeColliderMovement(capsule, { x:x*inputFraction, y:velocity*dt, z:z*inputFraction });
-      const movement = walker.computedMovement();
-      // Rapier's slide can have a different direction from the requested motion.
-      const fraction = Math.min(groundFraction(movement.x,movement.z),limitStep(noWalk,point,movement.x,movement.z));
-      const [w,n,e,s] = terrain.bounds;
-      body.setNextKinematicTranslation({ x:Math.max(w+2, Math.min(e-2, point.x+movement.x*fraction)),
-        y:point.y+movement.y, z:Math.max(n+2, Math.min(s-2, point.z+movement.z*fraction)) });
-      world.timestep = dt;
-      world.step();
-      // Recover only below the entire published terrain, not below the starting district.
-      if (body.translation().y < terrain.minimumUp - 8) {
-        body.setTranslation(home, false);
-        body.setNextKinematicTranslation(home);
-        velocity = 0;
+      for (let i = 0; i < substeps; i++) {
+        const dt = walkStepSeconds;
+        world.timestep = dt;
+        velocity = Math.max(-15, velocity - 9.81 * dt);
+        const point = body.translation();
+        const x = dx*2.6*dt, z = dz*2.6*dt;
+        const groundFraction=(dx:number,dz:number)=>terrainBlocks.length
+          ? constrainGroundStep(groundReady,point.x,point.z,dx,dz,radius+.02) : 1;
+        const inputFraction = Math.min(groundFraction(x,z),limitStep(noWalk,point,x,z));
+        walker.computeColliderMovement(capsule, { x:x*inputFraction, y:velocity*dt, z:z*inputFraction });
+        const movement = walker.computedMovement();
+        // Rapier's slide can have a different direction from the requested motion.
+        const fraction = Math.min(groundFraction(movement.x,movement.z),limitStep(noWalk,point,movement.x,movement.z));
+        const [w,n,e,s] = terrain.bounds;
+        body.setNextKinematicTranslation({ x:Math.max(w+2, Math.min(e-2, point.x+movement.x*fraction)),
+          y:point.y+movement.y, z:Math.max(n+2, Math.min(s-2, point.z+movement.z*fraction)) });
+        world.step();
+        // Recover only below the entire published terrain, not below the starting district.
+        if (body.translation().y < terrain.minimumUp - 8) {
+          body.setTranslation(home, false);
+          body.setNextKinematicTranslation(home);
+          velocity = 0;
+        }
+        if (walker.computedGrounded()) velocity = 0;
       }
-      if (walker.computedGrounded()) velocity = 0;
     }
     const pos = body.translation();
     const eye: Point = [pos.x,pos.y-centerHeight+eyeHeight,pos.z];
