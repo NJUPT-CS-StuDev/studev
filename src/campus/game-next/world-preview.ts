@@ -351,9 +351,14 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   let velocity = 0;
   // Loopback-only experiment. Both policies use the production frame cap.
   const auditParams = new URLSearchParams(location.search);
-  const fixedAudit = contactAudit && auditParams.get('physics') === 'fixed';
+  const physicsMode = contactAudit ? auditParams.get('physics') : null;
+  const fixedAudit = physicsMode === 'fixed' || physicsMode === 'fix60' || physicsMode === 'fix120';
+  const commonWarmup = contactAudit && auditParams.has('commonWarmup');
+  const alignTimestep = physicsMode === 'aligned' || physicsMode === 'fix60' || physicsMode === 'fix120';
+  let warmed = false;
   const auditHeadlessStep = contactAudit && auditParams.has('physicsOnly');
-  const fixedStep = 1 / 120;
+  const fixedStep = 1 / (physicsMode === 'fix60' ? 60 : 120);
+  const stepBudget = Math.round(.05 / fixedStep);
   let bank = 0;
   const auditFrames:number[][] = [];
   const auditDeltas = contactAudit ?
@@ -381,10 +386,13 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
         held('w','arrowup') - held('s','arrowdown'));
       const t = contactAudit ? performance.now() : 0;
       const moving = contactAudit && !!(dx || dz);
-      const step = (dt:number) => {
+      let firstSolverDt:number|undefined;
+      const step = (dt:number,warm=false) => {
+        if (warm || alignTimestep) world.timestep = dt;
+        firstSolverDt ??= world.timestep;
         velocity = Math.max(-15, velocity - 9.81 * dt);
         const point = body.translation();
-        const x = dx*2.6*dt, z = dz*2.6*dt;
+        const x = warm ? 0 : dx*2.6*dt, z = warm ? 0 : dz*2.6*dt;
         const groundFraction=(dx:number,dz:number)=>terrainBlocks.length
           ? constrainGroundStep(groundReady,point.x,point.z,dx,dz,radius+.02) : 1;
         const inputFraction = Math.min(groundFraction(x,z),limitStep(noWalk,point,x,z));
@@ -418,14 +426,20 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
         if (walker.computedGrounded()) velocity = 0;
       };
       let count = 1;
-      if (fixedAudit) {
+      if (commonWarmup && !warmed) {
+        for (let i=0;i<30;i++) step(1/120,true);
+        warmed=true;
+        root.dataset.auditWarm = JSON.stringify({steps:30,dt:1/120,at:body.translation(),velocity});
+        count=0;
+      } else if (commonWarmup && !moving) count=0;
+      else if (fixedAudit) {
         bank += dt;
-        count = Math.min(6, Math.floor((bank + 1e-10) / fixedStep));
+        count = Math.min(stepBudget, Math.floor((bank + 1e-10) / fixedStep));
         bank = Math.max(0, bank - count * fixedStep);
         for (let i = 0; i < count; i++) step(fixedStep);
       } else step(dt);
       if (moving && auditFrames.length < 4096) {
-        auditFrames.push([rawDt,dt,count,performance.now()-t]);
+        auditFrames.push([rawDt,dt,count,performance.now()-t,firstSolverDt??0,bank]);
         (window as Window & { worldAuditFrames?: number[][] }).worldAuditFrames = auditFrames;
       }
     } else bank = 0;
