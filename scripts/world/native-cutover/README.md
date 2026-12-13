@@ -44,3 +44,31 @@ No native window or device frame-rate acceptance is implied.
   Native fullscreen, F11 focus, Android orientation/cutout, system Back,
   and Android WebView touch are pending in-app checks. No frame rates
   measured or inferred.
+
+### Scene startup and Retry
+
+The shell does not treat secure HTML or a static canvas as playable. For
+the Debug preview, both shells wait for a supported first pose reported
+after the render callback and a dismissed page loading status. A page
+failure or 30-second startup deadline leaves input disabled and offers
+the shell's existing Retry. Superseded navigation or a discarded WebView
+must not change the new entry's state. The voxel capability check stays
+unchanged. This is a functional ready signal, not actual display
+presentation or a performance measurement.
+
+From this branch, serve the existing preview build locally and run
+`node check-ready.cjs http://127.0.0.1:<port>` with the same
+`PLAYWRIGHT_MODULE` and `CHROME_BIN` settings as above. The script extracts
+both shipped probes and compares them, holds the manifest after main HTML
+returns 200, returns 503, then restores assets and actually walks after a
+fresh reload. Invalid poses and stale pose on explicit failure are also
+checked. This runs in Chromium only; it does not exercise either native
+timer or Retry button.
+
+At in-app verification, use an authorized fixture that can withhold or
+fail the manifest without taking down HTML. Observe the native loading
+state, confirm movement cannot start, confirm explicit failure and the
+timeout separately, then switch the fixture healthy and use the native
+Retry. Leave the tab halfway through a second startup and re-enter;
+a late failure must not hide the new playable scene. Do not inject faults
+into production.
