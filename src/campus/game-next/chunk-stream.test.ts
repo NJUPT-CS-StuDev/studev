@@ -133,7 +133,7 @@ it('preempts both delayed survey downloads for nearby walking and ignores their 
     {...box('survey-b',2),kind:'terrain'},
     {...box('walk-support',100),kind:'terrain'},
     {...box('walk-near',102),kind:'skeleton'},
-  ],(ref,signal)=>new Promise(resolve=>calls.push({file:ref.file,signal,resolve})),value=>attached.push(value));
+  ],(ref,signal)=>new Promise<string>(resolve=>calls.push({file:ref.file,signal,resolve})),value=>attached.push(value));
   stream.tick(0,0,8,0,true);
   expect(calls.map(c=>c.file)).toEqual(['survey-a','survey-b']);
   const after=stream.tick(100,0,8,1,false);
@@ -160,7 +160,7 @@ it('keeps a nearby survey download and does not evict completed geometry on retu
   const stream=chunkStream([
     {...box('already-resident',90),kind:'terrain'},
     {...box('same-near',100),kind:'terrain'},
-  ],(ref,signal)=>new Promise(resolve=>requests.push({file:ref.file,signal,resolve})),item=>attached.push(item));
+  ],(ref,signal)=>new Promise<string>(resolve=>requests.push({file:ref.file,signal,resolve})),item=>attached.push(item));
   stream.tick(90,0,52,0,true);
   requests[0]!.resolve('resident');
   await flush();stream.tick(90,0,52,1,true);
