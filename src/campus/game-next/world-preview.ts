@@ -6,11 +6,15 @@ import { configureDaylight } from './lighting';
 import { overviewFrame, stepDirection, viewPose, type Point, type ViewMode } from './cameras';
 import { chunkStream, distanceToBounds, type Block, type Bounds } from './chunk-stream';
 
+import { authoredGateModel, gatePhysicsSource, installGateCollision, limitStep, type CollisionAuthoring } from './authored-collision';
+
 type Asset = { file: string; sha256: string };
 type CameraPose = { position: Point; target: Point; vfov: number };
 type Manifest = {
   cameras: Record<string, CameraPose>;
   preview_starts?: Record<string, CameraPose>;
+  ground_source?: string;
+  collision_authoring?: CollisionAuthoring;
   context: Asset;
   terrain: { bounds: Bounds; minimumUp: number };
   chunks: Block[];
@@ -66,6 +70,9 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const light = configureDaylight(scene, renderer, { moment: new Date('2026-09-15T15:15:00+08:00'),
     latitude: 32.1136, longitude: 118.9283, profile: 'balanced' });
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  // This frozen package contract covers the gate, not the other five model files.
+  const authoredGate = manifest.ground_source === gatePhysicsSource;
+  const noWalk = authoredGate ? installGateCollision(world, RAPIER, manifest.collision_authoring!) : [];
   const ktx = new KTX2Loader().setTranscoderPath(new URL('basis/', base).href).setWorkerLimit(2).detectSupport(renderer);
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
   const loadModel = async (ref: Manifest['models'][number]) => {
@@ -115,14 +122,15 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     }
     scene.add(groupRoot);
   }
-  const attachModel = (model: InstanceType<typeof THREE.Group>) => {
+  const attachModel = (model: InstanceType<typeof THREE.Group>, file: string) => {
     scene.add(model);
     model.updateMatrixWorld(true);
     model.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
       node.castShadow = !Array.isArray(node.material) && !node.material.transparent;
       node.receiveShadow = true;
-      // Prototype only: production still needs the separately authored collision blocks.
+      if (authoredGate && file === authoredGateModel) return;
+      // The other models still use their existing preview geometry.
       const attributes = node.geometry.getAttribute('position');
       const temporary = new THREE.Vector3();
       const vertices = new Float32Array(attributes.count * 3);
@@ -135,19 +143,20 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     });
   };
   const spawnModels = manifest.models.filter(ref => named === null ? ref.cameras?.includes(id) :
-    distanceToBounds(spawn.position[0], spawn.position[2], ref.bounds) <= 12);
+    distanceToBounds(spawn.position[0], spawn.position[2], ref.bounds) <= 12 &&
+    !(authoredGate && ref.file === authoredGateModel));
   const [ground, gltfs] = await Promise.all([loadContext(manifest.context), Promise.all(spawnModels.map(loadModel))]);
   attachContext(ground, true);
-  for (const model of gltfs) attachModel(model);
+  gltfs.forEach((model,i) => attachModel(model,spawnModels[i]!.file));
 
   // Base ground covers both views. Appearance blocks are fetched by distance
   // from the live eye, including the other authored building when approached.
   const modelByFile = new Map(manifest.models.filter(model => !spawnModels.includes(model)).map(model => [model.file, model]));
   const stream = chunkStream([...manifest.chunks, ...modelByFile.values()], async ref => {
     const model = modelByFile.get(ref.file);
-    return model ? { model:await loadModel(model) } : { context:await loadContext(ref) };
+    return model ? { model:await loadModel(model), file:ref.file } : { context:await loadContext(ref) };
   }, item => {
-    if (item.model) attachModel(item.model);
+    if (item.model) attachModel(item.model,item.file);
     if (item.context) attachContext(item.context, false);
   });
   const halfHeight = .54;
@@ -244,12 +253,16 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       const [dx,dz] = stepDirection(yaw, held('d','arrowright') - held('a','arrowleft'),
         held('w','arrowup') - held('s','arrowdown'));
       velocity = Math.max(-15, velocity - 9.81 * dt);
-      walker.computeColliderMovement(capsule, { x:dx*2.6*dt, y:velocity*dt, z:dz*2.6*dt });
-      const movement = walker.computedMovement();
       const point = body.translation();
+      const x = dx*2.6*dt, z = dz*2.6*dt;
+      const inputFraction = limitStep(noWalk,point,x,z);
+      walker.computeColliderMovement(capsule, { x:x*inputFraction, y:velocity*dt, z:z*inputFraction });
+      const movement = walker.computedMovement();
+      // Rapier's slide can have a different direction from the requested motion.
+      const fraction = limitStep(noWalk,point,movement.x,movement.z);
       const [w,n,e,s] = terrain.bounds;
-      body.setNextKinematicTranslation({ x:Math.max(w+2, Math.min(e-2, point.x+movement.x)),
-        y:point.y+movement.y, z:Math.max(n+2, Math.min(s-2, point.z+movement.z)) });
+      body.setNextKinematicTranslation({ x:Math.max(w+2, Math.min(e-2, point.x+movement.x*fraction)),
+        y:point.y+movement.y, z:Math.max(n+2, Math.min(s-2, point.z+movement.z*fraction)) });
       world.timestep = dt;
       world.step();
       // Return to supported spawn if the walker steps out of the small checkpoint.
