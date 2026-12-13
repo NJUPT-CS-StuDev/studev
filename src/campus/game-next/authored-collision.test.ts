@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { limitStep, waterBarriers, type CollisionAuthoring } from './authored-collision';
+import { limitStep, parseCollisionAuthoring, waterBarriers, type CollisionAuthoring } from './authored-collision';
 
 describe('declared water edge', () => {
   const box = [[0,0],[2,0],[2,2],[0,2]] as const;
@@ -21,5 +21,34 @@ describe('declared water edge', () => {
     };
     expect(limitStep(waterBarriers(authoring), {x:-1,z:1}, 1.1, 0)).toBe(1);
     expect(limitStep(waterBarriers(authoring), {x:-1,z:1}, 3, 0)*3).toBeCloseTo(1.199, 6);
+  });
+});
+
+describe('authored collision declaration', () => {
+  const plan = { type:'Polygon', coordinates:[[[0,0],[2,0],[2,2],[0,2],[0,0]]] };
+  const valid = {
+    volumes:[{role:'solid',entity_id:'dry coping',top_m:1,bottom_m:0,plan}],
+    nonwalkable_water:{ basin:{water_m:-.5,plan} },
+  };
+  it('distinguishes omitted legacy metadata from a present declaration', () => {
+    expect(parseCollisionAuthoring(undefined)).toBeNull();
+    expect(parseCollisionAuthoring(valid)).toEqual(valid);
+    expect(() => parseCollisionAuthoring(null)).toThrow();
+    expect(() => parseCollisionAuthoring({})).toThrow();
+  });
+  it('rejects malformed intervals, roles and water records before attaching', () => {
+    expect(() => parseCollisionAuthoring({...valid,volumes:[]})).toThrow();
+    expect(() => parseCollisionAuthoring({...valid,volumes:[{...valid.volumes[0],top_m:0}]})).toThrow();
+    expect(() => parseCollisionAuthoring({...valid,volumes:[{...valid.volumes[0],role:'visual'}]})).toThrow();
+    expect(() => parseCollisionAuthoring({...valid,nonwalkable_water:[]})).toThrow();
+    expect(() => parseCollisionAuthoring({...valid,nonwalkable_water:{basin:{water_m:'-.5',plan}}})).toThrow();
+  });
+  it('rejects open, degenerate and nonfinite polygon rings', () => {
+    const check = (ring: number[][]) => parseCollisionAuthoring({
+      ...valid, nonwalkable_water:{basin:{water_m:0,plan:{type:'Polygon',coordinates:[ring]}}},
+    });
+    expect(() => check([[0,0],[1,0],[1,1],[2,2]])).toThrow('Open collision ring');
+    expect(() => check([[0,0],[1,0],[2,0],[0,0]])).toThrow('Degenerate collision ring');
+    expect(() => check([[0,0],[Infinity,0],[1,1],[0,0]])).toThrow('Invalid collision vertex');
   });
 });

@@ -6,15 +6,14 @@ import { configureDaylight } from './lighting';
 import { overviewFrame, stepDirection, viewPose, type Point, type ViewMode } from './cameras';
 import { chunkStream, distanceToBounds, PreviewIntegrityError, type Block, type Bounds } from './chunk-stream';
 
-import { authoredGateModel, gatePhysicsSource, installGateCollision, limitStep, type CollisionAuthoring } from './authored-collision';
+import { authoredGateModel, installGateCollision, limitStep, parseCollisionAuthoring } from './authored-collision';
 
 type Asset = { file: string; sha256: string };
 type CameraPose = { position: Point; target: Point; vfov: number };
 type Manifest = {
   cameras: Record<string, CameraPose>;
   preview_starts?: Record<string, CameraPose>;
-  ground_source?: string;
-  collision_authoring?: CollisionAuthoring;
+  collision_authoring?: unknown;
   context: Asset;
   terrain: { bounds: Bounds; minimumUp: number };
   chunks: Block[];
@@ -71,9 +70,13 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const light = configureDaylight(scene, renderer, { moment: new Date('2026-09-15T15:15:00+08:00'),
     latitude: 32.1136, longitude: 118.9283, profile: 'balanced' });
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  // This frozen package contract covers the gate, not the other five model files.
-  const authoredGate = manifest.ground_source === gatePhysicsSource;
-  const noWalk = authoredGate ? installGateCollision(world, RAPIER, manifest.collision_authoring!) : [];
+  // The current declaration covers the gate, not the other model files.
+  // Provenance is checked by staging; it does not switch runtime physics.
+  const authoring = parseCollisionAuthoring(manifest.collision_authoring);
+  const authoredGate = authoring !== null;
+  if (authoredGate && !manifest.models.some(ref => ref.file === authoredGateModel))
+    throw new Error('Authored gate collision without a gate model');
+  const noWalk = authoring ? installGateCollision(world, RAPIER, authoring) : [];
   const ktx = new KTX2Loader().setTranscoderPath(new URL('basis/', base).href).setWorkerLimit(2).detectSupport(renderer);
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
   const loadModel = async (ref: Manifest['models'][number]) => {
