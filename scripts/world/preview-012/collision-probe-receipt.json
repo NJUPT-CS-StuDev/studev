@@ -1,0 +1,481 @@
+{
+  "manifestSha": "807468144ec19528cd84148bbbcdfb7eab8ee2e61a76b98f5247336cc3cca079",
+  "probes": [
+    {
+      "x": 53.6103401184,
+      "z": 820.9619750976562,
+      "hit": null
+    },
+    {
+      "x": 48.5,
+      "z": 828.5,
+      "hit": {
+        "entity": "authored-ground",
+        "y": -16.5
+      }
+    },
+    {
+      "x": 54,
+      "z": 726,
+      "hit": {
+        "entity": "authored-ground",
+        "y": -17.516409873962402
+      }
+    },
+    {
+      "x": 54,
+      "z": 721,
+      "hit": {
+        "entity": "authored-ground",
+        "y": -18.496207237243652
+      }
+    },
+    {
+      "x": 54,
+      "z": 714,
+      "hit": null
+    }
+  ],
+  "rimHit": {
+    "entity": "authored-pool-rim",
+    "y": -16.420000076293945
+  },
+  "overhead": 75,
+  "solid": 50,
+  "poolWalk": [
+    {
+      "target": [
+        48.5,
+        821
+      ],
+      "before": [
+        48.5,
+        -15.655,
+        828.5
+      ],
+      "end": [
+        48.5,
+        -15.6602,
+        821.04114
+      ],
+      "arrived": true,
+      "grounded": 174,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.005,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        53.61,
+        821
+      ],
+      "before": [
+        48.5,
+        -15.6602,
+        821.04114
+      ],
+      "end": [
+        53.61,
+        -34.17155,
+        821
+      ],
+      "arrived": false,
+      "grounded": 44,
+      "unsupported": 119,
+      "poolFrames": 131,
+      "maxDropM": 0.25,
+      "contacts": [
+        "authored-ground",
+        "authored-pool-rim"
+      ]
+    }
+  ],
+  "dry": [
+    {
+      "target": [
+        48.5,
+        794
+      ],
+      "before": [
+        48.5,
+        -15.655,
+        828.5
+      ],
+      "end": [
+        48.5,
+        -15.66019,
+        794.01147
+      ],
+      "arrived": true,
+      "grounded": 809,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.005,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        54,
+        794
+      ],
+      "before": [
+        48.5,
+        -15.66019,
+        794.01147
+      ],
+      "end": [
+        53.95937,
+        -15.65956,
+        794.00018
+      ],
+      "arrived": true,
+      "grounded": 127,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00912,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        54,
+        735
+      ],
+      "before": [
+        53.95937,
+        -15.65956,
+        794.00018
+      ],
+      "end": [
+        53.99998,
+        -15.66015,
+        735.04956
+      ],
+      "arrived": true,
+      "grounded": 1395,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00597,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        54,
+        726
+      ],
+      "before": [
+        53.99998,
+        -15.66015,
+        735.04956
+      ],
+      "end": [
+        54,
+        -16.66366,
+        726.03589
+      ],
+      "arrived": true,
+      "grounded": 208,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00852,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        54,
+        721
+      ],
+      "before": [
+        54,
+        -16.66366,
+        726.03589
+      ],
+      "end": [
+        54,
+        -17.64873,
+        721.00903
+      ],
+      "arrived": true,
+      "grounded": 116,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00857,
+      "contacts": []
+    },
+    {
+      "target": [
+        54,
+        714
+      ],
+      "before": [
+        54,
+        -17.64873,
+        721.00903
+      ],
+      "end": [
+        54,
+        -16.65864,
+        714.02118
+      ],
+      "arrived": true,
+      "grounded": 166,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        54,
+        708
+      ],
+      "before": [
+        54,
+        -16.65864,
+        714.02118
+      ],
+      "end": [
+        54,
+        -15.80659,
+        708.04578
+      ],
+      "arrived": true,
+      "grounded": 142,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        54,
+        714
+      ],
+      "before": [
+        54,
+        -15.80659,
+        708.04578
+      ],
+      "end": [
+        54,
+        -16.65448,
+        713.98267
+      ],
+      "arrived": true,
+      "grounded": 137,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00643,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        54,
+        721
+      ],
+      "before": [
+        54,
+        -16.65448,
+        713.98267
+      ],
+      "end": [
+        54,
+        -17.64744,
+        720.95959
+      ],
+      "arrived": true,
+      "grounded": 161,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00631,
+      "contacts": []
+    },
+    {
+      "target": [
+        54,
+        726
+      ],
+      "before": [
+        54,
+        -17.64744,
+        720.95959
+      ],
+      "end": [
+        54,
+        -16.67323,
+        725.98706
+      ],
+      "arrived": true,
+      "grounded": 122,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.0025,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        54,
+        735
+      ],
+      "before": [
+        54,
+        -16.67323,
+        725.98706
+      ],
+      "end": [
+        54.00001,
+        -15.66058,
+        734.97369
+      ],
+      "arrived": true,
+      "grounded": 212,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00272,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        54,
+        794
+      ],
+      "before": [
+        54.00001,
+        -15.66058,
+        734.97369
+      ],
+      "end": [
+        54,
+        -15.66,
+        793.97125
+      ],
+      "arrived": true,
+      "grounded": 1390,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00516,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        48.5,
+        794
+      ],
+      "before": [
+        54,
+        -15.66,
+        793.97125
+      ],
+      "end": [
+        48.52361,
+        -15.65784,
+        793.99982
+      ],
+      "arrived": true,
+      "grounded": 130,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00329,
+      "contacts": [
+        "authored-ground"
+      ]
+    },
+    {
+      "target": [
+        48.5,
+        828.5
+      ],
+      "before": [
+        48.52361,
+        -15.65784,
+        793.99982
+      ],
+      "end": [
+        48.5,
+        -15.6599,
+        828.49091
+      ],
+      "arrived": true,
+      "grounded": 813,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00262,
+      "contacts": [
+        "authored-ground"
+      ]
+    }
+  ],
+  "column": [
+    {
+      "target": [
+        66.20086589784478,
+        725.0539120172383
+      ],
+      "before": [
+        66.20087,
+        -16.37627,
+        727.15393
+      ],
+      "end": [
+        66.21315,
+        -16.61932,
+        726.05432
+      ],
+      "arrived": false,
+      "grounded": 57,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00972,
+      "contacts": [
+        "authored-ground",
+        "form/仙林/圆楼/南门方柱"
+      ]
+    }
+  ],
+  "missingColumn": [
+    {
+      "target": [
+        66.20086589784478,
+        725.0539120172383
+      ],
+      "before": [
+        66.20087,
+        -16.37627,
+        727.15393
+      ],
+      "end": [
+        66.20087,
+        -16.83917,
+        725.07385
+      ],
+      "arrived": true,
+      "grounded": 48,
+      "unsupported": 0,
+      "poolFrames": 0,
+      "maxDropM": 0.00972,
+      "contacts": []
+    }
+  ]
+}
