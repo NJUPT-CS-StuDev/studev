@@ -1,0 +1,118 @@
+[
+  {
+    "variant": "replaced",
+    "old": {
+      "loaded": 3,
+      "pending": 0,
+      "failed": 1,
+      "terminal": true
+    },
+    "notice": true,
+    "refreshButtonRecovered": true
+  },
+  {
+    "variant": "replaced",
+    "requests": [
+      [
+        "A",
+        "manifest",
+        200
+      ],
+      [
+        "B",
+        "block",
+        200
+      ],
+      [
+        "B",
+        "manifest",
+        200
+      ],
+      [
+        "B",
+        "block",
+        200
+      ],
+      [
+        "B",
+        "manifest",
+        200
+      ],
+      [
+        "B",
+        "block",
+        200
+      ]
+    ],
+    "errors": [],
+    "blocked": [
+      "https://data.studev.cn/campus-pointer-v5.json",
+      "https://data.studev.cn/campus-pointer-v5.json",
+      "https://data.studev.cn/campus-pointer-v5.json"
+    ]
+  },
+  {
+    "variant": "removed",
+    "old": {
+      "loaded": 4,
+      "pending": 0,
+      "failed": 1,
+      "terminal": true
+    },
+    "notice": true,
+    "refreshButtonRecovered": false
+  },
+  {
+    "variant": "removed",
+    "requests": [
+      [
+        "A",
+        "manifest",
+        200
+      ],
+      [
+        "B",
+        "block",
+        404
+      ],
+      [
+        "B",
+        "block",
+        404
+      ],
+      [
+        "B",
+        "block",
+        404
+      ]
+    ],
+    "errors": [],
+    "blocked": [
+      "https://data.studev.cn/campus-pointer-v5.json"
+    ]
+  },
+  {
+    "variant": "transient",
+    "requests": [
+      [
+        "A",
+        "manifest",
+        200
+      ],
+      [
+        "A",
+        "block",
+        503
+      ],
+      [
+        "A",
+        "block",
+        200
+      ]
+    ],
+    "errors": [],
+    "blocked": [
+      "https://data.studev.cn/campus-pointer-v5.json"
+    ]
+  }
+]

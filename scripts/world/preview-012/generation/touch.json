@@ -1,0 +1,54 @@
+[
+  {
+    "variant": "replaced",
+    "old": {
+      "loaded": 4,
+      "pending": 0,
+      "failed": 1,
+      "terminal": true
+    },
+    "notice": true,
+    "refreshButtonRecovered": true
+  },
+  {
+    "variant": "replaced",
+    "requests": [
+      [
+        "A",
+        "manifest",
+        200
+      ],
+      [
+        "B",
+        "block",
+        200
+      ],
+      [
+        "B",
+        "manifest",
+        200
+      ],
+      [
+        "B",
+        "block",
+        200
+      ],
+      [
+        "B",
+        "manifest",
+        200
+      ],
+      [
+        "B",
+        "block",
+        200
+      ]
+    ],
+    "errors": [],
+    "blocked": [
+      "https://data.studev.cn/campus-pointer-v5.json",
+      "https://data.studev.cn/campus-pointer-v5.json",
+      "https://data.studev.cn/campus-pointer-v5.json"
+    ]
+  }
+]

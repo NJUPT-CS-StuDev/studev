@@ -1,4 +1,6 @@
 export type Bounds = readonly [west: number, north: number, east: number, south: number];
+export class PreviewIntegrityError extends Error {}
+
 export type Block = { file: string; sha256: string; bounds: Bounds };
 
 export function distanceToBounds(x: number, z: number, bounds: Bounds) {
@@ -10,7 +12,7 @@ export function distanceToBounds(x: number, z: number, bounds: Bounds) {
 export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => Promise<T>, attach: (item: T) => void) {
   const pending = new Set<string>();
   const resident = new Set<string>();
-  const failures = new Map<string, { attempts: number; next: number }>();
+  const failures = new Map<string, { attempts: number; next: number; integrity: boolean }>();
   const ready = new Map<string, T>();
   return {
     tick(x: number, z: number, radius: number, now: number) {
@@ -30,16 +32,19 @@ export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => P
         const key = block.file;
         const failure = failures.get(key);
         if (resident.has(key) || pending.has(key) || ready.has(key) ||
-          (failure && (failure.attempts >= 3 || now < failure.next))) continue;
+          (failure && (failure.integrity || failure.attempts >= 3 || now < failure.next))) continue;
         pending.add(key);
         void load(block).then(result => {
           failures.delete(key);
           ready.set(key, result);
-        }, () => {
-          failures.set(key, { attempts: (failure?.attempts ?? 0) + 1, next: now + 1000 });
+        }, (error: unknown) => {
+          failures.set(key, {
+            attempts:(failure?.attempts ?? 0)+1, next:now+1000, integrity:error instanceof PreviewIntegrityError,
+          });
         }).finally(() => pending.delete(key));
       }
-      return { loaded: resident.size, pending: pending.size, failed: failures.size };
+      const terminal = [...failures.values()].some(failure => failure.integrity || failure.attempts >= 3);
+      return { loaded: resident.size, pending: pending.size, failed: failures.size, terminal };
     },
   };
 }
