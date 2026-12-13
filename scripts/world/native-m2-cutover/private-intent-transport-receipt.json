@@ -1,0 +1,1 @@
+{"query":{"publicDestinationRetained":true,"noteInHttp":true,"coordinateInHttp":true},"fragmentHttpOnly":{"publicDestinationRetained":true,"noteInHttp":false,"coordinateInHttp":false},"allowlistedPublicFieldsOnly":{"publicDestinationRetained":true,"noteInHttp":false,"coordinateInHttp":false},"fragmentIsVisibleToClient":true,"scope":"loopback transport only, not app behavior"}
