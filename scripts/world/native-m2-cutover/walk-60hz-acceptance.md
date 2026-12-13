@@ -39,6 +39,41 @@ the candidate. Keep the native cutover at `c8df02d` and do not deploy.
    did not fail under this warm-up. Preserve the E1.75 wall control and
    distinguish a deliberate no-wall counterexample from the real GLB.
 
+## High-refresh camera check
+
+Use `fb33b30229519a706f7710d7423d73ea3d89e592` as the negative
+control for interpolation and the exact final runtime candidate as the
+positive, both on official v0.2.1. Replay the same 120 Hz cadence
+(1000/120 ms), first on flat ground at steady speed and then while
+moving and turning. Use 144 Hz as a secondary check if available.
+Label controlled playback separately from a measurement on a real screen.
+
+- Log per render tick: timestamp, physics step count, remaining accumulator
+  time and `alpha = remainingMs / stepMs`, previous/current physics eye,
+  rendered eye and yaw. The negative control must expose the alternating
+  stationary/jump position during steady movement. The candidate must
+  sample the previous-to-current segment on **every** render tick, including
+  zero-step ticks. In the steady window check there are no repeating
+  zero-displacement/jump pairs; report frame-to-frame distance and the
+  zero-motion count. For move-and-turn, also check the recorded yaw and
+  that the world view does not lurch as facing changes.
+- Compare physics traces by step, not by rendered frame: count, fixed dt,
+  solver body positions and collision outcomes must match the no-interpolation
+  control for the same inputs. Rendering must not feed back into the
+  collider or player position. Exclude real stops, wall-contact frames and
+  the initial warm-up from the steady-motion zero-count metric, but keep them
+  in the trace.
+- At a start/reset and overview-to-walk return verify the camera does not
+  interpolate from a stale pose; after a capped slow frame it still stays
+  between the last two physics states. Ordinary 60 Hz and stair/solid-wall
+  regression checks stay in scope. A one-physics-step rendering delay is
+  expected, a new floor drop or through-wall view is not.
+- Attach the high-refresh trace beside **four interleaved full-render A/B
+  pairs** on the final SHA (A = `feee75c`, B = final candidate). Each
+  pair uses the same scene lock, backend, resolution and route; report all
+  four paired results. Keep those end-to-end frame timings separate from
+  the controlled 120 Hz cadence and from physics-only timings.
+
 Report the exact candidate and package digests, independent commands and
 results, paired traces and screenshots, and any untested platform. Do not
 sign based on this plan or on the author’s diagnostic results. The
