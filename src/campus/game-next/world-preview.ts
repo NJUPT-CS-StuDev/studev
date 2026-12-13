@@ -4,11 +4,13 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createPreviewRuntime } from './runtime';
 import { configureDaylight } from './lighting';
 import { overviewFrame, stepDirection, viewPose, type Point, type ViewMode } from './cameras';
-import { chunkStream, type Block, type Bounds } from './chunk-stream';
+import { chunkStream, distanceToBounds, type Block, type Bounds } from './chunk-stream';
 
 type Asset = { file: string; sha256: string };
+type CameraPose = { position: Point; target: Point; vfov: number };
 type Manifest = {
-  cameras: Record<string, { position: Point; target: Point; vfov: number }>;
+  cameras: Record<string, CameraPose>;
+  preview_starts?: Record<string, CameraPose>;
   context: Asset;
   terrain: { bounds: Bounds; minimumUp: number };
   chunks: Block[];
@@ -43,10 +45,17 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   ]);
   const active = (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
   if (backend === 'webgpu' && active !== backend) { renderer.dispose(); throw new Error('WebGPU unavailable'); }
-  const requested = new URLSearchParams(location.search).get('camera');
+  const query = new URLSearchParams(location.search);
+  const requested = query.get('camera');
   const id = requested && Object.hasOwn(manifest.cameras, requested) ? requested : 'W1';
-  const spawn = manifest.cameras[id];
-  if (!spawn) throw new Error('Missing preview spawn');
+  const named = query.get('start');
+  // Named player starts are separate from frozen screenshot cameras.
+  // An explicit unknown start fails rather than silently walking from W1.
+  const spawn = named === null ? manifest.cameras[id] :
+    manifest.preview_starts && Object.hasOwn(manifest.preview_starts, named) ? manifest.preview_starts[named] : undefined;
+  if (!spawn || ![spawn.position, spawn.target].every(point =>
+    Array.isArray(point) && point.length === 3 && point.every(Number.isFinite)) ||
+    !(spawn.vfov > 10 && spawn.vfov < 120)) throw new Error('Invalid preview spawn');
   const terrain = manifest.terrain;
   if (!terrain || terrain.bounds.length !== 4 || !terrain.bounds.every(Number.isFinite) ||
       terrain.bounds[2] - terrain.bounds[0] <= 4 || terrain.bounds[3] - terrain.bounds[1] <= 4 ||
@@ -125,7 +134,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       if (triangles.length >= 3) world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, triangles));
     });
   };
-  const spawnModels = manifest.models.filter(ref => ref.cameras?.includes(id));
+  const spawnModels = manifest.models.filter(ref => named === null ? ref.cameras?.includes(id) :
+    distanceToBounds(spawn.position[0], spawn.position[2], ref.bounds) <= 12);
   const [ground, gltfs] = await Promise.all([loadContext(manifest.context), Promise.all(spawnModels.map(loadModel))]);
   attachContext(ground, true);
   for (const model of gltfs) attachModel(model);
