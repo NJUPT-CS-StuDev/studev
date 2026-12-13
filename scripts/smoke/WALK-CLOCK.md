@@ -37,3 +37,21 @@ Report frame interval P50/P95 and sample variation, not native FPS or
 hardware sign-off. Use `WORLD_NEXT_SCOPE=walk` for only functional
 checks, `WORLD_NEXT_SCOPE=perf` for the timing sample, and
 `WORLD_NEXT_BACKEND=webgpu` for the other software backend.
+
+## High-refresh camera replay
+
+Only the rendered eye interpolates from the previous completed step to the
+current step at `remaining / step`. The normal one-step interpolation delay
+is at most 16.7 ms. It does not alter collisions, chunk distance, or input
+heading/pitch, which can respond at render cadence. On camera mode changes
+and teleports the endpoints are reset instead of drawing a catch-up sweep.
+
+Set `WORLD_NEXT_PRE_INTERP` to a production build of the fixed-tick-only
+control (`fb33b30`) and use the other environment variables above. Run
+`node scripts/smoke/world-next-walk-refresh.mjs`. It uses real Chromium
+render callbacks but paces the application timestamps at 120 and 144 Hz.
+The steady walking window compares consecutive displayed eye positions:
+the control must plateau and hop, the interpolated eye must advance every
+draw at the expected rate. This is a cadence replay, not a 120/144 Hz
+hardware or FPS claim. `WORLD_NEXT_WALK_LABELS=candidate` can rerun only
+the candidate functional cases against saved unchanged-main receipts.

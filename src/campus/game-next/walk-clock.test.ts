@@ -22,6 +22,24 @@ describe('walking physics clock', () => {
     const clock = createWalkClock();
     expect([17, 8, 40, 5, 33].map(ms => clock.advance(ms))).toEqual([1, 0, 2, 1, 2]);
   });
+  it('provides continuous render phase at 120 and 144 Hz without fractional physics', () => {
+    for (const hz of [120, 144]) {
+      const clock = createWalkClock();
+      let before = 0, current = 0, last = 0, zeroSteps = 0;
+      for (let frame = 0; frame < hz; frame++) {
+        const steps = clock.advance(1000 / hz);
+        if (!steps) zeroSteps++;
+        for (let i = 0; i < steps; i++) { before = current; current += walkStepSeconds; }
+        const rendered = before + (current - before) * clock.alpha();
+        if (frame > 2) expect(rendered - last).toBeCloseTo(1 / hz, 10);
+        last = rendered;
+      }
+      expect(zeroSteps).toBe(hz - 60);
+      expect(current).toBeCloseTo(1, 12);
+      clock.reset();
+      expect(clock.alpha()).toBe(0);
+    }
+  });
   it('discards fractional time on leaving walk, and ignores invalid frame deltas', () => {
     const clock = createWalkClock();
     expect(clock.advance(15)).toBe(0);
