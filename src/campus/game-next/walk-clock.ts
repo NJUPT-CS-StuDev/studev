@@ -9,6 +9,7 @@ export function createWalkClock() {
   let remainingMs = 0;
   return {
     reset() { remainingMs = 0; },
+    alpha() { return remainingMs / stepMs; },
     advance(elapsedMs: number) {
       // Preserve the old 50 ms cap. Time beyond it is discarded, not queued.
       if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return 0;

@@ -147,7 +147,9 @@ async function run(label,scenario,pair) {
   console.log(JSON.stringify(row));
 }
 try{
-  if(scope==='all'||scope==='walk')for(const label of ['main','candidate'])for(const scenario of ['pool','library'])await run(label,scenario,0);
+  const walkLabels=(process.env.WORLD_NEXT_WALK_LABELS??'main,candidate').split(',');
+  assert.ok(walkLabels.every(label=>Object.hasOwn(sources,label)));
+  if(scope==='all'||scope==='walk')for(const label of walkLabels)for(const scenario of ['pool','library'])await run(label,scenario,0);
   if(scope==='all'||scope==='perf'){
     const pairs=Number(process.env.WORLD_NEXT_PAIRS??'4');
     assert.ok(Number.isInteger(pairs)&&pairs>=2);

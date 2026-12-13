@@ -258,6 +258,13 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   let pitch = 0;
   let mode: ViewMode = 'walk';
   const walkClock = createWalkClock();
+  let previousFrame = performance.now();
+  let previousWalkPosition = body.translation();
+  const resetWalkPresentation = () => {
+    walkClock.reset();
+    previousFrame = performance.now();
+    previousWalkPosition = body.translation();
+  };
   const keys = new Set<string>();
   const fingers = new Map<number, string>();
   const clear = () => { keys.clear(); fingers.clear(); };
@@ -265,7 +272,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const directions = root.querySelector<HTMLElement>('[data-directions]');
   const streetFog=.00065;
   const setMode = (next: ViewMode) => {
-    if (mode !== next) walkClock.reset();
+    if (mode !== next) resetWalkPresentation();
     mode = next;
     // Campus overview uses the same geometry without street-level haze.
     // Keep the same fog node and restore exactly the walking density on return.
@@ -280,6 +287,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     button.addEventListener('click', () => {
       if (photoView) {
         photoView=false;
+        resetWalkPresentation();
         delete root.dataset.fixedCamera;
         camera.up.set(0,1,0);
         camera.fov=spawn.vfov;
@@ -352,7 +360,6 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     camera.updateProjectionMatrix();
   });
   size.observe(canvas);
-  let previous = performance.now();
   let velocity = 0;
   renderer.onDeviceLost = () => {
     renderer.setAnimationLoop(null);
@@ -367,8 +374,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
 
   renderer.setAnimationLoop(now => {
     const walking = mode === 'walk' && !photoView;
-    const substeps = walking ? walkClock.advance(now - previous) : 0;
-    previous = now;
+    const substeps = walking ? walkClock.advance(now - previousFrame) : 0;
+    previousFrame = now;
     if (walking) {
       const foot=body.translation();
       const waiting=queuedSupport.findIndex(({bounds})=>distanceToBounds(foot.x,foot.z,bounds)<=42);
@@ -380,6 +387,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
         world.timestep = dt;
         velocity = Math.max(-15, velocity - 9.81 * dt);
         const point = body.translation();
+        previousWalkPosition = point;
         const x = dx*2.6*dt, z = dz*2.6*dt;
         const groundFraction=(dx:number,dz:number)=>terrainBlocks.length
           ? constrainGroundStep(groundReady,point.x,point.z,dx,dz,radius+.02) : 1;
@@ -397,12 +405,21 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
           body.setTranslation(home, false);
           body.setNextKinematicTranslation(home);
           velocity = 0;
+          previousWalkPosition = home;
         }
         if (walker.computedGrounded()) velocity = 0;
       }
     }
     const pos = body.translation();
     const eye: Point = [pos.x,pos.y-centerHeight+eyeHeight,pos.z];
+    // Only the rendered eye follows the interpolation. Streaming, bounds and
+    // contact queries continue to use the authoritative body translation.
+    const alpha = walking ? walkClock.alpha() : 1;
+    const presentedEye: Point = [
+      THREE.MathUtils.lerp(previousWalkPosition.x, eye[0], alpha),
+      THREE.MathUtils.lerp(previousWalkPosition.y-centerHeight+eyeHeight, eye[1], alpha),
+      THREE.MathUtils.lerp(previousWalkPosition.z, eye[2], alpha),
+    ];
     const sx=photoView ? southGatePhoto.position[0]! : pos.x;
     const sz=photoView ? southGatePhoto.position[2]! : pos.z;
     const syaw=photoView ? Math.atan2(southGatePhoto.target[0]!-sx,sz-southGatePhoto.target[2]!) : yaw;
@@ -455,7 +472,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     } else {
       light.leaveOverview();
       shadowRevision=-1;
-      const pose = viewPose(eye, yaw, pitch, 'walk');
+      const pose = viewPose(presentedEye, yaw, pitch, 'walk');
       camera.position.fromArray(pose.position);
       camera.up.fromArray(pose.up);
       camera.lookAt(...pose.target);
@@ -479,7 +496,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     }
     status.hidden = true;
     root.dataset.backend = active;
-    root.dataset.eye = eye.join(',');
+    root.dataset.eye = presentedEye.join(',');
   });
 }
 
