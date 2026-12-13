@@ -1,0 +1,57 @@
+{
+  "candidate": "dcaa774afa9bff22ae7800668e5598242b3ca846",
+  "archive_sha256": "fe352273b20c950cb748162d3abbf6dd56db92a5e9dc5b6fb4616d3634b04414",
+  "files": 27,
+  "raw_bytes": 3330396,
+  "static_pages": 46,
+  "unit_tests_passed": 14,
+  "replays": [
+    {
+      "backend": "webgl2",
+      "fixtureSource": "cccccccccccccccccccccccccccccccccccccccc",
+      "approach": [
+        48.49973678588867,
+        -14.880350799560548,
+        821.13134765625
+      ],
+      "beforeGLB": [
+        50.025291442871094,
+        -14.799900741577149,
+        821.1327514648438
+      ],
+      "afterGLB": [
+        50.025291442871094,
+        -14.80001708984375,
+        821.1327514648438
+      ],
+      "errors": []
+    },
+    {
+      "backend": "webgpu",
+      "fixtureSource": "cccccccccccccccccccccccccccccccccccccccc",
+      "approach": [
+        48.499629974365234,
+        -14.880349845886231,
+        821.1354370117188
+      ],
+      "beforeGLB": [
+        50.02526092529297,
+        -14.800012321472169,
+        821.1365966796875
+      ],
+      "afterGLB": [
+        50.02526092529297,
+        -14.800012321472169,
+        821.1365966796875
+      ],
+      "errors": []
+    }
+  ],
+  "manifest_negative_cases": {
+    "omittedDeclaration": "legacy",
+    "nullDeclaration": "rejected",
+    "waterRecordsErased": 0,
+    "waterBarriersLocked": 1,
+    "crossedRingWithNonzeroArea": "accepted"
+  }
+}
