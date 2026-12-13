@@ -16,7 +16,7 @@ const hash=createHash('sha256').update(raw).digest('hex');
 assert.equal(hash,'cc5a9c09f4135ca2760b22f21086558a44016c75fcc9e1f8f369b24dc75166be');
 const pack=JSON.parse(raw);
 const refs=new Map(pack.chunks.map(b=>[b.file,b]));
-const [x,,z]=pack.preview_starts['south-gate'].position;
+const [x,,z]=pack.preview_starts.meiyuan.position;
 const distance=([w,n,e,s])=>Math.hypot(Math.max(w-x,0,x-e),Math.max(n-z,0,z-s));
 const site=await serveWorld(dist,'edgeone.json');
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN, headless:true,
@@ -63,7 +63,7 @@ try {
     });
     observer.observe(document,{attributes:true,subtree:true,attributeFilter:['data-backend']});
   });
-  assert.equal((await page.goto(site.origin+'/world/next/?start=south-gate&backend=webgl2',{waitUntil:'domcontentloaded'})).status(),200);
+  assert.equal((await page.goto(site.origin+'/world/next/?start=meiyuan&backend=webgl2',{waitUntil:'domcontentloaded'})).status(),200);
   await page.waitForFunction(()=>document.querySelector('[data-world-next]').dataset.overviewLayers==='geometry',null,{timeout:90000});
   const limit=Date.now()+90000;
   while(held.length<2) {
@@ -74,7 +74,7 @@ try {
   left=true;
   await page.locator('[data-mode=walk]').click();
   const stop=Date.now()+(preempt?20000:4500);
-  while(Date.now()<stop && near.length===0)await page.waitForTimeout(75);
+  while(Date.now()<stop && (near.length===0 || (preempt && farAborted.length<2)))await page.waitForTimeout(75);
   const nearBeforeRelease=[...near];
   const abortedBeforeRelease=[...farAborted];
   await root.locator('canvas').focus();
