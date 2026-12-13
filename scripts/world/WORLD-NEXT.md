@@ -375,3 +375,22 @@ adapter. The locked collision JSON belongs to the separate author audit and
 is not claimed as the controller’s collision input. This is an exterior
 controller check, not a permission/curb/door/independent-reference sign-off,
 a full M1 route, or a real-device performance measurement.
+
+### East teaching corridor, separate 201 m fixture
+
+The same runner accepts the locked `world-three-lecture-court-qa/v1` receipt
+from njupt-map `377dc1f`. Add the builder's `--with-lecture-court` flag and
+use a **new** build/output directory. The input legs retain the route's two turns and
+use two additional steering corrections during the long northbound section.
+Intermediate map vertices (including a 9 mm service edge) must be within
+1 cm of their leg, and deviation is measured against all ten original edges.
+The first leg remains service / mixed
+traffic, the others are mapped pedestrian corridor; the test stops at the
+4061 fork and never walks its entrance spur.
+
+The lecture adapter uses the explicit ground prefix in each authored mesh
+group. Water and the proxy geometry are rendered but never added to the
+walking support. This does not claim that the stock runtime has installed a
+solid collider for every view-only proxy; the four unchanged authored GLBs
+still use its normal collider policy. Keep this fixture and its controller
+evidence separate from /04, the complete campus and the solar rollout.
