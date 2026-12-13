@@ -113,3 +113,14 @@ it('queues authored models from behind and distant visible ground, not invisible
   stream.tick(0,0,52,1,false,visible); await flush();
   expect(requests).toEqual(['local-support','authored','in-sight']);
 });
+
+it('admits visual tree tiles only in the visible walking view, after essential nearby tiles', async()=>{
+  const calls:string[]=[];
+  const stream=chunkStream([{...box('tree',2),kind:'trees'},{...box('terrain',5),kind:'terrain'}],
+    async ref=>{calls.push(ref.file); return ref.file;},()=>{});
+  stream.tick(0,0,52,0,false,()=>false); await flush();
+  stream.tick(0,0,52,1,true,()=>true); await flush();
+  expect(calls).toEqual(['terrain']);
+  stream.tick(0,0,52,2,false,()=>true); await flush();
+  expect(calls).toEqual(['terrain','tree']);
+});

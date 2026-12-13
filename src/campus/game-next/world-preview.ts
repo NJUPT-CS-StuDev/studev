@@ -1,3 +1,4 @@
+import {decodeTreeInstances,readTreePalette,type TreeRow} from './tree-instances';
 import southGatePhoto from './poses/south-gate-photo.json';
 import { campusFrame, validTerrainBounds } from './campus-frame';
 import { containsGround, constrainGroundStep } from './terrain-stream';
@@ -19,12 +20,13 @@ type Manifest = {
   preview_starts?: Record<string, CameraPose>;
   default_start?: string;
   collision_authoring?: unknown;
+  tree_materials?: unknown;
   context: Asset;
   terrain: { bounds: Bounds; minimumUp: number };
   chunks: Block[];
   models: (Asset & { cameras?: string[]; position?: Point; bounds: Bounds })[];
 };
-type Context = { schema: string; trees?: unknown[]; positions_enu: number[]; groups: { id: string; color: string; roughness?: number; support: boolean; indices: number[] }[] };
+type Context = { schema: string; trees?: unknown[]; tree_instances?: unknown; positions_enu: number[]; groups: { id: string; color: string; roughness?: number; support: boolean; indices: number[] }[] };
 const base = new URL('/world/next/assets/', location.origin);
 const backend = new URLSearchParams(location.search).get('backend');
 const pressed = new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright']);
@@ -96,6 +98,16 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   };
   const loadContext = async (ref: Asset) => JSON.parse(new TextDecoder().decode(await asset(ref))) as Context;
   const groundReady: Bounds[]=[];
+  const treePalette=readTreePalette(manifest.tree_materials);
+  const pendingTrees:{file:string;rows:TreeRow[]}[]=[];
+  const drawnTreeTiles=new Set<string>();
+  let treeRenderer: ReturnType<typeof import('./campus-trees.js').createCampusTrees>|undefined;
+  let treeCount=0, treeBatches=0;
+  function attachTrees(rows:readonly unknown[], eye:Point) {
+    const {trees,batches}=treeRenderer!(detailRoot,rows,eye);
+    treeCount+=trees; treeBatches+=batches;
+    root.dataset.trees=JSON.stringify({trees:treeCount,batches:treeBatches});
+  }
   const queuedSupport:{bounds:Bounds; install:()=>void}[]=[];
   const shadowBlocks:{bounds:Bounds; meshes:InstanceType<typeof THREE.Mesh>[]}[]=[];
   function attachContext(context: Context, isGround: boolean, requireSupport = false, atlas = false, block?:Block) {
@@ -195,9 +207,17 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const modelByFile = new Map(manifest.models.filter(model => !spawnModels.includes(model)).map(model => [model.file, {...model,kind:'authored' as const}]));
   const stream = chunkStream([...manifest.chunks.filter(ref=>!initialTiles.has(ref.file)), ...modelByFile.values()], async ref => {
     const model = modelByFile.get(ref.file);
-    return model ? { model:await loadModel(model), file:ref.file } : { context:await loadContext(ref), ref };
+    if(model) return {model:await loadModel(model),file:ref.file};
+    const context=await loadContext(ref);
+    if(ref.kind==='trees') {
+      if(context.schema!=='world-three-context/v1' || context.positions_enu.length || context.groups.length)
+        throw new Error('Unexpected geometry in visual tree tile');
+      return {trees:{file:ref.file,rows:decodeTreeInstances(context.tree_instances)}};
+    }
+    return {context,ref};
   }, item => {
     if (item.model) attachModel(item.model,item.file);
+    if (item.trees) pendingTrees.push(item.trees);
     if (item.context) attachContext(item.context,item.ref!.kind==='terrain',false,item.ref!.kind==='overview',item.ref);
   });
   const halfHeight = .54;
@@ -417,14 +437,19 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       renderer.render(scene, camera);
     }
     presented=true;
-    if (!treesScheduled && Array.isArray(ground.trees) && ground.trees.length) {
+    if (!treesScheduled && (Array.isArray(ground.trees) || manifest.chunks.some(ref=>ref.kind==='trees'))) {
       treesScheduled=true;
-      // A separate, post-first-frame draw layer. Positions and dimensions are
-      // the producer's verified rows; this never adds a collider or image fetch.
-      void import('./campus-trees.js').then(({attachCampusTrees})=>{
-        const {trees,batches}=attachCampusTrees(detailRoot,ground.trees!,spawn.position);
-        root.dataset.trees=JSON.stringify({trees,batches});
+      // Same post-first-frame path as the starter trees, shared across tiles.
+      void import('./campus-trees.js').then(({createCampusTrees})=>{
+        treeRenderer=createCampusTrees(treePalette);
+        if(Array.isArray(ground.trees)) attachTrees(ground.trees,spawn.position);
       }).catch(error=>console.error('World preview trees:',error));
+    }
+    if(treeRenderer && mode==='walk' && pendingTrees.length) {
+      const item=pendingTrees.shift()!;
+      attachTrees(item.rows,[sx,eye[1],sz]);
+      drawnTreeTiles.add(item.file);
+      root.dataset.treeTiles=JSON.stringify([...drawnTreeTiles]);
     }
     status.hidden = true;
     root.dataset.backend = active;
