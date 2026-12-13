@@ -3,10 +3,11 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { ShapeUtils, Vector2 } from 'three';
 
 // An offline probe of the locked data, not a replacement for the browser controller.
 const dir = process.argv[2] ?? 'public/world/next/assets';
+const withBoundary = process.argv.includes('--boundary');
+const { prism, waterBarriers, limitStep } = await import('../../../src/campus/game-next/authored-collision.ts');
 const manifestBytes = await readFile(join(dir, 'manifest.json'));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 assert.equal(sha(manifestBytes), '807468144ec19528cd84148bbbcdfb7eab8ee2e61a76b98f5247336cc3cca079');
@@ -28,9 +29,11 @@ function contains(ring,x,y) {
   }
   return yes;
 }
+const insideInterior = (r,x,z) => contains([...r,r[0]],x,z);
 const inPlan = (plan,x,z) => contains(plan.coordinates[0],x,-z) &&
   !plan.coordinates.slice(1).some(ring => contains(ring,x,-z));
 const pool = Object.values(c.nonwalkable_water)[0];
+const boundaries = withBoundary ? waterBarriers(c) : [];
 const rimIndex = c.volumes.findIndex(v => v.plan.coordinates.length===2);
 assert.ok(rimIndex>=0);
 const positions = [[53.6103401184,820.9619750976562],[48.5,828.5],[54,726],[54,721],[54,714]];
@@ -38,29 +41,8 @@ assert.ok(inPlan(pool.plan,...positions[0]));
 assert.ok(inPlan(c.opening_plan,...positions[2]));
 
 function prisma(world,volume) {
-  const {plan,bottom_m:bottom,top_m:top}=volume;
-  assert.equal(plan.type,'Polygon');
-  assert.ok(top>bottom);
-  const rings = plan.coordinates.map(r=>{
-    assert.deepEqual(r[0],r.at(-1));
-    return r.slice(0,-1).map(([x,y])=>new Vector2(x,-y));
-  });
-  for (const r of rings) assert.ok(r.length>=3);
-  // Caps preserve holes; side faces include both outer and inner boundaries.
-  const caps=ShapeUtils.triangulateShape(rings[0],rings.slice(1));
-  const flat=rings.flat(), n=flat.length;
-  const p=[...flat.flatMap(v=>[v.x,top,v.y]),...flat.flatMap(v=>[v.x,bottom,v.y])];
-  const ix=[];
-  for(const [a,b,k] of caps) ix.push(k,b,a,a+n,b+n,k+n);
-  let first=0;
-  for(const r of rings){
-    for(let i=0;i<r.length;i++){
-      const a=first+i, b=first+(i+1)%r.length;
-      ix.push(a,b,b+n,a,b+n,a+n);
-    }
-    first+=r.length;
-  }
-  return world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(p),new Uint32Array(ix)));
+  const {positions,indices}=prism(volume);
+  return world.createCollider(RAPIER.ColliderDesc.trimesh(positions,indices));
 }
 function scene({falseWater=false,omitColumns=false}={}) {
   const world=new RAPIER.World({x:0,y:-9.81,z:0}), names=new Map();
@@ -71,7 +53,7 @@ function scene({falseWater=false,omitColumns=false}={}) {
     names.set(prisma(world,v).handle,i===rimIndex ? 'authored-pool-rim' : v.entity_id);
   }
   if(falseWater) {
-    const hit=prisma(world,{plan:pool.plan,bottom_m:pool.water_m-.01,top_m:pool.water_m});
+    const hit=prisma(world,{plan:pool.plan,role:'solid',bottom_m:pool.water_m-.01,top_m:pool.water_m});
     names.set(hit.handle,'mutation-render-water');
   }
   world.step();
@@ -125,19 +107,22 @@ function walk(s,start,targets) {
       const a=body.translation(), dx=x-a.x, dz=z-a.z;
       const d=Math.hypot(dx,dz), move=Math.min(d,speed*dt);
       fall=Math.max(-15,fall-9.81*dt);
-      walker.computeColliderMovement(capsule,{x:d?dx*move/d:0,y:fall*dt,z:d?dz*move/d:0});
+      const sx=d?dx*move/d:0, sz=d?dz*move/d:0;
+      const input=limitStep(boundaries,a,sx,sz);
+      walker.computeColliderMovement(capsule,{x:sx*input,y:fall*dt,z:sz*input});
       for(let k=0;k<walker.numComputedCollisions();k++){
         const hit=walker.computedCollision(k);
         if(hit?.collider) contacts.add(names.get(hit.collider.handle)??'unlabelled');
       }
       const h=walker.computedMovement();
-      body.setNextKinematicTranslation({x:a.x+h.x,y:a.y+h.y,z:a.z+h.z});
+      const output=limitStep(boundaries,a,h.x,h.z);
+      body.setNextKinematicTranslation({x:a.x+h.x*output,y:a.y+h.y,z:a.z+h.z*output});
       const onGround=walker.computedGrounded();
       if(onGround){grounded++;fall=0;}else unsupported++;
       world.timestep=dt; world.step();
       const next=position(body.translation());
       maxDrop=Math.max(maxDrop,last[1]-next[1]);
-      if(inPlan(pool.plan,next[0],next[2])) poolFrames++;
+      if(inPlan(pool.plan,next[0],next[2]) && (!withBoundary || boundaries.some(r=>insideInterior(r,next[0],next[2])))) poolFrames++;
       settled=Math.hypot(next[0]-last[0],next[1]-last[1],next[2]-last[2])<.002?settled+1:0;
       last=next;
       if(Math.hypot(x-next[0],z-next[2])<.05 && onGround){arrived=true;break;}
@@ -167,6 +152,15 @@ assert.ok(Math.hypot(dry.at(-1).end[0]-48.5,dry.at(-1).end[2]-828.5)<.05);
 assert.ok(poolWalk[1].contacts.includes('authored-pool-rim'), 'must actually challenge the rim');
 // Record entry and unsupported frames. This is an open issue, not a desired
 // behavior assertion: a corrected traversal policy may keep the capsule dry.
+let stairs;
+if (withBoundary) {
+  stairs=walk(scene(),[49,195],[[65,195]]);
+  const entry=poolWalk[1];
+  assert.equal(entry.unsupported,0,'must not fall into water');
+  assert.equal(entry.poolFrames,0,'must not enter inside edge of coping');
+  assert.ok(!entry.arrived && entry.end[0]>49.6 && Math.abs(entry.end[1]+15.58)<.05);
+  assert.ok(stairs[0].arrived && stairs[0].unsupported===0 && Math.abs(stairs[0].end[1]-stairs[0].before[1]-4.86)<.03, JSON.stringify(stairs));
+}
 console.log(JSON.stringify({manifestSha:sha(manifestBytes),probes,rimHit,
   overhead:c.volumes.filter(v=>v.role==='overhead').length,
-  solid:c.volumes.filter(v=>v.role==='solid').length,poolWalk,dry,column,missingColumn},null,2));
+  solid:c.volumes.filter(v=>v.role==='solid').length,poolWalk,dry,column,missingColumn,...(stairs ? {stairs} : {})},null,2));
