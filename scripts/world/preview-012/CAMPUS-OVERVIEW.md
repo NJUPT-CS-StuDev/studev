@@ -30,3 +30,16 @@ WORLD_NEXT_DIST=dist WORLD_NEXT_EVIDENCE=/tmp/world-overview \
 Repeat with `WORLD_NEXT_BACKEND=webgpu` where supported. Local production
 screenshots are a development comparison, not acceptance on the deployed
 site or evidence of physical-device frame rate.
+
+### Early overview exit under slow far tiles
+
+Keep the resident scene and nearby downloads on return to walking; cancel
+only obsolete in-flight survey requests that are not near the returned
+walking camera. Discard the old completion even when an already-started
+decoder cannot be stopped. This does not increase the two-slot queue and a
+cancelled survey request does not consume a network retry.
+
+With the same release staged, run `world-next-overview-preempt.mjs` to hold
+two real distant tiles at the loopback HTTP boundary. It tests the walking
+request and W displacement **before** either stalled response is released.
+Use `WORLD_NEXT_EXPECT_PREEMPT=0` against 911b245 as a negative control.

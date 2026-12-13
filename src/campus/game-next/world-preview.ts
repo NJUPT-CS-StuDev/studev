@@ -34,12 +34,14 @@ const eyeHeight = 1.6;
 
 function vec(point: Point, offset = 0) { return { x: point[0], y: point[1] + offset, z: point[2] }; }
 
-async function asset(ref: Asset) {
+async function asset(ref: Asset, signal?:AbortSignal) {
   if (!/^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:json|glb)$/i.test(ref.file)) throw new Error('Invalid asset path');
-  const response = await fetch(new URL(ref.file, base));
+  const response = await fetch(new URL(ref.file, base),{signal});
   if (!response.ok) throw new Error('Preview asset unavailable');
   const bytes = await response.arrayBuffer();
+  signal?.throwIfAborted();
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('');
+  signal?.throwIfAborted();
   if (hash !== ref.sha256) throw new PreviewIntegrityError('Preview asset checksum mismatch');
   return bytes;
 }
@@ -90,12 +92,18 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const noWalk = authoring ? installGateCollision(world, RAPIER, authoring) : [];
   const ktx = new KTX2Loader().setTranscoderPath(new URL('basis/', base).href).setWorkerLimit(2).detectSupport(renderer);
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
-  const loadModel = async (ref: Manifest['models'][number]) => {
-    const { scene: model } = await loader.parseAsync(await asset(ref), base.href);
+  const loadModel = async (ref: Manifest['models'][number], signal?:AbortSignal) => {
+    const bytes=await asset(ref,signal);
+    signal?.throwIfAborted();
+    const { scene: model } = await loader.parseAsync(bytes, base.href);
     if (ref.position) model.position.fromArray(ref.position);
     return model;
   };
-  const loadContext = async (ref: Asset) => JSON.parse(new TextDecoder().decode(await asset(ref))) as Context;
+  const loadContext = async (ref: Asset,signal?:AbortSignal) => {
+    const bytes=await asset(ref,signal);
+    signal?.throwIfAborted();
+    return JSON.parse(new TextDecoder().decode(bytes)) as Context;
+  };
   const groundReady: Bounds[]=[];
   const treePalette=readTreePalette(manifest.tree_materials);
   const pendingTrees:{file:string;rows:TreeRow[]}[]=[];
@@ -189,7 +197,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const spawnModels = manifest.models.filter(ref => named === null ? ref.cameras?.includes(id) :
     distanceToBounds(spawn.position[0], spawn.position[2], ref.bounds) <= 12 &&
     !(authoredGate && ref.file === authoredGateModel));
-  const [ground, gltfs] = await Promise.all([loadContext(manifest.context), Promise.all(spawnModels.map(loadModel))]);
+  const [ground, gltfs] = await Promise.all([loadContext(manifest.context), Promise.all(spawnModels.map(model=>loadModel(model)))]);
   attachContext(ground, true, true);
   gltfs.forEach((model,i) => attachModel(model,spawnModels[i]!.file));
 
@@ -206,10 +214,10 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   }
   // Both cameras share the resident mesh set. Only survey admits every spatial tile.
   const modelByFile = new Map(manifest.models.filter(model => !spawnModels.includes(model)).map(model => [model.file, {...model,kind:'authored' as const}]));
-  const stream = chunkStream([...manifest.chunks.filter(ref=>!initialTiles.has(ref.file)), ...modelByFile.values()], async ref => {
+  const stream = chunkStream([...manifest.chunks.filter(ref=>!initialTiles.has(ref.file)), ...modelByFile.values()], async (ref,signal) => {
     const model = modelByFile.get(ref.file);
-    if(model) return {model:await loadModel(model),file:ref.file};
-    const context=await loadContext(ref);
+    if(model) return {model:await loadModel(model,signal),file:ref.file};
+    const context=await loadContext(ref,signal);
     if(ref.kind==='trees') {
       if(context.schema!=='world-three-context/v1' || context.positions_enu.length || context.groups.length)
         throw new Error('Unexpected geometry in visual tree tile');
