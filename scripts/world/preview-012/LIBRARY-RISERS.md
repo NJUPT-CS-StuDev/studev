@@ -9,16 +9,18 @@ The source of the artwork is the staged author data, not a reference photo
 or a new external texture asset. The author runtime's original drawing
 recipe is reused.
 
-The smoke uses the exact ce2af67 stage (manifest 7b53e079…, ground
-35495248…). Both sides stand at the same revised library start. The
-unpainted runtime has the same map and pose as the new runtime. Use the
-normal published asset lock for actual deployment; this branch intentionally
-does not set StuDev to the held ce2af67 archive.
+Both sides must use the same published v0.2.1 stage (manifest
+`cc5a9c09f4135ca2760b22f21086558a44016c75fcc9e1f8f369b24dc75166be`,
+ground 35495248…). This keeps the original public library start and does
+not use the held ce2af67 asset or its moved start. The smoke saves the
+initial ready view and a second frame after the model requests and draw
+ticks. No loopback manifest or asset is substituted.
 
 ```sh
-WORLD_NEXT_BASE_DIST=/path/to/v021/runtime/dist \
+npm run typecheck
+npm run test:campus
+WORLD_NEXT_BASE_DIST=/path/to/main/dist \
 WORLD_NEXT_DIST=/path/to/this/runtime/dist \
-WORLD_NEXT_RISER_ASSETS=/path/to/exact/ce2af67/stage \
 WORLD_NEXT_EVIDENCE=/path/to/output \
 CHROME_BIN=/path/to/chromium \
 node scripts/smoke/world-next-library-risers.mjs
@@ -27,4 +29,4 @@ node scripts/smoke/world-next-library-risers.mjs
 The run checks all 36 rows were attached by the initial ready marker,
 captures the foot-of-stairs view and sends trusted W on the forecourt.
 It does not claim a complete stair ascent, real device timings, approval of
-the separate teaching asset, or that the unpublished start is online.
+the separate teaching asset, or a changed start.

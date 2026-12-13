@@ -5,24 +5,15 @@ import {join} from 'node:path';
 import {chromium} from 'playwright-core';
 import {serveWorld} from './world-origin.mjs';
 
-const out=process.env.WORLD_NEXT_EVIDENCE, assets=process.env.WORLD_NEXT_RISER_ASSETS;
-assert.ok(out && assets, 'Use the exact staged ce2af67 archive');
+const out=process.env.WORLD_NEXT_EVIDENCE;
 const prefix='/world/next/assets/';
-const bytes=await readFile(join(assets,'manifest.json'));
 const digest=data=>createHash('sha256').update(data).digest('hex');
-const manifest=digest(bytes);
-assert.equal(manifest,'7b53e0791d0c0e489fc6b71e1b5d07f5bab463894e5acc0f8331f33ade21e84c');
-const pack=JSON.parse(bytes);
-const ground=await readFile(join(assets,'ground.json'));
-assert.equal(digest(ground),pack.context.sha256);
-const painter=JSON.parse(ground).riser_paint;
-assert.equal(painter.rows.length,36);
-assert.equal(painter.triangles.length,72);
+const manifest='cc5a9c09f4135ca2760b22f21086558a44016c75fcc9e1f8f369b24dc75166be';
 const sites=[
-  ['stone',process.env.WORLD_NEXT_BASE_DIST, false],
+  ['stone',process.env.WORLD_NEXT_BASE_DIST,false],
   ['paint',process.env.WORLD_NEXT_DIST??'dist',true],
 ];
-assert.ok(sites[0][1]);
+assert.ok(out && sites[0][1], 'Use two production builds staged with official v0.2.1');
 const backend=process.env.WORLD_NEXT_BACKEND??'webgl2';
 const args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
 if(backend==='webgpu') args.push('--enable-unsafe-webgpu','--use-vulkan=swiftshader','--enable-features=Vulkan');
@@ -31,6 +22,15 @@ const results=[];
 await mkdir(out,{recursive:true});
 try {
   for(const [tag,dist,painted] of sites) {
+    const dir=join(dist,'world/next/assets');
+    const bytes=await readFile(join(dir,'manifest.json'));
+    assert.equal(digest(bytes),manifest,'smoke must use official v0.2.1');
+    const pack=JSON.parse(bytes);
+    const ground=await readFile(join(dir,pack.context.file));
+    assert.equal(digest(ground),pack.context.sha256);
+    const painter=JSON.parse(ground).riser_paint;
+    assert.equal(painter.rows.length,36);
+    assert.equal(painter.triangles.length,72);
     const server=await serveWorld(dist,'edgeone.json');
     const page=await browser.newPage({viewport:{width:960,height:600},serviceWorkers:'block'});
     const errors=[], loaded=new Set();
@@ -38,14 +38,7 @@ try {
       page.on('pageerror',e=>errors.push(e.message));
       page.on('console',m=>{if(m.type()==='error'&&m.text().startsWith('World preview')) errors.push(m.text());});
       page.on('response',r=>{if(r.ok()) loaded.add(new URL(r.url()).pathname);});
-      await page.route('**/*',r=>{
-        const url=new URL(r.request().url());
-        if(url.origin!==server.origin)return r.abort();
-        if(!url.pathname.startsWith(prefix))return r.continue();
-        const file=url.pathname.slice(prefix.length);
-        assert.match(file,/^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.(?:json|glb|js|wasm)$/);
-        return r.fulfill({path:join(assets,file)});
-      });
+      await page.route('**/*',r=>new URL(r.request().url()).origin===server.origin?r.continue():r.abort());
       const root=page.locator('[data-world-next][data-backend='+backend+']');
       assert.equal((await page.goto(server.origin+'/world/next/?start=library&backend='+backend,{waitUntil:'domcontentloaded'})).status(),200);
       await root.waitFor({timeout:90000});
@@ -62,6 +55,7 @@ try {
       },modelPaths,{timeout:120000});
       // A request ending is not evidence that its mesh appeared on the canvas.
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const settled=await eye();
       const photo=await root.locator('canvas').screenshot({path:join(out,tag+'-start.png'),timeout:60000});
       await root.locator('canvas').focus();
       await page.keyboard.down('w');
@@ -71,11 +65,17 @@ try {
       }finally{await page.keyboard.up('w');}
       const end=await eye();
       assert.deepEqual(errors,[]);
-      results.push({tag,initial,end,walkedM:end[0]-initial[0],risers:painted?36:0,screenshotSha256:digest(photo),
+      assert.ok(modelPaths.every(path=>loaded.has(path)),'an authored model request failed');
+      results.push({tag,initial,settled,end,walkedM:end[0]-initial[0],risers:painted?36:0,screenshotSha256:digest(photo),
         readyScreenshotSha256:digest(first),sceneAssetsLoaded:modelPaths.every(path=>loaded.has(path)),errors});
       await writeFile(join(out,'receipt.json'),JSON.stringify({backend,manifest,groundSha256:digest(ground),results},null,2)+'\n');
     } finally{await page.close();await server.close();}
   }
-  assert.ok(Math.hypot(...results[0].initial.map((n,i)=>n-results[1].initial[i]))<.001,'fixed spawn changed');
+  // The first physics step can leave the camera a few mm into its settling
+  // motion. Verify the published planar spawn at readiness and compare all
+  // three axes after attachments have given the stationary body time to settle.
+  for(const {initial,settled} of results)
+    assert.ok(Math.hypot(initial[0]-settled[0],initial[2]-settled[2])<.001,'idle spawn drift');
+  assert.ok(Math.hypot(...results[0].settled.map((n,i)=>n-results[1].settled[i]))<.001,'settled spawn changed');
   console.log(JSON.stringify(results));
 } finally {await browser.close();}
