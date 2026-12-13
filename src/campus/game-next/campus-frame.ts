@@ -4,8 +4,13 @@ import type { Bounds } from './chunk-stream';
 export function campusFrame(bounds: Bounds, aspect: number) {
   const [w,n,e,s] = bounds;
   const width=e-w, depth=s-n;
-  const halfZ=Math.max(depth/2,width/2/aspect)*1.025;
-  return { x:w+width/2, z:n+depth/2, halfX:halfZ*aspect, halfZ };
+  const elevation=52*Math.PI/180;
+  // Fit both the ground rectangle and a margin for roof/terrain relief.
+  const verticalAllowance=Math.max(100, Math.max(width,depth)*0.08);
+  const halfZ=Math.max(depth/2*Math.sin(elevation)+verticalAllowance*Math.cos(elevation),width/2/aspect)*1.025;
+  const eyeDistance=Math.hypot(width,depth)+verticalAllowance;
+  return { x:w+width/2, z:n+depth/2, halfX:halfZ*aspect, halfZ, elevation, eyeDistance,
+    groundHalfZ:halfZ/Math.sin(elevation) };
 }
 
 export function validTerrainBounds(value: unknown): value is Bounds {

@@ -59,6 +59,35 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = levels.exposure;
+  // One world-aligned, cached shadow map for the high camera. The walking CSM
+  // deliberately stops at 160 m and cannot cover a kilometre-wide view.
+  let surveySun: THREE.DirectionalLight | undefined;
+  const setOverview = (center: THREE.Vector3, radius: number, dirty: boolean) => {
+    if (!surveySun) {
+      surveySun = new THREE.DirectionalLight(sun.color, sun.intensity);
+      surveySun.castShadow = sun.castShadow;
+      surveySun.position.copy(center).addScaledVector(toSun,radius*2);
+      surveySun.target.position.copy(center);
+      const shadow=surveySun.shadow, extent=radius*1.2;
+      shadow.camera.left=-extent; shadow.camera.right=extent;
+      shadow.camera.top=extent; shadow.camera.bottom=-extent;
+      shadow.camera.near=0.5; shadow.camera.far=radius*4;
+      shadow.camera.updateProjectionMatrix();
+      shadow.mapSize.setScalar(2048);
+      shadow.bias=-0.00015;
+      shadow.normalBias=0.12;
+      shadow.autoUpdate=false;
+      if (surveySun.castShadow) shadow.needsUpdate=true;
+      scene.add(surveySun,surveySun.target);
+    }
+    sun.visible=false;
+    surveySun.visible=true;
+    if (dirty && surveySun.castShadow) surveySun.shadow.needsUpdate=true;
+  };
+  const leaveOverview = () => {
+    if(surveySun) surveySun.visible=false;
+    sun.visible=true;
+  };
   let shadowProjection: number[] = [];
   const syncShadowCamera = (camera: THREE.Camera) => {
     // The node connects itself on the first render. Refitting afterward
@@ -71,6 +100,6 @@ export function configureDaylight(scene: THREE.Scene, renderer: THREE.WebGPURend
     shadowProjection = [...current];
     csm.updateFrustums();
   };
-  return { syncShadowCamera, profile, irradiance: { fill: hemi.intensity, sun: sun.intensity }, exposure: levels.exposure, instant: options.moment.toISOString(), lightSource: sunPosition, cascadesM: [13, 46, 160],
+  return { syncShadowCamera, setOverview, leaveOverview, profile, irradiance: { fill: hemi.intensity, sun: sun.intensity }, exposure: levels.exposure, instant: options.moment.toISOString(), lightSource: sunPosition, cascadesM: [13, 46, 160],
     shadowEdgePx: 1536, fogDensity: scene.fog.density, toneMapping: 'ACES Filmic' };
 }

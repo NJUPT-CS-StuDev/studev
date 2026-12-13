@@ -89,7 +89,7 @@ it('requests far coarse terrain and skeleton only in overview, not far detail',a
   expect(requests).toEqual(['near-model','terrain','skeleton']);
 });
 
-it('uses a dedicated atlas only on overview and never enqueues overlapping coarse detail for that view',async()=>{
+it('never loads the flat atlas and reuses resident meshes in both cameras',async()=>{
   const requests:string[]=[];
   const stream=chunkStream([{...box('atlas',0),kind:'overview'},{...box('near',1),kind:'terrain'},
     {...box('far-skeleton',140),kind:'skeleton'}],async ref=>{requests.push(ref.file);return ref.file;},()=>{});
@@ -97,9 +97,9 @@ it('uses a dedicated atlas only on overview and never enqueues overlapping coars
   expect(requests).toEqual(['near']);
   stream.tick(0,0,52,1,true); await flush();
   stream.tick(0,0,52,2,true); await flush();
-  expect(requests).toEqual(['near','atlas']);
+  expect(requests).toEqual(['near','far-skeleton']);
   stream.tick(0,0,52,3); await flush();
-  expect(requests).toEqual(['near','atlas']);
+  expect(requests).toEqual(['near','far-skeleton']);
 });
 
 it('queues authored models from behind and distant visible ground, not invisible ordinary blocks',async()=>{
@@ -114,13 +114,13 @@ it('queues authored models from behind and distant visible ground, not invisible
   expect(requests).toEqual(['local-support','authored','in-sight']);
 });
 
-it('admits visual tree tiles only in the visible walking view, after essential nearby tiles', async()=>{
+it('admits visual tree tiles in survey or visible walking view', async()=>{
   const calls:string[]=[];
   const stream=chunkStream([{...box('tree',2),kind:'trees'},{...box('terrain',5),kind:'terrain'}],
     async ref=>{calls.push(ref.file); return ref.file;},()=>{});
   stream.tick(0,0,52,0,false,()=>false); await flush();
   stream.tick(0,0,52,1,true,()=>true); await flush();
-  expect(calls).toEqual(['terrain']);
+  expect(calls).toEqual(['terrain','tree']);
   stream.tick(0,0,52,2,false,()=>true); await flush();
   expect(calls).toEqual(['terrain','tree']);
 });
