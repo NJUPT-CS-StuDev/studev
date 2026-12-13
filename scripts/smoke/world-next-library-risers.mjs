@@ -53,8 +53,15 @@ try {
       const eye=async()=> (await root.getAttribute('data-eye')).split(',').map(Number);
       const initial=await eye(), spawn=pack.preview_starts.library.position;
       assert.ok(Math.hypot(initial[0]-spawn[0],initial[2]-spawn[2])<.001);
-      await page.waitForFunction(path=>performance.getEntriesByType('resource').some(r=>r.name.endsWith(path)),
-        prefix+'library-sw.glb',{timeout:60000});
+      const first=await root.locator('canvas').screenshot({path:join(out,tag+'-ready.png'),timeout:60000});
+      const modelPaths=pack.models.map(model=>prefix+model.file);
+      await page.waitForFunction(paths=>{
+        const completed=new Set(performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));
+        const state=JSON.parse(document.querySelector('[data-world-next]').dataset.blocks??'{}');
+        return paths.every(path=>completed.has(path)) && state.loaded>=paths.length && !state.terminal;
+      },modelPaths,{timeout:120000});
+      // A request ending is not evidence that its mesh appeared on the canvas.
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const photo=await root.locator('canvas').screenshot({path:join(out,tag+'-start.png'),timeout:60000});
       await root.locator('canvas').focus();
       await page.keyboard.down('w');
@@ -65,7 +72,7 @@ try {
       const end=await eye();
       assert.deepEqual(errors,[]);
       results.push({tag,initial,end,walkedM:end[0]-initial[0],risers:painted?36:0,screenshotSha256:digest(photo),
-        sceneAssetsLoaded:loaded.has(prefix+'library-sw.glb'),errors});
+        readyScreenshotSha256:digest(first),sceneAssetsLoaded:modelPaths.every(path=>loaded.has(path)),errors});
       await writeFile(join(out,'receipt.json'),JSON.stringify({backend,manifest,groundSha256:digest(ground),results},null,2)+'\n');
     } finally{await page.close();await server.close();}
   }
