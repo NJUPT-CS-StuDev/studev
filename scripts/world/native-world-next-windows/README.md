@@ -145,3 +145,34 @@ chunks (`3_7`, `4_8`). The WebGL2 trace contained the six page markers on
 one renderer clock, but no matching displayed compositor presentation;
 the analyzer correctly refused a full receipt. WebGPU wiring was tested
 without tracing. These are functional checks, not performance results.
+
+### Replay archived compositor evidence
+
+Each cold case now leaves three local files after capture:
+`W1-<backend>-trace.jsonl.gz` (the original raw CDP batches, byte-for-byte
+after decompression), `W1-<backend>-trace-lock.json` (SHA-256 and lengths of
+both representations), and `W1-<backend>-presentation.json` (derived
+view). Replay does not require a device, the original temporary profile, or
+an uncompressed trace file:
+
+```powershell
+node .\trace-archive.cjs replay (Join-Path $coldOutput 'W1-webgpu')
+python .\cold-receipt.py $coldOutput webgpu
+```
+
+The Python entry point always verifies and rebuilds from the compressed
+source; a missing source, invalid hash or edited derived file cannot yield
+a passing report. Old cold folders with only derived summaries are
+historical diagnostics. Ordinary warm matrix files and parsing are not
+changed. Hashes detect corruption against the saved lock; they do not
+authenticate who captured it, the machine, or the absence of dropped trace
+data. Keep these raw debugging files local or in an explicitly authorized
+private evidence store; do not commit or publish them.
+
+`node --test test-trace-archive.cjs` and `python -B test-cold-receipt.py`
+cover byte-for-byte replay, corruption, and positive and negative
+presentation cases. As a compatibility check, the previous headless
+Chromium WebGL2 trace compressed from 1,058,823 to 70,327 bytes and rebuilt
+its derived output byte-for-byte (101 reporter records, 27 display marks,
+no qualifying matched world presentation). It remains an unverified
+device result.
