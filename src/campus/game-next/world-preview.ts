@@ -352,6 +352,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   // Loopback-only experiment. Both policies use the production frame cap.
   const auditParams = new URLSearchParams(location.search);
   const fixedAudit = contactAudit && auditParams.get('physics') === 'fixed';
+  const auditHeadlessStep = contactAudit && auditParams.has('physicsOnly');
   const fixedStep = 1 / 120;
   let bank = 0;
   const auditFrames:number[][] = [];
@@ -370,7 +371,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   renderer.setAnimationLoop(now => {
     const rawDt = Math.max(0, (now - previous) / 1000);
     const dt = Math.min(.05, auditDeltas && held('w','arrowup') ?
-      auditDeltas[(auditFrames.length) % auditDeltas.length]! : rawDt);
+      (auditDeltas[auditFrames.length] ?? 0) : rawDt);
     previous = now;
     if (mode === 'walk' && !photoView && dt > 0) {
       const foot=body.translation();
@@ -458,7 +459,11 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       overviewRoot.visible=showAtlas; detailRoot.visible=!showAtlas;
       root.dataset.overviewLayers=showAtlas?'atlas':'detail';
     }
-    if (mode === 'overview') {
+    // Keep the same browser simulation and streaming, but avoid SwiftShader
+    // driving every frame above the 50 ms cap in the isolated cadence probe.
+    if (auditHeadlessStep && presented) {
+      // First frame was drawn; this mode measures the controller, not rendering.
+    } else if (mode === 'overview') {
       if (overviewAspect !== camera.aspect) {
         overviewAspect=camera.aspect;
         const {x,z,halfX,halfZ}=campusFrame(terrain.bounds,overviewAspect);

@@ -56,7 +56,7 @@ const stats=xs=>{
   const sorted=[...xs].sort((a,b)=>a-b);
   return {p50: sorted[Math.ceil(.5*sorted.length)-1],p95:sorted[Math.ceil(.95*sorted.length)-1],max:sorted.at(-1)};
 };
-async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=false}={}){
+async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=false,physicsOnly=true}={}){
   const pose=guard?wall:station;
   const j=JSON.parse(manifest);
   const hull=toGlb(removed);
@@ -80,7 +80,7 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
     return r.continue();
   });
   try{
-    await page.goto(site.origin+'/world/next/?start=case&backend=webgl2&physics='+(fixed?'fixed':'variable'),{waitUntil:'domcontentloaded'});
+    await page.goto(site.origin+'/world/next/?start=case&backend=webgl2&physics='+(fixed?'fixed':'variable')+(physicsOnly?'&physicsOnly=1':''),{waitUntil:'domcontentloaded'});
     const root=page.locator('[data-world-next][data-backend=webgl2]');
     await root.waitFor({timeout:90000});
     await page.waitForFunction(()=>Number(JSON.parse(document.querySelector('[data-world-next]').dataset.blocks??'{}').ready??0)>=0);
@@ -93,6 +93,16 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
     const n=Math.hypot(pose.target[0]-pose.position[0],pose.target[2]-pose.position[2]);
     const heading=[(pose.target[0]-pose.position[0])/n,(pose.target[2]-pose.position[2])/n];
     await root.locator('canvas').focus();
+    if (!deltas && physicsOnly) await page.evaluate(() => {
+      // Real RAF timestamps under a reproducible bursty main-thread load.
+      let n=0;
+      const timer=setInterval(()=>{
+        const ms=[0,8,23,0,39,3,0,13][n++%8];
+        const end=performance.now()+ms;
+        while(performance.now()<end){}
+        if(n===400) clearInterval(timer);
+      },43);
+    });
     await page.keyboard.down('w');
     try{
       await page.waitForFunction(({traceLength})=>{
@@ -106,7 +116,7 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
     const steps=JSON.parse(await root.getAttribute('data-contact-audit')??'[]');
     const hitShell=steps.some(s=>s.contacts.some(c=>c.shape==='teach2-south.glb:diagnostic-shell'));
     assert.deepEqual(errors,[]);
-    if(label.endsWith('-fixed') && !removed)
+    if(label.endsWith('-fixed') && !removed && !physicsOnly)
       await root.locator('canvas').screenshot({path:join(out,label+'.png'),timeout:30000});
     const row={label, start, end, alongM, passed:guard?end[2]>677.777:alongM>=station.minimum_m, hitShell,
       hull:sha(hull), rawMs:stats(frames.map(r=>r[0]*1000)), costMs:stats(frames.map(r=>r[3])),
@@ -120,10 +130,12 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
 }
 try {
   for(const stress of [false,true]){
-    const label=stress?'960x600':'640x400';
-    const capture=replay ? replay.rows.find(row=>row.label===label+'-live') : await run(label+'-live',{stress});
+    const label=stress?'mixed-browser':'capped-browser';
+    const capture=(!stress && replay) ? replay.rows.find(row=>row.label==='640x400-live') :
+      await run(label+'-live',{stress,physicsOnly:stress});
     assert.ok(capture?.frames.length,'Missing native frame trace');
     const deltas=capture.frames.map(r=>r[1]);
+    if(stress) assert.ok(new Set(deltas.map(s=>Math.round(s*1000))).size >= 4,'Mixed browser cadence did not vary');
     await run(label+'-variable',{deltas,stress});
     await run(label+'-fixed',{deltas,fixed:true,stress});
     for(const fixed of [false,true]) await run(label+'-wall-'+(fixed?'fixed':'variable'),{deltas,fixed,guard:true,stress});
