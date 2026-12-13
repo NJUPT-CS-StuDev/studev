@@ -1,0 +1,22 @@
+{
+  "version": "v5-r20261210230631643",
+  "mapVersion": "map-v1.1.2",
+  "releaseSha256": "83043efc595f3a4c02ed18a2d710329053e2e9d2a7fdd5fa993efba9c0d1fa6c",
+  "core": 10,
+  "all": 6363,
+  "artifacts": {
+    "manifest": {
+      "url": "/space/v5-map-v1.1.2__v5-r20261205113506040/仙林/twin/manifest.json",
+      "bytes": 252125,
+      "sha256": "f9b2f4c081c0f9ec0a9658fe3b563d2b209992b4d1efad87e4b5bf3ba419fe75"
+    },
+    "pack": {
+      "url": "/space/v5-map-v1.1.2__v5-r20261205113506040/仙林/twin/twin.pack",
+      "bytes": 5825891,
+      "sha256": "621b274531a17fc099642a6f2ab25091a32cd9bbda49fa955d20278ed7150e01"
+    }
+  },
+  "baseline": "accepted",
+  "removeTwinFields": "rejected by metadata",
+  "removeTwinInventory": "rejected by inventory"
+}
