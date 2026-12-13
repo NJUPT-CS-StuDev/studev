@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const [trace, output] = process.argv.slice(2);
 const interesting = new Set(['SwapEndToPresentationCompositorFrame','SubmitCompositorFrameToPresentationCompositorFrame','PipelineReporter']);
-const result = {marks: {},displayed: [],reported: [],frames:[]};
+const result = {marks: {},markCounts: {},displayed: [],reported: [],frames:[]};
 const entries = [], opened = new Map();
 for (const line of fs.readFileSync(trace,'utf8').trim().split(/\r?\n/)) {
   if (!line) continue;
@@ -11,7 +11,9 @@ for (const line of fs.readFileSync(trace,'utf8').trim().split(/\r?\n/)) {
     if(e.name==='Display::FrameDisplayed') result.displayed.push(e.ts);
     if(e.name==='FramePresented') result.reported.push([e.ts,e.args?.environment]);
     if(e.name.startsWith('scene:') && e.cat.includes('blink.user_timing')) {
-      result.marks[e.name.slice(6)]={ts:e.ts,offset:e.args?.data?.startTime,pid:e.pid};
+      const name=e.name.slice(6);
+      result.markCounts[name]=(result.markCounts[name]??0)+1;
+      result.marks[name]={ts:e.ts,offset:e.args?.data?.startTime,pid:e.pid};
     }
     if(interesting.has(e.name))entries.push(e);
   }
