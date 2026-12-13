@@ -21,6 +21,7 @@ type Manifest = {
   default_start?: string;
   collision_authoring?: unknown;
   tree_materials?: unknown;
+  contact_audit_hull?: Asset;
   context: Asset;
   terrain: { bounds: Bounds; minimumUp: number };
   chunks: Block[];
@@ -75,6 +76,10 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   if (named!==null && (spawn.position[0]<west+2 || spawn.position[0]>east-2 ||
       spawn.position[2]<north+2 || spawn.position[2]>south-2))
     throw new Error('Preview spawn outside the ground');
+  const contactAudit = import.meta.env.PUBLIC_WORLD_NEXT_CONTACT_AUDIT === '1' &&
+    (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+  const shapeNames = new Map<number, string>();
+  const steps:unknown[]=[];
   const scene = new THREE.Scene();
   const detailRoot=new THREE.Group(), overviewRoot=new THREE.Group();
   scene.add(detailRoot,overviewRoot);
@@ -156,7 +161,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       }
       const bounds:Bounds=[w,n,e,s];
       const install=()=>{
-        world.createCollider(RAPIER.ColliderDesc.trimesh(points,new Uint32Array(walkGround)));
+        const collider=world.createCollider(RAPIER.ColliderDesc.trimesh(points,new Uint32Array(walkGround)));
+        if(contactAudit) shapeNames.set(collider.handle,block?.file??'ground.json');
         groundReady.push(bounds);
       };
       if(block) queuedSupport.push({bounds,install}); else install();
@@ -164,14 +170,20 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     if(block && shadowMeshes.length) shadowBlocks.push({bounds:block.bounds,meshes:shadowMeshes});
     (atlas ? overviewRoot : detailRoot).add(groupRoot);
   }
+  const auditHull = contactAudit && manifest.contact_audit_hull ?
+    await loadModel({...manifest.contact_audit_hull,bounds:terrain.bounds}) : null;
   const attachModel = (model: InstanceType<typeof THREE.Group>, file: string) => {
     detailRoot.add(model);
-    model.updateMatrixWorld(true);
     model.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
       node.castShadow = !Array.isArray(node.material) && !node.material.transparent;
       node.receiveShadow = true;
-      if (authoredGate && file === authoredGateModel) return;
+    });
+    if (authoredGate && file === authoredGateModel) return;
+    const collision = auditHull && file==='teach2-south.glb' ? auditHull : model;
+    collision.updateMatrixWorld(true);
+    collision.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return;
       // The other models still use their existing preview geometry.
       const attributes = node.geometry.getAttribute('position');
       const temporary = new THREE.Vector3();
@@ -181,7 +193,10 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       }
       const indices = node.geometry.getIndex();
       const triangles = indices ? Uint32Array.from(indices.array) : Uint32Array.from({ length: attributes.count }, (_, i) => i);
-      if (triangles.length >= 3) world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, triangles));
+      if (triangles.length >= 3) {
+        const collider=world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, triangles));
+        if(contactAudit) shapeNames.set(collider.handle,file+':'+node.name);
+      }
     });
   };
   const spawnModels = manifest.models.filter(ref => named === null ? ref.cameras?.includes(id) :
@@ -363,6 +378,18 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       const movement = walker.computedMovement();
       // Rapier's slide can have a different direction from the requested motion.
       const fraction = Math.min(groundFraction(movement.x,movement.z),limitStep(noWalk,point,movement.x,movement.z));
+      if (contactAudit && (x || z) && steps.length < 20000) {
+        const contacts=[];
+        for(let i=0;i<walker.numComputedCollisions();i++){
+          const hit=walker.computedCollision(i);
+          if(!hit) continue;
+          contacts.push({shape:shapeNames.get(hit.collider?.handle??-1)??'explicit',
+            at:hit.witness1,normal:hit.normal1,toi:hit.toi});
+        }
+        steps.push({dt,at:point,intent:[x,z],movement,fractions:[inputFraction,fraction],
+          grounded:walker.computedGrounded(),contacts});
+        if(steps.length % 12 === 0) root.dataset.contactAudit=JSON.stringify(steps.slice(-240));
+      }
       const [w,n,e,s] = terrain.bounds;
       body.setNextKinematicTranslation({ x:Math.max(w+2, Math.min(e-2, point.x+movement.x*fraction)),
         y:point.y+movement.y, z:Math.max(n+2, Math.min(s-2, point.z+movement.z*fraction)) });
