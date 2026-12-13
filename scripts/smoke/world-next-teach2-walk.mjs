@@ -14,11 +14,19 @@ const sha = b=>createHash('sha256').update(b).digest('hex');
 const readJson = async file=>JSON.parse(await readFile(file));
 const dump = (file,obj)=>writeFile(file, JSON.stringify(obj,null,2)+'\n');
 const input = await readJson(receiptFile);
+const junction = input.schema==='world-three-0528-walk/v1';
 const lecture = input.schema==='world-three-lecture-court-qa/v1';
-const locked = lecture ? {source_commit:input.source_commit, collision_sha256:input.input_sha256.collision,
+const extended=lecture||junction;
+const locked = extended ? {source_commit:input.source_commit, collision_sha256:input.input_sha256.collision,
   stage_files:Object.fromEntries(Object.entries(input.stage_files).map(([name,sha256])=>[name,{sha256}]))} : input.asset_lock;
 assert.equal(input.axis,'east/up/south');
-if (lecture) {
+if (junction) {
+  assert.equal(locked.source_commit,'377dc1fb56a052c3bd5f1a74266dfb90d3771711');
+  assert.equal(input.input_sha256.context,locked.stage_files['context.json'].sha256);
+  assert.deepEqual(input.segments.map(([id,kind])=>[id,kind]),
+    ['1264','0528','0528','1264'].map(id=>['仙林/way/'+id,'pedestrian']));
+  assert.deepEqual(input.excluded_spurs,['仙林/way/3968','仙林/way/4061']);
+} else if (lecture) {
   assert.equal(input.excluded_spur,'仙林/way/4061');
   assert.equal(input.excluded_entrance,'仙林/特大教室/entrance/02');
   assert.deepEqual(input.segments.map(([,kind])=>kind),[...Array(3).fill('service'),...Array(7).fill('pedestrian')]);
@@ -41,8 +49,8 @@ const manifest = await readJson(join(stage,'manifest.json'));
 assert.equal(manifest.source_commit,locked.source_commit);
 const context = await readJson(join(stage,'context.json'));
 assert.equal(context.schema,'world-three-context/v1');
-assert.deepEqual(context.groups.map(g=>g.id).sort(),['asphalt','grass','paving-grey','paving-warm-stone','paving-weathered-warm-grey','water', ...(lecture?['proxy-floor-band','roof-membrane','tile-warm-grey','tile-white']:[])].sort());
-if(lecture){
+assert.deepEqual(context.groups.map(g=>g.id).sort(),['asphalt','grass','paving-grey','paving-warm-stone','paving-weathered-warm-grey','water', ...(extended?['proxy-floor-band','roof-membrane','tile-warm-grey','tile-white']:[])].sort());
+if(extended){
   // The build declares each material's initial ground prefix. Render the
   // complete source triangles, but never turn a proxy roof/wall into ground.
   assert.equal(context.ground_receives_only,true);
@@ -56,8 +64,14 @@ if(lecture){
   for(const group of context.groups) group.support=group.id!=='water';
 }
 const xyz = context.positions_enu, points = input.waypoints_eus;
-assert.equal(points.length,lecture?11:3);
-const routeIndices=lecture?[0,3,5,6,8,10]:[0,1,2];
+assert.equal(points.length,junction?5:lecture?11:3);
+if(junction){
+  assert.deepEqual(points[0],points[4]);
+  assert.deepEqual(points[1],points[3]);
+  assert.deepEqual(points[1],[43.398019,-15.5,585.410824]);
+  assert.deepEqual(points[2],[43.184588,-15.5,575.0559]);
+}
+const routeIndices=junction?[0,1,2,3,4]:lecture?[0,3,5,6,8,10]:[0,1,2];
 const heading=(a,b)=>Math.atan2(b[0]-a[0],a[2]-b[2]);
 const norm=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
 const project=(p,a,b)=>{
@@ -172,7 +186,7 @@ try {
   let yaw=heading(points[0],points[routeIndices[1]]);
   for(let leg=1;leg<routeIndices.length;leg++){
     const a=points[routeIndices[leg-1]],b=points[routeIndices[leg]];
-    const label=lecture?['1247–1249 service','0533–0532 pedestrian','0531 pedestrian','0530–0529 pedestrian','1264–1263 pedestrian'][leg-1]:['1246','3986'][leg-1];
+    const label=junction?['1264 eastbound','0528 northbound','0528 southbound','1264 westbound'][leg-1]:lecture?['1247–1249 service','0533–0532 pedestrian','0531 pedestrian','0530–0529 pedestrian','1264–1263 pedestrian'][leg-1]:['1246','3986'][leg-1];
     if(leg>1) {
       const delta=heading(await eye(),b)-yaw;
       const pixels=Math.round(Math.atan2(Math.sin(delta),Math.cos(delta))/.005);
@@ -187,20 +201,20 @@ try {
       }
       yaw+=pixels*.005;
       inputs.push({kind:'pointerTurn',pixels});
-      if(!lecture || leg===2 || leg===5) await take('0'+leg+'-turn');
+      if(junction || !lecture || leg===2 || leg===5) await take('0'+leg+'-turn');
     }
     const actual=await drive(a,b,label);
     assert.ok(norm(actual,b)<.26,'Outside diagnostic endpoint: '+JSON.stringify({label,actual,b}));
     stages.push({label,actual,endpointErrorM:norm(actual,b)});
   }
   const end=stages.at(-1).actual;
-  await take(lecture?'06-fork':'03-stop');
+  await take(junction?'05-return':lecture?'06-fork':'03-stop');
   const trace=await page.evaluate(()=>window.__teach2Trace);
   const frames=trace.filter(r=>r.after), motion=frames.filter(r=>Math.hypot(...r.request)>0);
   const routeErrorM=motion.map(r=>Math.min(...points.slice(1).map((b,i)=>project(r.after,points[i],b).gap)));
   const score={ setup, start, stages, end, inputs, trace, errors,
-    plannedServiceM:lecture?input.segments.filter(row=>row[1]==='service').reduce((sum,row)=>sum+row[2],0):null,
-    plannedPedestrianM:lecture?input.segments.filter(row=>row[1]==='pedestrian').reduce((sum,row)=>sum+row[2],0):null,
+    plannedServiceM:extended?input.segments.filter(row=>row[1]==='service').reduce((sum,row)=>sum+row[2],0):null,
+    plannedPedestrianM:extended?input.segments.filter(row=>row[1]==='pedestrian').reduce((sum,row)=>sum+row[2],0):null,
     maxRouteDeviationM:Math.max(...routeErrorM),
     traveledM:motion.reduce((sum,r)=>sum+norm(r.position,r.after),0),
     endpointErrorM:norm(end,points.at(-1)), resetFrames:frames.filter(r=>r.reset).length,
@@ -211,6 +225,12 @@ try {
   await dump(join(output,'walk.json'),score);
   assert.deepEqual(errors, []);
   assert.equal(score.resetFrames,0);
+  if(junction){
+    assert.equal(score.nonGroundedMotionFrames,0);
+    assert.equal(score.hitNormals.side,0);
+    assert.ok(stages[1].endpointErrorM<.24 && stages[2].endpointErrorM<.24);
+    assert.ok(score.traveledM>score.plannedPedestrianM-.8);
+  }
   assert.ok(score.endpointErrorM<.24 && score.peakPerStepDropM<.3 && score.maxRouteDeviationM<.35);
   assert.ok(trace.filter(r=>r.event==='W down'&&r.trusted).length===routeIndices.length-1);
   assert.ok(trace.some(r=>r.event==='pointer turn'&&r.trusted));
