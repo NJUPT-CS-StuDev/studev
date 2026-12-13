@@ -1,0 +1,22 @@
+{
+  "scenario": "local test-only public projection to the existing named start",
+  "manifestSha256": "807468144ec19528cd84148bbbcdfb7eab8ee2e61a76b98f5247336cc3cca079",
+  "publicDestination": "仙林/南门",
+  "browserDocuments": 1,
+  "requestsChecked": 41,
+  "blockedExternalRequests": 1,
+  "markerMatches": 0,
+  "initial": [
+    48.5,
+    -14.879899711608887,
+    828.5
+  ],
+  "walkedM": 0.43316650390625,
+  "screenshotSha256": "8fb2c1bb22723e1239ca7cdaeff6e94099609bd70b37547eae293368023d4fd6",
+  "notTested": [
+    "native sender",
+    "business intent receiver",
+    "private content in a real WebView or production",
+    "IndexedDB/Cache entry contents"
+  ]
+}
