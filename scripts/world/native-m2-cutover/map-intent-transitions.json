@@ -1,0 +1,13 @@
+{
+  "basis": "92f932ae38c4125d73072d24f8083eff309fed30",
+  "scope": "candidate acceptance vectors, not implemented behavior or native test results",
+  "cases": [
+    {"id":"cold-room","steps":[{"surface":"mapUri","query":{"place":"仙林/教3-201","f":"1","t":"2026-12-11T09:42"}}],"expect":{"place":"仙林/教3-201","floor":"仙林/教3/2","queryTime":"2026-12-11T09:42","route":false,"sun":"live"}},
+    {"id":"warm-place-cancels-preview","steps":[{"surface":"mapUri","query":{"from":"仙林/南门","nav":"仙林/教3-201","mode":"bike","t":"2026-12-11T09:42"}},{"surface":"nativePlaceAction","id":"仙林/南门"}],"expect":{"place":"仙林/南门","floor":null,"queryTime":null,"origin":null,"route":false,"sun":"live"}},
+    {"id":"warm-notification-clears-floor","steps":[{"surface":"mapUri","query":{"place":"仙林/教3-201","f":"2","t":"2026-12-11T09:42"}},{"surface":"nativeNavigationNotification","id":"仙林/南门"}],"expect":{"destination":"仙林/南门","floor":null,"queryTime":null,"origin":null,"mode":"walk","noPreviousRoute":true}},
+    {"id":"explicit-bad-origin-after-preview","steps":[{"surface":"mapUri","query":{"from":"仙林/南门","nav":"仙林/教3-201"}},{"surface":"mapUri","query":{"from":"missing-fixture-id","nav":"仙林/教3-201"}}],"expect":{"destination":"仙林/教3-201","route":false,"error":"unknown-explicit-origin","geolocationFallback":false}},
+    {"id":"late-results","steps":[{"surface":"mapUri","query":{"from":"仙林/南门","nav":"仙林/教3-201","t":"2026-12-11T09:42"},"hold":["route","roomDay"]},{"surface":"mapUri","query":{"place":"仙林/南门"}},{"surface":"releaseHeldResults"}],"expect":{"place":"仙林/南门","floor":null,"queryTime":null,"route":false,"oldRoomDayVisible":false}},
+    {"id":"repeat-link-then-walk","steps":[{"surface":"mapUri","query":{"place":"仙林/教3-201"}},{"surface":"dismissPanel"},{"surface":"mapUri","query":{"place":"仙林/教3-201"}},{"surface":"switchCamera","mode":"walk"}],"expect":{"reopenedBeforeSwitch":"仙林/教3-201","localSwitchReloads":0,"activeCamera":"walk","spawnsAtDestination":false}},
+    {"id":"active-guidance-is-not-preview","steps":[{"surface":"activeGuidance","destination":"仙林/教3-201"},{"surface":"nativeNavigationNotification","id":"仙林/南门"}],"expect":{"silentlyReplacesActiveTrip":false,"mustDistinguishPendingIntentFromActiveTrip":true}}
+  ]
+}
