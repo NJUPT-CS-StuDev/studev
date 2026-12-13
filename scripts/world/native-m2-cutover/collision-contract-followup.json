@@ -1,0 +1,71 @@
+{
+  "candidate": "f82fb9df4e17be6a61ce0c822ba239a0487fcfa8",
+  "archive": "fe352273b20c950cb748162d3abbf6dd56db92a5e9dc5b6fb4616d3634b04414",
+  "stagedFiles": 27,
+  "staticPages": 46,
+  "unitTests": 18,
+  "negative": [
+    {
+      "variant": "missing",
+      "backend": "webgl2",
+      "startupRejected": true,
+      "gateRequested": false,
+      "reason": "Missing authored gate collision"
+    },
+    {
+      "variant": "empty-water",
+      "backend": "webgl2",
+      "startupRejected": true,
+      "gateRequested": false,
+      "reason": "Missing authored gate basin"
+    },
+    {
+      "variant": "wrong-water",
+      "backend": "webgl2",
+      "startupRejected": true,
+      "gateRequested": false,
+      "reason": "Missing authored gate basin"
+    },
+    {
+      "variant": "crossed-ring",
+      "backend": "webgl2",
+      "startupRejected": true,
+      "gateRequested": false,
+      "reason": "Self-intersecting collision ring"
+    }
+  ],
+  "positive": [
+    {
+      "backend": "webgl2",
+      "fixtureSource": "cccccccccccccccccccccccccccccccccccccccc",
+      "beforeVisual": [
+        50.025245666503906,
+        -14.80003044128418,
+        821.1343383789062
+      ],
+      "afterVisual": [
+        50.025245666503906,
+        -14.80003044128418,
+        821.1343383789062
+      ],
+      "horizontalMotionAfterVisual": 0,
+      "errors": []
+    },
+    {
+      "backend": "webgpu",
+      "fixtureSource": "cccccccccccccccccccccccccccccccccccccccc",
+      "beforeVisual": [
+        50.02588653564453,
+        -14.799904556274415,
+        821.1769409179688
+      ],
+      "afterVisual": [
+        50.02588653564453,
+        -14.799904556274415,
+        821.1769409179688
+      ],
+      "horizontalMotionAfterVisual": 0,
+      "errors": []
+    }
+  ]
+}
