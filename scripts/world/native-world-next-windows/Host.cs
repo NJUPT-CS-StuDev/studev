@@ -23,7 +23,7 @@ public static class SceneHost {
             await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg,stream);
     }
     static async Task RunOne(Form form, WebView2 view, string page, string work, string output,
-                              string observer,string backend,string spawn,string viewport) {
+                              string observer,string backend,string spawn,string viewport,bool cold) {
         var id = spawn + "-" + backend;
         var prefix = Path.Combine(output,id);
         form.Text = "StuDev WebView2: " + id;
@@ -71,7 +71,8 @@ public static class SceneHost {
                 firstSeen=timer.Elapsed.TotalMilliseconds;
                 // CapturePreview perturbs the compositor. Only the legacy single-run path
                 // takes a screenshot; matrix timing runs have no frame capture in-band.
-                if(viewport=="legacy"){
+                if(cold) form.Text = "StuDev " + id + ": hold W until movement, then release";
+                if(viewport=="legacy" && !cold){
                     await Task.Delay(900);
                     await SavePreview(core,prefix+".jpg");
                     screenshot=timer.Elapsed.TotalMilliseconds;
@@ -99,11 +100,11 @@ public static class SceneHost {
         File.WriteAllText(Path.Combine(work,id+".trace"),data.ToString(),utf8);
         if(receipt==null)throw new TimeoutException(id+" no receipt");
         File.WriteAllText(prefix+".json",receipt+"\n",utf8);
-        if(firstSeen==0)await SavePreview(core,prefix+"-error.jpg");
+        if(firstSeen==0 && !cold)await SavePreview(core,prefix+"-error.jpg");
         if(receipt.Contains("\"success\":false"))Console.WriteLine("INVALID "+id);
         Console.WriteLine("Captured "+id+" "+DateTime.UtcNow.ToString("o"));
     }
-    static async Task All(Form form,string page,string work,string output,string observer,string cases,string viewport,int width,int height) {
+    static async Task All(Form form,string page,string work,string output,string observer,string cases,string viewport,int width,int height,bool cold) {
         foreach(string entry in cases.Split(',')) {
             var fields=entry.Split('-');
             using(var view=new WebView2{Dock=DockStyle.Fill}){
@@ -111,19 +112,19 @@ public static class SceneHost {
                 if(viewport!="legacy" && (!Screen.FromControl(form).WorkingArea.Contains(form.Bounds)
                     || view.Width!=width || view.Height!=height))
                     throw new InvalidOperationException("Requested client cannot fit the current display; choose smaller dimensions.");
-                await RunOne(form,view,page,work,output,observer,fields[1],fields[0],viewport);
+                await RunOne(form,view,page,work,output,observer,fields[1],fields[0],viewport,cold);
                 form.Controls.Remove(view);
             }
             await Task.Delay(450);
         }
     }
-    public static void Run(string page,string work,string output,string observer,string cases,string viewport,int width,int height) {
+    public static void Run(string page,string work,string output,string observer,string cases,string viewport,int width,int height,bool cold) {
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         Exception failure=null;
         using(var form=new Form { ClientSize=new Size(width,height),StartPosition=FormStartPosition.CenterScreen,
                   FormBorderStyle=FormBorderStyle.FixedSingle,MaximizeBox=false }) {
             form.Shown+=async(s,e)=>{
-                try {await All(form,page,work,output,observer,cases,viewport,width,height);}
+                try {await All(form,page,work,output,observer,cases,viewport,width,height,cold);}
                 catch(Exception ex) {failure=ex;}
                 finally {form.Close();}
             };

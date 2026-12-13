@@ -85,3 +85,63 @@ verified all eight initial buffer/backend combinations at 960×760 CSS,
 DPR 1.25: natural baseline 1147×588, full viewport 1200×950, matched
 600×337 on both. This contains no frame-rate claim. Run
 `python test-viewport-matrix.py` for the eight archive/pairing checks.
+
+## Independent cold first-motion probe (W1)
+
+Run only on an authorized interactive Windows machine. Use the same frozen
+production archive for both backends. This is a **separate fresh-profile run**;
+do not feed the folder to the warm viewport matrix or use its results as a
+full-M1 acceptance receipt. Example (use the archive and all four digests
+from the same delivery):
+
+```powershell
+powershell.exe -NoProfile -STA -File .\run.ps1 `
+  -SiteArchive $archive -ArchiveSha256 $archiveHash -ManifestSha256 $manifestHash `
+  -WebSha $webSha -PilotSha $pilotSha -Output $coldOutput `
+  -Probe cold-motion -Viewport matched -ClientWidth 960 -ClientHeight 760 `
+  -Cases 'W1-webgpu,W1-webgl2'
+python .\cold-receipt.py $coldOutput webgpu
+python .\cold-receipt.py $coldOutput webgl2
+```
+
+Keep the harness foreground. When the title prompts for W, hold the physical
+W key until the view moves, then release. Do not click the page, paste inputs,
+drive CDP or use a keyboard macro for an operator run. The observer permits
+only a trusted unmodified W on the focused canvas; it records the page's
+keydown timestamp, the immediately preceding <5 cm sample, the first ≥5 cm
+planar controller pose, and keyup. A release before the crossing invalidates
+the run. Trust here describes the browser event, not hardware attestation
+(CDP can generate trusted events too). Record the operator and actual device
+separately. An operator's reaction time is included in navigation-to-motion;
+compare **page keydown to first controller pose** separately. Neither that
+interval nor the pose marker measures input-to-photon latency.
+
+No warmup, stationary interval, scripted walking replay or in-band screenshot
+runs in this mode. Near readiness is sampled independently of the key: the
+full case-specific initial 52 m stream set must be attached, with no pending
+or failed work, and the matching bodies must have completed by its marker.
+An empty pending counter alone is not enough. The analyzers independently
+rebuild the set from the frozen manifest, reconcile completed encoded bytes
+with the loopback server, and cross-check browser-relative times against the
+same renderer's trace marks. The initial compositor presented event is only
+reported when joined to a full renderer presentation and a display event
+after the first scene marker. Missing or ambiguous marks, trace loss and
+unmatched display records fail validation. First pose and attached-near
+markers are renderer observations, not claimed displayed frames. Bodies
+finished after a cutoff are not charged to that cutoff; requests with no
+completed timing at capture end are identified separately. Loopback bytes
+are not a production download receipt.
+
+Offline checks (no device): `python -B test-cold-receipt.py` and
+`python -B test-viewport-matrix.py`. To check only page wiring on cloud
+Chromium, inject the same cold observer and its manifest-derived config at
+document start, then drive W down/up with the browser harness. Label any
+result as browser-driven software diagnostics, never physical WebView2.
+
+Preflight on the frozen `8ab52b4` preview (manifest `f6bb4497…`):
+Chromium 149 / software WebGL2 and WebGPU both observed W down/up, rejected
+a preceding untrusted DOM event, crossed 5 cm and attached both initial
+chunks (`3_7`, `4_8`). The WebGL2 trace contained the six page markers on
+one renderer clock, but no matching displayed compositor presentation;
+the analyzer correctly refused a full receipt. WebGPU wiring was tested
+without tracing. These are functional checks, not performance results.
