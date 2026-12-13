@@ -79,3 +79,21 @@ WORLD_NEXT_LIVE=1 WORLD_NEXT_EXPECTED_MANIFEST=<signed-sha256> CHROME_BIN=/path/
 
 Without `WORLD_NEXT_LIVE` this is a local runtime diagnostic only.
 Do not commit a reference image to the public repository.
+
+The same seam tool with `WORLD_NEXT_REAL_SEAM=1` retains the verified
+v0.2.0 ground bytes and withholds `terrain/0_7.json` before restoring it.
+The only manifest injection is a test spawn at E42, S894.8 facing the
+real starter boundary S896. It is not a product start.
+
+## Initial exact-package release screen (not a sign-off)
+
+In the local WebGL2 SwiftShader pair at South Gate, v0.1.2 main and the
+v0.2.0 candidate had first-frame markers at 707 and 816 ms and first
+successful movement at 1,014 and 2,121 ms. Identity bytes up to movement
+were 9,009,782 and 9,276,013. The 31 early RAF intervals had P95 267 and
+633 ms. This single paired software screen **does not clear** the
+performance gate, establish statistical variance or certify device FPS.
+All four published starts walked in this run; overview fetched and drew
+its separate atlas, and continuous input could cross the real withheld
+terrain seam after the tile arrived. The screenshots on this build are
+not public-site visual acceptance.

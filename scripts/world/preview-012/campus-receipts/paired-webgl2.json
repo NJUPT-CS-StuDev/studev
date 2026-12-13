@@ -1,0 +1,114 @@
+{
+  "backend": "webgl2",
+  "local": "SwiftShader; identity-body bytes; browser frame cadence, not hardware FPS",
+  "candidate": {
+    "manifestSha256": "4f5cf3c4783d8acdb3ba1ced738ed12554e3a24693f818e08a798e5e6e9249fb",
+    "bounds": [
+      -640,
+      -896,
+      487,
+      1024
+    ],
+    "staticBytes": 9499095
+  },
+  "baseline": "807468144ec19528cd84148bbbcdfb7eab8ee2e61a76b98f5247336cc3cca079",
+  "cases": [
+    {
+      "label": "baseline-1",
+      "id": "south-gate",
+      "earlyCoarse": 0,
+      "nearMaximum": 0,
+      "firstFrameBodyBytes": 8424920,
+      "firstFrameMs": 707,
+      "firstWalkMs": 1014,
+      "firstWalkBodyBytes": 9009782,
+      "firstWalkRequests": 37,
+      "walkedM": 0.4766845703277636,
+      "frameP95Ms": 266.6999999999998
+    },
+    {
+      "label": "candidate-1",
+      "id": "south-gate",
+      "earlyCoarse": 0,
+      "nearMaximum": 0,
+      "firstFrameBodyBytes": 8529491,
+      "firstFrameMs": 816,
+      "firstWalkMs": 2121,
+      "firstWalkBodyBytes": 9276013,
+      "firstWalkRequests": 40,
+      "walkedM": 0.39129638671875,
+      "frameP95Ms": 633.3000000000002,
+      "atlasFetched": true,
+      "returnDeltaM": 0,
+      "overviewBounds": [
+        -1507.7727272727273,
+        -919.9999999999999,
+        1354.7727272727273,
+        1048
+      ]
+    },
+    {
+      "label": "library",
+      "id": "library",
+      "earlyCoarse": 4,
+      "nearMaximum": 146.4650001525879,
+      "firstFrameBodyBytes": 9826177,
+      "firstFrameMs": 1744,
+      "firstWalkMs": 2909,
+      "firstWalkBodyBytes": 9908742,
+      "firstWalkRequests": 48,
+      "walkedM": 0.45143890484009824,
+      "frameP95Ms": 1000,
+      "atlasFetched": true,
+      "returnDeltaM": 0.00020106928776720282,
+      "overviewBounds": [
+        -1507.7727272727273,
+        -919.9999999999999,
+        1354.7727272727273,
+        1048
+      ]
+    },
+    {
+      "label": "teaching-area",
+      "id": "teaching-area",
+      "earlyCoarse": 0,
+      "nearMaximum": 0,
+      "firstFrameBodyBytes": 9076085,
+      "firstFrameMs": 884,
+      "firstWalkMs": 2058,
+      "firstWalkBodyBytes": 9313789,
+      "firstWalkRequests": 42,
+      "walkedM": 0.5202354789252748,
+      "frameP95Ms": 400,
+      "atlasFetched": true,
+      "returnDeltaM": 0,
+      "overviewBounds": [
+        -1507.7727272727273,
+        -919.9999999999999,
+        1354.7727272727273,
+        1048
+      ]
+    },
+    {
+      "label": "meiyuan",
+      "id": "meiyuan",
+      "earlyCoarse": 1,
+      "nearMaximum": 22.232321195771966,
+      "firstFrameBodyBytes": 9422389,
+      "firstFrameMs": 975,
+      "firstWalkMs": 1666,
+      "firstWalkBodyBytes": 9834503,
+      "firstWalkRequests": 45,
+      "walkedM": 0.39010620594658796,
+      "frameP95Ms": 783.3000000000011,
+      "atlasFetched": true,
+      "returnDeltaM": 0.00010013580322265625,
+      "overviewBounds": [
+        -1507.7727272727273,
+        -919.9999999999999,
+        1354.7727272727273,
+        1048
+      ]
+    }
+  ]
+}
