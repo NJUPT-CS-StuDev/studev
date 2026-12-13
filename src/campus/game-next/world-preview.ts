@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createPreviewRuntime } from './runtime';
 import { configureDaylight } from './lighting';
 import { overviewFrame, stepDirection, viewPose, type Point, type ViewMode } from './cameras';
-import { chunkStream, distanceToBounds, type Block, type Bounds } from './chunk-stream';
+import { chunkStream, distanceToBounds, PreviewIntegrityError, type Block, type Bounds } from './chunk-stream';
 
 import { authoredGateModel, gatePhysicsSource, installGateCollision, limitStep, type CollisionAuthoring } from './authored-collision';
 
@@ -34,11 +34,12 @@ async function asset(ref: Asset) {
   if (!response.ok) throw new Error('Preview asset unavailable');
   const bytes = await response.arrayBuffer();
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('');
-  if (hash !== ref.sha256) throw new Error('Preview asset checksum mismatch');
+  if (hash !== ref.sha256) throw new PreviewIntegrityError('Preview asset checksum mismatch');
   return bytes;
 }
 
 async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLElement) {
+  const refresh = root.querySelector<HTMLElement>('[data-preview-refresh]');
   const manifestRequest = fetch(new URL('manifest.json', base)).then(async response => {
     if (!response.ok) throw new Error('Preview manifest unavailable');
     return await response.json() as Manifest;
@@ -278,6 +279,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     const loading = stream.tick(pos.x, pos.z, mode === 'overview' ? 115 : 52, now);
     const encoded = JSON.stringify(loading);
     if (root.dataset.blocks !== encoded) root.dataset.blocks = encoded;
+    if (loading.terminal && refresh) refresh.hidden = false;
     if (mode === 'overview') {
       const view = overviewFrame(eye, camera.aspect, terrain.bounds);
       const [x,y,z] = view.center;
@@ -309,8 +311,11 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
 const root = document.querySelector<HTMLElement>('[data-world-next]');
 const canvas = root?.querySelector('canvas');
 const status = root?.querySelector<HTMLElement>('[data-status]');
+const refresh = root?.querySelector<HTMLElement>('[data-preview-refresh]');
+refresh?.querySelector('button')?.addEventListener('click', () => location.reload());
 if (root && canvas && status) {
   void start(root, canvas, status).catch(error => {
+    if (error instanceof PreviewIntegrityError && refresh) refresh.hidden = false;
     console.error('World preview:', error);
     status.textContent = root.dataset.failure ?? '';
     status.hidden = false;
