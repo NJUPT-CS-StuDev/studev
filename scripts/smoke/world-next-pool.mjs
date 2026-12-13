@@ -11,11 +11,25 @@ assert.ok(out);
 const scenario=process.env.WORLD_NEXT_SCENARIO??'pool';
 assert.ok(['pool','gate','P4','P4-stairs'].includes(scenario));
 const changedSource=process.env.WORLD_NEXT_CHANGED_SOURCE==='1';
+const invalid=process.env.WORLD_NEXT_INVALID_COLLISION;
+assert.ok(!invalid || (changedSource && ['missing','empty-water','wrong-water','crossed-ring'].includes(invalid)));
+
 assert.ok(!changedSource || scenario==='pool','source-change fixture only runs the short pool regression');
 const dir=process.env.WORLD_NEXT_DIST??'dist';
 const manifest=JSON.parse(await readFile(join(dir,'world/next/assets/manifest.json'),'utf8'));
 assert.equal(manifest.ground_source,'40b97ec6d68538f3152b9eef818d354e82c1c848');
 const fixtureSource=changedSource ? 'c'.repeat(40) : manifest.ground_source;
+const fixture=structuredClone({...manifest,ground_source:fixtureSource,source_commit:fixtureSource});
+if (invalid==='missing') delete fixture.collision_authoring;
+if (invalid==='empty-water') fixture.collision_authoring.nonwalkable_water={};
+if (invalid==='wrong-water') {
+  const [water]=Object.values(fixture.collision_authoring.nonwalkable_water);
+  fixture.collision_authoring.nonwalkable_water={unrelated:water};
+}
+if (invalid==='crossed-ring') {
+  const [water]=Object.values(fixture.collision_authoring.nonwalkable_water);
+  water.plan.coordinates=[[[0,0],[5,4],[0,4],[3,0],[0,0]]];
+}
 let sourceServed='';
 const args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
 if (backend==='webgpu') args.push('--enable-unsafe-webgpu','--use-vulkan=swiftshader','--enable-features=Vulkan');
@@ -32,9 +46,7 @@ try {
     if (!url.startsWith(site.origin+'/')) { external.push(url); return route.abort(); }
     if (new URL(url).pathname==='/world/next/assets/manifest.json') {
       sourceServed=fixtureSource;
-      if (changedSource) return route.fulfill({json:{
-        ...manifest,ground_source:fixtureSource,source_commit:fixtureSource,
-      }});
+      if (changedSource) return route.fulfill({json:fixture});
     }
     if(scenario==='pool' && url.endsWith('/south-gate.glb')) {held=true; await pause; rendered=true;}
     return route.continue();
@@ -46,6 +58,25 @@ try {
   const response=await page.goto(site.origin+'/world/next/?backend='+backend+
     (scenario.startsWith('P4')?'&camera=P4':'&start=south-gate'));
   assert.equal(response.status(),200);
+  if (invalid) {
+    const expected={
+      missing:'Missing authored gate collision',
+      'empty-water':'Missing authored gate basin',
+      'wrong-water':'Missing authored gate basin',
+      'crossed-ring':'Self-intersecting collision ring',
+    }[invalid];
+    await page.waitForFunction(()=>{
+      const root=document.querySelector('[data-world-next]'), status=root.querySelector('[data-status]');
+      return !status.hidden && status.textContent===root.dataset.failure;
+    },{},{timeout:60000});
+    assert.equal(await page.locator('[data-world-next]').getAttribute('data-backend'),null);
+    assert.equal(sourceServed,fixtureSource);
+    assert.ok(errors.some(error=>error.includes(expected)),JSON.stringify(errors));
+    assert.equal(held,false,'bad declaration must not request the fallback gate mesh');
+    const receipt={invalid,sourceServed,backend,expected,held,errors};
+    await writeFile(join(out,'reject.json'),JSON.stringify(receipt,null,2)+'\n');
+    console.log(JSON.stringify(receipt));
+  } else {
   await page.locator('[data-backend="'+backend+'"]').waitFor({timeout:60000});
   assert.equal(sourceServed,fixtureSource);
   const root=page.locator('[data-world-next]'), canvas=root.locator('canvas');
@@ -121,6 +152,7 @@ try {
     await canvas.screenshot({path:join(out,backend+'-P4.png')});
   }
   assert.deepEqual(errors,[]);
+  }
 } finally {
   const data=await page.evaluate(()=>({frames:window.framesOfWalk,keys:window.keysOfWalk})).catch(()=>({}));
   const failure={backend,scenario,sourceServed,changedSource,records:record,external,errors,held,rendered,...data};
