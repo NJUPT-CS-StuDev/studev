@@ -10,7 +10,6 @@ export function distanceToBounds(x: number, z: number, bounds: Bounds) {
 // Bound concurrent downloads and attach one prepared chunk per rendered frame.
 // A completed chunk is retained for this small pilot; camera swaps share the cache.
 export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => Promise<T>, attach: (item: T) => void) {
-  const overview=blocks.find(ref=>ref.kind==='overview');
   const authored=blocks.filter(ref=>ref.kind==='authored');
   const tile=64;
   const cells=new Map<string,Block[]>();
@@ -50,15 +49,15 @@ export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => P
       if (!last || last[0]!==x || last[1]!==z || last[2]!==radius || last[3]!==survey || last[4]!==inSight) {
         last=[x,z,radius,survey,inSight];
         candidates=[];
-        for (const block of survey ? overview ? [overview] : blocks :
+        for (const block of survey ? blocks :
           inSight ? blocks : new Set([...nearby(x,z,radius),...authored])) {
-          if (block.kind==='overview' && !survey) continue;
+          if (block.kind==='overview') continue;
           const distance=distanceToBounds(x,z,block.bounds);
-          if (block.kind==='trees' && (survey || !inSight?.(block.bounds))) continue;
-          const rank=block.kind==='trees' ? 4 : block.kind==='overview' || (block.kind==='terrain' && distance<=radius) ? 0 :
+          if (block.kind==='trees' && !survey && !inSight?.(block.bounds)) continue;
+          const rank=block.kind==='trees' ? 4 : (block.kind==='terrain' && distance<=radius) ? 0 :
             block.kind==='authored' ? 1 : distance<=radius ? 2 : 3;
-          if (block.kind==='overview' || block.kind==='authored' || distance<=radius ||
-              (survey && (block.kind==='terrain' || block.kind==='skeleton')) ||
+          if (block.kind==='authored' || distance<=radius ||
+              (survey && (block.kind==='terrain' || block.kind==='skeleton' || block.kind==='trees')) ||
               (!survey && inSight?.(block.bounds)))
             candidates.push({block,distance,rank});
         }

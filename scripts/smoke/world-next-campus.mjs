@@ -93,18 +93,12 @@ async function launch(site,pack,id,isCandidate,label,views) {
         assert.ok(Date.now()<deadline,'not all authored models were fetched on entry');
         await page.waitForTimeout(100);
       }
-      const beforeOverview=site.transfers.length;
       await page.locator('[data-mode=overview]').click();
-      await page.waitForFunction(()=>document.querySelector('[data-world-next]').dataset.overviewBounds);
+      await page.waitForFunction(()=>document.querySelector('[data-world-next]').dataset.overviewLayers==='geometry');
       const seen=JSON.parse(await state.getAttribute('data-overview-bounds'));
       const [w,n,e,s]=pack.data.terrain.bounds;
       assert.ok(seen[0]<w && seen[1]<n && seen[2]>e && seen[3]>s);
-      if (atlas) {
-        await page.waitForFunction(()=>document.querySelector('[data-world-next]').dataset.overviewLayers==='atlas',{},
-          {timeout:60000});
-        assert.equal(site.transfers.slice(beforeOverview).filter(r=>r.path===prefix+atlas.file).length,1);
-        row.atlasFetched=true;
-      } else if(coarse.length) {
+      if(coarse.length) {
         const deadline=Date.now()+120000;
         const completed=()=>new Set(site.transfers.slice(offset)
           .filter(r=>r.status===200 && r.finishedAt).map(r=>r.path));
@@ -120,6 +114,16 @@ async function launch(site,pack,id,isCandidate,label,views) {
           return !pending && !terminal;
         },{},{timeout:30000});
       }
+      assert.ok(!atlas || !site.transfers.slice(offset).some(r=>r.path===prefix+atlas.file));
+      row.overviewGeometry=coarse.length;
+      const treeFiles=pack.data.chunks.filter(ref=>ref.kind==='trees').map(ref=>ref.file);
+      if (treeFiles.length) {
+        await page.waitForFunction(files=>{
+          const drawn=new Set(JSON.parse(document.querySelector('[data-world-next]').dataset.treeTiles??'[]'));
+          return files.every(file=>drawn.has(file));
+        },treeFiles,{timeout:120000});
+      }
+      row.overviewTrees=treeFiles.length;
       await state.locator('canvas').screenshot({path:join(out,label+'-overview.png')});
       await page.locator('[data-mode=walk]').click();
       const returned=await eye();
@@ -143,7 +147,7 @@ try {
       await launch(site,pack,required[0],isCandidate,label+'-'+(i+1),isCandidate&&i===0);
     }
   }
-  for(const id of required.slice(1)) await launch(candidate,candidatePack,id,true,id,true);
+  for(const id of required.slice(1)) await launch(candidate,candidatePack,id,true,id,false);
   const receipt={backend,local:'SwiftShader; identity-body bytes; browser frame cadence, not hardware FPS',
     candidate:{manifestSha256:candidatePack.sha256, bounds:candidatePack.data.terrain.bounds,
       staticBytes:candidate.files.filter(f=>f.path.startsWith('/world/next/')).reduce((sum,r)=>sum+r.bytes,0)},

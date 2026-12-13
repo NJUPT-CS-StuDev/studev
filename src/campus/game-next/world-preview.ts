@@ -76,13 +76,12 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       spawn.position[2]<north+2 || spawn.position[2]>south-2))
     throw new Error('Preview spawn outside the ground');
   const scene = new THREE.Scene();
-  const detailRoot=new THREE.Group(), overviewRoot=new THREE.Group();
-  scene.add(detailRoot,overviewRoot);
-  overviewRoot.visible=false;
+  const detailRoot=new THREE.Group();
+  scene.add(detailRoot);
   const camera = new THREE.PerspectiveCamera(photoView ? southGatePhoto.vfov : spawn.vfov, 1, 0.1, campusSightM);
   const overview = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250);
   const light = configureDaylight(scene, renderer, { moment: new Date('2026-09-15T15:15:00+08:00'),
-    latitude: 32.1136, longitude: 118.9283, profile: 'balanced' });
+    latitude: 32.1136, longitude: 118.9283, profile: 'balanced', levels: {fill:0.70} });
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   // The current declaration covers the gate, not the other model files.
   // Provenance is checked by staging; it does not switch runtime physics.
@@ -102,15 +101,16 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const pendingTrees:{file:string;rows:TreeRow[]}[]=[];
   const drawnTreeTiles=new Set<string>();
   let treeRenderer: ReturnType<typeof import('./campus-trees.js').createCampusTrees>|undefined;
-  let treeCount=0, treeBatches=0;
+  let treeCount=0, treeBatches=0, geometryRevision=0;
   function attachTrees(rows:readonly unknown[], eye:Point) {
     const {trees,batches}=treeRenderer!(detailRoot,rows,eye);
     treeCount+=trees; treeBatches+=batches;
+    if(trees) geometryRevision++;
     root.dataset.trees=JSON.stringify({trees:treeCount,batches:treeBatches});
   }
   const queuedSupport:{bounds:Bounds; install:()=>void}[]=[];
   const shadowBlocks:{bounds:Bounds; meshes:InstanceType<typeof THREE.Mesh>[]}[]=[];
-  function attachContext(context: Context, isGround: boolean, requireSupport = false, atlas = false, block?:Block) {
+  function attachContext(context: Context, isGround: boolean, requireSupport = false, block?:Block) {
     if (context.schema !== 'world-three-context/v1' || context.positions_enu.length % 3 !== 0) {
       throw new Error('Invalid preview context');
     }
@@ -140,8 +140,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
         color:group.color, roughness:group.roughness ?? .87, flatShading:true,
       }));
       mesh.receiveShadow = true;
-      mesh.castShadow = !isGround && !atlas && !block;
-      if(block && !isGround && !atlas) shadowMeshes.push(mesh);
+      mesh.castShadow = !isGround && !block;
+      if(block && !isGround) shadowMeshes.push(mesh);
       groupRoot.add(mesh);
       if (isGround && group.support) for (const index of group.indices) walkGround.push(index);
     }
@@ -162,10 +162,12 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       if(block) queuedSupport.push({bounds,install}); else install();
     }
     if(block && shadowMeshes.length) shadowBlocks.push({bounds:block.bounds,meshes:shadowMeshes});
-    (atlas ? overviewRoot : detailRoot).add(groupRoot);
+    detailRoot.add(groupRoot);
+    geometryRevision++;
   }
   const attachModel = (model: InstanceType<typeof THREE.Group>, file: string) => {
     detailRoot.add(model);
+    geometryRevision++;
     model.updateMatrixWorld(true);
     model.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
@@ -202,8 +204,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     attachContext(await loadContext(tile),true);
     initialTiles.add(tile.file);
   }
-  // Walking streams nearby blocks; overview also admits coarse terrain and skeleton,
-  // but does not pull in distant authored-detail resources.
+  // Both cameras share the resident mesh set. Only survey admits every spatial tile.
   const modelByFile = new Map(manifest.models.filter(model => !spawnModels.includes(model)).map(model => [model.file, {...model,kind:'authored' as const}]));
   const stream = chunkStream([...manifest.chunks.filter(ref=>!initialTiles.has(ref.file)), ...modelByFile.values()], async ref => {
     const model = modelByFile.get(ref.file);
@@ -218,7 +219,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   }, item => {
     if (item.model) attachModel(item.model,item.file);
     if (item.trees) pendingTrees.push(item.trees);
-    if (item.context) attachContext(item.context,item.ref!.kind==='terrain',false,item.ref!.kind==='overview',item.ref);
+    if (item.context) attachContext(item.context,item.ref!.kind==='terrain',false,item.ref);
   });
   const halfHeight = .54;
   const radius = .28;
@@ -247,7 +248,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const streetFog=.00065;
   const setMode = (next: ViewMode) => {
     mode = next;
-    // Atlas angle is from high above campus, not a street view through metres of haze.
+    // Campus overview uses the same geometry without street-level haze.
     // Keep the same fog node and restore exactly the walking density on return.
     if (scene.fog instanceof THREE.FogExp2) scene.fog.density=next==='overview' ? 0 : streetFog;
     clear();
@@ -339,7 +340,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     status.textContent = root.dataset.failure ?? '';
     status.hidden = false;
   };
-  let overviewAspect=0;
+  let overviewAspect=0, shadowRevision=-1;
+  const overviewCenter = new THREE.Vector3();
   let treesScheduled=false, presented=false;
   let sightKey='', visible:((bounds:Bounds)=>boolean)|undefined;
   let lastShadow='';
@@ -378,7 +380,6 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     }
     const pos = body.translation();
     const eye: Point = [pos.x,pos.y-centerHeight+eyeHeight,pos.z];
-    // An authored atlas is a separate render set, not overlapping detail or physics.
     const sx=photoView ? southGatePhoto.position[0]! : pos.x;
     const sz=photoView ? southGatePhoto.position[2]! : pos.z;
     const syaw=photoView ? Math.atan2(southGatePhoto.target[0]!-sx,sz-southGatePhoto.target[2]!) : yaw;
@@ -388,47 +389,49 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       visible=bounds=>isInWalkSight(sx,sz,bounds,{yaw:syaw,verticalFov:camera.fov,aspect:camera.aspect});
     }
     if(presented) {
-      const loading=stream.tick(sx,sz,52,now,mode==='overview',mode==='walk' ? visible : undefined);
+      const surveying=mode==='overview';
+      const loading=stream.tick(surveying ? (west+east)/2 : sx,surveying ? (north+south)/2 : sz,
+        52,now,surveying,surveying ? undefined : visible);
       const encoded=JSON.stringify(loading);
       if(root.dataset.blocks!==encoded) root.dataset.blocks=encoded;
       if(loading.terminal && refresh) refresh.hidden=false;
     }
-    const shadowKey=[Math.round(pos.x/4),Math.round(pos.z/4),shadowBlocks.length].join(',');
+    const shadowKey=[mode,Math.round(pos.x/4),Math.round(pos.z/4),shadowBlocks.length].join(',');
     if(shadowKey!==lastShadow) {
       lastShadow=shadowKey;
       for(const {bounds,meshes} of shadowBlocks) {
-        const casts=distanceToBounds(pos.x,pos.z,bounds)<110;
+        const casts=mode==='overview' || distanceToBounds(pos.x,pos.z,bounds)<110;
         for(const mesh of meshes) mesh.castShadow=casts;
       }
-    }
-    const showAtlas=mode==='overview' && overviewRoot.children.length>0;
-    if(overviewRoot.visible!==showAtlas) {
-      overviewRoot.visible=showAtlas; detailRoot.visible=!showAtlas;
-      root.dataset.overviewLayers=showAtlas?'atlas':'detail';
     }
     if (mode === 'overview') {
       if (overviewAspect !== camera.aspect) {
         overviewAspect=camera.aspect;
-        const {x,z,halfX,halfZ}=campusFrame(terrain.bounds,overviewAspect);
-        const y=Math.max(home.y+60,terrain.minimumUp+Math.max(2*halfZ, 125));
+        const {x,z,halfX,halfZ,elevation,eyeDistance,groundHalfZ}=campusFrame(terrain.bounds,overviewAspect);
+        overviewCenter.set(x,terrain.minimumUp,z);
         overview.left=-halfX; overview.right=halfX;
         overview.top=halfZ; overview.bottom=-halfZ;
-        overview.far=y-terrain.minimumUp+16;
-        overview.up.set(0,0,-1);
-        overview.position.set(x,y,z);
-        overview.lookAt(x,terrain.minimumUp,z);
+        overview.far=eyeDistance*2;
+        overview.position.set(x,terrain.minimumUp+eyeDistance*Math.sin(elevation),z+eyeDistance*Math.cos(elevation));
+        overview.lookAt(overviewCenter);
         overview.updateProjectionMatrix();
-        root.dataset.overviewBounds=JSON.stringify([x-halfX,z-halfZ,x+halfX,z+halfZ]);
+        root.dataset.overviewBounds=JSON.stringify([x-halfX,z-groundHalfZ,x+halfX,z+groundHalfZ]);
+        root.dataset.overviewLayers='geometry';
       }
-      light.syncShadowCamera(overview);
+      light.setOverview(overviewCenter,Math.hypot(east-west,south-north)/2,shadowRevision!==geometryRevision);
+      shadowRevision=geometryRevision;
       renderer.render(scene, overview);
     } else if (photoView) {
+      light.leaveOverview();
+      shadowRevision=-1;
       camera.up.fromArray(southGatePhoto.up);
       camera.position.fromArray(southGatePhoto.position);
       camera.lookAt(new THREE.Vector3().fromArray(southGatePhoto.target));
       light.syncShadowCamera(camera);
       renderer.render(scene,camera);
     } else {
+      light.leaveOverview();
+      shadowRevision=-1;
       const pose = viewPose(eye, yaw, pitch, 'walk');
       camera.position.fromArray(pose.position);
       camera.up.fromArray(pose.up);
@@ -445,7 +448,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
         if(Array.isArray(ground.trees)) attachTrees(ground.trees,spawn.position);
       }).catch(error=>console.error('World preview trees:',error));
     }
-    if(treeRenderer && mode==='walk' && pendingTrees.length) {
+    if(treeRenderer && pendingTrees.length) {
       const item=pendingTrees.shift()!;
       attachTrees(item.rows,[sx,eye[1],sz]);
       drawnTreeTiles.add(item.file);
