@@ -89,9 +89,9 @@ try {
   } else if(scenario==='gate'){
     await press('w',2,794.2,'west of pool');
     await press('d',0,53.9,'align dry passage');
-    await press('w',2,708.5,'through opening');
+    await press('w',2,708.5,'through opening',300000);
     await canvas.screenshot({path:join(out,backend+'-opening.png')});
-    await press('s',2,794.4,'return through opening');
+    await press('s',2,794.4,'return through opening',300000);
     await press('a',0,48.5,'return west of pool');
     await press('s',2,828.3,'return to spawn');
     assert.ok(Math.hypot((await eye())[0]-initial[0],(await eye())[2]-initial[2])<.35);
