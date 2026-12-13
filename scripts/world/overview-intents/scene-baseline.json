@@ -1,0 +1,23 @@
+{
+  "source": "aa73326de5a28c2ab458b54b401a08a2bb67fd22",
+  "groundSha256": "52c1f55bf9cc0de325c9ed4a0ecdea32873625b2958d9ed53204db6b8a10d4c0",
+  "collisionMode": "static vertical ray to support triangles only",
+  "cameras": {
+    "P4": {
+      "eye": [
+        58.57500076293945,
+        -12.02999997138977,
+        320.84600830078125
+      ],
+      "staticSupportUp": -13.5
+    },
+    "W1": {
+      "eye": [
+        210.70199584960938,
+        -13.02999997138977,
+        506.875
+      ],
+      "staticSupportUp": -14.5
+    }
+  }
+}
