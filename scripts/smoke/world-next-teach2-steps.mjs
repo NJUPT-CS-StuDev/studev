@@ -97,7 +97,7 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
       // Real RAF timestamps under a reproducible bursty main-thread load.
       let n=0;
       const timer=setInterval(()=>{
-        const ms=[0,8,23,0,39,3,0,13][n++%8];
+        const ms=[0,12,31,0,68,5,91,19][n++%8];
         const end=performance.now()+ms;
         while(performance.now()<end){}
         if(n===400) clearInterval(timer);
@@ -131,11 +131,11 @@ async function run(label,{fixed=false,guard=false,removed=false,deltas,stress=fa
 try {
   for(const stress of [false,true]){
     const label=stress?'mixed-browser':'capped-browser';
-    const capture=(!stress && replay) ? replay.rows.find(row=>row.label==='640x400-live') :
+    const capture=replay?.rows.find(row=>row.label===(stress?'mixed-browser-live':'640x400-live')) ??
       await run(label+'-live',{stress,physicsOnly:stress});
     assert.ok(capture?.frames.length,'Missing native frame trace');
     const deltas=capture.frames.map(r=>r[1]);
-    if(stress) assert.ok(new Set(deltas.map(s=>Math.round(s*1000))).size >= 4,'Mixed browser cadence did not vary');
+    if(stress) assert.ok(deltas.some(s=>s<.024) && deltas.some(s=>s>.026 && s<.044) && deltas.some(s=>s>=.049),'Mixed browser cadence did not vary');
     await run(label+'-variable',{deltas,stress});
     await run(label+'-fixed',{deltas,fixed:true,stress});
     for(const fixed of [false,true]) await run(label+'-wall-'+(fixed?'fixed':'variable'),{deltas,fixed,guard:true,stress});
