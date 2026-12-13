@@ -1,0 +1,187 @@
+{
+  "previewManifestSha256": "807468144ec19528cd84148bbbcdfb7eab8ee2e61a76b98f5247336cc3cca079",
+  "heldManifest": 1,
+  "warmDocuments": 1,
+  "rows": [
+    {
+      "id": "cold-room",
+      "observed": "Walk at W1; room/floor/time not presented",
+      "state": {
+        "eye": [
+          210.70199584960938,
+          -12.880090446472169,
+          506.875
+        ],
+        "mode": "walk",
+        "ready": "webgl2",
+        "navControls": 0,
+        "pop": 0,
+        "keys": [],
+        "id": 1797143021722.5
+      }
+    },
+    {
+      "id": "before-ready-history",
+      "observed": "One real popstate before manifest returns; initial W1 stays selected; no room or destination UI",
+      "pre": {
+        "eye": null,
+        "ready": null,
+        "navControls": 0,
+        "pop": 0,
+        "keys": [],
+        "id": 1797143012883.7
+      },
+      "warm": {
+        "eye": [
+          210.70199584960938,
+          -12.879990310668946,
+          506.875
+        ],
+        "mode": "walk",
+        "ready": "webgl2",
+        "navControls": 0,
+        "pop": 1,
+        "keys": [],
+        "id": 1797143012883.7
+      }
+    },
+    {
+      "id": "warm-place-cancels-preview",
+      "observed": "Same document; preview does not consume this business intent",
+      "state": {
+        "eye": [
+          210.70199584960938,
+          -12.879990310668946,
+          506.875
+        ],
+        "mode": "walk",
+        "ready": "webgl2",
+        "navControls": 0,
+        "pop": 2,
+        "keys": [],
+        "id": 1797143012883.7
+      }
+    },
+    {
+      "id": "warm-place-then-gate",
+      "observed": "Same document; preview does not consume this business intent",
+      "state": {
+        "eye": [
+          210.70199584960938,
+          -12.880090446472169,
+          506.875
+        ],
+        "mode": "walk",
+        "ready": "webgl2",
+        "navControls": 0,
+        "pop": 3,
+        "keys": [],
+        "id": 1797143012883.7
+      }
+    },
+    {
+      "id": "warm-notification-url-only",
+      "observed": "Same document; preview does not consume this business intent",
+      "state": {
+        "eye": [
+          210.70199584960938,
+          -12.879990310668946,
+          506.875
+        ],
+        "mode": "walk",
+        "ready": "webgl2",
+        "navControls": 0,
+        "pop": 4,
+        "keys": [],
+        "id": 1797143012883.7
+      }
+    },
+    {
+      "id": "explicit-bad-origin-after-preview",
+      "observed": "Same document; preview does not consume this business intent",
+      "state": {
+        "eye": [
+          210.70199584960938,
+          -12.880090446472169,
+          506.875
+        ],
+        "mode": "walk",
+        "ready": "webgl2",
+        "navControls": 0,
+        "pop": 5,
+        "keys": [],
+        "id": 1797143012883.7
+      }
+    },
+    {
+      "id": "repeat-link-first",
+      "observed": "Same document; preview does not consume this business intent",
+      "state": {
+        "eye": [
+          210.70199584960938,
+          -12.880090446472169,
+          506.875
+        ],
+        "mode": "walk",
+        "ready": "webgl2",
+        "navControls": 0,
+        "pop": 6,
+        "keys": [],
+        "id": 1797143012883.7
+      }
+    },
+    {
+      "id": "repeat-link-second",
+      "observed": "Same document; preview does not consume this business intent",
+      "state": {
+        "eye": [
+          210.70199584960938,
+          -12.880090446472169,
+          506.875
+        ],
+        "mode": "walk",
+        "ready": "webgl2",
+        "navControls": 0,
+        "pop": 7,
+        "keys": [],
+        "id": 1797143012883.7
+      }
+    },
+    {
+      "id": "camera-return-then-walk",
+      "returnDelta": 0.00010013580322265625,
+      "walkedM": 0.39004156798826867,
+      "screenshotSha256": "3ccf7222c9c59ebbf0e8e6316928b7ce9567790dc2e21f98c5abe03abd686f69",
+      "state": {
+        "eye": [
+          211.08583068847656,
+          -12.87994167327881,
+          506.8056945800781
+        ],
+        "mode": "walk",
+        "ready": "webgl2",
+        "navControls": 0,
+        "pop": 7,
+        "keys": [
+          {
+            "key": "w",
+            "trusted": true
+          }
+        ],
+        "id": 1797143012883.7
+      }
+    }
+  ],
+  "requestCounts": {
+    "data": 0,
+    "hotData": 0,
+    "legacy": 0,
+    "blockedSitePointers": 2
+  },
+  "errors": [],
+  "notExercised": [
+    "native activation",
+    "held route and RoomDay payloads (none requested)",
+    "active guidance (absent)"
+  ]
+}
