@@ -37,4 +37,4 @@
 退出恢复原壳、失败后 Retry 真能走、升级后新旧世界不互读且账号课表仍在、旧引擎不再请求。
 任一项不能证明，记卡点，不当作已经切换。
 
-续：见 [地图深链与离线验收对照](map-intents.md) 与 [发布窗口及更新触发对照](release-window.md)，以及 [旧体素入口和资产下线边界](legacy-retirement.md)，以及 [原生地图入口与共享数据边界](native-map-dependencies.md)。
+续：见 [地图深链与离线验收对照](map-intents.md) 与 [发布窗口及更新触发对照](release-window.md)，以及 [旧体素入口和资产下线边界](legacy-retirement.md)，以及 [原生地图入口与共享数据边界](native-map-dependencies.md)；另见 [原生预存与公共数据发布兼容](campus-data-compatibility.md)。
