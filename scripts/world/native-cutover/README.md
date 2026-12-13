@@ -1,0 +1,46 @@
+# Native cutover rehearsal (not a release)
+
+The default debug and signed builds still open the voxel /world/?embed=app.
+The rehearsal opens the same /world/next/ page in both existing shells.
+The native map and its links remain unchanged. This is not the M2 switch.
+
+| Area | Existing gap | Candidate and remaining check |
+| --- | --- | --- |
+| Windows navigation | The override and top-level policy admit only the voxel route; all pages are checked for voxel isolation and JSPI. | A debug-only first-party/loopback choice uses an exact selected-document policy and a secure preview DOM check. Existing voxel requirements stay. |
+| Android navigation | Debug origin can change but the path is fixed; both provider and page are gated on voxel isolation. | Debug-only next path; separate WebView storage profile, no voxel isolation exception for this page. No new bridge, profile sharing, or release URL change. |
+| Back | The public preview's embedded back link goes to the old world; the shell permits only one document. | Hide that link only when embedded. Native Back and Map remain native. Preserve ordinary-browser back link. |
+| Fullscreen / orientation | The shell already owns the presenter (Windows) and sensor landscape/immersive bars (Android). The next toolbar starts where the Android floating Map chip starts. | Keep shell ownership. Give Android's toolbar 104 CSS px on the left without shrinking the canvas. Verify both directions, cutouts, and Windows fullscreen with actual WebView focus. |
+| Movement | Current public preview has coarse-pointer buttons, not a stick. | Fixed analog stick, radial dead zone, diagonal clamp, pointer capture, cancel/mode/visibility reset. Keyboard and drag-to-look remain. |
+
+## Run both existing shells, with debug-only overrides
+
+- Windows: set STUDEV_WORLD_PREVIEW_URL=https://studev.cn/world/next/ before launching the Debug app from this branch. It adds embed=app. Open World → Game, focus the canvas, walk with W and drag to look, switch Walk/Overview, and enter/exit fullscreen via the button and F11. Test F11 with the WebView focused. Move to Map and another tab, then return; confirm the previous presenter and content restore. Run policy tests with: dotnet run --project windows/Tests -- --world-document.
+- Android: from android/, use ./gradlew installDebug -Pstudev.worldPreviewNext=true. The existing origin defaults to https://studev.cn; it sends embed=app&shell=android. Open World → Game, rotate both landscape ways, inspect the crop and toolbar vs the native Map chip. Drag the stick left and up; move the view with another finger. Re-enter after Map and after Android Back; in both cases confirm bars and orientation restore. Run WorldImmersionTest with the same debug flag.
+- The live page is the baseline; it does not yet have the candidate stick, embedded back treatment, or toolbar inset. Repeat the shell checklist on a staged candidate HTTPS origin (Android debug origin option) or first-party preview/Windows loopback. Do not count live baseline arrows as candidate joystick evidence.
+
+Browser-only reproduction: build against the pinned scene, serve the
+result, then run node check-page.cjs BASE_URL OUTPUT_DIRECTORY
+with PLAYWRIGHT_MODULE pointing to an installed Playwright Core and
+CHROME_BIN to Chromium if required. SCREENSHOTS=1 saves screenshots.
+No native window or device frame-rate acceptance is implied.
+
+## Rehearsal evidence
+
+- Public production HTML and scene manifest returned 200. Cloud Chromium
+  used unmodified first-party HTTPS response bodies through a read-only
+  relay (its direct network path failed). At 1280×800 and simulated touch
+  800×360 the preview rendered with WebGL2, movement changed pose, both
+  cameras worked and the embedded back link navigated to /world/. On touch,
+  movement required the existing arrow buttons. The relay did not carry
+  cross-origin campus data; this is not a check of the rest of StuDev.
+- The built candidate rendered at 1280×800, 800×360 and 360×800. Keyboard
+  moved in the desktop view; drag from centered dead zone moved in both
+  touch orientations and cancel stopped it. The camera round trip, stick
+  hiding in overview, embedded link suppression and unembedded back link
+  passed. In the Android-marked views the first toolbar button moved to x=104
+  at zero safe-area inset; the canvas stayed full size.
+- 13 .NET URI checks, six Android/JVM JUnit tests and nine game-next tests.
+  Neither platform's actual shell was run in this Linux cloud environment.
+  Native fullscreen, F11 focus, Android orientation/cutout, system Back,
+  and Android WebView touch are pending in-app checks. No frame rates
+  measured or inferred.

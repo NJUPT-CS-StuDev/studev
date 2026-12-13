@@ -141,8 +141,8 @@ internal sealed partial class WorldGame : Grid
 #if DEBUG
         // An explicit preview is limited to the loopback device or the first-party HTTPS origin.
         if (Uri.TryCreate(Environment.GetEnvironmentVariable("STUDEV_WORLD_PREVIEW_URL"), UriKind.Absolute, out var preview)
-            && string.IsNullOrEmpty(preview.UserInfo) && preview.AbsolutePath == "/world/"
-            && ((preview.IsLoopback && preview.Scheme == Uri.UriSchemeHttp) || new Uri(Product.Origin).IsBaseOf(preview)))
+            && string.IsNullOrEmpty(preview.UserInfo) && WorldDocument.IsSelectable(preview.AbsolutePath)
+            && ((preview.IsLoopback && preview.Scheme == Uri.UriSchemeHttp) || WorldDocument.SameOrigin(new Uri(Product.Origin), preview)))
             return AppViewport(preview);
 #endif
         return new Uri(new Uri(Product.Origin), "/world/?embed=app");
@@ -169,9 +169,7 @@ internal sealed partial class WorldGame : Grid
         catch (Exception) { Problem(w, "loadError"); }
     }
 
-    private bool SamePage(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
-        && string.IsNullOrEmpty(uri.UserInfo) && uri.Scheme == address.Scheme && uri.Authority == address.Authority
-        && uri.AbsolutePath.TrimEnd('/') == "/world";
+    private bool SamePage(string? value) => WorldDocument.Allows(address, value);
 
     [System.Diagnostics.Conditional("DEBUG")]
     private static void Observe(string state, bool suspended)
@@ -263,7 +261,10 @@ internal sealed partial class WorldGame : Grid
                     if (!args.IsSuccess || args.HttpStatusCode >= 400) { Problem(w, "loadError"); return; }
                     try
                     {
-                        var result = await w.ExecuteScriptAsync("!!(globalThis.crossOriginIsolated && typeof SharedArrayBuffer === 'function' && typeof WebAssembly?.Suspending === 'function' && typeof WebAssembly?.promising === 'function')");
+                        var probe = address.AbsolutePath == "/world/next/"
+                            ? "globalThis.isSecureContext === true && !!document.querySelector('[data-world-next] canvas')"
+                            : "!!(globalThis.crossOriginIsolated && typeof SharedArrayBuffer === 'function' && typeof WebAssembly?.Suspending === 'function' && typeof WebAssembly?.promising === 'function')";
+                        var result = await w.ExecuteScriptAsync(probe);
                         if (web != w) return;
                         if (result != "true") { Problem(w, "unsupported"); return; }
                         ready = true; notice.Visibility = Visibility.Collapsed;

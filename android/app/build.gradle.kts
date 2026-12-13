@@ -298,8 +298,12 @@ android {
             val origin = preview.toASCIIString().trimEnd('/')
             val query = providers.gradleProperty("studev.worldPreviewQuery").getOrElse("")
             require(!query.contains('#')) { "The preview query cannot contain a fragment." }
+            val next = providers.gradleProperty("studev.worldPreviewNext").getOrElse("false")
+            require(next in listOf("true", "false")) { "studev.worldPreviewNext must be true or false." }
+            val path = if (next == "true") "/world/next/" else "/world/"
+            val shell = if (next == "true") "&shell=android" else ""
             buildConfigField("String", "WORLD_ORIGIN", groovy.json.JsonOutput.toJson(origin))
-            buildConfigField("String", "WORLD_URL", groovy.json.JsonOutput.toJson(origin + "/world/?embed=app" + if (query.isEmpty()) "" else "&$query"))
+            buildConfigField("String", "WORLD_URL", groovy.json.JsonOutput.toJson(origin + path + "?embed=app" + shell + if (query.isEmpty()) "" else "&$query"))
             applicationIdSuffix = ".debug"
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
             buildConfigField("String", "DATA_HOST", "\"${providers.gradleProperty("studev.dataHost").getOrElse(campusOrigin).trimEnd('/')}\"")

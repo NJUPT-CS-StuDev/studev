@@ -29,7 +29,11 @@ import kotlin.coroutines.resume
 
 private enum class WorldPage { Loading, Ready, Unavailable, Failed }
 
-private fun trustedPage(url: String, main: Boolean = true) = worldNavigationAllowed(BuildConfig.WORLD_ORIGIN, url, main)
+private val worldDocument = java.net.URI(BuildConfig.WORLD_URL).rawPath
+private val nextWorld = worldDocument == "/world/next/"
+private fun trustedPage(url: String, main: Boolean = true) =
+    worldNavigationAllowed(BuildConfig.WORLD_ORIGIN, url, main, worldDocument)
+private const val nextProbe = """(() => globalThis.isSecureContext === true && !!document.querySelector('[data-world-next] canvas'))()"""
 
 private const val capabilityProbe = """(() => [
     globalThis.crossOriginIsolated === true,
@@ -76,15 +80,15 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
     var retry by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val provider = remember(context, retry) { runCatching { WebViewCompat.getCurrentWebViewPackage(context) }.getOrNull() }
-    val canIsolate = remember(provider, retry) {
+    val hasWorldProfile = remember(provider, retry) {
         provider != null && runCatching {
             WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
-                WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)
+                (nextWorld || WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST))
         }.getOrDefault(false)
     }
-    // A provider without origin isolation cannot run the game, even if the page is online.
+    // Both worlds keep a separate storage profile; only the voxel world needs origin isolation.
     // Show the update action offline too; do not create a WebView just to observe a network error.
-    val display = if (!canIsolate) WorldPage.Unavailable else page
+    val display = if (!hasWorldProfile) WorldPage.Unavailable else page
     var foreground by remember { mutableStateOf(false) }
     val shown = foreground && active
     val latestShown by rememberUpdatedState(shown)
@@ -96,7 +100,7 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
     // Its WebView is invisible and absent from accessibility when not selected.
     Box(Modifier.fillMaxSize().then(if (active) Modifier.background(Ink.paper) else Modifier)) {
         LaunchedEffect(shown) { if (shown && discarded) discarded = false }
-        if (canIsolate && (shown || browser != null) && !discarded && page != WorldPage.Failed && page != WorldPage.Unavailable) key(retry) {
+        if (hasWorldProfile && (shown || browser != null) && !discarded && page != WorldPage.Failed && page != WorldPage.Unavailable) key(retry) {
             AndroidView(modifier = Modifier.fillMaxSize().then(
                 if (shown && page == WorldPage.Ready) Modifier.testTag("world-game-view") else Modifier.clearAndSetSemantics { }
             ), factory = { context ->
@@ -106,8 +110,9 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                     layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
                     browser = this
                     // Never extend this exception to the account or third-party pages.
-                    WebViewCompat.setProfile(this, "CampusWorld")
-                    WebViewCompat.getProfile(this).setCrossOriginIsolatedAllowlist(setOf(BuildConfig.WORLD_ORIGIN))
+                    WebViewCompat.setProfile(this, if (nextWorld) "CampusWorldNext" else "CampusWorld")
+                    if (!nextWorld)
+                        WebViewCompat.getProfile(this).setCrossOriginIsolatedAllowlist(setOf(BuildConfig.WORLD_ORIGIN))
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.allowFileAccess = false
@@ -132,9 +137,10 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                         override fun onPageFinished(view: WebView, url: String) {
                             if (browser !== view || page == WorldPage.Failed || !trustedPage(url)) return
                             val current = epoch
-                            view.evaluateJavascript(capabilityProbe) { flags ->
+                            view.evaluateJavascript(if (nextWorld) nextProbe else capabilityProbe) { flags ->
                                 if (browser === view && current == epoch && view.url == url) {
-                                    page = if (flags == "[true,true,true]") WorldPage.Ready else WorldPage.Unavailable
+                                    val expected = if (nextWorld) "true" else "[true,true,true]"
+                                    page = if (flags == expected) WorldPage.Ready else WorldPage.Unavailable
                                     if (BuildConfig.DEBUG) android.util.Log.i("WorldGame", "capabilities=$flags")
                                 }
                             }
@@ -190,7 +196,7 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                 WorldPage.Unavailable -> WorldCopy.unsupported
                 else -> WorldCopy.loadError
             })
-            if (display == WorldPage.Unavailable && !canIsolate) TextAction(WorldCopy.updateWebView, {
+            if (display == WorldPage.Unavailable && !hasWorldProfile) TextAction(WorldCopy.updateWebView, {
                 openWorldProviderListing { url ->
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                     if (url.startsWith("market:")) intent.setPackage("com.android.vending")

@@ -18,6 +18,15 @@ class WorldNavigationTest {
             "https://studev.cn/world%2f", "file:///world/", "intent://studev.cn/world/"))
             assertFalse(s, worldNavigationAllowed(origin, s, true))
     }
+    @Test fun previewAdmitsExactlyItsOwnTopLevelDocument() {
+        val next = "/world/next/"
+        assertTrue(worldNavigationAllowed(origin, "$origin/world/next/?embed=app&shell=android", true, next))
+        assertTrue(worldNavigationAllowed(origin, "$origin/world/next", true, next))
+        assertFalse(worldNavigationAllowed(origin, "$origin/world/next/", true))
+        for (url in listOf("$origin/world/", "$origin/world/next/probe/", "$origin/world/x/../next/",
+            "$origin/world/%6eext/", "https://studev.cn.evil.test/world/next/", "http://studev.cn/world/next/"))
+            assertFalse(url, worldNavigationAllowed(origin, url, true, next))
+    }
     @Test fun updateStopsAfterAnInstalledStoreOpens() {
         val attempts = mutableListOf<String>()
         assertTrue(openWorldProviderListing { attempts.add(it) })

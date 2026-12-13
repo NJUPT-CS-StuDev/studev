@@ -7,7 +7,15 @@ const credits = strings.worldCredits;
 ---
 <SiteLayout title={copy.title} active="world" fill noindex noPwa>
   <Fragment slot="head">
-    <script is:inline>document.documentElement.setAttribute('data-world-next-fill', '');</script>
+    <script is:inline>
+      const query = new URLSearchParams(location.search);
+      const html = document.documentElement;
+      html.setAttribute('data-world-next-fill', '');
+      if (query.get('embed') === 'app') {
+        html.setAttribute('data-world-next-app', '');
+        if (query.get('shell') === 'android') html.setAttribute('data-world-next-android', '');
+      }
+    </script>
   </Fragment>
   <section class="world-next" aria-label={copy.title} data-world-next data-failure={copy.unavailable}>
     <div class="viewport">
@@ -18,7 +26,7 @@ const credits = strings.worldCredits;
           <button type="button" data-mode="walk" aria-pressed="true" disabled>{copy.walk}</button>
           <button type="button" data-mode="overview" aria-pressed="false" disabled>{copy.overview}</button>
         </div>
-        <a class="control" href="/world/">{copy.back}</a>
+        <a class="control web-back" href="/world/">{copy.back}</a>
         <details name="world-next-info" data-world-next-help>
           <summary class="control">{copy.help}</summary>
           <div class="popover">
@@ -35,11 +43,8 @@ const credits = strings.worldCredits;
           </ul>
         </details>
       </div>
-      <div class="directions" data-directions hidden>
-        <button type="button" data-key="a" aria-label={copy.left}>←</button>
-        <button type="button" data-key="w" aria-label={copy.up}>↑</button>
-        <button type="button" data-key="s" aria-label={copy.down}>↓</button>
-        <button type="button" data-key="d" aria-label={copy.right}>→</button>
+      <div class="stick" data-world-stick aria-hidden="true" hidden>
+        <span class="stick-thumb" data-world-stick-thumb></span>
       </div>
     </div>
   </section>
@@ -67,7 +72,7 @@ const credits = strings.worldCredits;
     pointer-events:none;
   }
   .modes { display:inline-flex; }
-  .toolbar button, .control, .directions button {
+  .toolbar button, .control {
     display:inline-grid; place-items:center; pointer-events:auto;
     min-block-size:var(--size-target, 2.75rem);
     padding-inline:.625rem; border:1px solid var(--line);
@@ -99,10 +104,22 @@ const credits = strings.worldCredits;
     border-radius:var(--radius-control); color:var(--ink); background:var(--surface-raised);
     pointer-events:none;
   }
-  .directions {
-    display:none; position:absolute; inset:auto 0 max(.65rem, env(safe-area-inset-bottom)); z-index:1;
-    justify-content:center; gap:.45rem; pointer-events:none;
+  :global(html[data-world-next-app]) .web-back { display:none; }
+  :global(html[data-world-next-android]) .toolbar {
+    /* Existing floating native Map chip is up to 88 dp, starting at cutout + 8 dp. */
+    inset-inline-start:calc(env(safe-area-inset-left, 0px) + 104px);
   }
-  .directions button { min-inline-size:2.75rem; min-block-size:2.75rem; touch-action:none; }
-  @media (pointer:coarse) { .directions:not([hidden]) { display:flex; } }
+  .stick {
+    display:none; position:absolute; z-index:1; touch-action:none; user-select:none;
+    inline-size:clamp(5rem, 24vmin, 8rem); aspect-ratio:1; border-radius:50%;
+    inset-inline-start:max(1rem, env(safe-area-inset-left));
+    inset-block-end:max(1rem, env(safe-area-inset-bottom));
+    border:1px solid rgb(255 255 255 / .7); background:rgb(22 34 40 / .55);
+  }
+  .stick-thumb {
+    position:absolute; inset:50% auto auto 50%; inline-size:44%; aspect-ratio:1;
+    border-radius:50%; background:rgb(255 255 255 / .8); pointer-events:none;
+    transform:translate(calc(-50% + var(--stick-x, 0px)), calc(-50% + var(--stick-y, 0px)));
+  }
+  @media (any-pointer:coarse) { .stick:not([hidden]) { display:block; } }
 </style>
