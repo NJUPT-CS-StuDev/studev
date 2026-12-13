@@ -349,6 +349,14 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   size.observe(canvas);
   let previous = performance.now();
   let velocity = 0;
+  // Loopback-only experiment. Both policies use the production frame cap.
+  const auditParams = new URLSearchParams(location.search);
+  const fixedAudit = contactAudit && auditParams.get('physics') === 'fixed';
+  const fixedStep = 1 / 120;
+  let bank = 0;
+  const auditFrames:number[][] = [];
+  const auditDeltas = contactAudit ?
+    (window as Window & { worldAuditDeltas?: number[] }).worldAuditDeltas : undefined;
   renderer.onDeviceLost = () => {
     renderer.setAnimationLoop(null);
     status.textContent = root.dataset.failure ?? '';
@@ -360,7 +368,9 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   let lastShadow='';
 
   renderer.setAnimationLoop(now => {
-    const dt = Math.min(.05, Math.max(0, (now - previous) / 1000));
+    const rawDt = Math.max(0, (now - previous) / 1000);
+    const dt = Math.min(.05, auditDeltas && held('w','arrowup') ?
+      auditDeltas[(auditFrames.length) % auditDeltas.length]! : rawDt);
     previous = now;
     if (mode === 'walk' && !photoView && dt > 0) {
       const foot=body.translation();
@@ -368,41 +378,56 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       if(waiting>=0) queuedSupport.splice(waiting,1)[0]!.install();
       const [dx,dz] = stepDirection(yaw, held('d','arrowright') - held('a','arrowleft'),
         held('w','arrowup') - held('s','arrowdown'));
-      velocity = Math.max(-15, velocity - 9.81 * dt);
-      const point = body.translation();
-      const x = dx*2.6*dt, z = dz*2.6*dt;
-      const groundFraction=(dx:number,dz:number)=>terrainBlocks.length
-        ? constrainGroundStep(groundReady,point.x,point.z,dx,dz,radius+.02) : 1;
-      const inputFraction = Math.min(groundFraction(x,z),limitStep(noWalk,point,x,z));
-      walker.computeColliderMovement(capsule, { x:x*inputFraction, y:velocity*dt, z:z*inputFraction });
-      const movement = walker.computedMovement();
-      // Rapier's slide can have a different direction from the requested motion.
-      const fraction = Math.min(groundFraction(movement.x,movement.z),limitStep(noWalk,point,movement.x,movement.z));
-      if (contactAudit && (x || z) && steps.length < 20000) {
-        const contacts=[];
-        for(let i=0;i<walker.numComputedCollisions();i++){
-          const hit=walker.computedCollision(i);
-          if(!hit) continue;
-          contacts.push({shape:shapeNames.get(hit.collider?.handle??-1)??'explicit',
-            at:hit.witness1,normal:hit.normal1,toi:hit.toi});
+      const t = contactAudit ? performance.now() : 0;
+      const moving = contactAudit && !!(dx || dz);
+      const step = (dt:number) => {
+        velocity = Math.max(-15, velocity - 9.81 * dt);
+        const point = body.translation();
+        const x = dx*2.6*dt, z = dz*2.6*dt;
+        const groundFraction=(dx:number,dz:number)=>terrainBlocks.length
+          ? constrainGroundStep(groundReady,point.x,point.z,dx,dz,radius+.02) : 1;
+        const inputFraction = Math.min(groundFraction(x,z),limitStep(noWalk,point,x,z));
+        walker.computeColliderMovement(capsule, { x:x*inputFraction, y:velocity*dt, z:z*inputFraction });
+        const movement = walker.computedMovement();
+        // Rapier's slide can have a different direction from the requested motion.
+        const fraction = Math.min(groundFraction(movement.x,movement.z),limitStep(noWalk,point,movement.x,movement.z));
+        if (contactAudit && (x || z) && steps.length < 20000) {
+          const contacts=[];
+          for(let i=0;i<walker.numComputedCollisions();i++){
+            const hit=walker.computedCollision(i);
+            if(!hit) continue;
+            contacts.push({shape:shapeNames.get(hit.collider?.handle??-1)??'explicit',
+              at:hit.witness1,normal:hit.normal1,toi:hit.toi});
+          }
+          steps.push({dt,at:point,intent:[x,z],movement,fractions:[inputFraction,fraction],
+            grounded:walker.computedGrounded(),contacts});
+          if(steps.length % 12 === 0) root.dataset.contactAudit=JSON.stringify(steps.slice(-240));
         }
-        steps.push({dt,at:point,intent:[x,z],movement,fractions:[inputFraction,fraction],
-          grounded:walker.computedGrounded(),contacts});
-        if(steps.length % 12 === 0) root.dataset.contactAudit=JSON.stringify(steps.slice(-240));
+        const [w,n,e,s] = terrain.bounds;
+        body.setNextKinematicTranslation({ x:Math.max(w+2, Math.min(e-2, point.x+movement.x*fraction)),
+          y:point.y+movement.y, z:Math.max(n+2, Math.min(s-2, point.z+movement.z*fraction)) });
+        world.timestep = dt;
+        world.step();
+        // Recover only below the entire published terrain, not below the starting district.
+        if (body.translation().y < terrain.minimumUp - 8) {
+          body.setTranslation(home, false);
+          body.setNextKinematicTranslation(home);
+          velocity = 0;
+        }
+        if (walker.computedGrounded()) velocity = 0;
+      };
+      let count = 1;
+      if (fixedAudit) {
+        bank += dt;
+        count = Math.min(6, Math.floor((bank + 1e-10) / fixedStep));
+        bank = Math.max(0, bank - count * fixedStep);
+        for (let i = 0; i < count; i++) step(fixedStep);
+      } else step(dt);
+      if (moving && auditFrames.length < 4096) {
+        auditFrames.push([rawDt,dt,count,performance.now()-t]);
+        (window as Window & { worldAuditFrames?: number[][] }).worldAuditFrames = auditFrames;
       }
-      const [w,n,e,s] = terrain.bounds;
-      body.setNextKinematicTranslation({ x:Math.max(w+2, Math.min(e-2, point.x+movement.x*fraction)),
-        y:point.y+movement.y, z:Math.max(n+2, Math.min(s-2, point.z+movement.z*fraction)) });
-      world.timestep = dt;
-      world.step();
-      // Recover only below the entire published terrain, not below the starting district.
-      if (body.translation().y < terrain.minimumUp - 8) {
-        body.setTranslation(home, false);
-        body.setNextKinematicTranslation(home);
-        velocity = 0;
-      }
-      if (walker.computedGrounded()) velocity = 0;
-    }
+    } else bank = 0;
     const pos = body.translation();
     const eye: Point = [pos.x,pos.y-centerHeight+eyeHeight,pos.z];
     // An authored atlas is a separate render set, not overlapping detail or physics.
