@@ -33,7 +33,20 @@ private val worldDocument = java.net.URI(BuildConfig.WORLD_URL).rawPath
 private val nextWorld = worldDocument == "/world/next/"
 private fun trustedPage(url: String, main: Boolean = true) =
     worldNavigationAllowed(BuildConfig.WORLD_ORIGIN, url, main, worldDocument)
-private const val nextProbe = """(() => globalThis.isSecureContext === true && !!document.querySelector('[data-world-next] canvas'))()"""
+// Keep in step with NextWorldProbe in Windows. The page sets data-eye after rendering.
+private const val nextProbe = """(() => {
+    if (globalThis.isSecureContext !== true) return 'unsupported';
+    const world = document.querySelector('[data-world-next]');
+    const canvas = world?.querySelector('canvas');
+    const status = world?.querySelector('[data-status]');
+    if (!canvas || !status) return 'failed';
+    if (!status.hidden) return status.textContent === world.dataset.failure ? 'failed' : 'loading';
+    const eye = world.dataset.eye?.split(',');
+    return canvas.width > 0 && canvas.height > 0 && eye?.length === 3 &&
+        eye.every(value => value.trim() && Number.isFinite(Number(value))) ? 'ready' : 'loading';
+})()"""
+private const val previewWaitMs = 30_000L
+private const val previewPollMs = 150L
 
 private const val capabilityProbe = """(() => [
     globalThis.crossOriginIsolated === true,
@@ -121,12 +134,21 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                     isFocusableInTouchMode = true
                     webViewClient = object : WebViewClient() {
                         var epoch = 0
+                        var probingEpoch = -1
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                             !trustedPage(request.url.toString(), request.isForMainFrame)
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                             epoch++
                             if (!trustedPage(url)) { view.stopLoading(); page = WorldPage.Failed; return }
                             page = WorldPage.Loading
+                            if (nextWorld) {
+                                val current = epoch
+                                // Also bound a load whose document or JS callback never finishes.
+                                view.postDelayed({
+                                    if (browser === view && current == epoch && page == WorldPage.Loading)
+                                        page = WorldPage.Failed
+                                }, previewWaitMs)
+                            }
                         }
                         override fun onReceivedError(view: WebView, req: WebResourceRequest, error: WebResourceError) {
                             if (req.isForMainFrame) { epoch++; page = WorldPage.Failed }
@@ -137,13 +159,32 @@ private fun WebView.notifyWorld(active: Boolean, done: ((String) -> Unit)? = nul
                         override fun onPageFinished(view: WebView, url: String) {
                             if (browser !== view || page == WorldPage.Failed || !trustedPage(url)) return
                             val current = epoch
-                            view.evaluateJavascript(if (nextWorld) nextProbe else capabilityProbe) { flags ->
-                                if (browser === view && current == epoch && view.url == url) {
-                                    val expected = if (nextWorld) "true" else "[true,true,true]"
-                                    page = if (flags == expected) WorldPage.Ready else WorldPage.Unavailable
-                                    if (BuildConfig.DEBUG) android.util.Log.i("WorldGame", "capabilities=$flags")
+                            fun currentDocument() = browser === view && current == epoch && view.url == url
+                            if (!nextWorld) {
+                                view.evaluateJavascript(capabilityProbe) { flags ->
+                                    if (currentDocument()) {
+                                        page = if (flags == "[true,true,true]") WorldPage.Ready else WorldPage.Unavailable
+                                        if (BuildConfig.DEBUG) android.util.Log.i("WorldGame", "capabilities=$flags")
+                                    }
+                                }
+                                return
+                            }
+                            if (probingEpoch == current) return
+                            probingEpoch = current
+                            fun poll() {
+                                if (!currentDocument() || page != WorldPage.Loading) return
+                                view.evaluateJavascript(nextProbe) { phase ->
+                                    if (currentDocument() && page == WorldPage.Loading) {
+                                        when (phase) {
+                                            "\"ready\"" -> page = WorldPage.Ready
+                                            "\"unsupported\"" -> page = WorldPage.Unavailable
+                                            "\"loading\"" -> view.postDelayed({ poll() }, previewPollMs)
+                                            else -> page = WorldPage.Failed
+                                        }
+                                    }
                                 }
                             }
+                            poll()
                         }
                         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                             if (browser === view) { crashed = view; page = WorldPage.Failed }

@@ -112,6 +112,23 @@ public sealed partial class WorldGameScreen : Screen
 
 internal sealed partial class WorldGame : Grid
 {
+    // Keep in step with nextProbe in Android. HTML arrival alone does not open the input gate.
+    private const string NextWorldProbe = """
+        (() => {
+            if (globalThis.isSecureContext !== true) return 'unsupported';
+            const world = document.querySelector('[data-world-next]');
+            const canvas = world?.querySelector('canvas');
+            const status = world?.querySelector('[data-status]');
+            if (!canvas || !status) return 'failed';
+            if (!status.hidden) return status.textContent === world.dataset.failure ? 'failed' : 'loading';
+            const eye = world.dataset.eye?.split(',');
+            return canvas.width > 0 && canvas.height > 0 && eye?.length === 3 &&
+                eye.every(value => value.trim() && Number.isFinite(Number(value))) ? 'ready' : 'loading';
+        })()
+        """;
+    private static readonly TimeSpan PreviewWait = TimeSpan.FromSeconds(30);
+    private bool NextWorld => address.AbsolutePath == "/world/next/";
+
     private readonly Grid browserSlot = new();
     private readonly StackPanel notice = Kit.Column(12);
     private readonly TextBlock status = Kit.Text("", Role.Body, "muted", wrap: true);
@@ -222,6 +239,7 @@ internal sealed partial class WorldGame : Grid
                 var w = web;
                 if (w?.CoreWebView2 is not { } core) return;
                 w.Visibility = Visibility.Collapsed;
+                if (NextWorld && !ready) { DropBrowser(); return; } // Restart incomplete preview on re-entry.
                 if (core.IsSuspended) return;
                 if (ready) await w.ExecuteScriptAsync(@"document.exitPointerLock?.(); document.activeElement?.blur?.(); window.dispatchEvent(new CustomEvent('studev:world-visibility',{detail:{active:false}}));");
                 for (var i = 0; !wanted && i < 3; i++)
@@ -254,24 +272,51 @@ internal sealed partial class WorldGame : Grid
                 core.Settings.AreDefaultContextMenusEnabled = false;
                 core.NewWindowRequested += (_, args) => args.Handled = true;
                 core.PermissionRequested += (_, args) => args.State = Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Deny;
-                core.NavigationStarting += (_, args) => { if (!SamePage(args.Uri)) args.Cancel = true; };
+                ulong navigationId = 0;
+                var previewClock = new System.Diagnostics.Stopwatch();
+                core.NavigationStarting += async (_, args) => {
+                    if (!SamePage(args.Uri)) { args.Cancel = true; return; }
+                    if (!NextWorld || (previewClock.IsRunning && args.NavigationId == navigationId)) return;
+                    ulong started = navigationId = args.NavigationId;
+                    ready = false; Notice("loading");
+                    previewClock.Restart();
+                    // Bound the whole preview, even before NavigationCompleted or script results.
+                    await Task.Delay(PreviewWait);
+                    if (web == w && navigationId == started && !ready) Problem(w, "loadError");
+                };
                 core.ProcessFailed += (_, _) => DispatcherQueue.TryEnqueue(() => Problem(w, "loadError"));
                 core.NavigationCompleted += async (sender, args) => {
-                    if (web != w) return;
+                    bool Current() => web == w && (!NextWorld || navigationId == args.NavigationId);
+                    if (!Current()) return;
                     if (!args.IsSuccess || args.HttpStatusCode >= 400) { Problem(w, "loadError"); return; }
                     try
                     {
-                        var probe = address.AbsolutePath == "/world/next/"
-                            ? "globalThis.isSecureContext === true && !!document.querySelector('[data-world-next] canvas')"
-                            : "!!(globalThis.crossOriginIsolated && typeof SharedArrayBuffer === 'function' && typeof WebAssembly?.Suspending === 'function' && typeof WebAssembly?.promising === 'function')";
-                        var result = await w.ExecuteScriptAsync(probe);
-                        if (web != w) return;
-                        if (result != "true") { Problem(w, "unsupported"); return; }
+                        if (NextWorld)
+                        {
+                            while (Current())
+                            {
+                                var remaining = PreviewWait - previewClock.Elapsed;
+                                if (remaining <= TimeSpan.Zero) { Problem(w, "loadError"); return; }
+                                var phase = await w.ExecuteScriptAsync(NextWorldProbe).WaitAsync(remaining);
+                                if (!Current()) return;
+                                if (phase == "\"ready\"") break;
+                                if (phase == "\"unsupported\"") { Problem(w, "unsupported"); return; }
+                                if (phase != "\"loading\"") { Problem(w, "loadError"); return; }
+                                await Task.Delay(150);
+                            }
+                        }
+                        else
+                        {
+                            var result = await w.ExecuteScriptAsync("!!(globalThis.crossOriginIsolated && typeof SharedArrayBuffer === 'function' && typeof WebAssembly?.Suspending === 'function' && typeof WebAssembly?.promising === 'function')");
+                            if (!Current()) return;
+                            if (result != "true") { Problem(w, "unsupported"); return; }
+                        }
+                        if (!Current()) return;
                         ready = true; notice.Visibility = Visibility.Collapsed;
                         browserSlot.Opacity = 1; browserSlot.IsHitTestVisible = true;
                         if (!wanted) _ = SyncAsync();
                     }
-                    catch (Exception) { Problem(w, "loadError"); }
+                    catch (Exception) { if (Current()) Problem(w, "loadError"); }
                 };
                 awaitingViewport = w;
                 NavigateWhenArranged(w);
