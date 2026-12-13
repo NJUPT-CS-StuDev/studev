@@ -1,0 +1,120 @@
+{
+  "release": "v5-r20261210230631643",
+  "mapVersion": "map-v1.1.2",
+  "hashes": {
+    "release": "83043efc595f3a4c02ed18a2d710329053e2e9d2a7fdd5fa993efba9c0d1fa6c",
+    "mapHtml": "d0ad40baae3843c8b1fb63d362dedad8f5cfad2696a2a9f5b85e3d40f73a5b7b",
+    "worker": "2eb5f59b7c539afd8cd7f525cb7f8bdfa15d2b6064a933a85ec34392e53804e0"
+  },
+  "coreFiles": 10,
+  "online": {
+    "floor": {
+      "heading": "教3 2 层",
+      "meta": null,
+      "steps": 0,
+      "status": 200,
+      "worker": false,
+      "network": true
+    },
+    "room": {
+      "heading": "教3-201",
+      "meta": "教3 2 层 · 234 座 · 多媒体",
+      "steps": 0,
+      "status": 200,
+      "worker": true,
+      "network": true
+    },
+    "place": {
+      "heading": "南门",
+      "meta": "校门",
+      "steps": 0,
+      "status": 200,
+      "worker": true,
+      "network": true
+    },
+    "route": {
+      "heading": "步行 5 分钟 · 350 米",
+      "meta": "到 教3-201",
+      "steps": 10,
+      "status": 200,
+      "worker": true,
+      "network": true
+    },
+    "missingOrigin": {
+      "heading": "教3-201",
+      "meta": "到 教3-201",
+      "steps": 0,
+      "status": 200,
+      "worker": true,
+      "network": true
+    }
+  },
+  "cache": {
+    "controller": "/sw.js",
+    "mapShell": true,
+    "names": [
+      "studev-public-v5-data",
+      "studev-current-v5-campus",
+      "studev-shell-v5-5.1.6",
+      "wasm-search <loopback>/search/v5-r20261210230631643-base/",
+      "wasm-search <loopback>/search/v5-r20261210230631643__v5-r20261210230631643/"
+    ],
+    "coreReady": true
+  },
+  "originDisconnected": {
+    "floor": {
+      "heading": "教3 2 层",
+      "meta": null,
+      "steps": 0,
+      "status": 200,
+      "worker": true,
+      "network": true
+    },
+    "room": {
+      "heading": "教3-201",
+      "meta": "教3 2 层 · 234 座 · 多媒体",
+      "steps": 0,
+      "status": 200,
+      "worker": true,
+      "network": true
+    },
+    "place": {
+      "heading": "南门",
+      "meta": "校门",
+      "steps": 0,
+      "status": 200,
+      "worker": true,
+      "network": true
+    },
+    "route": {
+      "heading": "步行 5 分钟 · 350 米",
+      "meta": "到 教3-201",
+      "steps": 10,
+      "status": 200,
+      "worker": true,
+      "network": true
+    },
+    "missingOrigin": {
+      "heading": "教3-201",
+      "meta": "到 教3-201",
+      "steps": 0,
+      "status": 200,
+      "worker": true,
+      "network": true
+    }
+  },
+  "fromExistingTab": {
+    "heading": "教3 2 层",
+    "meta": null,
+    "steps": 0,
+    "status": 200,
+    "worker": true,
+    "network": true
+  },
+  "chromiumNetworkEmulation": {
+    "verified": false,
+    "reason": "TimeoutError: locator.waitFor: Timeout 25000ms exceeded."
+  },
+  "disconnectedOriginRequests": 24,
+  "servedOnlineWhileOffline": 0
+}
