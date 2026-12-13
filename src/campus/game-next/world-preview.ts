@@ -1,9 +1,13 @@
+import southGatePhoto from './poses/south-gate-photo.json';
+import { campusFrame, validTerrainBounds } from './campus-frame';
+import { containsGround, constrainGroundStep } from './terrain-stream';
+import { campusSightM, isInWalkSight } from './visibility';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createPreviewRuntime } from './runtime';
 import { configureDaylight } from './lighting';
-import { overviewFrame, stepDirection, viewPose, type Point, type ViewMode } from './cameras';
+import { stepDirection, viewPose, type Point, type ViewMode } from './cameras';
 import { chunkStream, distanceToBounds, PreviewIntegrityError, type Block, type Bounds } from './chunk-stream';
 
 import { authoredGateModel, collisionForModels, installGateCollision, limitStep } from './authored-collision';
@@ -13,13 +17,14 @@ type CameraPose = { position: Point; target: Point; vfov: number };
 type Manifest = {
   cameras: Record<string, CameraPose>;
   preview_starts?: Record<string, CameraPose>;
+  default_start?: string;
   collision_authoring?: unknown;
   context: Asset;
   terrain: { bounds: Bounds; minimumUp: number };
   chunks: Block[];
   models: (Asset & { cameras?: string[]; position?: Point; bounds: Bounds })[];
 };
-type Context = { schema: string; positions_enu: number[]; groups: { id: string; color: string; roughness?: number; support: boolean; indices: number[] }[] };
+type Context = { schema: string; trees?: unknown[]; positions_enu: number[]; groups: { id: string; color: string; roughness?: number; support: boolean; indices: number[] }[] };
 const base = new URL('/world/next/assets/', location.origin);
 const backend = new URLSearchParams(location.search).get('backend');
 const pressed = new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright']);
@@ -52,7 +57,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const query = new URLSearchParams(location.search);
   const requested = query.get('camera');
   const id = requested && Object.hasOwn(manifest.cameras, requested) ? requested : 'W1';
-  const named = query.get('start');
+  let photoView = requested===southGatePhoto.id && !query.has('start');
+  const named = photoView ? 'south-gate' : query.get('start') ?? (requested===null ? manifest.default_start ?? null : null);
   // Named player starts are separate from frozen screenshot cameras.
   // An explicit unknown start fails rather than silently walking from W1.
   const spawn = named === null ? manifest.cameras[id] :
@@ -61,11 +67,17 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     Array.isArray(point) && point.length === 3 && point.every(Number.isFinite)) ||
     !(spawn.vfov > 10 && spawn.vfov < 120)) throw new Error('Invalid preview spawn');
   const terrain = manifest.terrain;
-  if (!terrain || terrain.bounds.length !== 4 || !terrain.bounds.every(Number.isFinite) ||
-      terrain.bounds[2] - terrain.bounds[0] <= 4 || terrain.bounds[3] - terrain.bounds[1] <= 4 ||
-      !Number.isFinite(terrain.minimumUp)) throw new Error('Invalid world ground bounds');
+  if (!terrain || !validTerrainBounds(terrain.bounds) || !Number.isFinite(terrain.minimumUp))
+    throw new Error('Invalid world ground bounds');
+  const [west,north,east,south] = terrain.bounds;
+  if (named!==null && (spawn.position[0]<west+2 || spawn.position[0]>east-2 ||
+      spawn.position[2]<north+2 || spawn.position[2]>south-2))
+    throw new Error('Preview spawn outside the ground');
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(spawn.vfov, 1, 0.1, 235);
+  const detailRoot=new THREE.Group(), overviewRoot=new THREE.Group();
+  scene.add(detailRoot,overviewRoot);
+  overviewRoot.visible=false;
+  const camera = new THREE.PerspectiveCamera(photoView ? southGatePhoto.vfov : spawn.vfov, 1, 0.1, campusSightM);
   const overview = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250);
   const light = configureDaylight(scene, renderer, { moment: new Date('2026-09-15T15:15:00+08:00'),
     latitude: 32.1136, longitude: 118.9283, profile: 'balanced' });
@@ -83,7 +95,10 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     return model;
   };
   const loadContext = async (ref: Asset) => JSON.parse(new TextDecoder().decode(await asset(ref))) as Context;
-  function attachContext(context: Context, isGround: boolean) {
+  const groundReady: Bounds[]=[];
+  const queuedSupport:{bounds:Bounds; install:()=>void}[]=[];
+  const shadowBlocks:{bounds:Bounds; meshes:InstanceType<typeof THREE.Mesh>[]}[]=[];
+  function attachContext(context: Context, isGround: boolean, requireSupport = false, atlas = false, block?:Block) {
     if (context.schema !== 'world-three-context/v1' || context.positions_enu.length % 3 !== 0) {
       throw new Error('Invalid preview context');
     }
@@ -99,6 +114,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     const walkGround: number[] = [];
     const positions = new THREE.BufferAttribute(points, 3);
     const groupRoot = new THREE.Group();
+    const shadowMeshes:InstanceType<typeof THREE.Mesh>[]=[];
     for (const group of context.groups) {
       if (!group.indices.length) continue;
       if (group.indices.length % 3 || group.indices.some(i => !Number.isInteger(i) || i < 0 || i >= positions.count)) {
@@ -112,20 +128,32 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
         color:group.color, roughness:group.roughness ?? .87, flatShading:true,
       }));
       mesh.receiveShadow = true;
-      mesh.castShadow = !isGround;
+      mesh.castShadow = !isGround && !atlas && !block;
+      if(block && !isGround && !atlas) shadowMeshes.push(mesh);
       groupRoot.add(mesh);
       if (isGround && group.support) for (const index of group.indices) walkGround.push(index);
     }
-    if (isGround) {
-      // One welded build product, with unsupported groups (water) excluded.
+    if (requireSupport && !walkGround.length) throw new Error('Empty walking support');
+    if (isGround && walkGround.length) {
+      // Welded support mesh; unsupported groups (water) remain visual only.
       // No independently placed visual chunk can create a false collision seam.
-      if (!walkGround.length) throw new Error('Empty walking support');
-      world.createCollider(RAPIER.ColliderDesc.trimesh(points, new Uint32Array(walkGround)));
+      let w=Infinity,n=Infinity,e=-Infinity,s=-Infinity;
+      for(const index of walkGround) {
+        const x=points[index*3]!, z=points[index*3+2]!;
+        w=Math.min(w,x); n=Math.min(n,z); e=Math.max(e,x); s=Math.max(s,z);
+      }
+      const bounds:Bounds=[w,n,e,s];
+      const install=()=>{
+        world.createCollider(RAPIER.ColliderDesc.trimesh(points,new Uint32Array(walkGround)));
+        groundReady.push(bounds);
+      };
+      if(block) queuedSupport.push({bounds,install}); else install();
     }
-    scene.add(groupRoot);
+    if(block && shadowMeshes.length) shadowBlocks.push({bounds:block.bounds,meshes:shadowMeshes});
+    (atlas ? overviewRoot : detailRoot).add(groupRoot);
   }
   const attachModel = (model: InstanceType<typeof THREE.Group>, file: string) => {
-    scene.add(model);
+    detailRoot.add(model);
     model.updateMatrixWorld(true);
     model.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
@@ -148,18 +176,29 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     distanceToBounds(spawn.position[0], spawn.position[2], ref.bounds) <= 12 &&
     !(authoredGate && ref.file === authoredGateModel));
   const [ground, gltfs] = await Promise.all([loadContext(manifest.context), Promise.all(spawnModels.map(loadModel))]);
-  attachContext(ground, true);
+  attachContext(ground, true, true);
   gltfs.forEach((model,i) => attachModel(model,spawnModels[i]!.file));
 
-  // Base ground covers both views. Appearance blocks are fetched by distance
-  // from the live eye, including the other authored building when approached.
-  const modelByFile = new Map(manifest.models.filter(model => !spawnModels.includes(model)).map(model => [model.file, model]));
-  const stream = chunkStream([...manifest.chunks, ...modelByFile.values()], async ref => {
+  // Only a spawn outside the starting ground waits for its required support tile.
+  // On the usual cold start, peripheral terrain and scenery are not eager assets.
+  const terrainBlocks=manifest.chunks.filter(block=>block.kind==='terrain');
+  const initialTiles=new Set<string>();
+  const [spawnX,,spawnZ]=spawn.position;
+  if (terrainBlocks.length && !groundReady.some(bounds=>containsGround(bounds,spawnX,spawnZ))) {
+    const tile=terrainBlocks.find(block=>containsGround(block.bounds,spawnX,spawnZ));
+    if (!tile) throw new Error('No published terrain tile at preview spawn');
+    attachContext(await loadContext(tile),true);
+    initialTiles.add(tile.file);
+  }
+  // Walking streams nearby blocks; overview also admits coarse terrain and skeleton,
+  // but does not pull in distant authored-detail resources.
+  const modelByFile = new Map(manifest.models.filter(model => !spawnModels.includes(model)).map(model => [model.file, {...model,kind:'authored' as const}]));
+  const stream = chunkStream([...manifest.chunks.filter(ref=>!initialTiles.has(ref.file)), ...modelByFile.values()], async ref => {
     const model = modelByFile.get(ref.file);
-    return model ? { model:await loadModel(model), file:ref.file } : { context:await loadContext(ref) };
+    return model ? { model:await loadModel(model), file:ref.file } : { context:await loadContext(ref), ref };
   }, item => {
     if (item.model) attachModel(item.model,item.file);
-    if (item.context) attachContext(item.context, false);
+    if (item.context) attachContext(item.context,item.ref!.kind==='terrain',false,item.ref!.kind==='overview',item.ref);
   });
   const halfHeight = .54;
   const radius = .28;
@@ -185,8 +224,12 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const clear = () => { keys.clear(); fingers.clear(); };
   const modes = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-mode]'));
   const directions = root.querySelector<HTMLElement>('[data-directions]');
+  const streetFog=.00065;
   const setMode = (next: ViewMode) => {
     mode = next;
+    // Atlas angle is from high above campus, not a street view through metres of haze.
+    // Keep the same fog node and restore exactly the walking density on return.
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.density=next==='overview' ? 0 : streetFog;
     clear();
     root.dataset.viewMode = next;
     for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.mode === next));
@@ -194,14 +237,42 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   };
   for (const button of modes) {
     button.disabled = false;
-    button.addEventListener('click', () => setMode(button.dataset.mode === 'overview' ? 'overview' : 'walk'));
+    button.addEventListener('click', () => {
+      if (photoView) {
+        photoView=false;
+        delete root.dataset.fixedCamera;
+        camera.up.set(0,1,0);
+        camera.fov=spawn.vfov;
+        camera.updateProjectionMatrix();
+      }
+      setMode(button.dataset.mode === 'overview' ? 'overview' : 'walk');
+    });
   }
   setMode('walk');
+  if(photoView) root.dataset.fixedCamera=southGatePhoto.id;
+  // Only list supported package starts; changing starts deliberately restarts the walk.
+  const starts=root.querySelector<HTMLDetailsElement>('[data-world-starts]');
+  if (starts && manifest.preview_starts) {
+    for (const link of starts.querySelectorAll<HTMLAnchorElement>('[data-start-id]')) {
+      const key=link.dataset.startId!;
+      const declared=Object.hasOwn(manifest.preview_starts,key) ? manifest.preview_starts[key] : undefined;
+      if (!declared || !Array.isArray(declared.position) || declared.position.length!==3 ||
+          !declared.position.every(Number.isFinite)) continue;
+      const [x,,z]=declared.position;
+      if (x<west+2 || x>east-2 || z<north+2 || z>south-2) continue;
+      const href = new URL(location.href);
+      href.searchParams.delete('camera');
+      href.searchParams.set('start',key);
+      link.href=href.href;
+      link.hidden=false;
+      starts.hidden=false;
+    }
+  }
   addEventListener('blur', clear);
   document.addEventListener('visibilitychange', clear);
   root.addEventListener('keydown', event => {
     const k = event.key.toLowerCase();
-    if (event.target !== canvas || mode !== 'walk' || !pressed.has(k)) return;
+    if (photoView || event.target !== canvas || mode !== 'walk' || !pressed.has(k)) return;
     event.preventDefault();
     keys.add(k);
   });
@@ -209,7 +280,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   canvas.addEventListener('blur', () => keys.clear());
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-key]')) {
     button.addEventListener('pointerdown', event => {
-      if (mode !== 'walk' || !button.dataset.key) return;
+      if (photoView || mode !== 'walk' || !button.dataset.key) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       fingers.set(event.pointerId, button.dataset.key);
@@ -218,7 +289,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   }
   let drag: { id: number; x: number; y: number } | undefined;
   canvas.addEventListener('pointerdown', event => {
-    if (mode !== 'walk' || drag || event.button > 0) return;
+    if (photoView || mode !== 'walk' || drag || event.button > 0) return;
     canvas.focus();
     canvas.setPointerCapture(event.pointerId);
     drag = { id:event.pointerId, x:event.clientX, y:event.clientY };
@@ -248,27 +319,37 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     status.textContent = root.dataset.failure ?? '';
     status.hidden = false;
   };
+  let overviewAspect=0;
+  let treesScheduled=false, presented=false;
+  let sightKey='', visible:((bounds:Bounds)=>boolean)|undefined;
+  let lastShadow='';
+
   renderer.setAnimationLoop(now => {
     const dt = Math.min(.05, Math.max(0, (now - previous) / 1000));
     previous = now;
-    if (mode === 'walk' && dt > 0) {
+    if (mode === 'walk' && !photoView && dt > 0) {
+      const foot=body.translation();
+      const waiting=queuedSupport.findIndex(({bounds})=>distanceToBounds(foot.x,foot.z,bounds)<=42);
+      if(waiting>=0) queuedSupport.splice(waiting,1)[0]!.install();
       const [dx,dz] = stepDirection(yaw, held('d','arrowright') - held('a','arrowleft'),
         held('w','arrowup') - held('s','arrowdown'));
       velocity = Math.max(-15, velocity - 9.81 * dt);
       const point = body.translation();
       const x = dx*2.6*dt, z = dz*2.6*dt;
-      const inputFraction = limitStep(noWalk,point,x,z);
+      const groundFraction=(dx:number,dz:number)=>terrainBlocks.length
+        ? constrainGroundStep(groundReady,point.x,point.z,dx,dz,radius+.02) : 1;
+      const inputFraction = Math.min(groundFraction(x,z),limitStep(noWalk,point,x,z));
       walker.computeColliderMovement(capsule, { x:x*inputFraction, y:velocity*dt, z:z*inputFraction });
       const movement = walker.computedMovement();
       // Rapier's slide can have a different direction from the requested motion.
-      const fraction = limitStep(noWalk,point,movement.x,movement.z);
+      const fraction = Math.min(groundFraction(movement.x,movement.z),limitStep(noWalk,point,movement.x,movement.z));
       const [w,n,e,s] = terrain.bounds;
       body.setNextKinematicTranslation({ x:Math.max(w+2, Math.min(e-2, point.x+movement.x*fraction)),
         y:point.y+movement.y, z:Math.max(n+2, Math.min(s-2, point.z+movement.z*fraction)) });
       world.timestep = dt;
       world.step();
-      // Return to supported spawn if the walker steps out of the small checkpoint.
-      if (body.translation().y < home.y - 16) {
+      // Recover only below the entire published terrain, not below the starting district.
+      if (body.translation().y < terrain.minimumUp - 8) {
         body.setTranslation(home, false);
         body.setNextKinematicTranslation(home);
         velocity = 0;
@@ -277,24 +358,56 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     }
     const pos = body.translation();
     const eye: Point = [pos.x,pos.y-centerHeight+eyeHeight,pos.z];
-    const loading = stream.tick(pos.x, pos.z, mode === 'overview' ? 115 : 52, now);
-    const encoded = JSON.stringify(loading);
-    if (root.dataset.blocks !== encoded) root.dataset.blocks = encoded;
-    if (loading.terminal && refresh) refresh.hidden = false;
+    // An authored atlas is a separate render set, not overlapping detail or physics.
+    const sx=photoView ? southGatePhoto.position[0]! : pos.x;
+    const sz=photoView ? southGatePhoto.position[2]! : pos.z;
+    const syaw=photoView ? Math.atan2(southGatePhoto.target[0]!-sx,sz-southGatePhoto.target[2]!) : yaw;
+    const nextSight=[Math.round(sx),Math.round(sz),Math.round(syaw*100),camera.aspect].join(',');
+    if(nextSight!==sightKey) {
+      sightKey=nextSight;
+      visible=bounds=>isInWalkSight(sx,sz,bounds,{yaw:syaw,verticalFov:camera.fov,aspect:camera.aspect});
+    }
+    if(presented) {
+      const loading=stream.tick(sx,sz,52,now,mode==='overview',mode==='walk' ? visible : undefined);
+      const encoded=JSON.stringify(loading);
+      if(root.dataset.blocks!==encoded) root.dataset.blocks=encoded;
+      if(loading.terminal && refresh) refresh.hidden=false;
+    }
+    const shadowKey=[Math.round(pos.x/4),Math.round(pos.z/4),shadowBlocks.length].join(',');
+    if(shadowKey!==lastShadow) {
+      lastShadow=shadowKey;
+      for(const {bounds,meshes} of shadowBlocks) {
+        const casts=distanceToBounds(pos.x,pos.z,bounds)<110;
+        for(const mesh of meshes) mesh.castShadow=casts;
+      }
+    }
+    const showAtlas=mode==='overview' && overviewRoot.children.length>0;
+    if(overviewRoot.visible!==showAtlas) {
+      overviewRoot.visible=showAtlas; detailRoot.visible=!showAtlas;
+      root.dataset.overviewLayers=showAtlas?'atlas':'detail';
+    }
     if (mode === 'overview') {
-      const view = overviewFrame(eye, camera.aspect, terrain.bounds);
-      const [x,y,z] = view.center;
-      overview.left = -view.halfX;
-      overview.right = view.halfX;
-      overview.top = view.halfZ;
-      overview.bottom = -view.halfZ;
-      overview.far = Math.max(125, y + 60 - terrain.minimumUp + 8);
-      overview.up.set(0, 0, -1);
-      overview.position.set(x,y+60,z);
-      overview.lookAt(x,y,z);
-      overview.updateProjectionMatrix();
+      if (overviewAspect !== camera.aspect) {
+        overviewAspect=camera.aspect;
+        const {x,z,halfX,halfZ}=campusFrame(terrain.bounds,overviewAspect);
+        const y=Math.max(home.y+60,terrain.minimumUp+Math.max(2*halfZ, 125));
+        overview.left=-halfX; overview.right=halfX;
+        overview.top=halfZ; overview.bottom=-halfZ;
+        overview.far=y-terrain.minimumUp+16;
+        overview.up.set(0,0,-1);
+        overview.position.set(x,y,z);
+        overview.lookAt(x,terrain.minimumUp,z);
+        overview.updateProjectionMatrix();
+        root.dataset.overviewBounds=JSON.stringify([x-halfX,z-halfZ,x+halfX,z+halfZ]);
+      }
       light.syncShadowCamera(overview);
       renderer.render(scene, overview);
+    } else if (photoView) {
+      camera.up.fromArray(southGatePhoto.up);
+      camera.position.fromArray(southGatePhoto.position);
+      camera.lookAt(new THREE.Vector3().fromArray(southGatePhoto.target));
+      light.syncShadowCamera(camera);
+      renderer.render(scene,camera);
     } else {
       const pose = viewPose(eye, yaw, pitch, 'walk');
       camera.position.fromArray(pose.position);
@@ -302,6 +415,16 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       camera.lookAt(...pose.target);
       light.syncShadowCamera(camera);
       renderer.render(scene, camera);
+    }
+    presented=true;
+    if (!treesScheduled && Array.isArray(ground.trees) && ground.trees.length) {
+      treesScheduled=true;
+      // A separate, post-first-frame draw layer. Positions and dimensions are
+      // the producer's verified rows; this never adds a collider or image fetch.
+      void import('./campus-trees.js').then(({attachCampusTrees})=>{
+        const {trees,batches}=attachCampusTrees(detailRoot,ground.trees!,spawn.position);
+        root.dataset.trees=JSON.stringify({trees,batches});
+      }).catch(error=>console.error('World preview trees:',error));
     }
     status.hidden = true;
     root.dataset.backend = active;

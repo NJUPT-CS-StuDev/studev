@@ -1,0 +1,27 @@
+{
+  "id": "south-gate-photo",
+  "role": "already-used-photo-regression",
+  "coordinate_frame": "local-eus-m",
+  "position": [
+    58.22738,
+    -15.46136,
+    828.47118
+  ],
+  "target": [
+    58.170619733,
+    -15.409589756,
+    827.47413531
+  ],
+  "up": [
+    0.0029424385909596305,
+    0.9986590218314461,
+    0.05168655695437604
+  ],
+  "vfov": 65.0,
+  "viewport": [
+    960,
+    540
+  ],
+  "source": "xl_gro_nmwai",
+  "use": "read-only online comparison view; not a player spawn, survey, or held-out evaluation"
+}

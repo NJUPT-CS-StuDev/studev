@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "url": "https://github.com/hicancan/njupt-map/releases/download/world-three-pilot-v0.1.2/world-three-pilot.tar.gz",
-  "sha256": "fe352273b20c950cb748162d3abbf6dd56db92a5e9dc5b6fb4616d3634b04414",
-  "bytes": 965195,
-  "source": "40b97ec6d68538f3152b9eef818d354e82c1c848"
+  "url": "https://github.com/hicancan/njupt-map/releases/download/world-three-pilot-v0.2.0/world-three-pilot.tar.gz",
+  "sha256": "194ed1de094af032c8cc8ac2f91e77f730e0b2a6cce4c586e7e5806ed27d3a9b",
+  "bytes": 2797453,
+  "source": "06318324703acb45f81c322f17a3e581c7606dbe"
 }
