@@ -1,0 +1,106 @@
+[
+  {
+    "backend": "webgl2",
+    "sourceServed": "cccccccccccccccccccccccccccccccccccccccc",
+    "changedSource": true,
+    "errors": [],
+    "held": true,
+    "rendered": true,
+    "records": [
+      {
+        "label": "west approach",
+        "key": "w",
+        "before": [
+          48.5,
+          -14.87999984741211,
+          828.5
+        ],
+        "end": [
+          48.49992370605469,
+          -14.880126686096192,
+          821.1349487304688
+        ]
+      },
+      {
+        "label": "probe the pool with GLB held",
+        "key": "d",
+        "before": [
+          48.49992370605469,
+          -14.880126686096192,
+          821.1349487304688
+        ],
+        "end": [
+          50.025291442871094,
+          -14.799904556274415,
+          821.1364135742188
+        ]
+      },
+      {
+        "label": "repeat after the visual mesh streams in",
+        "key": "d",
+        "before": [
+          50.025291442871094,
+          -14.799999923706055,
+          821.1364135742188
+        ],
+        "end": [
+          50.025291442871094,
+          -14.799970359802247,
+          821.1364135742188
+        ]
+      }
+    ]
+  },
+  {
+    "backend": "webgpu",
+    "sourceServed": "cccccccccccccccccccccccccccccccccccccccc",
+    "changedSource": true,
+    "errors": [],
+    "held": true,
+    "rendered": true,
+    "records": [
+      {
+        "label": "west approach",
+        "key": "w",
+        "before": [
+          48.5,
+          -14.879899711608887,
+          828.5
+        ],
+        "end": [
+          48.49992752075195,
+          -14.880631179809571,
+          821.1773681640625
+        ]
+      },
+      {
+        "label": "probe the pool with GLB held",
+        "key": "d",
+        "before": [
+          48.49992752075195,
+          -14.880631179809571,
+          821.1773681640625
+        ],
+        "end": [
+          50.025882720947266,
+          -14.799926490783692,
+          821.1788330078125
+        ]
+      },
+      {
+        "label": "repeat after the visual mesh streams in",
+        "key": "d",
+        "before": [
+          50.025882720947266,
+          -14.799926490783692,
+          821.1788330078125
+        ],
+        "end": [
+          50.025882720947266,
+          -14.799926490783692,
+          821.1788330078125
+        ]
+      }
+    ]
+  }
+]

@@ -10,9 +10,13 @@ const out=process.env.WORLD_NEXT_EVIDENCE;
 assert.ok(out);
 const scenario=process.env.WORLD_NEXT_SCENARIO??'pool';
 assert.ok(['pool','gate','P4','P4-stairs'].includes(scenario));
+const changedSource=process.env.WORLD_NEXT_CHANGED_SOURCE==='1';
+assert.ok(!changedSource || scenario==='pool','source-change fixture only runs the short pool regression');
 const dir=process.env.WORLD_NEXT_DIST??'dist';
 const manifest=JSON.parse(await readFile(join(dir,'world/next/assets/manifest.json'),'utf8'));
 assert.equal(manifest.ground_source,'40b97ec6d68538f3152b9eef818d354e82c1c848');
+const fixtureSource=changedSource ? 'c'.repeat(40) : manifest.ground_source;
+let sourceServed='';
 const args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
 if (backend==='webgpu') args.push('--enable-unsafe-webgpu','--use-vulkan=swiftshader','--enable-features=Vulkan');
 await mkdir(out,{recursive:true});
@@ -26,6 +30,12 @@ try {
   await page.route('**/*',async route=>{
     const url=route.request().url();
     if (!url.startsWith(site.origin+'/')) { external.push(url); return route.abort(); }
+    if (new URL(url).pathname==='/world/next/assets/manifest.json') {
+      sourceServed=fixtureSource;
+      if (changedSource) return route.fulfill({json:{
+        ...manifest,ground_source:fixtureSource,source_commit:fixtureSource,
+      }});
+    }
     if(scenario==='pool' && url.endsWith('/south-gate.glb')) {held=true; await pause; rendered=true;}
     return route.continue();
   });
@@ -37,6 +47,7 @@ try {
     (scenario.startsWith('P4')?'&camera=P4':'&start=south-gate'));
   assert.equal(response.status(),200);
   await page.locator('[data-backend="'+backend+'"]').waitFor({timeout:60000});
+  assert.equal(sourceServed,fixtureSource);
   const root=page.locator('[data-world-next]'), canvas=root.locator('canvas');
   const eye=async()=> (await root.getAttribute('data-eye')).split(',').map(Number);
   const initial=await eye();
@@ -112,7 +123,7 @@ try {
   assert.deepEqual(errors,[]);
 } finally {
   const data=await page.evaluate(()=>({frames:window.framesOfWalk,keys:window.keysOfWalk})).catch(()=>({}));
-  const failure={backend,scenario,records:record,external,errors,held,rendered,...data};
+  const failure={backend,scenario,sourceServed,changedSource,records:record,external,errors,held,rendered,...data};
   if (data.keys) assert.ok(data.keys.every(event=>event.trusted));
   await writeFile(join(out,backend+'-'+scenario+'.json'),JSON.stringify(failure,null,2)+'\n');
   release();

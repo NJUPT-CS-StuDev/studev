@@ -9,20 +9,70 @@ export type CollisionAuthoring = {
   nonwalkable_water: Record<string, { plan: Plan; water_m: number }>;
 };
 
-export const gatePhysicsSource = '40b97ec6d68538f3152b9eef818d354e82c1c848';
 export const authoredGateModel = 'south-gate.glb';
 
-function rings(plan: Plan): Pair[][] {
-  if (plan?.type !== 'Polygon' || !Array.isArray(plan.coordinates) || !plan.coordinates.length)
+function object(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw new Error('Invalid authored collision object');
+  return value as Record<string, unknown>;
+}
+
+function finite(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Invalid authored collision height');
+  return value;
+}
+
+function planFrom(value: unknown): Plan {
+  const input = object(value);
+  if (input.type !== 'Polygon' || !Array.isArray(input.coordinates) || !input.coordinates.length)
     throw new Error('Missing authored collision polygon');
-  return plan.coordinates.map(ring => {
-    if (!Array.isArray(ring) || ring.length < 4 || !ring.every(p =>
-      Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])))
-      throw new Error('Invalid collision ring');
-    const first = ring[0]!, last = ring[ring.length - 1]!;
-    if (first[0] !== last[0] || first[1] !== last[1]) throw new Error('Open collision ring');
-    return ring.slice(0, -1).map(([east, north]) => [east, -north]);
+  const coordinates: Pair[][] = input.coordinates.map((ring: unknown) => {
+    if (!Array.isArray(ring) || ring.length < 4) throw new Error('Invalid collision ring');
+    const points: Pair[] = ring.map((p: unknown) => {
+      if (!Array.isArray(p) || p.length !== 2 ||
+        p.some(v => typeof v !== 'number' || !Number.isFinite(v))) throw new Error('Invalid collision vertex');
+      return [p[0], p[1]];
+    });
+    const [x,y] = points[0]!;
+    const [endX,endY] = points[points.length-1]!;
+    if (x !== endX || y !== endY) throw new Error('Open collision ring');
+    let twiceArea = 0;
+    for (let i=1;i<points.length;i++) {
+      const [ax,ay]=points[i-1]!, [bx,by]=points[i]!;
+      if (ax===bx && ay===by) throw new Error('Repeated collision vertex');
+      twiceArea+=(ax-x)*(by-y)-(bx-x)*(ay-y);
+    }
+    if (!Number.isFinite(twiceArea) || Math.abs(twiceArea)<1e-9)
+      throw new Error('Degenerate collision ring');
+    return points;
   });
+  return {type:'Polygon',coordinates};
+}
+
+/** An absent table is the old format; a present but malformed one fails closed. */
+export function parseCollisionAuthoring(value: unknown): CollisionAuthoring | null {
+  if (value === undefined) return null;
+  const input=object(value);
+  if (!Array.isArray(input.volumes) || !input.volumes.length) throw new Error('Missing authored collision volumes');
+  const volumes=input.volumes.map((item: unknown): Volume => {
+    const v=object(item);
+    const {entity_id,role}=v;
+    if (typeof entity_id!=='string' || !entity_id.trim() || (role!=='solid' && role!=='overhead'))
+      throw new Error('Invalid authored collision volume');
+    const bottom_m=finite(v.bottom_m), top_m=finite(v.top_m);
+    if (top_m<=bottom_m) throw new Error('Invalid authored collision interval');
+    return {entity_id,role,bottom_m,top_m,plan:planFrom(v.plan)};
+  });
+  const nonwalkable_water=Object.fromEntries(Object.entries(object(input.nonwalkable_water)).map(([id,item])=>{
+    if (!id.trim()) throw new Error('Invalid authored water id');
+    const w=object(item);
+    return [id,{plan:planFrom(w.plan),water_m:finite(w.water_m)}] as const;
+  }));
+  return {volumes,nonwalkable_water};
+}
+
+function rings(plan: Plan): Pair[][] {
+  return plan.coordinates.map(ring => ring.slice(0,-1).map(([east,north])=>[east,-north]));
 }
 
 export function prism(volume: Volume) {
@@ -100,11 +150,10 @@ export function limitStep(barriers: readonly (readonly Pair[])[], from: { x:numb
 }
 
 export function installGateCollision(world: World, RAPIER: typeof Rapier, authoring: CollisionAuthoring) {
-  if (!Array.isArray(authoring?.volumes) || !authoring.volumes.length || !authoring.nonwalkable_water)
-    throw new Error('Incomplete preview collision data');
-  for (const v of authoring.volumes) {
-    const mesh = prism(v);
+  const volumes=authoring.volumes.map(prism);
+  const barriers=waterBarriers(authoring);
+  for (const mesh of volumes) {
     world.createCollider(RAPIER.ColliderDesc.trimesh(mesh.positions,mesh.indices));
   }
-  return waterBarriers(authoring);
+  return barriers;
 }
