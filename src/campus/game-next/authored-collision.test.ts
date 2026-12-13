@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { limitStep, parseCollisionAuthoring, waterBarriers, type CollisionAuthoring } from './authored-collision';
+import { collisionForModels, limitStep, parseCollisionAuthoring, waterBarriers, type CollisionAuthoring } from './authored-collision';
 
 describe('declared water edge', () => {
   const box = [[0,0],[2,0],[2,2],[0,2]] as const;
@@ -50,5 +50,39 @@ describe('authored collision declaration', () => {
     expect(() => check([[0,0],[1,0],[1,1],[2,2]])).toThrow('Open collision ring');
     expect(() => check([[0,0],[1,0],[2,0],[0,0]])).toThrow('Degenerate collision ring');
     expect(() => check([[0,0],[Infinity,0],[1,1],[0,0]])).toThrow('Invalid collision vertex');
+  });
+});
+
+describe('gate package integrity', () => {
+  const models = [{file:'south-gate.glb'}];
+  const plan = {type:'Polygon',coordinates:[[[0,0],[4,0],[4,4],[0,4],[0,0]]]};
+  const water = {plan,water_m:-1};
+  const declaration = {
+    volumes:[{entity_id:'test',role:'solid',bottom_m:0,top_m:1,plan}],
+    nonwalkable_water:{'仙林/waters/003':water},
+  };
+  it('does not fall back to visual collision if the gate declaration is absent', () => {
+    expect(collisionForModels(undefined,[{file:'bookshop.glb'}])).toBeNull();
+    expect(() => collisionForModels(undefined,models)).toThrow('Missing authored gate collision');
+    expect(() => collisionForModels(declaration,[])).toThrow('without a gate model');
+  });
+  it('rejects a missing basin even if the table lists unrelated water', () => {
+    expect(collisionForModels(declaration,models)).toEqual(declaration);
+    for (const table of [{},{other:water}]) {
+      expect(() => collisionForModels({...declaration,nonwalkable_water:table},models)).toThrow('Missing authored gate basin');
+    }
+  });
+  it('rejects crossing edges even when signed area is nonzero', () => {
+    const ring = [[0,0],[5,4],[0,4],[3,0],[0,0]];
+    expect(() => collisionForModels({...declaration,nonwalkable_water:{'仙林/waters/003':
+      {...water,plan:{type:'Polygon',coordinates:[ring]}},
+    }},models)).toThrow('Self-intersecting collision ring');
+  });
+  it('rejects a hole outside its outline or touching its boundary', () => {
+    for (const offset of [0,8]) {
+      const hole = [[offset,1],[offset+1,1],[offset+1,2],[offset,2],[offset,1]];
+      const volume = {...declaration.volumes[0],plan:{...plan,coordinates:[...plan.coordinates,hole]}};
+      expect(() => collisionForModels({...declaration,volumes:[volume]},models)).toThrow(/Intersecting collision rings|outside outline/);
+    }
   });
 });

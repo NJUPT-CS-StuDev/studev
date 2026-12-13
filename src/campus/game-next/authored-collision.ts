@@ -10,6 +10,23 @@ export type CollisionAuthoring = {
 };
 
 export const authoredGateModel = 'south-gate.glb';
+const gateBasinId = '仙林/waters/003';
+
+function cross([ax,ay]: Pair, [bx,by]: Pair, [cx,cy]: Pair) {
+  return (bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+}
+
+function between(a: Pair, b: Pair, p: Pair) {
+  return p[0]>=Math.min(a[0],b[0]) && p[0]<=Math.max(a[0],b[0]) &&
+    p[1]>=Math.min(a[1],b[1]) && p[1]<=Math.max(a[1],b[1]);
+}
+
+function intersects(a: Pair, b: Pair, c: Pair, d: Pair) {
+  const abC=cross(a,b,c), abD=cross(a,b,d), cdA=cross(c,d,a), cdB=cross(c,d,b);
+  return (abC===0 && between(a,b,c)) || (abD===0 && between(a,b,d)) ||
+    (cdA===0 && between(c,d,a)) || (cdB===0 && between(c,d,b)) ||
+    (abC*abD<0 && cdA*cdB<0);
+}
 
 function object(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -44,8 +61,33 @@ function planFrom(value: unknown): Plan {
     }
     if (!Number.isFinite(twiceArea) || Math.abs(twiceArea)<1e-9)
       throw new Error('Degenerate collision ring');
+    const n=points.length-1;
+    for (let i=0;i<n;i++) {
+      const a=points[i]!, b=points[i+1]!, c=points[(i+2)%n]!;
+      if (cross(a,b,c)===0 && (between(a,b,c) || between(b,c,a)))
+        throw new Error('Overlapping adjacent collision edges');
+      for (let j=i+2;j<n;j++) {
+        if (i===0 && j===n-1) continue;
+        if (intersects(a,b,points[j]!,points[j+1]!))
+          throw new Error('Self-intersecting collision ring');
+      }
+    }
     return points;
   });
+  const outer = coordinates[0]!;
+  for (let h=1;h<coordinates.length;h++) {
+    const hole=coordinates[h]!;
+    for (let r=0;r<h;r++) {
+      const other=coordinates[r]!;
+      for (let i=1;i<hole.length;i++) for (let j=1;j<other.length;j++) {
+        if (intersects(hole[i-1]!,hole[i]!,other[j-1]!,other[j]!))
+          throw new Error('Intersecting collision rings');
+      }
+      if (r>0 && (inside(other,...hole[0]!) || inside(hole,...other[0]!)))
+        throw new Error('Nested collision holes');
+    }
+    if (!inside(outer,...hole[0]!)) throw new Error('Collision hole outside outline');
+  }
   return {type:'Polygon',coordinates};
 }
 
@@ -69,6 +111,17 @@ export function parseCollisionAuthoring(value: unknown): CollisionAuthoring | nu
     return [id,{plan:planFrom(w.plan),water_m:finite(w.water_m)}] as const;
   }));
   return {volumes,nonwalkable_water};
+}
+
+/** The packaged South Gate model has a basin; neither may fall back to visual mesh collision. */
+export function collisionForModels(value: unknown, models: readonly {file: string}[]) {
+  const hasGate=models.some(ref=>ref.file===authoredGateModel);
+  const authoring=parseCollisionAuthoring(value);
+  if (hasGate && !authoring) throw new Error('Missing authored gate collision');
+  if (!hasGate && authoring) throw new Error('Authored gate collision without a gate model');
+  if (authoring && !Object.hasOwn(authoring.nonwalkable_water,gateBasinId))
+    throw new Error('Missing authored gate basin');
+  return authoring;
 }
 
 function rings(plan: Plan): Pair[][] {

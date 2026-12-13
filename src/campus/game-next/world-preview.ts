@@ -6,7 +6,7 @@ import { configureDaylight } from './lighting';
 import { overviewFrame, stepDirection, viewPose, type Point, type ViewMode } from './cameras';
 import { chunkStream, distanceToBounds, PreviewIntegrityError, type Block, type Bounds } from './chunk-stream';
 
-import { authoredGateModel, installGateCollision, limitStep, parseCollisionAuthoring } from './authored-collision';
+import { authoredGateModel, collisionForModels, installGateCollision, limitStep } from './authored-collision';
 
 type Asset = { file: string; sha256: string };
 type CameraPose = { position: Point; target: Point; vfov: number };
@@ -72,10 +72,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   // The current declaration covers the gate, not the other model files.
   // Provenance is checked by staging; it does not switch runtime physics.
-  const authoring = parseCollisionAuthoring(manifest.collision_authoring);
+  const authoring = collisionForModels(manifest.collision_authoring, manifest.models);
   const authoredGate = authoring !== null;
-  if (authoredGate && !manifest.models.some(ref => ref.file === authoredGateModel))
-    throw new Error('Authored gate collision without a gate model');
   const noWalk = authoring ? installGateCollision(world, RAPIER, authoring) : [];
   const ktx = new KTX2Loader().setTranscoderPath(new URL('basis/', base).href).setWorkerLimit(2).detectSupport(renderer);
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
