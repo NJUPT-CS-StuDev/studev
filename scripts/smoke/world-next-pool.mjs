@@ -9,7 +9,7 @@ assert.ok(backend==='webgl2'||backend==='webgpu');
 const out=process.env.WORLD_NEXT_EVIDENCE;
 assert.ok(out);
 const scenario=process.env.WORLD_NEXT_SCENARIO??'pool';
-assert.ok(['pool','gate','P4'].includes(scenario));
+assert.ok(['pool','gate','P4','P4-stairs'].includes(scenario));
 const dir=process.env.WORLD_NEXT_DIST??'dist';
 const manifest=JSON.parse(await readFile(join(dir,'world/next/assets/manifest.json'),'utf8'));
 assert.equal(manifest.ground_source,'40b97ec6d68538f3152b9eef818d354e82c1c848');
@@ -34,7 +34,7 @@ try {
     if(msg.type()==='error' && !external.includes(msg.location().url)) errors.push(msg.text());
   });
   const response=await page.goto(site.origin+'/world/next/?backend='+backend+
-    (scenario==='P4'?'&camera=P4':'&start=south-gate'));
+    (scenario.startsWith('P4')?'&camera=P4':'&start=south-gate'));
   assert.equal(response.status(),200);
   await page.locator('[data-backend="'+backend+'"]').waitFor({timeout:60000});
   const root=page.locator('[data-world-next]'), canvas=root.locator('canvas');
@@ -95,6 +95,15 @@ try {
     await press('a',0,48.5,'return west of pool');
     await press('s',2,828.3,'return to spawn');
     assert.ok(Math.hypot((await eye())[0]-initial[0],(await eye())[2]-initial[2])<.35);
+  } else if(scenario==='P4-stairs') {
+    await press('a',0,49,'set west approach');
+    await press('w',2,195.5,'reach western staircase',360000);
+    await press('d',0,49,'reach lower landing');
+    const below=await eye();
+    await press('d',0,64.95,'climb stairs',150000);
+    const above=await eye();
+    assert.ok(above[1]-below[1]>4.5,JSON.stringify({below,above}));
+    await canvas.screenshot({path:join(out,backend+'-P4-stairs.png')});
   } else {
     await hold('w',5500,'original library start');
     assert.ok(Math.hypot((await eye())[0]-initial[0],(await eye())[2]-initial[2])>.3);
