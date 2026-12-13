@@ -72,3 +72,53 @@ timeout separately, then switch the fixture healthy and use the native
 Retry. Leave the tab halfway through a second startup and re-enter;
 a late failure must not hide the new playable scene. Do not inject faults
 into production.
+
+### One local fixture for Windows and Android
+
+A shared hosted HTTPS preview is not required for a **local debug**
+rehearsal. Use the same frozen dist on Windows (or the machine running the
+Android emulator / connected ADB), with a verified HTML and manifest
+lock. In PowerShell:
+
+```powershell
+$dist = 'C:\studev-preview\dist'
+$mode = Join-Path $PWD 'world-recovery-mode.txt'
+Set-Content -LiteralPath $mode -Value ok -Encoding ascii
+$html = '<approved SHA-256 of world/next/index.html>'
+$manifest = '<approved SHA-256 of world/next/assets/manifest.json>'
+node .\scripts\world\native-cutover\recovery-origin.cjs $dist $mode $html $manifest 38960
+```
+
+The server binds to 127.0.0.1 only. It serves the exact built HTML, static
+resources and manifest, sends no-store, and has no web control endpoint.
+Run Windows with STUDEV_WORLD_PREVIEW_URL=http://127.0.0.1:38960/world/next/.
+For an authorized Android emulator or development device, connect it to
+the same machine and follow the [Android WebView localhost
+guide](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server):
+check existing mappings using adb -s SERIAL reverse --list, add only
+adb -s SERIAL reverse tcp:38960 tcp:38960, then install the debug build
+with -Pstudev.worldPreviewNext=true
+-Pstudev.worldPreviewOrigin=http://localhost:38960. Remove only that mapping
+afterward (adb -s SERIAL reverse --remove tcp:38960). Do not use an
+emulator's raw host-IP alias or expose the server on your LAN. Both shells
+still require a secure context; the local route and cleartext exception
+are debug-only. No signature, profile sharing or production origin
+change is needed.
+
+Keep the server open and change the mode file from a second terminal:
+
+- fail: the next manifest request returns 503; the same HTML still
+  returns 200. Confirm the shell gives Retry, not input.
+- hold: the next manifest request remains pending past the shell's
+  30-second deadline. Confirm loading first and Retry at the deadline.
+  A held request remains isolated from the next navigation.
+- ok: use the shell's Retry, then confirm actual movement. Also leave
+  and re-enter during a separate held load; after setting ok, a late
+  response from the old WebView must not hide the fresh scene.
+
+Run node --test scripts/world/native-cutover/recovery-origin.test.cjs for
+the origin's isolation and recovery behavior. To drive the actual web
+page through the fault sequence instead of Playwright request injection,
+run check-ready.cjs against this origin with WORLD_RECOVERY_MODE_FILE
+set to this fixture file. That verifies both shipped scripts in
+Chromium, not the native Back, fullscreen, Retry or orientation behavior.

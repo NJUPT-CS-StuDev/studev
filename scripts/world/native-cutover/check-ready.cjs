@@ -22,13 +22,17 @@ async function run() {
     await context.route('**/*',r=>new URL(r.request().url()).origin===base.origin?r.continue():r.abort());
     const page=await context.newPage();
     const probe=()=>page.evaluate(android);
+    const fixture=process.env.WORLD_RECOVERY_MODE_FILE;
+    const setMode=mode=>fs.writeFileSync(fixture,mode+'\n');
     let blockManifest=true, held;
-    await page.route('**/assets/manifest.json', async route => {
+    if (fixture) setMode('hold');
+    else await page.route('**/assets/manifest.json', async route => {
       if (!blockManifest) return route.continue();
       // Don't finish the resource until the probe has seen the loading document.
       await new Promise(resolve=>{held=resolve;});
       return route.fulfill({status:503,body:'unavailable'});
     });
+    const manifestRequest=fixture && page.waitForRequest('**/assets/manifest.json');
     const html=await page.goto(target.href,{waitUntil:'domcontentloaded'});
     assert.equal(html.status(),200);
     assert.equal(await probe(),'loading');
@@ -36,15 +40,24 @@ async function run() {
     assert.equal(await page.locator('[data-world-next]').getAttribute('data-eye'),null);
     const requested=await page.evaluate(()=>document.querySelector('canvas')!==null);
     assert.equal(requested,true);
-    // The asset can first be requested after DOMContentLoaded.
-    for(let i=0;i<100 && !held;i++) await new Promise(resolve=>setTimeout(resolve,50));
-    assert.ok(held,'no intercepted scene request');
-    held();
+    if (fixture) {
+      await manifestRequest;
+      setMode('fail');
+      const failed=page.waitForResponse('**/assets/manifest.json');
+      await page.reload({waitUntil:'domcontentloaded'});
+      assert.equal((await failed).status(),503);
+    } else {
+      // The asset can first be requested after DOMContentLoaded.
+      for(let i=0;i<100 && !held;i++) await new Promise(resolve=>setTimeout(resolve,50));
+      assert.ok(held,'no intercepted scene request');
+      held();
+    }
     await page.waitForFunction(()=>{const w=document.querySelector('[data-world-next]');
       return w.querySelector('[data-status]').textContent===w.dataset.failure;});
     assert.equal(await probe(),'failed');
 
     blockManifest=false;
+    if (fixture) setMode('ok');
     assert.equal((await page.reload({waitUntil:'domcontentloaded'})).status(),200);
     await page.waitForFunction(()=>!!document.querySelector('[data-world-next]')?.dataset.eye);
     assert.equal(await probe(),'ready');
