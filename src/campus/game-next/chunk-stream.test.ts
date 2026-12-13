@@ -124,3 +124,50 @@ it('admits visual tree tiles in survey or visible walking view', async()=>{
   stream.tick(0,0,52,2,false,()=>true); await flush();
   expect(calls).toEqual(['terrain','tree']);
 });
+
+it('preempts both delayed survey downloads for nearby walking and ignores their stale completions', async()=>{
+  const calls:{file:string;signal:AbortSignal;resolve:(value:string)=>void}[]=[];
+  const attached:string[]=[];
+  const stream=chunkStream([
+    {...box('survey-a',0),kind:'terrain'},
+    {...box('survey-b',2),kind:'terrain'},
+    {...box('walk-support',100),kind:'terrain'},
+    {...box('walk-near',102),kind:'skeleton'},
+  ],(ref,signal)=>new Promise(resolve=>calls.push({file:ref.file,signal,resolve})),value=>attached.push(value));
+  stream.tick(0,0,8,0,true);
+  expect(calls.map(c=>c.file)).toEqual(['survey-a','survey-b']);
+  const after=stream.tick(100,0,8,1,false);
+  expect(after).toMatchObject({pending:2,failed:0});
+  expect(calls.slice(0,2).map(c=>c.signal.aborted)).toEqual([true,true]);
+  expect(calls.map(c=>c.file)).toEqual(['survey-a','survey-b','walk-support','walk-near']);
+  calls[0]!.resolve('obsolete');
+  calls[2]!.resolve('walk-support');
+  await flush();
+  stream.tick(100,0,8,2,false);
+  expect(attached).toEqual(['walk-support']);
+  stream.tick(0,0,8,3,true);
+  expect(calls[4]?.file).toBe('survey-a');
+  calls[1]!.resolve('obsolete-too');
+  calls[4]!.resolve('fresh survey');
+  await flush();
+  stream.tick(0,0,8,4,true);
+  expect(attached).toEqual(['walk-support','fresh survey']);
+});
+
+it('keeps a nearby survey download and does not evict completed geometry on return',async()=>{
+  const requests:{file:string;signal:AbortSignal;resolve:(value:string)=>void}[]=[];
+  const attached:string[]=[];
+  const stream=chunkStream([
+    {...box('already-resident',90),kind:'terrain'},
+    {...box('same-near',100),kind:'terrain'},
+  ],(ref,signal)=>new Promise(resolve=>requests.push({file:ref.file,signal,resolve})),item=>attached.push(item));
+  stream.tick(90,0,52,0,true);
+  requests[0]!.resolve('resident');
+  await flush();stream.tick(90,0,52,1,true);
+  stream.tick(100,0,52,2,false);
+  expect(requests[1]?.signal.aborted).toBe(false);
+  requests[1]!.resolve('near');
+  await flush();stream.tick(100,0,52,3,false);
+  expect(attached).toEqual(['resident','near']);
+  expect(requests).toHaveLength(2);
+});

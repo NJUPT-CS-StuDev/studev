@@ -9,7 +9,7 @@ export function distanceToBounds(x: number, z: number, bounds: Bounds) {
 
 // Bound concurrent downloads and attach one prepared chunk per rendered frame.
 // A completed chunk is retained for this small pilot; camera swaps share the cache.
-export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => Promise<T>, attach: (item: T) => void) {
+export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block, signal: AbortSignal) => Promise<T>, attach: (item: T) => void) {
   const authored=blocks.filter(ref=>ref.kind==='authored');
   const tile=64;
   const cells=new Map<string,Block[]>();
@@ -38,7 +38,7 @@ export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => P
     }
     return refs;
   }
-  const pending = new Set<string>();
+  const pending = new Map<string, { abort: AbortController; survey: boolean }>();
   const resident = new Set<string>();
   const failures = new Map<string, { attempts: number; next: number; integrity: boolean }>();
   const ready = new Map<string, T>();
@@ -47,6 +47,7 @@ export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => P
   return {
     tick(x: number, z: number, radius: number, now: number, survey = false, inSight?: (bounds:Bounds)=>boolean) {
       if (!last || last[0]!==x || last[1]!==z || last[2]!==radius || last[3]!==survey || last[4]!==inSight) {
+        const leavingSurvey=last?.[3]===true && !survey;
         last=[x,z,radius,survey,inSight];
         candidates=[];
         for (const block of survey ? blocks :
@@ -62,6 +63,18 @@ export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => P
             candidates.push({block,distance,rank});
         }
         candidates.sort((a,b)=>a.rank-b.rank || a.distance-b.distance || a.block.file.localeCompare(b.block.file));
+        if (leavingSurvey) {
+          // A shared queue must not make walking wait on distant survey I/O.
+          // Keep near work and resident geometry, even if survey requested it.
+          const nearbyWalk=new Set(candidates.filter(c=>c.distance<=radius).map(c=>c.block.file));
+          for(const [file,request] of pending) {
+            if (request.survey && !nearbyWalk.has(file)) {
+              pending.delete(file);
+              request.abort.abort();
+            }
+          }
+          for(const file of ready.keys()) if(!nearbyWalk.has(file)) ready.delete(file);
+        }
       }
       const firstReady = candidates.find(({ block }) => ready.has(block.file));
       const key = firstReady?.block.file ?? ready.keys().next().value;
@@ -77,15 +90,20 @@ export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => P
         const failure = failures.get(key);
         if (resident.has(key) || pending.has(key) || ready.has(key) ||
           (failure && (failure.integrity || failure.attempts >= 3 || now < failure.next))) continue;
-        pending.add(key);
-        void load(block).then(result => {
+        const request={abort:new AbortController(),survey};
+        pending.set(key,request);
+        void load(block,request.abort.signal).then(result => {
+          if (pending.get(key)!==request) return;
           failures.delete(key);
           ready.set(key, result);
         }, (error: unknown) => {
+          if (pending.get(key)!==request) return;
           failures.set(key, {
             attempts:(failure?.attempts ?? 0)+1, next:now+1000, integrity:error instanceof PreviewIntegrityError,
           });
-        }).finally(() => pending.delete(key));
+        }).finally(() => {
+          if (pending.get(key)===request) pending.delete(key);
+        });
       }
       const terminal = [...failures.values()].some(failure => failure.integrity || failure.attempts >= 3);
       return { loaded: resident.size, pending: pending.size, failed: failures.size, terminal };
