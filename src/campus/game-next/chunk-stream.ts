@@ -1,7 +1,7 @@
 export type Bounds = readonly [west: number, north: number, east: number, south: number];
 export class PreviewIntegrityError extends Error {}
 
-export type Block = { file: string; sha256: string; bounds: Bounds };
+export type Block = { file: string; sha256: string; bounds: Bounds; kind?: 'terrain' | 'skeleton' | 'overview' | 'authored' };
 
 export function distanceToBounds(x: number, z: number, bounds: Bounds) {
   return Math.hypot(Math.max(bounds[0] - x, 0, x - bounds[2]), Math.max(bounds[1] - z, 0, z - bounds[3]));
@@ -10,15 +10,59 @@ export function distanceToBounds(x: number, z: number, bounds: Bounds) {
 // Bound concurrent downloads and attach one prepared chunk per rendered frame.
 // A completed chunk is retained for this small pilot; camera swaps share the cache.
 export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => Promise<T>, attach: (item: T) => void) {
+  const overview=blocks.find(ref=>ref.kind==='overview');
+  const authored=blocks.filter(ref=>ref.kind==='authored');
+  const tile=64;
+  const cells=new Map<string,Block[]>();
+  const broad: Block[]=[];
+  const cell=(m:number)=>Math.floor(m/tile);
+  for (const ref of blocks) {
+    if (ref.kind==='overview') continue;
+    const [w,n,e,s]=ref.bounds.map(cell) as [number,number,number,number];
+    // An unusually large model is cheap to test directly; don't fill the grid with it.
+    if (![w,n,e,s].every(Number.isSafeInteger) || (e-w+1)*(s-n+1)>64) {
+      broad.push(ref);
+      continue;
+    }
+    for(let ix=w;ix<=e;ix++) for(let iz=n;iz<=s;iz++) {
+      const key=ix+','+iz;
+      const bucket=cells.get(key);
+      if (bucket) bucket.push(ref); else cells.set(key,[ref]);
+    }
+  }
+  function nearby(x:number,z:number,radius:number) {
+    const w=cell(x-radius), n=cell(z-radius), e=cell(x+radius), s=cell(z+radius);
+    if (![w,n,e,s].every(Number.isSafeInteger) || (e-w+1)*(s-n+1)>64) return blocks;
+    const refs=new Set(broad);
+    for(let ix=w;ix<=e;ix++) for(let iz=n;iz<=s;iz++) {
+      for(const ref of cells.get(ix+','+iz)??[]) refs.add(ref);
+    }
+    return refs;
+  }
   const pending = new Set<string>();
   const resident = new Set<string>();
   const failures = new Map<string, { attempts: number; next: number; integrity: boolean }>();
   const ready = new Map<string, T>();
+  let last:[number,number,number,boolean,((bounds:Bounds)=>boolean)?]|undefined;
+  let candidates: {block:Block; distance:number; rank:number}[]=[];
   return {
-    tick(x: number, z: number, radius: number, now: number) {
-      const candidates = blocks.map(block => ({ block, distance: distanceToBounds(x, z, block.bounds) }))
-        .filter(({ distance }) => distance <= radius)
-        .sort((a, b) => a.distance - b.distance || a.block.file.localeCompare(b.block.file));
+    tick(x: number, z: number, radius: number, now: number, survey = false, inSight?: (bounds:Bounds)=>boolean) {
+      if (!last || last[0]!==x || last[1]!==z || last[2]!==radius || last[3]!==survey || last[4]!==inSight) {
+        last=[x,z,radius,survey,inSight];
+        candidates=[];
+        for (const block of survey ? overview ? [overview] : blocks :
+          inSight ? blocks : new Set([...nearby(x,z,radius),...authored])) {
+          if (block.kind==='overview' && !survey) continue;
+          const distance=distanceToBounds(x,z,block.bounds);
+          const rank=block.kind==='overview' || (block.kind==='terrain' && distance<=radius) ? 0 :
+            block.kind==='authored' ? 1 : distance<=radius ? 2 : 3;
+          if (block.kind==='overview' || block.kind==='authored' || distance<=radius ||
+              (survey && (block.kind==='terrain' || block.kind==='skeleton')) ||
+              (!survey && inSight?.(block.bounds)))
+            candidates.push({block,distance,rank});
+        }
+        candidates.sort((a,b)=>a.rank-b.rank || a.distance-b.distance || a.block.file.localeCompare(b.block.file));
+      }
       const firstReady = candidates.find(({ block }) => ready.has(block.file));
       const key = firstReady?.block.file ?? ready.keys().next().value;
       if (key !== undefined) {

@@ -31,6 +31,13 @@
     "saving": "正在保存…"
   },
   "worldNext": {
+    "starts": "出发地点",
+    "startChoices": {
+      "south-gate": "南门",
+      "library": "图书馆",
+      "teaching-area": "教学区",
+      "meiyuan": "梅苑"
+    },
     "title": "仙林世界 · 渲染试点",
     "loading": "正在加载试点场景…",
     "refreshAssets": "部分场景资源载入失败。刷新后可重新读取当前版本。",

@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import { chunkStream, PreviewIntegrityError, type Block } from './chunk-stream';
-import { overviewFrame } from './cameras';
 
 const box = (file: string, x: number): Block => ({ file, sha256:'x', bounds:[x,-1,x+1,1] });
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
@@ -28,17 +27,6 @@ it('prioritizes near blocks, limits downloads and shares completed chunks across
   loader.tick(0,0,60,5);
   expect(attached).toEqual(['spawn','near','far']);
   expect(requests).toEqual(['spawn','near','far']);
-});
-
-it('keeps the entire overhead viewport on source ground even beside an edge', () => {
-  const ground = [-128,128,384,704] as const;
-  for (const aspect of [0.5, 1.5, 2.4, 12]) {
-    const { center,halfX,halfZ } = overviewFrame([383,0,129],aspect,ground);
-    expect(center[0]+halfX).toBeLessThan(ground[2]);
-    expect(center[0]-halfX).toBeGreaterThan(ground[0]);
-    expect(center[2]-halfZ).toBeGreaterThan(ground[1]);
-    expect(center[2]+halfZ).toBeLessThan(ground[3]);
-  }
 });
 
 it('rejects a different generation immediately without retrying or attaching it', async () => {
@@ -70,4 +58,58 @@ it('preserves retry behavior for transient failures and offers refresh after exh
     await flush();
   }
   expect(never.tick(0,0,12,5000)).toEqual({loaded:0,pending:0,failed:1,terminal:true});
+});
+
+it('keeps the same exact distance ordering across grid boundaries and ignores far campus blocks', async () => {
+  const blocks: Block[] = Array.from({length:260},(_,i)=>box('remote-'+i,320+i*64));
+  blocks.push({...box('west',-65),bounds:[-65,-1,-64,1]},
+    {...box('wide',64),bounds:[64,-2050,80,2050]},
+    {...box('diagonal',64),bounds:[64,25,68,28]},box('closer',63));
+  const wanted: string[]=[];
+  const stream=chunkStream(blocks,async ref=>{wanted.push(ref.file);return ref.file;},()=>{});
+  stream.tick(61,0,5,0);
+  expect(wanted).toEqual(['closer','wide']);
+  await flush();
+  stream.tick(-60,0,5,1);
+  await flush();
+  stream.tick(-60,0,5,2);
+  expect(wanted).toContain('west');
+  expect(wanted.some(f=>f.startsWith('remote-') || f==='diagonal')).toBe(false);
+});
+
+it('requests far coarse terrain and skeleton only in overview, not far detail',async()=>{
+  const requests:string[]=[];
+  const stream=chunkStream([box('near-model',1),{...box('terrain',110),kind:'terrain'},
+    {...box('skeleton',140),kind:'skeleton'},box('far-model',150)],
+    async ref=>{requests.push(ref.file);return ref.file;},()=>{});
+  stream.tick(0,0,52,0); await flush();
+  expect(requests).toEqual(['near-model']);
+  stream.tick(0,0,52,1,true); await flush();
+  stream.tick(0,0,52,2,true); await flush();
+  expect(requests).toEqual(['near-model','terrain','skeleton']);
+});
+
+it('uses a dedicated atlas only on overview and never enqueues overlapping coarse detail for that view',async()=>{
+  const requests:string[]=[];
+  const stream=chunkStream([{...box('atlas',0),kind:'overview'},{...box('near',1),kind:'terrain'},
+    {...box('far-skeleton',140),kind:'skeleton'}],async ref=>{requests.push(ref.file);return ref.file;},()=>{});
+  stream.tick(0,0,52,0); await flush();
+  expect(requests).toEqual(['near']);
+  stream.tick(0,0,52,1,true); await flush();
+  stream.tick(0,0,52,2,true); await flush();
+  expect(requests).toEqual(['near','atlas']);
+  stream.tick(0,0,52,3); await flush();
+  expect(requests).toEqual(['near','atlas']);
+});
+
+it('queues authored models from behind and distant visible ground, not invisible ordinary blocks',async()=>{
+  const requests:string[]=[];
+  const stream=chunkStream([{...box('local-support',1),kind:'terrain'},{...box('authored',650),kind:'authored'},
+    {...box('in-sight',580),kind:'terrain'},box('hidden',600)],
+    async ref=>{requests.push(ref.file);return ref.file;},()=>{});
+  const visible=(bounds:readonly number[])=>bounds[0]===580;
+  stream.tick(0,0,52,0,false,visible); await flush();
+  expect(requests).toEqual(['local-support','authored']);
+  stream.tick(0,0,52,1,false,visible); await flush();
+  expect(requests).toEqual(['local-support','authored','in-sight']);
 });

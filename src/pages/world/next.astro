@@ -19,6 +19,13 @@ const credits = strings.worldCredits;
           <button type="button" data-mode="overview" aria-pressed="false" disabled>{copy.overview}</button>
         </div>
         <a class="control" href="/world/">{copy.back}</a>
+        <details name="world-next-info" data-world-starts hidden>
+          <summary class="control">{copy.starts}</summary>
+          <div class="popover starts">
+            {Object.entries(copy.startChoices).map(([id, label]) =>
+              <a class="control" data-start-id={id} hidden>{label}</a>)}
+          </div>
+        </details>
         <details name="world-next-info" data-world-next-help>
           <summary class="control">{copy.help}</summary>
           <div class="popover">
@@ -95,6 +102,8 @@ const credits = strings.worldCredits;
   }
   .popover h1 { margin:0; font-size:1rem; }
   .popover p { margin:.25rem 0 0; }
+  .starts { display:flex; flex-wrap:wrap; gap:.375rem; }
+  .starts a[hidden] { display:none; }
   .credits { padding-inline-start:1.75rem; }
   .credits a { text-decoration:underline; text-underline-offset:.15em; }
   .status {
