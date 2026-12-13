@@ -1,7 +1,7 @@
 export type Bounds = readonly [west: number, north: number, east: number, south: number];
 export class PreviewIntegrityError extends Error {}
 
-export type Block = { file: string; sha256: string; bounds: Bounds; kind?: 'terrain' | 'skeleton' | 'overview' | 'authored' };
+export type Block = { file: string; sha256: string; bounds: Bounds; kind?: 'terrain' | 'skeleton' | 'overview' | 'authored' | 'trees' };
 
 export function distanceToBounds(x: number, z: number, bounds: Bounds) {
   return Math.hypot(Math.max(bounds[0] - x, 0, x - bounds[2]), Math.max(bounds[1] - z, 0, z - bounds[3]));
@@ -54,7 +54,8 @@ export function chunkStream<T>(blocks: readonly Block[], load: (ref: Block) => P
           inSight ? blocks : new Set([...nearby(x,z,radius),...authored])) {
           if (block.kind==='overview' && !survey) continue;
           const distance=distanceToBounds(x,z,block.bounds);
-          const rank=block.kind==='overview' || (block.kind==='terrain' && distance<=radius) ? 0 :
+          if (block.kind==='trees' && (survey || !inSight?.(block.bounds))) continue;
+          const rank=block.kind==='trees' ? 4 : block.kind==='overview' || (block.kind==='terrain' && distance<=radius) ? 0 :
             block.kind==='authored' ? 1 : distance<=radius ? 2 : 3;
           if (block.kind==='overview' || block.kind==='authored' || distance<=radius ||
               (survey && (block.kind==='terrain' || block.kind==='skeleton')) ||

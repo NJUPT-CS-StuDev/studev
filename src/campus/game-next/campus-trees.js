@@ -194,9 +194,14 @@ function specimen(close, shape = "round") {
 }
 
 
-export function attachCampusTrees(group, treeRows, eye) {
-  const cohorts=new Map(), geometry=new Map();
-  const seen=new Set();
+export function createCampusTrees(palette={bark,foliage}) {
+  const geometry=new Map(), seen=new Set();
+  const wood=new THREE.MeshStandardMaterial({color:palette.bark.base_color,roughness:palette.bark.roughness,vertexColors:true});
+  const leaves=new THREE.MeshStandardNodeMaterial({color:palette.foliage.base_color,roughness:palette.foliage.roughness,
+    vertexColors:true,side:THREE.DoubleSide,map:sprays(),alphaTest:.39});
+  leaves.normalNode=normalViewGeometry;
+  return function attach(group,treeRows,eye) {
+  const cohorts=new Map(), initial=seen.size;
   for(const row of treeRows) {
     const {position_enu:p, height_m:h, crown_m:w, species, source_id:id}=row ?? {};
     if(!Array.isArray(p) || p.length!==3 || ![...p,h,w].every(Number.isFinite) ||
@@ -214,11 +219,6 @@ export function attachCampusTrees(group, treeRows, eye) {
     if(!cohorts.has(key)) cohorts.set(key,{geomKey,shape,near,rows:[]});
     cohorts.get(key).rows.push({x,y,z,h,w,id});
   }
-  if(!seen.size) return {trees:0,batches:0};
-  const wood=new THREE.MeshStandardMaterial({color:bark.base_color,roughness:bark.roughness,vertexColors:true});
-  const leaves=new THREE.MeshStandardNodeMaterial({color:foliage.base_color,roughness:foliage.roughness,
-    vertexColors:true,side:THREE.DoubleSide,map:sprays(),alphaTest:.39});
-  leaves.normalNode=normalViewGeometry;
   for(const {geomKey,shape,near,rows} of cohorts.values()){
     if(!geometry.has(geomKey)) geometry.set(geomKey,specimen(near,shape));
     for(const [part,geo] of geometry.get(geomKey).entries()){
@@ -234,5 +234,6 @@ export function attachCampusTrees(group, treeRows, eye) {
       group.add(mesh);
     }
   }
-  return {trees:seen.size,batches:cohorts.size*2};
+  return {trees:seen.size-initial,batches:cohorts.size*2};
+  };
 }
