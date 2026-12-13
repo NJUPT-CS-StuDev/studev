@@ -1,0 +1,75 @@
+{
+  "release": "v5-r20261210230631643",
+  "mapVersion": "map-v1.1.2",
+  "hashes": {
+    "release": "83043efc595f3a4c02ed18a2d710329053e2e9d2a7fdd5fa993efba9c0d1fa6c",
+    "mapHtml": "535dd32c3889c13b5b6f354419459d7bb67d1b87b358ba41ef4f331740cd65ee",
+    "worker": "8219825ef8dfedaec0df6cc0aedd2ee6d065fef3c08ec62e274c875ed4cd1a94"
+  },
+  "coreFiles": 10,
+  "online": {
+    "classTime": {
+      "heading": "教3-201",
+      "meta": "教3 2 层 · 234 座 · 多媒体",
+      "steps": 0,
+      "status": 200,
+      "query": "?place=%E4%BB%99%E6%9E%97%2F%E6%95%993-201&t=2026-12-11T09%3A42",
+      "worker": false,
+      "network": true
+    },
+    "exactRoom": {
+      "heading": "教3-201",
+      "meta": "教3 2 层 · 234 座 · 多媒体",
+      "steps": 0,
+      "status": 200,
+      "query": "?place=%E4%BB%99%E6%9E%97%2F%E6%95%993-201",
+      "worker": true,
+      "network": true
+    },
+    "floor": {
+      "heading": "教3 2 层",
+      "meta": null,
+      "steps": 0,
+      "status": 200,
+      "query": "?place=%E4%BB%99%E6%9E%97%2F%E6%95%993&f=2",
+      "worker": true,
+      "network": true
+    },
+    "room": {
+      "heading": "教3-201",
+      "meta": "教3 2 层 · 234 座 · 多媒体",
+      "steps": 0,
+      "status": 200,
+      "query": "?place=%E4%BB%99%E6%9E%97%2F%E6%95%993-201&f=1",
+      "worker": true,
+      "network": true
+    },
+    "place": {
+      "heading": "南门",
+      "meta": "校门",
+      "steps": 0,
+      "status": 200,
+      "query": "?place=%E4%BB%99%E6%9E%97%2F%E5%8D%97%E9%97%A8",
+      "worker": true,
+      "network": true
+    },
+    "route": {
+      "heading": "步行 5 分钟 · 350 米",
+      "meta": "到 教3-201",
+      "steps": 10,
+      "status": 200,
+      "query": "?from=%E4%BB%99%E6%9E%97%2F%E5%8D%97%E9%97%A8&nav=%E4%BB%99%E6%9E%97%2F%E6%95%993-201",
+      "worker": true,
+      "network": true
+    },
+    "missingOrigin": {
+      "heading": "教3-201",
+      "meta": "到 教3-201",
+      "steps": 0,
+      "status": 200,
+      "query": "?from=missing-fixture-id&nav=%E4%BB%99%E6%9E%97%2F%E6%95%993-201",
+      "worker": true,
+      "network": true
+    }
+  }
+}

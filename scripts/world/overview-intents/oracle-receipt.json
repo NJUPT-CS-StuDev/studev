@@ -1,0 +1,62 @@
+{
+  "release": "v5-r20261210230631643",
+  "map": "map-v1.1.2",
+  "status": "oracle-inputs-only",
+  "cases": [
+    {
+      "id": "place",
+      "baselineUrl": "/map/?place=%E4%BB%99%E6%9E%97%2F%E5%8D%97%E9%97%A8",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "room",
+      "baselineUrl": "/map/?place=%E4%BB%99%E6%9E%97%2F%E6%95%993-201",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "floor",
+      "baselineUrl": "/map/?place=%E4%BB%99%E6%9E%97%2F%E6%95%993&f=2",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "room-beats-floor",
+      "baselineUrl": "/map/?place=%E4%BB%99%E6%9E%97%2F%E6%95%993-201&f=1",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "destination-only",
+      "baselineUrl": "/map/?nav=%E4%BB%99%E6%9E%97%2F%E6%95%993-201",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "route",
+      "baselineUrl": "/map/?from=%E4%BB%99%E6%9E%97%2F%E5%8D%97%E9%97%A8&nav=%E4%BB%99%E6%9E%97%2F%E6%95%993-201",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "missing-origin",
+      "baselineUrl": "/map/?from=missing-fixture-id&nav=%E4%BB%99%E6%9E%97%2F%E6%95%993-201",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "unknown-place",
+      "baselineUrl": "/map/?place=missing-fixture-id",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "unknown-floor",
+      "baselineUrl": "/map/?place=%E4%BB%99%E6%9E%97%2F%E6%95%993&f=99",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "class-time",
+      "baselineUrl": "/map/?place=%E4%BB%99%E6%9E%97%2F%E6%95%993-201&t=2026-12-11T09%3A42",
+      "publishedInputsVerified": true
+    },
+    {
+      "id": "bike-intent",
+      "baselineUrl": "/map/?from=%E4%BB%99%E6%9E%97%2F%E5%8D%97%E9%97%A8&nav=%E4%BB%99%E6%9E%97%2F%E6%95%993-201&mode=bike",
+      "publishedInputsVerified": true
+    }
+  ]
+}

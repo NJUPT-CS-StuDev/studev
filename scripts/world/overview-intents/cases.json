@@ -1,0 +1,23 @@
+{
+  "baseline": {
+    "release": "v5-r20261210230631643",
+    "map": "map-v1.1.2",
+    "releaseSha256": "83043efc595f3a4c02ed18a2d710329053e2e9d2a7fdd5fa993efba9c0d1fa6c",
+    "entitiesSha256": "8035aebf808c16b9517b835dd6edfdcc15e5e3c6c3ebd81f2f5277e070de1e4d",
+    "modelSha256": "25f1e55deffd3942b7248ed7e3c1623d0bcc6ff7cdb298774a266eee39da097f",
+    "networkSha256": "18bfb6d808cf5fcfe5084e44a5a6d01c4c98a0186a3d79dd0af8b5e1c6646b4f"
+  },
+  "cases": [
+    {"id":"place","input":[["place","仙林/南门"]],"selected":"仙林/南门","floor":null,"baseline":"place"},
+    {"id":"room","input":[["place","仙林/教3-201"]],"selected":"仙林/教3-201","floor":"仙林/教3/2"},
+    {"id":"floor","input":[["place","仙林/教3"],["f","2"]],"selected":"仙林/教3","floor":"仙林/教3/2","baseline":"floor"},
+    {"id":"room-beats-floor","input":[["place","仙林/教3-201"],["f","1"]],"selected":"仙林/教3-201","floor":"仙林/教3/2","baseline":"room"},
+    {"id":"destination-only","input":[["nav","仙林/教3-201"]],"destination":"仙林/教3-201","origin":null,"route":"await-origin"},
+    {"id":"route","input":[["from","仙林/南门"],["nav","仙林/教3-201"]],"destination":"仙林/教3-201","origin":"仙林/南门","route":"planner","baseline":"route"},
+    {"id":"missing-origin","input":[["from","missing-fixture-id"],["nav","仙林/教3-201"]],"destination":"仙林/教3-201","origin":null,"route":"no-route","baseline":"missingOrigin"},
+    {"id":"unknown-place","input":[["place","missing-fixture-id"]],"selected":null,"floor":null},
+    {"id":"unknown-floor","input":[["place","仙林/教3"],["f","99"]],"selected":"仙林/教3","forbiddenFloor":"仙林/教3/99"},
+    {"id":"class-time","input":[["place","仙林/教3-201"],["t","2026-12-11T09:42"]],"selected":"仙林/教3-201","floor":"仙林/教3/2","queryTime":"2026-12-11T09:42","zone":"Asia/Shanghai","solarClock":"live"},
+    {"id":"bike-intent","input":[["from","仙林/南门"],["nav","仙林/教3-201"],["mode","bike"]],"destination":"仙林/教3-201","origin":"仙林/南门","mode":"bike","route":"planner"}
+  ]
+}

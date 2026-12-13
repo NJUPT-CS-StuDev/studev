@@ -1,0 +1,20 @@
+--- check-offline-map.cjs
++++ check-offline-map.cjs
+@@ -12,6 +12,8 @@
+   '.webp':'image/webp','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'};
+ const id = {building:'仙林/教3',room:'仙林/教3-201',place:'仙林/南门'};
+ const cases = {
++  classTime:{query:{place:id.room,t:'2026-12-11T09:42'},heading:/教3.*201/,floor:/教3 2 层/},
++  exactRoom:{query:{place:id.room},heading:/教3.*201/,floor:/教3 2 层/},
+   floor:{query:{place:id.building,f:'2'},heading:/^教3 2 层$/},
+   room:{query:{place:id.room,f:'1'},heading:/教3.*201/,floor:/教3 2 层/},
+   place:{query:{place:id.place},heading:/南门/},
+@@ -78,7 +80,7 @@
+         }
+         return {heading:await item.locator('.card-h.top h2').first().textContent(),
+           meta:await item.locator('.meta').first().textContent({timeout:1500}).catch(()=>null),
+-          steps:await item.locator('.steps li').count(),status:resp.status(),
++          steps:await item.locator('.steps li').count(),status:resp.status(), query: await item.evaluate(()=>location.search),
+           worker:resp.fromServiceWorker(),network:await item.evaluate(()=>navigator.onLine)};
+       } finally {if(!existing) await item.close();}
+     }
