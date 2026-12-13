@@ -5,6 +5,12 @@ using StuDev.Me;
 using StuDev.World;
 using StuDev.Map;
 
+if (args is ["--world-document"])
+{
+    Console.WriteLine($"World document: {WorldDocumentTest.Run()} checks passed.");
+    return 0;
+}
+
 if (args is ["--wayfind-parity", var graph, var fixture])
 {
     WayfindNativeParity.Run(graph, fixture);

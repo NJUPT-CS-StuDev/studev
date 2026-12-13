@@ -1,3 +1,4 @@
+import { stickVector } from './stick';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -160,16 +161,35 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   let pitch = 0;
   let mode: ViewMode = 'walk';
   const keys = new Set<string>();
-  const fingers = new Map<number, string>();
-  const clear = () => { keys.clear(); fingers.clear(); };
+  const stick = root.querySelector<HTMLElement>('[data-world-stick]');
+  let grip: number | undefined;
+  let stickX = 0, stickY = 0;
+  let drag: { id: number; x: number; y: number } | undefined;
+  const release = (node: HTMLElement | null, pointer?: number) => {
+    if (node && pointer !== undefined && node.hasPointerCapture(pointer)) node.releasePointerCapture(pointer);
+  };
+  const resetStick = () => {
+    const pointer = grip;
+    grip = undefined;
+    stickX = stickY = 0;
+    release(stick, pointer);
+    stick?.style.removeProperty('--stick-x');
+    stick?.style.removeProperty('--stick-y');
+  };
+  const clear = () => {
+    keys.clear();
+    resetStick();
+    const pointer = drag?.id;
+    drag = undefined;
+    release(canvas, pointer);
+  };
   const modes = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-mode]'));
-  const directions = root.querySelector<HTMLElement>('[data-directions]');
   const setMode = (next: ViewMode) => {
     mode = next;
     clear();
     root.dataset.viewMode = next;
     for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.mode === next));
-    if (directions) directions.hidden = next !== 'walk';
+    if (stick) stick.hidden = next !== 'walk';
   };
   for (const button of modes) {
     button.disabled = false;
@@ -178,6 +198,9 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   setMode('walk');
   addEventListener('blur', clear);
   document.addEventListener('visibilitychange', clear);
+  addEventListener('studev:world-visibility', event => {
+    if ((event as CustomEvent<{active:boolean}>).detail?.active === false) clear();
+  });
   root.addEventListener('keydown', event => {
     const k = event.key.toLowerCase();
     if (event.target !== canvas || mode !== 'walk' || !pressed.has(k)) return;
@@ -186,16 +209,27 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
   });
   addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
   canvas.addEventListener('blur', () => keys.clear());
-  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-key]')) {
-    button.addEventListener('pointerdown', event => {
-      if (mode !== 'walk' || !button.dataset.key) return;
+  if (stick) {
+    const steer = (event: PointerEvent) => {
+      if (grip !== event.pointerId) return;
+      const box = stick.getBoundingClientRect();
+      const travel = box.width * .32;
+      [stickX, stickY] = stickVector(event.clientX - box.left - box.width / 2,
+        event.clientY - box.top - box.height / 2, travel);
+      stick.style.setProperty('--stick-x', `${stickX * travel}px`);
+      stick.style.setProperty('--stick-y', `${stickY * travel}px`);
+    };
+    stick.addEventListener('pointerdown', event => {
+      if (mode !== 'walk' || grip !== undefined || event.button !== 0) return;
       event.preventDefault();
-      button.setPointerCapture(event.pointerId);
-      fingers.set(event.pointerId, button.dataset.key);
+      grip = event.pointerId;
+      stick.setPointerCapture(grip);
+      steer(event);
     });
-    button.addEventListener('lostpointercapture', event => fingers.delete(event.pointerId));
+    stick.addEventListener('pointermove', steer);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+      stick.addEventListener(type, event => { if (grip === event.pointerId) resetStick(); });
   }
-  let drag: { id: number; x: number; y: number } | undefined;
   canvas.addEventListener('pointerdown', event => {
     if (mode !== 'walk' || drag || event.button > 0) return;
     canvas.focus();
@@ -210,7 +244,7 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     drag.x = event.clientX;
     drag.y = event.clientY;
   });
-  const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b) || [...fingers.values()].includes(a));
+  const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
   const size = new ResizeObserver(() => {
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
@@ -231,8 +265,8 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
     const dt = Math.min(.05, Math.max(0, (now - previous) / 1000));
     previous = now;
     if (mode === 'walk' && dt > 0) {
-      const [dx,dz] = stepDirection(yaw, held('d','arrowright') - held('a','arrowleft'),
-        held('w','arrowup') - held('s','arrowdown'));
+      const [dx,dz] = stepDirection(yaw, held('d','arrowright') - held('a','arrowleft') + stickX,
+        held('w','arrowup') - held('s','arrowdown') - stickY);
       velocity = Math.max(-15, velocity - 9.81 * dt);
       walker.computeColliderMovement(capsule, { x:dx*2.6*dt, y:velocity*dt, z:dz*2.6*dt });
       const movement = walker.computedMovement();
