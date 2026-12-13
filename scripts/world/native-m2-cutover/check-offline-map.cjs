@@ -86,8 +86,44 @@ async function run() {
       fs.writeFileSync(out,JSON.stringify(result,null,2)+'\n');
       console.log(JSON.stringify(result));
     }
+    async function diagnose(flag,offlineFlag=false) {
+      const item=await context.newPage();
+      const trace=[], errors=[];
+      const relative=url=>{
+        const ref=new URL(url);
+        return ref.origin===origin?ref.pathname:null;
+      };
+      item.on('response',r=>{
+        const local=relative(r.url());
+        if(local) trace.push({path:local,status:r.status(),worker:r.fromServiceWorker(),
+          type:r.request().resourceType()});
+      });
+      item.on('requestfailed',r=>{
+        const local=relative(r.url());
+        if(local) trace.push({path:local,failed:r.failure()?.errorText||'unknown',type:r.resourceType()});
+      });
+      item.on('pageerror',e=>errors.push(e.message.replaceAll(origin,'<loopback>')));
+      if(offlineFlag) await item.addInitScript(()=>{
+        Object.defineProperty(Navigator.prototype,'onLine',{get:()=>false, configurable:true});
+      });
+      let failure;
+      try {await check(cases.floor,item);}
+      catch(e) {failure=String(e).split('\n')[0].replaceAll(origin,'<loopback>');}
+      const dom=await item.evaluate(async()=>{
+        const data=await caches.match('/__studev_offline_ready__');
+        return {online:navigator.onLine,controlled:Boolean(navigator.serviceWorker.controller),
+          ready:Boolean(data),heading:document.querySelector('.card-h.top h2')?.textContent??null,
+          mapCanvas:!!document.querySelector('.canvas canvas'),mapRoot:!!document.querySelector('.canvas'),
+          failed:document.querySelector('.notice')?.textContent??null};
+      }).catch(()=>null);
+      await item.close();
+      console.error(flag+': '+(failure?'not verified':'mapped floor'));
+      const priority=r=>r.failed || r.status>=400 || /\/space\/|\/data\/|^\/map\//.test(r.path);
+      return {flag,passed:!failure,failure,dom,errors,trace:trace.filter(priority)};
+    }
     result.online={};
-    for(const [name,c] of Object.entries(cases)) {
+    const diagnostic=process.env.MAP_OFFLINE_DIAGNOSTIC==='1';
+    for(const [name,c] of Object.entries(diagnostic?{}:cases)) {
       try {result.online[name]=await check(c);}
       catch(e) {result.online[name]={verified:false,reason:String(e).split('\n')[0]};}
     }
@@ -114,6 +150,20 @@ async function run() {
 
     online=false;
     server.closeAllConnections();
+    if(diagnostic) {
+      // The very first visit to the floor is after prewarm and after both disconnects.
+      await context.setOffline(true);
+      result.diagnostic=[await diagnose('chromium-offline-first-map',true)];
+      await context.setOffline(false);
+      result.diagnostic.push(await diagnose('origin-disconnected'),await diagnose('app-offline-flag',true));
+      await context.setOffline(true);
+      result.diagnostic.push(await diagnose('chromium-offline'));
+      await context.setOffline(false);
+      result.diagnostic.push(await diagnose('origin-disconnected-after-reset'));
+      result.disconnectedOriginRequests=disconnectedRequests;
+      result.servedOnlineWhileOffline=0;
+      return writeResult();
+    }
     result.originDisconnected={};
     for (const [name,c] of Object.entries(cases)) {
       try {

@@ -1,0 +1,141 @@
+{
+  "release": "v5-r20261210230631643",
+  "mapVersion": "map-v1.1.2",
+  "hashes": {
+    "release": "83043efc595f3a4c02ed18a2d710329053e2e9d2a7fdd5fa993efba9c0d1fa6c",
+    "mapHtml": "d0ad40baae3843c8b1fb63d362dedad8f5cfad2696a2a9f5b85e3d40f73a5b7b",
+    "worker": "2eb5f59b7c539afd8cd7f525cb7f8bdfa15d2b6064a933a85ec34392e53804e0"
+  },
+  "coreFiles": 10,
+  "chromium": "149.0.7827.0",
+  "earlierTimeoutReproduced": false,
+  "repeatOpenedFloorFirst": {
+    "servedOnlineWhileOffline": 0,
+    "cases": [
+      {
+        "case": "origin-disconnected",
+        "nativeBrowserOnlineFlag": true,
+        "heading": "教3 2 层",
+        "canvas": true,
+        "mapHtmlCache200": true,
+        "modelCache200": true,
+        "packCache206": true,
+        "nonblockingFailures": {
+          "/data/v5-r20261210230631643/rooms/2026-2027-1/2026-12-13.json": "net::ERR_FAILED",
+          "/campus-pointer-v5.json": "net::ERR_EMPTY_RESPONSE"
+        }
+      },
+      {
+        "case": "app-offline-flag",
+        "nativeBrowserOnlineFlag": false,
+        "heading": "教3 2 层",
+        "canvas": true,
+        "mapHtmlCache200": true,
+        "modelCache200": true,
+        "packCache206": true,
+        "nonblockingFailures": {
+          "/data/v5-r20261210230631643/rooms/2026-2027-1/2026-12-13.json": "net::ERR_FAILED"
+        }
+      },
+      {
+        "case": "chromium-offline",
+        "nativeBrowserOnlineFlag": true,
+        "heading": "教3 2 层",
+        "canvas": true,
+        "mapHtmlCache200": true,
+        "modelCache200": true,
+        "packCache206": true,
+        "nonblockingFailures": {
+          "/data/v5-r20261210230631643/rooms/2026-2027-1/2026-12-13.json": "net::ERR_FAILED",
+          "/campus-pointer-v5.json": "net::ERR_INTERNET_DISCONNECTED"
+        }
+      },
+      {
+        "case": "origin-disconnected-after-reset",
+        "nativeBrowserOnlineFlag": true,
+        "heading": "教3 2 层",
+        "canvas": true,
+        "mapHtmlCache200": true,
+        "modelCache200": true,
+        "packCache206": true,
+        "nonblockingFailures": {
+          "/data/v5-r20261210230631643/rooms/2026-2027-1/2026-12-13.json": "net::ERR_FAILED",
+          "/campus-pointer-v5.json": "net::ERR_EMPTY_RESPONSE"
+        }
+      }
+    ]
+  },
+  "firstMapNavigationWhileOffline": {
+    "servedOnlineWhileOffline": 0,
+    "cases": [
+      {
+        "case": "chromium-offline-first-map",
+        "nativeBrowserOnlineFlag": false,
+        "heading": "教3 2 层",
+        "canvas": true,
+        "mapHtmlCache200": true,
+        "modelCache200": true,
+        "packCache206": true,
+        "nonblockingFailures": {
+          "/data/v5-r20261210230631643/rooms/2026-2027-1/2026-12-13.json": "net::ERR_FAILED",
+          "/search/v5-r20261210230631643__v5-r20261210230631643/manifest.json": "net::ERR_FAILED"
+        }
+      },
+      {
+        "case": "origin-disconnected",
+        "nativeBrowserOnlineFlag": true,
+        "heading": "教3 2 层",
+        "canvas": true,
+        "mapHtmlCache200": true,
+        "modelCache200": true,
+        "packCache206": true,
+        "nonblockingFailures": {
+          "/data/v5-r20261210230631643/rooms/2026-2027-1/2026-12-13.json": "net::ERR_FAILED",
+          "/campus-pointer-v5.json": "net::ERR_EMPTY_RESPONSE",
+          "/search/v5-r20261210230631643__v5-r20261210230631643/manifest.json": "net::ERR_FAILED"
+        }
+      },
+      {
+        "case": "app-offline-flag",
+        "nativeBrowserOnlineFlag": false,
+        "heading": "教3 2 层",
+        "canvas": true,
+        "mapHtmlCache200": true,
+        "modelCache200": true,
+        "packCache206": true,
+        "nonblockingFailures": {
+          "/data/v5-r20261210230631643/rooms/2026-2027-1/2026-12-13.json": "net::ERR_FAILED",
+          "/search/v5-r20261210230631643__v5-r20261210230631643/manifest.json": "net::ERR_FAILED"
+        }
+      },
+      {
+        "case": "chromium-offline",
+        "nativeBrowserOnlineFlag": true,
+        "heading": "教3 2 层",
+        "canvas": true,
+        "mapHtmlCache200": true,
+        "modelCache200": true,
+        "packCache206": true,
+        "nonblockingFailures": {
+          "/data/v5-r20261210230631643/rooms/2026-2027-1/2026-12-13.json": "net::ERR_FAILED",
+          "/campus-pointer-v5.json": "net::ERR_INTERNET_DISCONNECTED",
+          "/search/v5-r20261210230631643__v5-r20261210230631643/manifest.json": "net::ERR_FAILED"
+        }
+      },
+      {
+        "case": "origin-disconnected-after-reset",
+        "nativeBrowserOnlineFlag": true,
+        "heading": "教3 2 层",
+        "canvas": true,
+        "mapHtmlCache200": true,
+        "modelCache200": true,
+        "packCache206": true,
+        "nonblockingFailures": {
+          "/data/v5-r20261210230631643/rooms/2026-2027-1/2026-12-13.json": "net::ERR_FAILED",
+          "/campus-pointer-v5.json": "net::ERR_EMPTY_RESPONSE",
+          "/search/v5-r20261210230631643__v5-r20261210230631643/manifest.json": "net::ERR_FAILED"
+        }
+      }
+    ]
+  }
+}
