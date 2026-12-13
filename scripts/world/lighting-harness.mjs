@@ -17,10 +17,18 @@ let code = "import { configureDaylight } from './lighting.ts';\nimport { createC
 code = patchOnce(code, '  configureLight(scene, camera, { ...manifest.light, ...pose.light });', `  const look = params.get('look') || 'daylight';
   if (!['baseline', 'daylight', 'contrast', 'balanced'].includes(look)) throw new Error('Unknown diagnostic look');
   report.look = look;
+  const reference = pose.light?.referenceSun;
+  const diagnosticClock = new Date('2026-09-15T15:15:00+08:00');
+  // A reproducible diagnostic instant is not evidence of the photo's exposure.
+  report.captureLight = look === 'baseline' ? {mode:'baseline-authored', alignment:'unverified'} :
+    reference?.kind === 'capture-time' ? {mode:'capture-time', capturedAt:reference.capturedAt} :
+    reference?.kind === 'shadow-estimate' ? {mode:'shadow-estimate', evidence:reference.evidence,
+      azimuthDeg:reference.azimuthDeg, altitudeDeg:reference.altitudeDeg} :
+    {mode:'diagnostic-fixed', alignment:'unverified', simulatedAt:diagnosticClock.toISOString()};
   if (look === 'baseline') configureLight(scene, camera, { ...manifest.light, ...pose.light });
   else report.daylight = configureDaylight(scene, renderer, {
-    moment: new Date('2026-09-15T15:15:00+08:00'),
-    reference: pose.light?.referenceSun,
+    moment: diagnosticClock,
+    reference,
     latitude: 32.1136, longitude: 118.9283,
     profile: look,
     levels: Object.fromEntries(['fill', 'sun', 'exposure'].flatMap(key =>

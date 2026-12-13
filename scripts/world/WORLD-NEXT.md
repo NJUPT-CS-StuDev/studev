@@ -362,6 +362,13 @@ invented timestamp. Save source hashes, geometry/picks and uncertainty with
 the review pose. Reference sun is immutable during a capture and does not
 change the live page. Archive uncertain images as such.
 
+Use the diagnostic receipt's `captureLight.mode` to identify provenance:
+`diagnostic-fixed` means an unaligned, simulated clock for reproducible A/B;
+it never establishes the photo's exposure, even if the renderer serializes
+its effective instant. `baseline-authored` is also unverified. Only
+`capture-time` and `shadow-estimate` record photo-specific input; an estimated
+direction is not an exposure time.
+
 After building both product trees, run `scripts/smoke/world-next-solar.mjs`
 with `WORLD_NEXT_BASE_DIST` and `CHROME_BIN`. It holds the old afternoon
 instant for the white-balance A/B in both software backends, then modifies the
