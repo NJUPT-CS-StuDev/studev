@@ -1,0 +1,18 @@
+{
+  "hash": "cc5a9c09f4135ca2760b22f21086558a44016c75fcc9e1f8f369b24dc75166be",
+  "preempt": true,
+  "held": [
+    "terrain/-1_0.json",
+    "terrain/-2_0.json"
+  ],
+  "nearBeforeRelease": [
+    "blocks/4_8.json",
+    "blocks/3_7.json"
+  ],
+  "abortedBeforeRelease": [
+    "terrain/-1_0.json",
+    "terrain/-2_0.json"
+  ],
+  "walkedM": 0.1303253173828125,
+  "errors": []
+}
