@@ -21,6 +21,7 @@ WORLD_NEXT_BACKEND=webgpu WORLD_NEXT_EVIDENCE=/path/to/output \
   node scripts/smoke/world-next-pool.mjs
 # Repeat with webgl2. WORLD_NEXT_SCENARIO=gate or P4 exercises the
 # full dry opening round trip or the unchanged original library start.
+# WORLD_NEXT_SCENARIO=P4-stairs also attempts the approach and ascent.
 ```
 
 Offline, the new boundary stopped the old entry challenge at E 50.024,
