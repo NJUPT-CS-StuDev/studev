@@ -1,3 +1,5 @@
+import { readRiserPaint } from './riser-layout';
+import { paintRisers } from './riser-paint';
 import {decodeTreeInstances,readTreePalette,type TreeRow} from './tree-instances';
 import southGatePhoto from './poses/south-gate-photo.json';
 import { campusFrame, validTerrainBounds } from './campus-frame';
@@ -26,7 +28,7 @@ type Manifest = {
   chunks: Block[];
   models: (Asset & { cameras?: string[]; position?: Point; bounds: Bounds })[];
 };
-type Context = { schema: string; trees?: unknown[]; tree_instances?: unknown; positions_enu: number[]; groups: { id: string; color: string; roughness?: number; support: boolean; indices: number[] }[] };
+type Context = { schema: string; riser_paint?: unknown; trees?: unknown[]; tree_instances?: unknown; positions_enu: number[]; groups: { id: string; color: string; roughness?: number; ground_triangles?: number; support: boolean; indices: number[] }[] };
 const base = new URL('/world/next/assets/', location.origin);
 const backend = new URLSearchParams(location.search).get('backend');
 const pressed = new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright']);
@@ -131,6 +133,9 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       points[i + 1] = up;
       points[i + 2] = -north;
     }
+    const paint=readRiserPaint(context.riser_paint);
+    if(paint && (!isGround || context.groups.filter(g=>g.id===paint.material_id).length!==1))
+      throw new Error('Missing or ambiguous riser material');
     const walkGround: number[] = [];
     const positions = new THREE.BufferAttribute(points, 3);
     const groupRoot = new THREE.Group();
@@ -144,9 +149,12 @@ async function start(root: HTMLElement, canvas: HTMLCanvasElement, status: HTMLE
       geometry.setAttribute('position', positions);
       geometry.setIndex(group.indices);
       geometry.computeVertexNormals();
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+      const stone = new THREE.MeshStandardMaterial({
         color:group.color, roughness:group.roughness ?? .87, flatShading:true,
-      }));
+      });
+      const painted=paint && paint.material_id===group.id;
+      const mesh = new THREE.Mesh(geometry,painted ? paintRisers(geometry,group,stone,paint) : stone);
+      if(painted) root.dataset.riserPaint=String(paint.rows.length);
       mesh.receiveShadow = true;
       mesh.castShadow = !isGround && !block;
       if(block && !isGround) shadowMeshes.push(mesh);
