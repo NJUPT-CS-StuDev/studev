@@ -25,7 +25,7 @@ const report=()=>writeFile(join(out,'receipt.json'),JSON.stringify({device,gpu,s
 await mkdir(out,{recursive:true});
 try {
   for(let pair=0;pair<samples;pair++) for(const label of pair%2 ? [...selected].reverse() : selected) {
-    const context=await browser.newContext();
+    const context=await browser.newContext({viewport:null});
     const row={pair:pair+1,label,origin:hosts[label].origin};
     records.push(row);
     try {
@@ -114,6 +114,12 @@ try {
         overviewRAFIntervalP95Ms:p95(intervals.filter(([t])=>t>overview).map(x=>x[1])),
         returnXZ,viewport:snap.viewport,dpr:snap.dpr,isolated:snap.isolated,userAgent:snap.browser,blocks:JSON.parse(snap.blocks),errors});
       assert.deepEqual(errors,[]);
+      const peer=records.find(r=>r.pair===row.pair && r!==row);
+      if(peer && !peer.failure) {
+        assert.deepEqual(row.viewport,peer.viewport,'same pair must use the same viewport');
+        assert.equal(row.dpr,peer.dpr,'same pair must use the same device pixel ratio');
+        assert.equal(row.isolated,peer.isolated,'same pair must have the same isolation policy');
+      }
     } catch(error) {
       row.failure=String(error);
       process.exitCode=1;
