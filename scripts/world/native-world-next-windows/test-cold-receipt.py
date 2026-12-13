@@ -1,3 +1,8 @@
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
 import runpy
 import unittest
 from pathlib import Path
@@ -118,6 +123,48 @@ class ColdReceipt(unittest.TestCase):
     def test_inflight_path_not_counted(self):
         self.rows.append(dict(path=ASSETS+'other', code=200, encoded=1001, decoded=1200))
         self.assertEqual(self.derive()['httpRowsWithoutCompletedTiming'], [ASSETS+'other'])
+
+    def test_cli_replays_raw_and_refuses_edited_summary(self):
+        here = Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            prefix = root/'W1-webgpu'
+
+            def write(path, doc):
+                path.write_text(json.dumps(doc)+'\n', encoding='utf8')
+
+            write(root/'manifest.json', self.manifest)
+            write(root/'versions.json', dict(probe='cold-motion', viewport='matched', requestedClient=[960, 760],
+                   manifest=hashlib.sha256((root/'manifest.json').read_bytes()).hexdigest()))
+            write(root/'W1-webgpu.json', self.page)
+            write(root/'W1-webgpu-host.json', dict(self.host, clientPixels=[960, 760]))
+            (root/'server.jsonl').write_text(''.join(json.dumps(dict(x, run='W1-webgpu'))+'\n' for x in self.rows))
+            batch = [dict(name='scene:'+k, cat='blink.user_timing', pid=3, ts=x['ts'],
+                          args={'data':{'startTime':x['offset']}}) for k,x in self.trace['marks'].items()]
+            batch += [dict(name='Display::FrameDisplayed', cat='benchmark', pid=6, ts=t)
+                      for t in self.trace['displayed']]
+            for j,r in enumerate(self.trace['frames']):
+                for name,phase,ts,args in (
+                    ('PipelineReporter','b',r['submit']-1,dict(frame_reporter={'state':r['state']})),
+                    ('SubmitCompositorFrameToPresentationCompositorFrame','b',r['submit'],{}),
+                    ('SwapEndToPresentationCompositorFrame','e',r['present'],{}),
+                    ('PipelineReporter','e',r['present']+1,{}),
+                ):
+                    batch.append(dict(name=name, ph=phase, ts=ts, args=args, cat='benchmark', pid=3, id=j))
+            src = root/'raw.trace'
+            write(src, dict(value=batch))
+            subprocess.run(['node', str(here/'trace-archive.cjs'), 'pack', str(src), str(prefix)], check=True)
+            src.unlink()
+            cmd = [sys.executable, str(here/'cold-receipt.py'), str(root), 'webgpu']
+            result = subprocess.run(cmd, capture_output=True, check=True)
+            self.assertEqual(json.loads(result.stdout)['firstMatchedCompositorPresentationMs'], 520)
+            summary = root/'W1-webgpu-presentation.json'
+            altered = json.loads(summary.read_text())
+            altered['displayed'] = []
+            write(summary, altered)
+            result = subprocess.run(cmd, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b'not match rebuilt raw trace', result.stderr)
 
 
 if __name__ == '__main__':

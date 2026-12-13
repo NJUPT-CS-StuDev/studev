@@ -79,9 +79,19 @@ try {
 } finally {
     $env:PATH=$oldPath
     if ($server -and -not $server.HasExited) {Stop-Process -Id $server.Id -ErrorAction SilentlyContinue}
-    foreach ($trace in (Get-ChildItem -LiteralPath $work -File -Filter '*.trace')) {
-        & node.exe (Join-Path $PSScriptRoot 'extract.cjs') $trace.FullName (Join-Path $Output ($trace.BaseName+'-presentation.json'))
-        if ($LASTEXITCODE -ne 0) {throw 'Presentation extraction failed.'}
+    try {
+        $failures = @()
+        foreach ($trace in (Get-ChildItem -LiteralPath $work -File -Filter '*.trace')) {
+            $prefix = Join-Path $Output $trace.BaseName
+            if ($cold) {
+                & node.exe (Join-Path $PSScriptRoot 'trace-archive.cjs') pack $trace.FullName $prefix
+            } else {
+                & node.exe (Join-Path $PSScriptRoot 'extract.cjs') $trace.FullName ($prefix+'-presentation.json')
+            }
+            if ($LASTEXITCODE -ne 0) { $failures += $trace.BaseName }
+        }
+        if ($failures.Count) { throw ('Trace archive or presentation extraction failed: '+($failures -join ', ')) }
+    } finally {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     }
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import math
+import subprocess
 from pathlib import Path
 
 NAMES = ('instrumented', 'first-render', 'cold-key-down', 'cold-first-motion', 'cold-key-up',
@@ -140,11 +141,18 @@ def main():
         require(versions.get('probe') == 'cold-motion', 'not a cold probe run folder')
         require(hashlib.sha256((args.run/'manifest.json').read_bytes()).hexdigest() ==
                 versions['manifest'], 'manifest mismatch')
-        page, trace, host = (read(prefix+s+'.json') for s in ('', '-presentation', '-host'))
+        page, host = (read(prefix+s+'.json') for s in ('', '-host'))
+        replay = subprocess.run(['node', str(Path(__file__).with_name('trace-archive.cjs')),
+                                 'replay', str(args.run/prefix)], capture_output=True, check=True)
+        require(replay.stdout == (args.run/(prefix+'-presentation.json')).read_bytes(),
+                'stored presentation does not match rebuilt raw trace')
+        trace = json.loads(replay.stdout)
         require(host['clientPixels'] == versions['requestedClient'] and page['viewport'] == versions['viewport'],
                 'native dimensions or viewport mode mismatch')
         lines = [json.loads(line) for line in (args.run/'server.jsonl').read_text().splitlines() if line]
         result = derive(page, trace, host, read('manifest.json'), [r for r in lines if r['run'] == prefix], args.backend)
+    except subprocess.CalledProcessError as exc:
+        cli.exit(2, exc.stderr.decode('utf-8', errors='replace'))
     except (KeyError, TypeError, ValueError, OSError) as exc:
         cli.exit(2, 'Unverified cold run: '+str(exc)+'\n')
     print(json.dumps(result, indent=2))
