@@ -25,7 +25,7 @@ jobs:
       - run: cargo test --manifest-path cli/Cargo.toml --locked
       - run: npm ci
       - run: npm run schedule
-      - run: npm run data:pull
+      - uses: ./.github/actions/campus
       - run: npm run typecheck
       - run: npm run test:campus
       - run: npm run test:platform
@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -47,12 +47,16 @@ jobs:
         run: rustup target add aarch64-linux-android x86_64-linux-android
       - name: Install Android SDK and NDK inputs
         run: |
-          sdkmanager_path="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$sdkmanager_path" ]; then sdkmanager_path="/usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager"; fi
-          yes | "$sdkmanager_path" --licenses >/dev/null || true
-          "$sdkmanager_path" --channel=1 "platforms;android-37.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || test "${PIPESTATUS[1]}" -eq 0
+          # Retry interrupted archive downloads without substituting another NDK.
+          for pause in 0 5 20; do
+            sleep "$pause"
+            if "$sdkmanager" --channel=1 "platforms;android-37.0" "ndk;28.2.13676358" "cmake;3.22.1"; then exit 0; fi
+          done
+          exit 1
       - run: npm ci
-      - run: npm run data:pull
+      - uses: ./.github/actions/campus
       - run: npm run golden
       - name: Build native search, routing and document kernels
         run: bash android/kernels-ci.sh

@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 twin_rev="$(tr -d '\r\n' < android/twinview.rev)"
 wayfind_rev="$(tr -d '\r\n' < android/wayfind.rev)"
 if [[ ! "$twin_rev" =~ ^[0-9a-f]{40}$ || ! "$wayfind_rev" =~ ^[0-9a-f]{40}$ ]]; then
@@ -58,11 +59,10 @@ build_kernel docstream docstream-native docstream_native
 # Build the embedded host from the exact revision used by the local Android build.
 twin_src="$work/twinview"
 twin_output="$root/android/kernels/twin"
-sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME or ANDROID_SDK_ROOT}}"
 git init --quiet "$twin_src"
 git -C "$twin_src" fetch --depth=1 --no-tags https://github.com/hicancan/twinview.git "$twin_rev"
 git -C "$twin_src" checkout --quiet --detach FETCH_HEAD
 test "$(git -C "$twin_src" rev-parse HEAD)" = "$twin_rev"
 rm -f "$twin_output/REVISION"
-python3 "$twin_src/android/host/build.py" --ndk "$sdk/ndk/28.2.13676358" --out "$twin_output"
+python3 "$twin_src/android/host/build.py" --ndk "$ANDROID_NDK_HOME" --out "$twin_output"
 printf '%s\n' "$twin_rev" > "$twin_output/REVISION"
