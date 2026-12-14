@@ -155,16 +155,21 @@ async function searchNavigation(page, name) {
 }
 async function searchRanges(page, name) {
     await page.waitForFunction(() => navigator.serviceWorker?.controller !== null && Boolean(navigator.serviceWorker?.controller));
-    const cachedPacks = () => page.evaluate(async name => {
-        const cache = await caches.open(name);
-        return (await cache.keys()).filter(request => /\/search\/[^/]+\/pack-[^/]+\./.test(new URL(request.url).pathname)).length;
-    }, V5_DATA_CACHE);
-    assert.equal(await cachedPacks(), 0, 'the first search starts without a complete cached search archive');
     const requests = [], responses = [];
     // Index files contain solely the index and can be preloaded whole. The
     // much larger packs with postings and pages still use byte ranges.
     // At runtime the public pointer can already name a newer index than this build.
     const pack = url => url.origin === dataOrigin.origin && /^\/search\/v5-[^/]+\/pack-(?!000\.)\d+\.bin$/.test(url.pathname);
+    // Idle warm-up can cache pack-000 (the index) before the first query.
+    // Check the same postings and page archives in storage and on the wire.
+    const cachedPacks = async () => {
+        const urls = await page.evaluate(async name => {
+            const cache = await caches.open(name);
+            return (await cache.keys()).map(request => request.url);
+        }, V5_DATA_CACHE);
+        return urls.filter(url => pack(new URL(url)));
+    };
+    assert.deepEqual(await cachedPacks(), [], 'the first search starts without a complete cached search archive');
     const context = page.context();
     const onRequest = request => { if (pack(new URL(request.url()))) requests.push({ range: request.headers().range ?? null }); };
     const onResponse = response => { if (pack(new URL(response.url()))) responses.push({ status: response.status(), range: response.headers()['content-range'] ?? null }); };
@@ -183,7 +188,7 @@ async function searchRanges(page, name) {
         assert(requests.length > 0 && responses.some(response => response.status === 206), 'real uncached pack range requests complete through the active worker');
         assert(requests.every(request => /^bytes=\d+-\d*$/.test(request.range ?? '')), 'neither the page nor its worker fetches a whole pack for an online range query');
         assert(responses.every(response => response.status === 206 && /^bytes \d+-\d+\/\d+$/.test(response.range ?? '')), 'range responses preserve their actual byte boundaries');
-        assert.equal(await cachedPacks(), 0, 'online searches never cache a complete 16 MB pack as a side effect');
+        assert.deepEqual(await cachedPacks(), [], 'online searches never cache a complete 16 MB pack as a side effect');
         await goto(page, '/search/?scope=community');
         const source = page.getByRole('combobox', { name: '来源', exact: true });
         await source.getByRole('option', { name: '南邮生存手册', exact: true }).waitFor({ state: 'attached' });
