@@ -7,7 +7,7 @@ import { hasAuthorization, bearerBootstrap } from './sessions.mjs';
 import { createAiService } from './ai.mjs';
 import { createSyncService } from './sync.mjs';
 
-export function createPlatformHandler({ getStore = metadataStore, getGateway = objectGateway, now = Date.now, academicYear } = {}) {
+export function createPlatformHandler({ getStore = metadataStore, getGateway = objectGateway, now = Date.now, academicYear, stateExport } = {}) {
   const revisions = new Map();
   // One store per instance: its temporary storage credential is then exchanged once and reused until it nears expiry,
   // instead of before the first read of every request.
@@ -33,6 +33,9 @@ export function createPlatformHandler({ getStore = metadataStore, getGateway = o
       const path = new URL(request.url).pathname.replace(/\/+$/, '');
       if (!path.startsWith('/api/platform/')) fail(404, 'NOT_FOUND', '接口不存在。');
       if (!['GET', 'POST', 'DELETE'].includes(request.method)) fail(405, 'METHOD_NOT_ALLOWED', '不支持此请求方式。');
+      if (stateExport && path === '/api/platform/state/export') {
+        return timed(await stateExport(request, env, () => store ??= getStore(env)));
+      }
       if (['POST', 'DELETE'].includes(request.method) && !hasAuthorization(request) && !bearerBootstrap(request, path)) requireOrigin(request, env);
       store ??= getStore(env);
       const repo = createRepository(store, { now, secret: env.PLATFORM_SESSION_SECRET, revisions });
