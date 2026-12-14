@@ -19,7 +19,7 @@ import top.hicancan.studev.world.*
     val term = state.term ?: return
     val edits = settings.timetableEdits(term.term)
     LaunchedEffect(state.repository) { model.openCourseManager() }
-    val courses = CourseCatalog.managedCourses(state.rawSchedule?.meetings.orEmpty(), state.catalog, edits)
+    val courses = CourseCatalog.managedCourses(state.selected.base, state.catalog, edits)
     var selected by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var showHidden by remember { mutableStateOf(false) }

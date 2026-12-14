@@ -1,3 +1,8 @@
+import { DATA_RELEASE } from '@/world/config';
+import { PersonalSheet } from './personal/PersonalSheet';
+import { ExamNotice } from './personal/ExamNotice';
+import { usePersonal } from './personal/usePersonal';
+import { endOf, affected } from './personal/model';
 // The timetable: pick who, unfold along time. Everything on screen is in the address.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { updateExamAttendance, updateRun, updateTimetableEdits, writePreferences } from '@/world/preferences';
@@ -42,7 +47,11 @@ export default function TimetableApp() {
     const picked = /^\d{4}-\d{2}-\d{2}$/.test(params.get('t') ?? '') ? params.get('t')! : null;
     const preview = params.get('preview');
     const tasks = useTasks();
-    const { loaded, error, previewRows } = useTimeline(who, prefs, ready, preview, tasks);
+    const personal = usePersonal(who.type === 'me' ? DATA_RELEASE.teaching : '');
+    const [manage, setManage] = useState(false);
+    const [reference, setReference] = useState(false);
+    const { loaded, error, previewRows } = useTimeline(who, prefs, ready, preview, tasks, personal);
+    const manager = manage && <PersonalSheet key={personal.account} personal={personal} term={DATA_RELEASE.teaching} onClose={() => setManage(false)} />;
     const [open, setOpen] = useState<CampusEvent | null>(null);
     // A task is opened by its id, so the sheet always shows it as it now is.
     const [taskId, setTaskId] = useState<string | null>(null);
@@ -88,7 +97,7 @@ export default function TimetableApp() {
         return () => { element.removeEventListener('wheel', wheel); element.removeEventListener('pointerdown', down); element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', up); element.removeEventListener('pointercancel', up); };
     }, [scale, stepScale]);
     // One key for each view, as calendars have them: D 天, W 周, S 学期, L 任务, and T back to today.
-    const sheetOpen = open !== null || taskId !== null;
+    const sheetOpen = manage || open !== null || taskId !== null;
     useEffect(() => {
         const keys: Record<string, Scale> = { d: 'day', w: 'week', s: 'term', e: 'exam', l: 'list' };
         const press = (event: KeyboardEvent) => {
@@ -105,11 +114,18 @@ export default function TimetableApp() {
         return () => window.removeEventListener('keydown', press);
     }, [sheetOpen, set, who.type]);
 
-    if (ready && who.type === 'me' && !prefs.class) return <div className="sd page campus-entry timetable-page"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader><ClassPicker /></div></div>;
+    if (who.type === 'me' && personal.fault) return <div className="sd page campus-entry"><div className="wrap">
+        <p role="alert">{personal.fault}</p><button className="ib" onClick={() => location.reload()}>重试</button>
+        <button className="ib" onClick={() => setManage(true)}>管理我的日程</button>{manager}</div></div>;
+    if (ready && who.type === 'me' && personal.ready && !prefs.class && !personal.plan.courses && !personal.plan.exams)
+        return <div className="sd page campus-entry timetable-page"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader>
+            <button className="ib" onClick={() => setManage(true)}>从本机导入个人课表或考表</button><ClassPicker />{manager}</div></div>;
     if (error) return <div className="sd page campus-entry timetable-page"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader><p className="empty">课表暂时打不开，请刷新重试。</p></div></div>;
     if (!loaded) return <div className="sd page campus-entry timetable-page" aria-busy="true"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader></div></div>;
 
-    const { term, line } = loaded;
+    const { term } = loaded;
+    const showClass = Boolean(reference && scale === 'exam' && who.type === 'me' && personal.plan.exams && loaded.reference.length);
+    const line = showClass ? { ...loaded.line, exams: loaded.reference, skippedExams: [] } : loaded.line;
     const isMe = who.type === 'me';
     // A week opened as "now" shows what is left of this one, or the next one once this is over.
     const day = picked ?? (scale === 'week' ? weekShown(line, now) : now.date);
@@ -125,7 +141,7 @@ export default function TimetableApp() {
     const examsAhead = line.exams.filter(exam => exam.date >= now.date).length;
     // The list's subtitle counts what is on it: things to do, and exams still ahead.
     const subtitle = scale === 'list' ? [pending ? `${pending} 件要做` : '没有待办', examsAhead ? `${examsAhead} 场考试待考` : ''].filter(Boolean).join(' · ')
-        : scale === 'exam' ? (examsAhead ? `${examsAhead} 场待考` : '没有待考科目') : scale === 'term'
+        : scale === 'exam' ? (examsAhead ? `${examsAhead} 场待考` : '当前记录无待考') : scale === 'term'
         ? `本学期 · ${nowWeek ? `第 ${nowWeek} / ${term.weeks.length} 周` : `${term.weeks.length} 周`}${last ? ` · 课上到 ${dateLabel(last)}` : ''}`
         : scale === 'week' ? `${ahead === 1 ? '下周 · ' : ahead > 1 ? `${ahead} 周后 · ` : ''}${dateLabel(monday)} – ${dateLabel(addDays(monday, 6))}` : week ? `第 ${week} 周` : '假期';
     const showShift = (scale === 'day' || scale === 'week') && !(scale === 'day' && !wide);
@@ -138,10 +154,33 @@ export default function TimetableApp() {
     const mine = {
         hideCourse: (id: string) => id.startsWith('custom:') ? updateTimetableEdits(term.term, edits => ({ ...edits, custom: (edits.custom ?? []).filter(course => `custom:${course.id}` !== id) })) : updateTimetableEdits(term.term, edits => edits.added.includes(id)
             ? { ...edits, added: edits.added.filter(item => item !== id) } : { ...edits, hidden: [...edits.hidden, id] }),
-        examChoices: (choices: Record<string, boolean>) => { if (prefs.class) updateExamAttendance(term.term, prefs.class, choices); },
+        examChoices: (choices: Record<string, boolean>) => {
+            const imported = personal.plan.exams;
+            if (!imported) { if (prefs.class) updateExamAttendance(term.term, prefs.class, choices); return; }
+            const skip = new Set(imported.skip);
+            for (const [id, attend] of Object.entries(choices)) if (attend) skip.delete(id); else skip.add(id);
+            personal.save({ ...personal.plan, exams: { ...imported, skip: [...skip] } });
+        },
         labs: (key: 'skip' | 'drop', value: string) => writePreferences(current => ({ ...current, labs: { ...current.labs, [key]: [...new Set([...(current.labs?.[key] ?? []), value])] } })),
     };
 
+    const lesson = open?.meeting;
+    const ends = personal.plan.last ?? {};
+    const ending = lesson && open && isMe ? {
+        active: Boolean(ends[lesson.teaching_class.id]),
+        choose: () => {
+            const id = lesson.teaching_class.id;
+            const bounds = { ...ends };
+            if (bounds[id]) delete bounds[id];
+            else {
+                const end = endOf(lesson, open.date);
+                const changes = affected(term, loaded.uncut, line.holidays, id, end);
+                if (!window.confirm(`将 ${end.name} 的 ${open.date} 第 ${end.period} 节设为最后一节？\n保留本次课，隐藏后续 ${changes.length} 次上课，实验和考试不变。\n${changes.slice(0, 6).join('\n')}`)) return;
+                bounds[id] = end;
+            }
+            personal.save({ ...personal.plan, last: bounds }); setOpen(null);
+        },
+    } : undefined;
     const dateNav = showShift ? (
         <div className="time-nav" role="group" aria-label="日期切换">
             <button aria-label="上一个" onClick={() => shift(-1)}><Back /></button>
@@ -160,11 +199,12 @@ export default function TimetableApp() {
                         {isMe ? <CampusHeader><h1>{title}</h1></CampusHeader> : <h1>{title}</h1>}
                         <div className="ph-sub">
                             <p>{subtitle}{isMe && wide && prefs.class ? ` · ${prefs.class}` : ''}</p>
-                            {isMe && !wide && <a className="text-action ph-add" href="/search/?scope=course">添加课程</a>}
+                            {isMe && !wide && <button className="text-action ph-add" onClick={() => setManage(true)}>我的日程</button>}
                         </div>
                     </div>
                     {isMe && wide && <div className="acts">
-                        <a className="ib" href="/search/?scope=course">添加课程</a>
+                        <button className="ib" onClick={() => setManage(true)}>我的日程</button>
+                        {scale !== 'exam' && <a className="ib" href="/search/?scope=course">添加课程</a>}
                     </div>}
                 </header>
                 <div className="tabs-bar">
@@ -174,16 +214,20 @@ export default function TimetableApp() {
                     {wide && dateNav}
                 </div>
                 {!wide && dateNav && <div className="view-nav">{dateNav}</div>}
+                {isMe && personal.issue && <button className="text-action" onClick={() => setManage(true)}>{personal.issue}</button>}
+                {isMe && scale === 'exam' && <ExamNotice personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} onManage={() => setManage(true)} />}
+                {isMe && scale !== 'exam' && personal.rows.reviews.length > 0 && <button className="text-action danger" onClick={() => set({ scale: 'exam' })}>有 {personal.rows.reviews.length} 场考试待核对</button>}
                 {scale === 'day' && <DayView line={line} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'week' && <WeekView line={line} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} onOpen={openEvent} />}
-                {(scale === 'term' || scale === 'exam') && <TermView key={scale} line={line} now={now} isMe={isMe} record={record} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
+                {(scale === 'term' || scale === 'exam') && <TermView key={scale} line={line} now={now} isMe={isMe && !showClass} record={record} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
                 {preview && previewRows.length > 0 && <PreviewDock rows={previewRows} mine={line.meetings} week={week} added={prefs.timetable?.[term.term]?.added.includes(preview) ?? false}
                     onCancel={() => set({ preview: null })}
                     onAdd={() => { updateTimetableEdits(term.term, edits => ({ ...edits, added: [...new Set([...edits.added, preview])] })); set({ preview: null }); }} />}
             </div>
+            {manager}
             {editing && <TaskSheet key={editing.id} task={editing} line={line} onClose={() => setTaskId(null)} />}
-            {open && <EventSheet event={open} line={line} now={now} isMe={isMe} record={record} campus={loaded.classInfo?.campus ?? null} order={prefs.layers ?? LAYER_ORDER} onClose={() => setOpen(null)} onOpen={setOpen}
+            {open && <EventSheet event={open} line={line} now={now} isMe={isMe && !showClass} onLast={ending} record={record} campus={loaded.classInfo?.campus ?? null} order={prefs.layers ?? LAYER_ORDER} onClose={() => setOpen(null)} onOpen={setOpen}
                 onSkipLab={event => { mine.labs('skip', event.lab!.id); setOpen(null); }}
                 onRename={(event, name) => { const id = courseIdentity(event.meeting!); const next = updateTimetableEdits(term.term, edits => { const names = { ...edits.names }; if (name) names[id] = name; else delete names[id]; return { ...edits, names: Object.keys(names).length ? names : undefined }; }); setOpen(eventsOn({ ...line, names: next.timetable?.[term.term]?.names }, event.date).find(item => item.id === event.id) ?? event); }}
                 onDropLab={event => { mine.labs('drop', labCourseKey(event.lab!)); setOpen(null); }}

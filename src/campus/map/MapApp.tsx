@@ -1,3 +1,4 @@
+import { world as view } from '../../../design/strings.json';
 // The map: pick a moment, unfold campus > building > floor > room. Free rooms, places and
 // walking routes all live here; the address always says what is shown.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
@@ -98,6 +99,7 @@ export default function MapApp() {
     const [snap, setSnap] = useState(0);
     const [peek, setPeek] = useState<number | null>(null);
     const [campusOpen, setCampusOpen] = useState(false);
+    const [viewsOpen, setViewsOpen] = useState(false);
     const [appearance, setLook] = useState(readAppearance);
     const [closed, setClosed] = useState(false);
     const [needle, setNeedle] = useState(0);
@@ -516,6 +518,9 @@ export default function MapApp() {
                         const free = roomsInBuilding.some(room => Number(room.floor) === level && day && !stateOf(room.id)?.busy);
                         return <button key={level} className={level === floor ? 'on' : ''} onClick={() => set({ place: bId, f: level })}>{level}{free && <i />}</button>;
                     })}</div>}
+                    <button className="tilt" aria-label={view.modeLabel} title={view.modeLabel} onClick={() => setViewsOpen(true)}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" /></svg>
+                    </button>
                     <button className="tilt" aria-label="我的位置" onClick={locate}><svg viewBox="0 0 24 24" className="target"><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="7.5" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" /></svg></button>
                 </div>
             </div>
@@ -539,6 +544,12 @@ export default function MapApp() {
                 </div>
             </section>
             <div className="credit">© OpenStreetMap 贡献者 · njupt-map</div>
+            {viewsOpen && <Sheet title={view.modeLabel} onClose={() => setViewsOpen(false)}>
+                <button className="kv" onClick={() => setViewsOpen(false)}><span className="v"><b>{view.map}</b><small>地点、空教室和路线</small></span><span className="rnow">当前</span></button>
+                <a className="kv" href={`/world/?${new URLSearchParams({ map: params.toString() })}`} data-astro-reload data-astro-prefetch="false">
+                    <span className="v"><b>{view.game}</b><small>{view.experimental}</small></span><Chevron />
+                </a>
+            </Sheet>}
             {campusOpen && <Sheet title="校区" onClose={() => setCampusOpen(false)}>
                 <div className="kv"><span className="v"><b>仙林</b><small>{world?.model.buildings.length ?? ''} 栋楼</small></span><span className="rnow">当前</span></div>
                 <div className="kv" style={{ opacity: .55 }}><span className="v"><b>三牌楼</b><small>地图资料收集中 · 敬请期待</small></span></div>

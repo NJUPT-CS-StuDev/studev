@@ -18,14 +18,13 @@ public static class TermView
     private static string DayHead(DateOnly date) => $"{Clock.DateLabel(date)} {Clock.Weekdays[Clock.Weekday(date)]}";
     private static string PlaceOf(Exam exam) => exam.Room is not null ? Names.Room(exam.Room) : exam.Location;
 
-    public static FrameworkElement Make(CampusLine line, string? klass, Moment now, bool examPage, bool wide, string mode, Action<string> onMode, Action onExams, Action<DateOnly> pick, Action<LineEvent> open, ExamRecord? record = null, string? selectedVersion = null, Action<string>? selectVersion = null)
+    public static FrameworkElement Make(CampusLine line, string? klass, bool mine, bool reference, Action onSwitch, Moment now, bool examPage, bool wide, string mode, Action<string> onMode, Action onExams, Action<DateOnly> pick, Action<LineEvent> open, ExamRecord? record = null, string? selectedVersion = null, Action<string>? selectVersion = null)
     {
         var campus = Campus.Shared;
         var hasExams = line.Exams.Count > 0 || record?.History.Count > 0;
         var latest = record?.History.LastOrDefault(version => record.Changes.Any(change => change.Version == version.Id))?.Id;
         var seen = campus.Preferences.Get("examsSeen", StorageJson.Default.String);
         var knownSeen = record?.History.Any(version => version.Id == seen) == true;
-        var mine = klass is not null && klass == campus.Preferences.Class;
         if (mine && latest is not null && latest != seen && (examPage || !knownSeen)) campus.Preferences.Set("examsSeen", latest, StorageJson.Default.String);
         var fresh = mine && knownSeen && latest is not null && latest != seen && !examPage;
         var page = new StackPanel();
@@ -39,6 +38,7 @@ public static class TermView
                 : Kit.Column(0, Kit.Text("暂未查到待考安排", Role.Heading));
             ((TextBlock)head.Children[0]).FontSize = 22; head.Padding = new Thickness(0, 4, 0, 14);
             var list = new StackPanel();
+            if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, reference, onSwitch));
             list.Children.Add(head);
             for (var at = 0; at < ahead.Count; at++)
             {
@@ -65,30 +65,18 @@ public static class TermView
                 group.Children.Add(dateBox); Grid.SetColumn(items, 1); group.Children.Add(items);
                 list.Children.Add(group);
             }
-            // Exams of courses not on one's timetable can be taken away at once; what is taken away is folded at the bottom.
             var skippedExams = mine ? line.SkippedExams.OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal).ToList() : [];
-            if (mine && klass is not null)
-            {
-                var outside = ExamAttendance.Outside(line.Exams, line.Meetings.Select(m => m.Course.Code).Where(c => !string.IsNullOrEmpty(c)).Select(c => c!).ToHashSet());
-                if (outside.Count > 0)
-                {
-                    var clean = Kit.Action($"去掉课表里没有的课的考试（{outside.Count}）", () => Choices.ExamChoices(campus.Preferences, line.Term.Term, klass, outside.ToDictionary(x => x.Id, _ => false)));
-                    clean.Margin = new Thickness(0, 12, 0, 4); clean.HorizontalAlignment = HorizontalAlignment.Left;
-                    list.Children.Add(clean);
-                }
-            }
             var taken = line.Exams.Where(x => string.CompareOrdinal(x.Date, Clock.Text(now.Date)) < 0).OrderByDescending(x => x.Date, StringComparer.Ordinal).ToList();
             if (taken.Count > 0)
             {
                 list.Children.Add(Pages.Section($"已考 {taken.Count} 场"));
                 foreach (var exam in taken) list.Children.Add(Row(Clock.DateLabel(Clock.Parse(exam.Date)), Names.Course(exam.Course.Name), $"{exam.Start}–{exam.End} · {PlaceOf(exam)}", () => { if (EventOf(exam) is { } e) open(e); }));
             }
-            if (skippedExams.Count > 0 && klass is not null)
+            if (skippedExams.Count > 0)
             {
                 // Taken away: out of the way, folded at the bottom, each one a tap from coming back.
-                var term = line.Term.Term;
                 var body = new StackPanel { Visibility = Visibility.Collapsed };
-                var restoreAll = Kit.Action("全部恢复", () => Choices.ExamChoices(campus.Preferences, term, klass, skippedExams.ToDictionary(x => x.Id, _ => true)));
+                var restoreAll = Kit.Action("全部恢复", () => Personal.PersonalSheet.Attend(skippedExams.Select(x => x.Id), true));
                 restoreAll.HorizontalAlignment = HorizontalAlignment.Left; restoreAll.Margin = new Thickness(0, 4, 0, 6);
                 body.Children.Add(restoreAll);
                 foreach (var exam in skippedExams)
@@ -98,7 +86,7 @@ public static class TermView
                     off.Children.Add(Kit.Text(Clock.DateLabel(Clock.Parse(exam.Date)), Role.Label, "faint"));
                     var words = Kit.Column(1, Kit.Text(Names.Course(exam.Course.Name), Role.Body, "faint"), Kit.Text($"{exam.Start}–{exam.End} · {PlaceOf(exam)}", Role.Caption, "faint")); Grid.SetColumn(words, 1); off.Children.Add(words);
                     var x = exam;
-                    var restore = Kit.Action("恢复", () => Choices.ExamChoices(campus.Preferences, term, klass, new() { [x.Id] = true })); Grid.SetColumn(restore, 2); off.Children.Add(restore);
+                    var restore = Kit.Action("恢复", () => Personal.PersonalSheet.Attend([x.Id], true)); Grid.SetColumn(restore, 2); off.Children.Add(restore);
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(restore, $"恢复 {Names.Course(exam.Course.Name)}");
                     body.Children.Add(off);
                 }

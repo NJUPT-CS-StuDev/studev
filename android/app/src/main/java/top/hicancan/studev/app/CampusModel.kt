@@ -14,16 +14,17 @@ import top.hicancan.studev.device.*
 import top.hicancan.studev.timetable.*
 import top.hicancan.studev.widget.CampusWidget
 import top.hicancan.studev.world.*
-import top.hicancan.studev.timetable.ExamAttendance
+import top.hicancan.studev.timetable.personal.*
+import top.hicancan.studev.account.Accounts
 import top.hicancan.studev.device.PhoneFacts
 
 data class AcademicState(val repository: AcademicRepository? = null, val term: TeachingTerm? = null, val periods: List<TeachingPeriod> = emptyList(),
     val classes: List<TeachingClass> = emptyList(), val coursePlans: List<CoursePlan> = emptyList(), val examClasses: List<String> = emptyList(),
-    val rawSchedule: ClassSchedule? = null, val schedule: ClassSchedule? = null, val catalog: List<CatalogCourse> = emptyList(),
+    val selected: Selection = Selection(), val catalog: List<CatalogCourse> = emptyList(),
     val catalogBusy: Boolean = false, val catalogError: String? = null,
     /** The person's labs: their class's, as their own timetable takes them. */
     val labs: List<Lab> = emptyList(),
-    val exams: List<Exam> = emptyList(), val rooms: RoomIndex? = null, val busy: Boolean = true, val classBusy: Boolean = false,
+    val rooms: RoomIndex? = null, val busy: Boolean = true, val classBusy: Boolean = false,
     val error: String? = null,
     val calendar: List<CalendarTerm> = emptyList(), val run: MorningRun? = null,
     /** The newest app the website offers, and whether this one can no longer read its data. */
@@ -53,6 +54,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
      * current release, so a release kept open for hours would otherwise ask for files no longer there. */
     fun resume() {
         sync.resume()
+        refreshPersonal()
         val now = System.currentTimeMillis()
         if (now - checked < 10 * 60_000 || loading?.isActive == true) return
         checked = now
@@ -84,6 +86,11 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { /* A failed check leaves the saved snapshot and retry available. */ }
                 }
+            }
+        }
+        viewModelScope.launch {
+            Accounts.get(application).presence.map { it.user?.id }.distinctUntilChanged().drop(1).collect {
+                if (state.value.repository != null) reloadPersonal()
             }
         }
         DeviceRefreshWorker.schedule(application)
@@ -133,25 +140,21 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     private suspend fun loadClass(id: String?) {
         val current = state.value
         val repo = current.repository ?: return
-        _state.update { it.copy(rawSchedule = null, schedule = null, labs = emptyList(), exams = emptyList(), error = null, classBusy = true) }
+        _state.update { it.copy(selected = Selection(), labs = emptyList(), error = null, classBusy = true) }
         try {
-            val rawSchedule = if (id != null && current.classes.any { it.id == id }) repo.schedule(id) else null
-            val edits = current.term?.let { settings.state.value.timetableEdits(it.term) } ?: TimetableEdits()
-            val catalog = if (edits.added.isNotEmpty() && current.catalog.isEmpty()) {
-                repo.catalog()
-            } else current.catalog
-            val exams = id?.let { repo.examCandidates(it, edits, catalog.takeIf { it.isNotEmpty() }) }.orEmpty()
+            val term = current.term ?: return
+            val prefs = settings.state.value
+            val edits = prefs.timetableEdits(term.term)
+            val catalog = if (edits.added.isNotEmpty() && current.catalog.isEmpty()) repo.catalog() else current.catalog
+            val selection = repo.selection(prefs, term, catalog)
             if (settings.state.value.klass != id || state.value.repository !== repo) return
             _state.update { now ->
-                if (settings.state.value.klass != id || now.repository !== repo) return@update now
-                // Loading a class and opening its course manager can finish in either order.
-                // Never replace a catalogue that the manager has just finished loading.
-                val availableCatalog = catalog.ifEmpty { now.catalog }
-                val effective = rawSchedule?.copy(meetings = CourseCatalog.effectiveMeetings(rawSchedule.meetings, availableCatalog, settings.state.value.timetableEdits(checkNotNull(now.term).term)))
-                now.copy(rawSchedule = rawSchedule, schedule = effective, catalog = availableCatalog, exams = exams, classBusy = false)
+                if (now.repository !== repo || settings.state.value.klass != id) return@update now
+                now.copy(selected = selection, catalog = catalog.ifEmpty { now.catalog }, classBusy = false)
             }
             loadLabs(repo, id)
             syncPhone()
+            refreshPersonal()
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { _state.update { if (settings.state.value.klass == id && it.repository === repo) it.copy(classBusy = false, error = if (e is DataUnavailableException) e.message else "暂时打不开这个班的课表，请再试一次") else it } }
     }
@@ -165,15 +168,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
                 val catalog = repo.catalog()
                 _state.update { stateNow ->
                     if (stateNow.repository !== repo) return@update stateNow
-                    val edits = stateNow.term?.let { settings.state.value.timetableEdits(it.term) } ?: TimetableEdits()
-                    val schedule = stateNow.rawSchedule?.let { raw ->
-                        raw.copy(meetings = CourseCatalog.effectiveMeetings(raw.meetings, catalog, edits))
-                    }
-                    stateNow.copy(
-                        catalog = catalog,
-                        catalogBusy = false,
-                        schedule = schedule,
-                    )
+                    stateNow.copy(catalog = catalog, catalogBusy = false)
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { _state.update { if (it.repository === repo) it.copy(catalogBusy = false, catalogError = "暂时打不开全校课程目录，请再试一次") else it } }
@@ -192,17 +187,9 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             } else current.catalog
             val repo = current.repository ?: return@launch
             val klass = settings.state.value.klass
-            val exams = klass?.let { repo.examCandidates(it, edits, catalog.takeIf { it.isNotEmpty() }) }.orEmpty()
-            _state.update { stateNow ->
-                if (stateNow.repository !== repo || stateNow.term?.term != term || settings.state.value.klass != klass || settings.state.value.timetableEdits(term) != edits) return@update stateNow
-                val schedule = stateNow.rawSchedule?.let { raw ->
-                    raw.copy(meetings = CourseCatalog.effectiveMeetings(raw.meetings, catalog, edits))
-                }
-                stateNow.copy(
-                    catalog = catalog,
-                    schedule = schedule,
-                    exams = exams,
-                )
+            _state.update { now ->
+                if (now.repository !== repo || now.term?.term != term || settings.state.value.klass != klass || settings.state.value.timetableEdits(term) != edits) return@update now
+                now.copy(catalog = catalog, selected = now.selected.edit(settings.state.value, now.term, catalog))
             }
             loadLabs(repo, klass)
             syncPhone()
@@ -212,9 +199,9 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     }
     /** Lab sources are selected independently of lecture attendance. */
     private suspend fun loadLabs(repo: AcademicRepository, klass: String?) {
-        val effective = state.value.schedule
+        val effective = state.value.selected
         val labs = if (klass != null) repo.personalLabs(klass, settings.state.value.labs) else emptyList()
-        _state.update { now -> if (now.repository === repo && settings.state.value.klass == klass && now.schedule === effective) now.copy(labs = labs) else now }
+        _state.update { now -> if (now.repository === repo && settings.state.value.klass == klass && now.selected === effective) now.copy(labs = labs) else now }
     }
     fun setLabs(change: (top.hicancan.studev.me.LabChoices) -> top.hicancan.studev.me.LabChoices) {
         settings.update { it.copy(labs = change(it.labs)) }
@@ -236,18 +223,45 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     fun saveCustomCourse(course: CustomCourse) = applyTimetableChange { edits -> edits.copy(custom = edits.custom.filter { it.id != course.id } + course) }
     /** Undoes what was changed about the class's timetable; one's own courses stay, since they are deleted one by one. */
     fun resetTimetableEdits() = applyTimetableChange { TimetableEdits(custom = it.custom) }
-    private fun personalExams(repo: AcademicRepository, exams: List<Exam>) =
-        ExamAttendance.select(exams, settings.state.value.examChoices(repo.release.exams, settings.state.value.klass))
-    /** The class's exams one has taken away: shown greyed, never reminded of. */
-    fun skippedExams(state: AcademicState): List<Exam> {
-        val repo = state.repository ?: return emptyList()
-        return ExamAttendance.skipped(state.exams, settings.state.value.examChoices(repo.release.exams, settings.state.value.klass))
+    private var transfer: Job? = null
+    private fun refreshPersonal() {
+        val snapshot = state.value
+        val local = snapshot.selected.local
+        if (local.revision == null || transfer?.isActive == true) return
+        val term = snapshot.term?.term ?: return
+        transfer = viewModelScope.launch {
+            try {
+                val next = PlanStore(getApplication(), term).refresh(local)
+                if (next != local && state.value.selected.local == local) reloadPersonal()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { tell("个人日程未同步，已保留本机版本。请在我的日程里核对云端。") }
+        }
     }
+    fun reloadPersonal() {
+        loading?.cancel()
+        editing?.cancel()
+        loading = viewModelScope.launch { loadClass(settings.state.value.klass) }
+    }
+    fun savePersonal(plan: Plan, previous: LocalPlan = state.value.selected.local) {
+        val term = state.value.term?.term ?: return
+        viewModelScope.launch {
+            try {
+                PlanStore(getApplication(), term).save(previous, plan)
+                reloadPersonal()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { tell("日程未保存，请重新核对本机内容。") }
+        }
+    }
+    fun skippedExams(state: AcademicState) = state.selected.skipped(settings.state.value, state.repository?.release?.exams)
     fun examAttendance(id: String, attending: Boolean) = examChoices(mapOf(id to attending))
     /** Takes exams away from one's own line (false) or brings them back (true). */
     fun examChoices(choices: Map<String, Boolean>) {
         val current = state.value
         val repo = current.repository ?: return
+        if (current.selected.plan.exams != null) {
+            savePersonal(current.selected.plan.attending(choices))
+            return
+        }
         val klass = settings.state.value.klass ?: return
         val term = repo.release.exams ?: return
         settings.updateExamAttendance(term, klass, choices)
@@ -259,9 +273,9 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val repo = state.repository ?: return null
         val grade = CampusLine.grade(state.classes.find { it.id == settings.klass }?.grade, term)
         val runShown = settings.runShown ?: (grade != null && grade <= 2)
-        return Courses.named(CampusLine(term, state.periods, state.schedule?.meetings.orEmpty(), CourseCatalog.attendingLabs(state.labs, settings.labs), personalExams(repo, state.exams), state.holidays,
+        return Courses.named(CampusLine(term, state.periods, state.selected.meetings, CourseCatalog.attendingLabs(state.labs, settings.labs), state.selected.attending(settings, repo.release.exams), state.holidays,
             state.run?.takeIf { runShown }?.let { RunPlan(it, settings.runDays, settings.runAdjust) }, tasks,
-            courseMeetings = (state.rawSchedule?.meetings.orEmpty() + state.schedule?.meetings.orEmpty()).distinctBy { it.id }), settings.timetableEdits(term.term).names, settings.events)
+            courseMeetings = (state.selected.base + state.selected.uncut).distinctBy { it.id }), settings.timetableEdits(term.term).names, settings.events)
     }
     private var allMeetings: Deferred<List<TeachingMeeting>>? = null
     /** Every meeting of the term, for viewing a teacher, a course or a room. */

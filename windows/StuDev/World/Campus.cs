@@ -2,6 +2,7 @@
 // fresh when the class changes. Android's CampusModel, for Windows.
 using StuDev.Data;
 using StuDev.Me;
+using StuDev.Timetable.Personal;
 
 namespace StuDev.World;
 
@@ -18,13 +19,14 @@ public sealed class Campus
     public Tasks Tasks { get; } = new();
     public Repository? Repository { get; private set; }
     public CampusLine? Line { get; private set; }
+    public Selection? Selected { get; private set; }
     public List<TeachingClass> Classes { get; private set; } = [];
     public TeachingTerm? Term { get; private set; }
     public List<TeachingPeriod> Periods { get; private set; } = [];
     public List<CalendarTerm> Calendar { get; private set; } = [];
     public List<Lab> ClassLabs { get; private set; } = [];
     public List<Lab> PersonalLabs { get; private set; } = [];
-    public List<TeachingMeeting> ClassMeetings { get; private set; } = [];
+    public List<TeachingMeeting> BaseMeetings { get; private set; } = [];
     public MorningRun? Run { get; private set; }
     public string? Error { get; private set; }
     public string? UpdateError { get; private set; }
@@ -45,6 +47,13 @@ public sealed class Campus
         Data.Repository.Retired += release => dispatcher.TryEnqueue(() => {
             if (Repository?.Release == release) _ = Refresh();
         });
+        Account.Shared.Changed += () => dispatcher.TryEnqueue(() => {
+            if (Selected?.Local.Owner == (Account.Shared.User?.Id ?? "")) return;
+            Line = null; Selected = null; BaseMeetings = [];
+            App.Window?.Close();
+            Changed?.Invoke();
+            ReloadPersonal();
+        });
         refreshClock.Tick += (_, _) => Resume();
         refreshClock.Start();
         Preferences.Changed += changed => { if (changed.Overlaps(SettingsSync.Line)) { loading = null; _ = Load(); } };
@@ -52,6 +61,17 @@ public sealed class Campus
     }
 
     public Task Load() => loading ??= Fetch();
+    public void ReloadPersonal() { loading = Fetch(); }
+
+    /** Imported schedules never enter assistant tool results. */
+    public async Task<CampusLine?> SharedLine()
+    {
+        if (Selected == null || Selected.Plan.Empty) return Line;
+        if (Repository is not { } repo || Term is not { } term || Preferences.Class is not { } klass) return null;
+        var shared = await PersonalLine.Read(repo, Preferences, new(new(), ""), klass, term, Periods, Calendar);
+        shared.Line.Tasks = Tasks.Live.ToList();
+        return shared.Line;
+    }
 
     /** Someone else's line through the term, as Android's TimetableScreen gathers it: their lessons, labs and exams. */
     public async Task<CampusLine?> LineOf(Who who)
@@ -113,14 +133,18 @@ public sealed class Campus
             if (version != generation) return;
             var classes = classesTask.Result;
             var term = termTask.Result; var periods = periodsTask.Result; var calendar = calendarTask.Result;
-            PersonalLine? personal = null;
-            if (Preferences.Class is { } klass && classes.Any(c => c.Id == klass))
-                personal = await PersonalLine.Read(repo, Preferences, klass, term, periods, calendar);
-            if (version != generation) return;
+            var local = new PlanStore(term.Term).Read();
+            var klass = classes.Find(c => c.Id == Preferences.Class)?.Id;
+            var personal = klass == null && !local.Plan.Imported ? null :
+                await PersonalLine.Read(repo, Preferences, local, klass, term, periods, calendar);
+            if (version != generation || local.Owner != (Account.Shared.User?.Id ?? "")) return;
             if (personal is not null) personal.Line.Tasks = Tasks.Live.ToList();
+            var first = Selected == null || Selected.Local.Owner != local.Owner || term.Term != Term?.Term;
+            Selected = personal?.Selected ?? new(local, Projection.Empty, [], []);
+            if (local.Revision != null && (first || local.Dirty)) App.Syncing?.Soon();
             repo.Activate();
             Repository = repo; Classes = classes; Term = term; Periods = periods; Calendar = calendar;
-            ClassMeetings = personal?.ClassMeetings ?? []; ClassLabs = personal?.ClassLabs ?? []; PersonalLabs = personal?.PersonalLabs ?? []; Line = personal?.Line; Run = personal?.Run;
+            BaseMeetings = personal?.BaseMeetings ?? []; ClassLabs = personal?.ClassLabs ?? []; PersonalLabs = personal?.PersonalLabs ?? []; Line = personal?.Line; Run = personal?.Run;
             Error = null;
         }
         catch (NotSupportedException error) { Error = error.Message; AppRequired = true; loading = null; }

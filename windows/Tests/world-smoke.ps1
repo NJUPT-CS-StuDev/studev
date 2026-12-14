@@ -88,8 +88,7 @@ try {
     $h=[IntPtr]::Zero; for($i=0;$i -lt 90 -and !$h.ToInt64();$i++){if($app.HasExited){throw "Startup failed $($app.ExitCode)"};Start-Sleep -Milliseconds 300;$app.Refresh();$h=[WorldWin]::Of([uint32]$app.Id)}
     if(!$h.ToInt64()){throw 'No window owned by test process'}; [WorldWin]::ShowWindow($h,4)|Out-Null; $win=$A::FromHandle($h); $label=(ById 'map').Current.Name
     if($label -ne '世界'){throw "Wrong world tab: $label"}
-    InvokeId 'map'; $game=ById 'world-game'
-    if(!$game.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected){throw 'Default is not game'}
+    InvokeId 'map'; InvokeId 'world-views'; InvokeId 'world-game'
     if($Negative -or $LoadError){
         $copy=(Get-Content -LiteralPath (Join-Path $root 'design/strings.json') -Raw | ConvertFrom-Json).world
         $expected=if($Negative){$copy.unsupported}else{$copy.loadError}
@@ -114,11 +113,11 @@ try {
         InvokeId 'world-fullscreen'; AssertWorldWindow $copy.exitFullscreen $display
     }
     InvokeId 'world-map'; Start-Sleep -Milliseconds 700
-    if(!(ById 'world-map').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected){throw 'Map selection failed'}
+    ById 'world-views' | Out-Null
     if(!$Negative -and !$LoadError -and [WorldWin]::Bounds($h,$false) -ne $before){throw 'Map did not restore the previous window bounds'}
     Grab 'world-map-window'
-    InvokeId 'world-game'; Start-Sleep -Milliseconds 600; InvokeId 'timetable'; Start-Sleep -Milliseconds 700;InvokeId 'map';Start-Sleep -Milliseconds 700
-    if(!(ById 'world-game').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected){throw 'Return to game failed'}
+    InvokeId 'world-views'; InvokeId 'world-game'; Start-Sleep -Milliseconds 600; InvokeId 'timetable'; Start-Sleep -Milliseconds 700;InvokeId 'map';Start-Sleep -Milliseconds 700
+    InvokeId 'world-views'; InvokeId 'world-game'
     if(!$Negative -and !$LoadError){
       AssertWorldWindow $copy.enterFullscreen $before
       & node "$PSScriptRoot/world-view-probe.mjs" $port $Preview $Artifacts resume

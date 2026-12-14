@@ -99,10 +99,11 @@ export function CourseResources({ code, course }: { code?: string | null; course
  * One thing on the timetable, wherever it was tapped: a lesson, a lab, an exam or 早锻炼. It says what
  * matters for going there and preparing, and links on to the course, the people and the rest.
  */
-export function EventSheet({ event, line, now, isMe, record, campus, order, onClose, onOpen, onHide, onSkipExam, onSkipLab, onDropLab, onRename, onUnplan, onPlan, onExams }: {
+export function EventSheet({ event, line, now, isMe, record, campus, order, onClose, onOpen, onHide, onLast, onSkipExam, onSkipLab, onDropLab, onRename, onUnplan, onPlan, onExams }: {
     event: CampusEvent; line: Timeline; now: Moment; isMe: boolean; record: ExamRecord | null; campus: string | null; order: readonly EventKind[];
     onClose: () => void; onOpen: (event: CampusEvent) => void; onHide: (event: CampusEvent) => void; onSkipExam: (event: CampusEvent) => void;
     onSkipLab: (event: CampusEvent) => void; onDropLab: (event: CampusEvent) => void; onRename: (event: CampusEvent, name: string | null) => void;
+    onLast?: { active: boolean; choose: () => void };
     onUnplan: () => void; onPlan: () => void; onExams: () => void;
 }) {
     // The sheet is the tile it opened from, enlarged: the same colour. Things on at the same time sit in a strip
@@ -200,7 +201,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
                 <button className="kv" onClick={onExams}><span className="k">考试</span><span className="v">全部考试 · {new Set(line.exams.map(item => item.course.code ?? item.course.name)).size} 门</span><Chevron /></button>
                 {sheet && <div className="kv"><span className="k">来源</span><span className="v">{examFileName(sheet.file)}{sheet.published && <small>{examTime(sheet.published.slice(0, 10))} 官方发布</small>}<small><a href={sheet.notice} target="_blank" rel="noreferrer">官方公告</a> · <a href={sheet.url} target="_blank" rel="noreferrer">官方附件</a></small></span></div>}
                 {choices}
-                {isMe && <button className="kv" onClick={() => onSkipExam(event)}><span className="k" /><span className="v danger">不参加这场考试</span></button>}
+                {isMe && <button className="kv" onClick={() => { if (window.confirm('不参加这场考试？移除后将不再提醒，可在考试页恢复。')) onSkipExam(event); }}><span className="k" /><span className="v danger">不参加这场考试</span></button>}
             </Sheet>
         );
     }
@@ -233,6 +234,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
                     <TextAction disabled={!naming.trim() || naming.trim() === event.name} onClick={() => { onRename(event, naming.trim()); setNaming(null); }}>保存名称</TextAction>
                 </div><TextAction muted onClick={() => setNaming(null)}>取消</TextAction>{line.names?.[courseIdentity(meeting)] && <TextAction muted onClick={() => { onRename(event, null); setNaming(null); }}>恢复原名</TextAction>}</>)}
             {choices}
+            {isMe && meeting && onLast && <button className="kv" onClick={onLast.choose}><span className="k">结课</span><span className="v">{onLast.active ? '撤销最后一节课' : '设为最后一节课'}<small>只调整本学期我的这个教学班</small></span><Chevron /></button>}
             {isMe && <button className="kv" onClick={() => onHide(event)}><span className="k" /><span className="v danger">{meeting?.teaching_class.id.startsWith('custom:') ? '删除这门课' : '从我的课表移除'}</span></button>}
         </Sheet>
     );

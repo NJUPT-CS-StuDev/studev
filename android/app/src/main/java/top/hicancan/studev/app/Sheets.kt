@@ -1,5 +1,6 @@
 package top.hicancan.studev.app
 
+import top.hicancan.studev.timetable.personal.*
 import android.app.UiModeManager
 import android.content.Intent
 import android.net.Uri
@@ -132,6 +133,8 @@ private fun courseLine(course: top.hicancan.studev.data.Course?, assessment: Boo
 
 @Composable fun EventSheet(event: LineEvent, line: CampusLine, isMe: Boolean, route: Route, model: CampusModel, settings: PersonalSettings, state: AcademicState, now: Moment, onOpen: (LineEvent) -> Unit, onClose: () -> Unit) {
     val mark = marks()
+    var decision by remember(event.id) { mutableStateOf<Decision?>(null) }
+    Confirm(decision) { decision = null }
     val date = event.date
     val whenText = "${WEEKDAYS[date.dayOfWeek.value]} ${dateLabel(date)} · ${hm(event.start)}–${hm(event.end)}"
     val plan = line.run
@@ -269,7 +272,25 @@ private fun courseLine(course: top.hicancan.studev.data.Course?, assessment: Boo
             }
         }
         if (isMe) top.hicancan.studev.timetable.EventChoices(event, line, model.settings)
-        if (isMe && exam != null) KeyRow(null, "不参加这场考试", color = mark.danger, onClick = { model.examAttendance(event.id, false); onClose() })
+        if (isMe && exam != null) KeyRow(null, "不参加这场考试", color = mark.danger, onClick = {
+            decision = Decision("确认不参加这场考试？", "${exam.label()}\n将从我的日程和提醒中移除，可在考试页恢复。") {
+                model.examAttendance(exam.id, false)
+                onClose()
+            }
+        })
+        if (isMe && meeting != null) {
+            val id = meeting.teaching_class.id
+            val current = state.selected.plan
+            val end = End(date.toString(), meeting.periods.last(), meeting.course.name)
+            val later = affected(line.term, state.selected.uncut, line.holidays.keys, id, end)
+            if (later.isNotEmpty()) KeyRow(null, "设为最后一节课", "保留本次，只隐藏此教学班后续 ${later.size} 次课", onClick = {
+                decision = Decision("${end.name} 从这节课后结课？",
+                    "保留本次课，实验和考试不变。可在我的日程中撤销。\n" + later.joinToString("\n")) {
+                    model.savePersonal(current.copy(last = current.last + (id to end)))
+                    onClose()
+                }
+            })
+        }
         if (isMe && meeting != null) KeyRow(null, if (top.hicancan.studev.timetable.Courses.isCustom(meeting.teaching_class.id)) "删除这门课" else "从我的课表移除", color = mark.danger, onClick = { model.removeCourse(meeting.teaching_class.id); onClose() })
         if (isMe && lab != null) {
             KeyRow(null, "不上这次实验", color = mark.danger, onClick = { model.settings.update { it.copy(labs = it.labs.copy(skip = (it.labs.skip + lab.id).distinct())) }; onClose() })

@@ -30,7 +30,8 @@ import type { CurriculumCourse, Knowledge } from '../knowledge';
 import { createHash } from 'node:crypto';
 import { addressError, endpoint } from '@/ai/model';
 import { append as threadAppend, chain as threadChain, choose as threadChoose, emptyThread, lineage, path as threadPath, siblings, tip, type Thread } from '@/ai/thread';
-import { attendingExams, outsideTimetable, skippedExams } from '@/timetable/model/examAttendance';
+import { finish, affected, endOf } from '@/timetable/personal/model';
+import { attendingExams, skippedExams } from '@/timetable/model/examAttendance';
 import { EXAM_REMINDERS, examReminderMinutes } from '@/timetable/model/calendar';
 import { practiceName, practiceProgress, practiceResourceName, practiceTeachers } from '@/world/practice';
 import { changeLines, examHistory, examImpact, examTime, examVersionSeen, examVersionTime } from '@/world/exams';
@@ -111,11 +112,18 @@ const names = ['操作系统基础', '计算机通信与网络（双语）', '�
 const compactPlaces = ['计科楼-401/403', '计科楼-401/403/405/407', '计科楼-306', 'T1-101', '教2-305', '计科楼'].map(value => ({ value, compact: compactPlace(value) }));
 const attendanceExams = [{ id: 'a', course: { code: 'X1', name: '甲' } }, { id: 'b', course: { code: 'X2', name: '乙' } }, { id: 'c', course: { code: null, name: '丙' } }] as Exam[];
 const examAttendance = [
-    { choices: {}, ownCodes: null }, { choices: { a: false }, ownCodes: null }, { choices: {}, ownCodes: ['X1'] }, { choices: { b: true }, ownCodes: ['X1'] },
+    { choices: {} }, { choices: { a: false } }, { choices: { b: true, c: false } },
 ].map(test => ({ ...test,
     attending: attendingExams(attendanceExams, test.choices as Record<string, boolean>).map(exam => exam.id),
     skipped: skippedExams(attendanceExams, test.choices as Record<string, boolean>).map(exam => exam.id),
-    outside: outsideTimetable(attendanceExams, new Set(test.ownCodes ?? [])).map(exam => exam.id) }));
+}));
+const lastClasses = line.meetings.filter(m => m.weeks.length > 2).map(meeting => {
+    const week = meeting.weeks[Math.floor(meeting.weeks.length / 2)]!;
+    const date = addDays(term.weeks.find(w => w.week === week)!.start, meeting.weekday - 1);
+    const group = meeting.teaching_class.id, end = endOf(meeting, date);
+    const retained = finish(term, line.meetings, { [group]: end }).filter(m => m.teaching_class.id === group);
+    return { group, end, later: affected(term, line.meetings, holidays, group, end), kept: retained.map(m => ({ id: m.id, weeks: m.weeks })) };
+});
 const examReminders = EXAM_REMINDERS.flatMap(({ key }) => [8 * 60, 13 * 60 + 30, 18 * 60 + 30].map(start => ({ key, start, minutes: examReminderMinutes(key, start) })));
 const placeRows = JSON.parse(readFileSync(`public${release.map_base}/仙林/entities.json`, 'utf8')) as Place[];
 const hourFacts = JSON.parse(readFileSync(`public/data/${release.version}/hours.json`, 'utf8')) as Record<string, { hours: Place['hours'] }>;
@@ -373,5 +381,5 @@ const glance = {
 const campus = campusFrame(read<{ buildings: { geometry: import('geojson').Geometry }[]; context: { geometry: import('geojson').Geometry }[] }>(`${base}/space/仙林/model.json`));
 const sun = [['2026-11-14', 480], ['2026-11-14', 720], ['2026-11-14', 1020], ['2026-06-21', 360], ['2026-06-21', 780], ['2026-12-22', 750], ['2028-03-01', 600], ['2026-03-20', 1140]]
     .map(([date, min]) => ({ date, min, ...sunAt(date as string, min as number, campus) }));
-writeFileSync('src/campus/world/parity/golden.json', JSON.stringify({ campusTimes, practice, examHistory: examHistoryCases, frame: campus, sun, glance, materials: { cases: materialCases, counts: materialCounts }, answers, entities, finding, routing, steps: stepCases, memory: memoryCases, settingsSync, thread, chats, assistant: assistantCases, semantics, courses, tasks, labs, places, labels, from, recommend, hoursCases, runDays: line.run!.days, lastLesson: lastDay, around, tones, sharing, source: { release: release.version, teaching: release.teaching }, term, periods, calendar, run, schedules, days, moments, rooms: { days: roomDays, cases: rooms }, edgeCases: { colours, names, compactPlaces, attendanceExams, examAttendance, examReminders } }, null, 1) + '\n');
+writeFileSync('src/campus/world/parity/golden.json', JSON.stringify({ campusTimes, practice, examHistory: examHistoryCases, frame: campus, sun, glance, materials: { cases: materialCases, counts: materialCounts }, answers, entities, finding, routing, steps: stepCases, memory: memoryCases, settingsSync, thread, chats, assistant: assistantCases, semantics, courses, tasks, labs, places, labels, from, recommend, hoursCases, runDays: line.run!.days, lastLesson: lastDay, around, tones, sharing, source: { release: release.version, teaching: release.teaching }, term, periods, calendar, run, schedules, days, moments, rooms: { days: roomDays, cases: rooms }, edgeCases: { lastClasses, colours, names, compactPlaces, attendanceExams, examAttendance, examReminders } }, null, 1) + '\n');
 console.log(JSON.stringify({ schedules: schedules.length, days: days.length, moments: moments.length, rooms: rooms.length }));

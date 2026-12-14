@@ -20,12 +20,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
     val bars = WindowInsetsCompat.Type.systemBars()
     DisposableEffect(activity) {
         val previousBehavior = controller.systemBarsBehavior
+        val orientation = activity.requestedOrientation
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose {
             controller.systemBarsBehavior = previousBehavior
             controller.show(bars)
             if (!activity.isFinishing && !activity.isDestroyed)
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                activity.requestedOrientation = orientation
         }
     }
     LifecycleResumeEffect(controller) {

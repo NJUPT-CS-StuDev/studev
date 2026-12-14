@@ -45,6 +45,8 @@ import top.hicancan.studev.data.*
 import top.hicancan.studev.me.PersonalSettings
 import top.hicancan.studev.app.marks
 import top.hicancan.studev.app.tone
+import top.hicancan.studev.timetable.personal.ExamNotice
+import top.hicancan.studev.timetable.personal.PersonalSheet
 import top.hicancan.studev.world.*
 import java.time.LocalDate
 
@@ -52,9 +54,15 @@ import java.time.LocalDate
 @Composable fun TimetableScreen(route: Route, model: CampusModel, state: AcademicState, settings: PersonalSettings, now: Moment, walk: suspend (String) -> top.hicancan.studev.navigation.WalkEstimate?, onEvent: (LineEvent, CampusLine) -> Unit) {
     val views = rememberSaveableStateHolder()
     val term = state.term
-    if (settings.klass == null && route.whoType == "me") { ClassPicker(state) { model.chooseClass(it) }; return }
     if (term == null) { Box(Modifier.fillMaxSize()); return }
     val isMe = route.whoType == "me"
+    var managing by remember(term.term, isMe) { mutableStateOf(false) }
+    if (managing) PersonalSheet(state, model) { managing = false }
+    if (isMe && settings.klass == null && !state.selected.plan.imported) {
+        ClassPicker(state, { managing = true }) { model.chooseClass(it) }
+        return
+    }
+    var reference by remember(route.scale, state.selected.local, settings.klass, isMe) { mutableStateOf(false) }
     var others by remember { mutableStateOf<CampusLine?>(null) }
     LaunchedEffect(route.whoType, route.whoId, state.repository) {
         others = null
@@ -78,7 +86,12 @@ import java.time.LocalDate
         others = CampusLine(term, state.periods, meetings, labs, exams, state.holidays, null)
     }
     val tasks by model.tasks.all.collectAsStateWithLifecycle()
-    val line = if (isMe) model.myLine(state, settings, top.hicancan.studev.me.TaskStore.live(tasks)) else others
+    val line = when {
+        !isMe -> others
+        reference && state.selected.reference.isNotEmpty() -> CampusLine(term, state.periods, emptyList(), emptyList(),
+            state.selected.reference, state.holidays, null, reference = true)
+        else -> model.myLine(state, settings, top.hicancan.studev.me.TaskStore.live(tasks))
+    }
     if (line == null) { Box(Modifier.fillMaxSize()); return }
     var previewRows by remember { mutableStateOf(emptyList<TeachingMeeting>()) }
     LaunchedEffect(route.preview) { previewRows = route.preview?.let { id -> model.meetings().filter { it.teaching_class.id == id } }.orEmpty() }
@@ -151,7 +164,8 @@ import java.time.LocalDate
             }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Plain(sub, 13.5.sp, Ink.muted, modifier = Modifier.weight(1f))
-                if (isMe) TextAction("添加课程", { addingCourse = true }, modifier = Modifier.heightIn(min = 32.dp))
+                if (isMe) TextAction("我的日程", { managing = true }, modifier = Modifier.heightIn(min = 32.dp))
+                if (isMe && scale != "exam" && scale != "list") TextAction("添加课程", { addingCourse = true }, modifier = Modifier.heightIn(min = 32.dp))
             }
         }
         // The list is one's own: tasks by when they are due, exams among them.
@@ -170,7 +184,8 @@ import java.time.LocalDate
                 when (scale) {
                     "list" -> TaskList(line, now, model.tasks, model.settings) { onEvent(it, line) }
                     "week" -> WeekView(line, day, now, record, previewRows, settings.layers) { onEvent(it, line) }
-                    "term", "exam" -> TermView(line, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam", { route.day = it; route.scale = "week" }) { onEvent(it, line) }
+                    "term", "exam" -> TermView(line, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
+                        { reference = !reference }, { managing = true }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
                     else -> DayView(line, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
                 }
             }
@@ -195,7 +210,7 @@ data class ExamRecordState(val record: ExamRecord?, val failed: Boolean, val ret
     return ExamRecordState(record, failed) { attempt++ }
 }
 
-@Composable private fun ClassPicker(state: AcademicState, onPick: (String) -> Unit) {
+@Composable private fun ClassPicker(state: AcademicState, onImport: () -> Unit, onPick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     val hits = remember(query, state.classes) {
         val needle = query.trim().uppercase()
@@ -203,7 +218,8 @@ data class ExamRecordState(val record: ExamRecord?, val failed: Boolean, val ret
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 38.dp)) {
         Plain("你在哪个班？", 26.sp, weight = FontWeight.SemiBold)
-        Plain("输入班号或专业，课表、考试和校历就都有了。", 14.sp, Ink.muted, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
+        Plain("输入班号或专业查看班级安排，或直接导入个人日程。", 14.sp, Ink.muted, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
+        TextAction("从本机导入个人课表或考表", onImport)
         SearchField(query, "比如 B240402", Modifier.testTag("class-query")) { query = it }
         LazyColumn(Modifier.padding(top = 8.dp)) {
             items(hits, key = { it.id }) { item ->
@@ -312,7 +328,12 @@ private fun goneSummary(events: List<LineEvent>): String {
         val fold = today && isMe
         val gone = if (fold) events.filter { it.end <= now.min } else emptyList()
         val live = if (fold) events.filter { it.end > now.min } else events
-        if (gone.isNotEmpty()) Plain("已结束 ${gone.size} 项 · ${goneSummary(gone)}", 13.sp, Ink.faint, maxLines = 1, modifier = Modifier.padding(bottom = 12.dp))
+        if (gone.isNotEmpty()) {
+            var expanded by remember(day) { mutableStateOf(false) }
+            Plain("${if (expanded) "⌄" else "›"} 已结束 ${gone.size} 项 · ${goneSummary(gone)}", 13.sp, Ink.muted, maxLines = 1,
+                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 10.dp))
+            if (expanded) gone.forEach { item -> KeyRow(hm(item.start), item.name, chevron = true) { onOpen(item) } }
+        }
         if (live.isEmpty()) { Empty("今天的课都上完了"); return@Column }
         // The campus day opens with the first period. Before that nobody looks for a room, and the column does not
         // stretch back to midnight: "now" joins it only within the hour before the day's first thing.
@@ -502,7 +523,8 @@ private fun goneSummary(events: List<LineEvent>): String {
 
 /** A term calendar or the exam list, reached from their respective timetable tabs. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable private fun TermView(line: CampusLine, state: AcademicState, model: CampusModel, now: Moment, isMe: Boolean, recordState: ExamRecordState, practice: List<Practice>, settings: PersonalSettings, route: Route, examPage: Boolean, onPick: (LocalDate) -> Unit, onOpen: (LineEvent) -> Unit) {
+@Composable private fun TermView(line: CampusLine, state: AcademicState, model: CampusModel, now: Moment, isMe: Boolean, recordState: ExamRecordState, practice: List<Practice>, settings: PersonalSettings, route: Route, examPage: Boolean,
+    onSwitch: () -> Unit, onManage: () -> Unit, onPick: (LocalDate) -> Unit, onOpen: (LineEvent) -> Unit) {
     val record = recordState.record
     val mark = marks()
     val hairline = Ink.line
@@ -539,8 +561,7 @@ private fun goneSummary(events: List<LineEvent>): String {
     var takenOpen by remember { mutableStateOf(false) }
     var skippedOpen by remember { mutableStateOf(false) }
     // What one has taken away stays listed, greyed; exams of courses not on one's timetable can be taken away at once.
-    val skipped = if (isMe) model.skippedExams(state).sortedWith(compareBy({ it.date }, { it.start })) else emptyList()
-    val outside = if (isMe) ExamAttendance.outside(line.exams, line.meetings.mapNotNull { it.course.code }.toSet()) else emptyList()
+    val skipped = if (isMe && !line.reference) model.skippedExams(state).sortedWith(compareBy({ it.date }, { it.start })) else emptyList()
     fun lead(days: Int) = when (days) { 0 -> "今天"; 1 -> "明天"; else -> "$days 天后" }
     fun dayHead(date: LocalDate) = "${dateLabel(date)} ${WEEKDAYS[date.dayOfWeek.value]}"
     fun placeOf(exam: Exam) = exam.room?.let(Names::room) ?: exam.location
@@ -584,7 +605,7 @@ private fun goneSummary(events: List<LineEvent>): String {
             return@LazyColumn
         }
         if (examPage) {
-            // The first thing to know: how soon, and what.
+            if (isMe) item { ExamNotice(state, model, line.reference, onSwitch, onManage) }
             item {
                 Column(Modifier.padding(top = 4.dp, bottom = 14.dp)) {
                     val first = ahead.firstOrNull()
@@ -620,9 +641,6 @@ private fun goneSummary(events: List<LineEvent>): String {
                         }
                     }
                 }
-            }
-            if (outside.isNotEmpty()) item {
-                Box(Modifier.padding(vertical = 12.dp)) { ActionButton("去掉课表里没有的课的考试（${outside.size}）") { model.examChoices(outside.associate { it.id to false }) } }
             }
             if (taken.isNotEmpty()) item {
                 Column(Modifier.fillMaxWidth().topHairline(hairline).clickable { takenOpen = !takenOpen }.padding(vertical = 11.dp)) { Plain("已考 ${taken.size} 场", 13.5.sp, Ink.muted) }

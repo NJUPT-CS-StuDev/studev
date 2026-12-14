@@ -186,7 +186,8 @@
   .gapbtn svg{width:13px;height:13px}
   .nowl{position:absolute;left:0;right:0;border-top:1.5px solid var(--now);z-index:2;pointer-events:none}
   .nowl b{position:absolute;left:-44px;top:-9px;width:38px;text-align:right;font-size:11.5px;font-weight:600;color:var(--now);background:var(--paper);font-variant-numeric:tabular-nums}
-  .gone{font-size:13px;color:var(--faint);padding:0 0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gone{font-size:13px;color:var(--muted);padding:0 0 12px}
+  .gone summary{padding-block:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .empty{color:var(--faint);font-size:14px;padding:32px 0;text-align:center}
   .termg{display:grid;gap:40px;align-items:start}
   .term{display:grid;grid-template-columns:28px repeat(7,1fr);gap:3px;font-variant-numeric:tabular-nums}
@@ -992,3 +993,19 @@
 .ai .ai-chat[draggable=true]{cursor:default}
 :root[data-theme='dark'] .sd .hits{--visited:#c58af9}
 :root[data-theme='dark'] .sd .site-mark:not(.studev){background:hsl(var(--hue,210) 30% 20%);color:hsl(var(--hue,210) 70% 80%);border-color:hsl(var(--hue,210) 25% 30%)}
+
+.sd {
+  .personal-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:12px 0; }
+  .personal-actions label { cursor:pointer; position:relative; }
+  .personal-actions input[type=file] { opacity:0; cursor:pointer; position:absolute; inset:0; width:100%; height:100%; }
+  .personal-actions label:focus-within { outline:2px solid var(--brand); }
+  .personal-sheet section { padding-block:16px; border-top:1px solid var(--line); }
+  .personal-sheet p,.exam-source p { margin:6px 0; line-height:1.6; font-size:14px; color:var(--muted); overflow-wrap:anywhere; }
+  .personal-sheet .danger { color:var(--danger); }
+  .personal-list p { padding-block:6px; border-bottom:1px solid var(--line); color:var(--ink); }
+  .exam-source { margin:20px 0; }
+  .exam-source summary { font-weight:500; cursor:pointer; font-size:14px; margin-top:10px; }
+  .personal-notice { margin-bottom:16px; padding:14px 16px; background:var(--surface-sunken); border-radius:12px; }
+  .personal-notice a { color:var(--brand); font-size:14px; }
+  .personal-notice .personal-actions { margin:8px 0 0; justify-content:space-between; }
+}

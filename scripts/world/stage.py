@@ -99,7 +99,7 @@ def copy_group(assets, key, files, tmp):
         shutil.copyfile(source, out)
     target = assets / key
     if target.exists():
-        existing = {str(p.relative_to(target)) for p in target.rglob('*') if not p.is_dir()}
+        existing = {p.relative_to(target).as_posix() for p in target.rglob('*') if not p.is_dir()}
         if existing != set(files) or any(digest(target / f) != digest(staged / f) for f in files):
             fail("immutable destination has different bytes")
     else:

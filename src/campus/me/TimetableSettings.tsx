@@ -1,3 +1,5 @@
+import { usePersonal } from '@/timetable/personal/usePersonal';
+import { DATA_RELEASE } from '@/world/config';
 import { useEffect, useMemo, useState } from 'react';
 import { formLink } from '@/world/product';
 import { writePreferences, type Preferences } from '@/world/preferences';
@@ -113,7 +115,8 @@ export default function TimetableSettings({ prefs, onBack, onClose }: { prefs: P
 function MeCalendarSheet({ prefs, className, onClose }: { prefs: Preferences; className: string; onClose: () => void }) {
     const tasks = useTasks();
     const who = useMemo(() => ({ type: 'me' as const }), []);
-    const { loaded, error } = useTimeline(who, prefs, true, null, tasks);
+    const personal = usePersonal(DATA_RELEASE.teaching);
+    const { loaded, error } = useTimeline(who, prefs, true, null, tasks, personal);
     if (error) return <Sheet title="导出到日历" onClose={onClose}><p className="empty">课表暂时无法加载，请稍后重试。</p></Sheet>;
     if (!loaded) return <Sheet title="导出到日历" onClose={onClose}><p className="empty">正在准备课表…</p></Sheet>;
     return <CalendarSheet line={loaded.line} className={className} prefs={prefs} onClose={onClose} />;

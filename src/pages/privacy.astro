@@ -7,7 +7,7 @@ import { PRODUCT_CONFIG } from '../campus/world/product';
     <p class="eyebrow article-kicker">数据安全与个人信息保护 · Privacy Policy</p>
     <h1>StuDev 隐私政策</h1>
     <div class="article-meta">
-      <span>更新日期：2026-11-17</span>
+      <span>更新日期：2026-12-14</span>
       <span>· 生效日期：2026-11-17</span>
       <span>· 网站 {PRODUCT_CONFIG.FILINGS.ICP.TEXT}</span>
       <span>· App {PRODUCT_CONFIG.FILINGS.APP.TEXT}</span>
@@ -20,9 +20,9 @@ import { PRODUCT_CONFIG } from '../campus/world/product';
       <div class="markdown-alert markdown-alert-note">
         <p class="markdown-alert-title">要点提示</p>
         <ul>
-          <li><strong>不登录使用时</strong>：你选择的班级、隐藏或添加的课程、早锻炼记录、考试提醒设置与深浅色主题，<strong>仅保存在你的浏览器或手机本地</strong>，StuDev 服务器不接收、不收集上述信息。</li>
+          <li><strong>不登录使用时</strong>：你选择的班级、隐藏或添加的课程、早锻炼记录、考试提醒设置与深浅色主题，<strong>仅保存在你的设备本地</strong>，StuDev 服务器不接收、不收集上述信息。</li>
           <li><strong>注册和使用账号时</strong>：我们仅收集完成社团协作、表单填报与志愿勘误所必需的信息，存储于<strong>中华人民共和国境内（中国大陆）</strong>，不会出售，也不会向无关第三方提供。</li>
-          <li><strong>登录后的设备同步</strong>：任务与课表偏好会保留一份账号专属的云端副本。AI 对话、记忆与自己的 API Key 只保存在当前设备。</li>
+          <li><strong>登录后的设备同步</strong>：任务与课表偏好会保留一份账号专属的云端副本。个人导入的日程与结课标记单独管理，默认保留在本机。AI 对话、记忆与自己的 API Key 只保存在当前设备。</li>
           <li><strong>成员资料</strong>：登录用户可以浏览彼此的头像、昵称和签名；未设置昵称时使用姓名最后一个字。学号、真实姓名和联系方式不会出现在普通成员资料中。</li>
           <li><strong>使用 AI 时</strong>：提问及回答所需的当前对话、工具结果会发送给所选模型处理。免费通道经 StuDev 转发，平台不保存对话正文；自带 API 从设备直连你选择的服务商。</li>
           <li><strong>使用 Local Runtime 时</strong>：对话与工具结果经你配置的本地运行时发送到所选模型网页。同一聊天在该网页会话中继续；模型网站按自己的规则保存收到的内容，关闭本地会话不会删除网站历史。</li>
@@ -41,7 +41,7 @@ import { PRODUCT_CONFIG } from '../campus/world/product';
         <li><strong>Android 客户端系统权限</strong>：StuDev Android 客户端仅在相关功能启用时向系统申请对应权限。你可以拒绝授权，或随时在系统设置中关闭；拒绝或关闭不影响课表、地图与检索等基础功能的使用：
           <ul>
             <li><strong>位置权限（精确位置或大致位置）</strong>：仅在你主动发起校园步行导航时使用，用于在设备本地计算路线并提供逐段偏航提示；你的实时位置<strong>不会上传</strong>至服务器；</li>
-            <li><strong>日历读写权限</strong>：仅在你主动开启“写入手机日历”功能时使用，用于将所选班级的课程、考试和早锻炼日程写入本机系统日历；</li>
+            <li><strong>日历读写权限</strong>：仅在你主动开启“写入手机日历”功能时使用，用于将你选定的课程、考试和早锻炼日程写入手机日历。系统日历可能按你的设备设置另行同步；</li>
             <li><strong>通知与闹钟权限</strong>：仅用于在设备本地按时发送课前与考前提醒。</li>
           </ul>
         </li>
@@ -98,6 +98,11 @@ import { PRODUCT_CONFIG } from '../campus/world/product';
             <td><strong>清单与课表偏好</strong></td>
             <td>登录后同步任务、班级、自定义课程、实验取舍、排程态度、图层顺序、早锻炼记录与考试提醒偏好；较晚的修改生效，删除选择也会同步</td>
             <td>保留在本机及该账号的云端副本，仅供同一账号的设备读取；设备权限、主题等本机设置不同步</td>
+          </tr>
+          <tr>
+            <td><strong>个人课表、考表与结课标记</strong></td>
+            <td>在本机解析文件、对照公开日程。导入不上传原文件、学生姓名、学号或座位号。仅在登录并主动开启个人日程同步后，保存当前学期的课程名称、授课教师、时间、地点、参加选择和结课标记等必要信息。</td>
+            <td>访客与不同账号的本机日程各自保存。可在“我的日程”中清除本机记录，或管理同步、停止同步、清空云端。停止同步本身会保留云端记录，清空云端后其他已同步设备下次联网会收到删除变更。</td>
           </tr>
           <tr>
             <td><strong>志愿勘误与实景投稿</strong></td>

@@ -6,7 +6,8 @@ import { offWeekLessons } from '@/timetable/model/weekPattern';
 import { parseQuickTask, reminderAt, taskGroup, taskOrder, type Task } from '@/world/tasks';
 import { dueOn } from '@/world/events';
 import { glanceDay, glanceDue, glanceExams, glanceNextChange, glanceTerm, glanceWeek } from '@/world/glance';
-import { attendingExams, outsideTimetable, skippedExams } from '@/timetable/model/examAttendance';
+import { affected, finish } from '@/timetable/personal/model';
+import { attendingExams, skippedExams } from '@/timetable/model/examAttendance';
 import { clusters, eventsOn, holidayMap, lastLesson, layers, nextEvent, overlapping, planRuns, runTally, weekShown, type EventKind, type Timeline } from '@/world/events';
 import { courseName, courseShort, roomLabel } from '@/world/names';
 import { makeRoomReader } from '@/world/rooms';
@@ -93,6 +94,13 @@ describe('the shared web / Android real-data contract', () => {
             expect({ tier: state.tier, busy: state.busy, until: state.until, minutes: state.minutes }).toEqual({ tier: test.tier, busy: test.busy, until: test.until, minutes: test.minutes });
         }
     });
+    it('keeps the chosen last lesson and previews the later dates of that teaching group', () => {
+        for (const { group, end, kept, later } of golden.edgeCases.lastClasses) {
+            const rows = finish(line.term, line.meetings, { [group]: end });
+            expect(rows.filter(m => m.teaching_class.id === group).map(m => ({ id: m.id, weeks: m.weeks }))).toEqual(kept);
+            expect(affected(line.term, line.meetings, line.holidays, group, end)).toEqual(later);
+        }
+    });
     it('uses the same identities, names and attendance policy', () => {
         for (const test of golden.edgeCases.colours) expect(courseIdentity(test)).toBe(test.identity);
         for (const test of golden.tones) expect(Object.fromEntries(courseTones(golden.schedules.find(schedule => schedule.class === test.class)!.meetings))).toEqual(test.tones);
@@ -101,7 +109,6 @@ describe('the shared web / Android real-data contract', () => {
             const exams = golden.edgeCases.attendanceExams as Exam[], choices = test.choices as Record<string, boolean>;
             expect(attendingExams(exams, choices).map(exam => exam.id)).toEqual(test.attending);
             expect(skippedExams(exams, choices).map(exam => exam.id)).toEqual(test.skipped);
-            expect(outsideTimetable(exams, new Set(test.ownCodes ?? [])).map(exam => exam.id)).toEqual(test.outside);
         }
     });
     it('places tasks on the line, groups and orders them, and reads a task typed in one line', () => {

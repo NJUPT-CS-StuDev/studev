@@ -17,30 +17,16 @@ async function page(path = '') {
     return parse(await readFile(new URL(join(path, 'index.html'), root), 'utf8'));
 }
 
-test('desktop and phone world links enter the isolated game with a document navigation', async () => {
+test('desktop and phone open the native map without preloading the experimental world', async () => {
     const tree = await page();
     for (const navClass of ['site-nav', 'phone-tabs']) {
         const nav = find(tree, node => node.nodeName === 'nav' && (attr(node, 'class') ?? '').split(' ').includes(navClass)).at(0);
         assert.ok(nav, navClass);
-        const world = find(nav, node => node.nodeName === 'a' && attr(node, 'href') === '/world/').at(0);
+        const world = find(nav, node => node.nodeName === 'a' && attr(node, 'href') === '/map/').at(0);
         assert.ok(world, navClass);
         assert.equal(text(world).trim(), '世界');
-        assert.notEqual(attr(world, 'data-astro-reload'), undefined);
-        assert.equal(attr(world, 'data-astro-prefetch'), 'false');
-    }
-});
-
-test('game and existing map advertise different selected modes and retain their own URLs', async () => {
-    for (const path of ['world', 'map']) {
-        const tree = await page(path);
-        const modes = find(tree, node => node.nodeName === 'nav' && (attr(node, 'class') ?? '').split(' ').includes('world-modes')).at(0);
-        assert.ok(modes, path);
-        const anchors = find(modes, node => node.nodeName === 'a');
-        assert.deepEqual(anchors.map(node => [text(node).trim(), attr(node, 'href')]), [
-            ['游戏', '/world/'], ['地图', '/map/'],
-        ]);
-        assert.deepEqual(anchors.filter(node => attr(node, 'aria-current') === 'page').map(node => attr(node, 'href')), [`/${path}/`]);
-        assert.notEqual(attr(anchors[0], 'data-astro-reload'), undefined);
+        assert.equal(attr(world, 'data-astro-reload'), undefined);
+        assert.equal(find(nav, node => attr(node, 'href') === '/world/').length, 0);
     }
 });
 
@@ -50,16 +36,16 @@ test('the game mode control and the compact credits disclosure overlay the game 
     assert.ok(pane);
     const tools = find(pane, node => (attr(node, 'class') ?? '').split(' ').includes('world-game-tools')).at(0);
     assert.ok(tools);
-    const nav = find(tools, node => node.nodeName === 'nav').at(0);
-    assert.ok((attr(nav, 'class') ?? '').split(' ').includes('world-modes-floating'));
+    const exit = find(tools, node => attr(node, 'href') === '/map/').at(0);
+    assert.match(text(exit), /三维地图/);
+    assert.notEqual(attr(exit, 'data-astro-reload'), undefined);
     const details = find(tools, node => node.nodeName === 'details').at(0);
     assert.ok(details);
     assert.equal(attr(details, 'open'), undefined);
     assert.equal(text(find(details, node => node.nodeName === 'summary').at(0)).trim(), '来源与许可');
     assert.equal(find(details, node => node.nodeName === 'a').length, 5);
     const map = find(await page('map'), node => (attr(node, 'class') ?? '').split(' ').includes('world-modes')).at(0);
-    assert.ok(map);
-    assert.ok(!(attr(map, 'class') ?? '').split(' ').includes('world-modes-floating'));
+    assert.equal(map, undefined);
 });
 
 test('the embedded runtime does not preload the website body font', async () => {

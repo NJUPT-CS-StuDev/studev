@@ -91,13 +91,11 @@ import top.hicancan.studev.world.Moment
     val runtime = remember(context) { NavigationRuntime.get(context) }
     val navigation by runtime.state.collectAsStateWithLifecycle()
     LaunchedEffect(navigation.active) { if (navigation.active) route.tab = "map" }
-    // "map" remains the native destination of places, routes and navigation; "world" is the game.
-    var worldMode by remember { mutableStateOf("world") }
     val worldSelected = route.tab == "world" || route.tab == "map"
     val playing = LocalCampusVisible.current && route.tab == "world"
     if (playing) WorldImmersiveWindow()
     var gameOpened by remember { mutableStateOf(false) }
-    if (worldSelected) SideEffect { worldMode = route.tab; if (route.tab == "world") gameOpened = true }
+    if (playing) SideEffect { gameOpened = true }
     var mapOpened by remember { mutableStateOf(false) }
     if (route.tab == "map") mapOpened = true
     var open by remember { mutableStateOf<Pair<LineEvent, CampusLine>?>(null) }
@@ -112,6 +110,7 @@ import top.hicancan.studev.world.Moment
     }
     BackHandler(enabled = route.tab != "timetable" || route.whoType != "me" || route.preview != null) {
         when {
+            route.tab == "world" -> route.tab = "map"
             route.tab != "timetable" -> route.tab = "timetable"
             route.preview != null -> route.preview = null
             else -> route.myTimetable()
@@ -123,14 +122,11 @@ import top.hicancan.studev.world.Moment
         contentWindowInsets = if (playing) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
         if (!playing && !navigation.active) Column(Modifier.fillMaxWidth().background(Ink.paper)) {
-            if (worldSelected) Row(Modifier.fillMaxWidth().topHairline(Ink.line).padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
-                Choice(listOf("world" to WorldCopy.game, "map" to WorldCopy.map), route.tab) { route.tab = it }
-            }
             Row(Modifier.fillMaxWidth().background(Ink.paper).topHairline(Ink.line).navigationBarsPadding().height(50.dp).selectableGroup()) {
             listOf("timetable" to "课表", "map" to WorldCopy.title, "knowledge" to "知识", "search" to "搜索", "ai" to "AI").forEach { (key, label) ->
                 val on = if (key == "map") worldSelected else route.tab == key
                 val color = if (on) Ink.brand else Ink.muted
-                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { route.tab = if (key == "map") worldMode else key }.testTag("tab-$key"),
+                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { route.tab = key }.testTag("tab-$key"),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                     CampusGlyph(key, 20.dp, color)
                     Plain(label, 12.sp, color, if (on) FontWeight.SemiBold else FontWeight.Medium)
@@ -166,7 +162,7 @@ import top.hicancan.studev.world.Moment
         }
     }
     }
-    open?.let { (event, line) -> EventSheet(event, line, route.whoType == "me", route, model, settings, state, now, onOpen = { open = it to line }) { open = null } }
+    open?.let { (event, line) -> EventSheet(event, line, route.whoType == "me" && !line.reference, route, model, settings, state, now, onOpen = { open = it to line }) { open = null } }
     if (me) MeSheet(state, settings, model, now, route, onPickClass = { picking = true }, onAccount = onAccount) { me = false }
     if (picking) ClassPickSheet(state, { model.chooseClass(it) }) { picking = false }
     if (state.appRequired) AppRequired(state.app!!)

@@ -51,13 +51,17 @@ public static class DayView
             if (due.Count == 0) page.Children.Add(Pages.Empty(line.Holidays.GetValueOrDefault(day) ?? "这一天没有安排"));
             return page;
         }
-        var gone = today ? events.Where(e => e.End <= now.Min).ToList() : [];
-        var live = today ? events.Where(e => e.End > now.Min).ToList() : events;
+        var gone = mine && today ? events.Where(e => e.End <= now.Min).ToList() : [];
+        var live = mine && today ? events.Where(e => e.End > now.Min).ToList() : events;
         if (gone.Count > 0)
         {
             var summary = string.Join("、", gone.GroupBy(e => e.Short).Select(g => g.Count() > 1 ? $"{g.Key}（{g.Count()} 节）" : g.Key));
-            var g = Kit.Text($"已结束 {gone.Count} 项 · {summary}", Role.Label, "faint");
-            g.Margin = new Thickness(0, 0, 0, 12); page.Children.Add(g);
+            var ended = Kit.Column(2);
+            ended.Visibility = Visibility.Collapsed;
+            foreach (var item in gone) ended.Children.Add(Kit.Row(Clock.Hm(item.Start), Kit.Text(item.Name, Role.Label), () => open(item)));
+            page.Children.Add(Kit.TextAction($"已结束 {gone.Count} 项 · {summary} ›",
+                () => ended.Visibility = ended.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible, colour: "muted"));
+            page.Children.Add(ended);
         }
         if (live.Count == 0) { page.Children.Add(Pages.Empty("今天的课已结束")); return page; }
 

@@ -18,22 +18,37 @@ import top.hicancan.studev.MainActivity
 class WorldImmersionTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    private val initialOrientation by lazy { compose.runOnUiThread { compose.activity.requestedOrientation } }
+    private val initialLayout by lazy { compose.runOnUiThread { compose.activity.resources.configuration.orientation } }
+
     private fun expectWindow(playing: Boolean) {
         val orientation = if (playing) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        compose.waitUntil(10_000) {
+            else initialOrientation
+        val layout = if (playing) android.content.res.Configuration.ORIENTATION_LANDSCAPE else initialLayout
+        compose.waitUntil(15_000) {
             compose.runOnUiThread {
                 val activity = compose.activity
                 val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
-                activity.requestedOrientation == orientation && insets != null &&
+                activity.requestedOrientation == orientation && activity.resources.configuration.orientation == layout &&
+                    activity.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED && activity.hasWindowFocus() &&
+                    insets != null &&
                     insets.isVisible(WindowInsetsCompat.Type.statusBars()) == !playing &&
                     insets.isVisible(WindowInsetsCompat.Type.navigationBars()) == !playing
             }
         }
     }
 
+    private fun enterBlocks() {
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("world-views").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("world-views").performClick()
+        compose.onNodeWithText(WorldCopy.game).performClick()
+    }
+
     @Test fun mapAndSystemBackRestoreTheShellAfterPlaying() {
         compose.onNodeWithTag("tab-map").performClick()
+        expectWindow(false)
+        compose.onNodeWithTag("world-game-viewport").assertDoesNotExist()
+        enterBlocks()
         expectWindow(true)
         compose.onNodeWithTag("tab-timetable").assertDoesNotExist()
         val map = compose.onNodeWithTag("world-game-to-map").assertIsDisplayed()
@@ -47,16 +62,19 @@ class WorldImmersionTest {
         map.performClick()
         expectWindow(false)
         compose.onNodeWithTag("tab-map").assertIsSelected()
-        compose.onNodeWithText(WorldCopy.game).performClick()
+        enterBlocks()
         expectWindow(true)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         expectWindow(false)
         compose.onNodeWithTag("world-game-to-map").assertDoesNotExist()
-        compose.onNodeWithTag("tab-timetable").assertIsSelected()
+        compose.onNodeWithTag("tab-map").assertIsSelected()
     }
 
     @Test fun deepLinkChangingTabsReleasesTheGameWindow() {
         compose.onNodeWithTag("tab-map").performClick()
+        expectWindow(false)
+        compose.onNodeWithTag("world-game-viewport").assertDoesNotExist()
+        enterBlocks()
         expectWindow(true)
         compose.runOnUiThread {
             val activity = compose.activity

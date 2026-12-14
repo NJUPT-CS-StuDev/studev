@@ -1,0 +1,34 @@
+import { loadExams, loadMeetings } from '@/world/data';
+import { empty, type Plan, type Projection, type Lesson, type Seat } from './model';
+
+function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
+    return new Promise((resolve, reject) => {
+        const worker = new Worker(new URL('./reader.worker.ts', import.meta.url), { type: 'module' });
+        const stop = () => { window.clearTimeout(timer); worker.terminate(); };
+        const failed = () => { stop(); reject(new Error('无法在本机读取，请重新选择文件或刷新重试。')); };
+        const timer = window.setTimeout(failed, 30_000);
+        worker.onerror = failed;
+        worker.onmessage = ({ data }) => {
+            stop();
+            if (data.error) reject(new Error(data.error)); else resolve(data);
+        };
+        worker.postMessage({ request, file }, file ? [file] : []);
+    });
+}
+
+export type Kind = 'courses' | 'exams';
+export async function parse(kind: Kind, file: File, term: string, plan: Plan): Promise<Plan> {
+    if (!file.size || file.size > 5 * 1024 * 1024) throw new Error('请选择不超过 5 MB 的教务原文件。');
+    const bytes = await file.arrayBuffer();
+    const at = new Date().toISOString();
+    return kind === 'courses'
+        ? { ...plan, courses: { at, rows: await read<Lesson[]>({ kind, term }, bytes) } }
+        : { ...plan, exams: { at, rows: await read<Seat[]>({ kind, term }, bytes) } };
+}
+
+export async function project({ courses, exams }: Plan): Promise<Projection> {
+    if (!courses && !exams) return empty;
+    const [catalog, meetings] = await Promise.all([exams ? loadExams() : [], courses ? loadMeetings() : []]);
+    return read<Projection>({ kind: 'project', meetings, exams: catalog,
+        seats: [...(exams?.rows ?? []), ...(exams?.added ?? [])], lessons: courses?.rows ?? [] });
+}

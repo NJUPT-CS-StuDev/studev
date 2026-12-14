@@ -59,15 +59,16 @@ abstract class DesignTokensTask : DefaultTask() {
         kotlinDir.file("top/hicancan/studev/app/Tokens.kt").get().asFile.apply {
             parentFile.mkdirs(); writeText(source)
         }
-        val world = (JsonSlurper().parse(stringsFile.get().asFile) as Map<*, *>)["world"] as Map<*, *>
-        kotlinDir.file("top/hicancan/studev/app/WorldCopy.kt").get().asFile.writeText(buildString {
+        val copy = JsonSlurper().parse(stringsFile.get().asFile) as Map<*, *>
+        kotlinDir.file("top/hicancan/studev/app/Copy.kt").get().asFile.writeText(buildString {
             appendLine("package top.hicancan.studev.app")
-            appendLine("internal object WorldCopy {")
-            for (name in listOf("title", "game", "map", "unsupported", "loadError", "retry", "loading", "updateWebView")) {
-                val value = world[name] as String
-                appendLine("const val $name = ${groovy.json.JsonOutput.toJson(value).replace("$", "\\$")}")
+            for (section in listOf("world", "schedule")) {
+                appendLine("internal object ${section.replaceFirstChar { it.uppercase() }}Copy {")
+                for ((name, value) in copy[section] as Map<*, *>) if (value is String) {
+                    appendLine("const val $name = ${groovy.json.JsonOutput.toJson(value).replace("$", "\\$")}")
+                }
+                appendLine("}")
             }
-            appendLine("}")
         })
         val colors = tokens["color"] as Map<*, *>
         for ((theme, folder) in listOf("light" to "values", "dark" to "values-night")) {
@@ -151,8 +152,7 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
                 include("teaching/${metadata["teaching"]}/term.json", "teaching/${metadata["teaching"]}/periods.json",
                     "teaching/${metadata["teaching"]}/classes.json", "teaching/${metadata["teaching"]}/meetings.json", "rooms/index.json")
                 include("teaching/${metadata["teaching"]}/classes/B240402.json")
-                metadata["exams"]?.let { include("exams/$it/index.json") }
-                metadata["exams"]?.let { include("exams/$it/classes/B240402.json") }
+                metadata["exams"]?.let { include("exams/$it/index.json", "exams/$it/exams.json", "exams/$it/classes/B240402.json") }
                 metadata["labs"]?.let { include("labs/$it/index.json") }
                 metadata["labs"]?.let { include("labs/$it/classes/B240402.json") }
             }
@@ -178,7 +178,7 @@ abstract class VerifyNativeInputsTask : DefaultTask() {
             "The Android Wayfind kernels must be rebuilt at the commit in android/wayfind.rev."
         }
         val names = listOf("wasm_search", "wayfind", "docstream", "twinview").map { "${it}_native" }
-        for (abi in listOf("arm64-v8a", "x86_64")) for (name in names) {
+        for (abi in listOf("arm64-v8a", "x86_64")) for (name in names + "studev_schedule") {
             val owner = if (name == "twinview_native") kernels.resolve("twin") else kernels
             check(owner.resolve("jniLibs/$abi/lib$name.so").isFile) {
                 "Native kernels missing. Run kernels.ps1 and twin-kernel.ps1 from android/."

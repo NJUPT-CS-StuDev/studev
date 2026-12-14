@@ -1,5 +1,12 @@
 package top.hicancan.studev.data
 
+import top.hicancan.studev.me.PersonalSettings
+import top.hicancan.studev.timetable.personal.*
+import top.hicancan.studev.timetable.CatalogCourse
+import top.hicancan.studev.timetable.Courses
+import top.hicancan.studev.timetable.CourseCatalog
+import top.hicancan.studev.world.CampusLine
+
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -222,12 +229,6 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
             schedule.copy(meetings = enrichMeetings(schedule.meetings, groups))
         }
     }
-    suspend fun effectiveSchedule(id: String, edits: top.hicancan.studev.me.TimetableEdits): ClassSchedule {
-        val base = schedule(id)
-        if (edits.hidden.isEmpty() && edits.added.isEmpty() && edits.custom.isEmpty()) return base
-        val catalog = if (edits.added.isNotEmpty()) catalog() else emptyList()
-        return base.copy(meetings = top.hicancan.studev.timetable.CourseCatalog.effectiveMeetings(base.meetings, catalog, edits))
-    }
     suspend fun allExams(): List<Exam> = release.exams?.let { read<List<Exam>>("exams/$it/exams.json") }.orEmpty()
     suspend fun examIndex() = release.exams?.let { read<ExamIndex>("exams/$it/index.json") }
     suspend fun exams(id: String): List<Exam> {
@@ -257,35 +258,23 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         if (id !in index.classes) return ExamRecord(emptyList(), index.sources, index.checked, index.history)
         return ExamRecord(read<ClassExams>("exams/${release.exams}/classes/$id.json").changes, index.sources, index.checked, index.history)
     }
-    suspend fun examCandidates(id: String, edits: top.hicancan.studev.me.TimetableEdits, availableCatalog: List<top.hicancan.studev.timetable.CatalogCourse>? = null): List<Exam> {
-        val published = exams(id).toMutableList()
-        if (release.exams != release.teaching || edits.added.isEmpty()) return published
-        val added = (availableCatalog ?: catalog()).filter { top.hicancan.studev.timetable.CourseCatalog.catalogId(it) in edits.added }
-        val seen = published.mapTo(mutableSetOf()) { "${it.course.code}|${it.date}|${it.start}" }
-        for (course in added) {
-            val code = course.meetings.firstOrNull()?.course?.code ?: continue
-            for (other in course.meetings.flatMap { it.classes }.distinct()) {
-                for (exam in exams(other).filter { it.course.code == code }) {
-                    if (seen.add("${exam.course.code}|${exam.date}|${exam.start}")) published += exam
-                }
-            }
-        }
-        return published
+    suspend fun selection(settings: PersonalSettings, term: TeachingTerm, catalog: List<CatalogCourse>): Selection {
+        val local = PlanStore(context, term.term).read()
+        val klass = settings.klass?.takeIf { id -> classes().any { it.id == id } }
+        val published = klass?.let { schedule(it).meetings }.orEmpty()
+        val rows = project(local.plan)
+        return Selection(local, rows, published, if (local.plan.courses != null) rows.meetings else published,
+            reference = klass?.let { exams(it) }.orEmpty()).edit(settings, term, catalog)
     }
-    /** The person's lessons and exams along time. */
-    suspend fun line(settings: top.hicancan.studev.me.PersonalSettings, tasks: List<top.hicancan.studev.world.Task> = emptyList()): top.hicancan.studev.world.CampusLine {
+
+    suspend fun line(settings: PersonalSettings, tasks: List<top.hicancan.studev.world.Task> = emptyList()): CampusLine {
         val term = term()
-        val klass = settings.klass
-        val schedule = klass?.takeIf { id -> classes().any { it.id == id } }?.let { effectiveSchedule(it, settings.timetableEdits(term.term)) }
-        val courseMeetings = (klass?.takeIf { schedule != null }?.let { this.schedule(it).meetings }.orEmpty() + schedule?.meetings.orEmpty()).distinctBy { it.id }
-        val exams = klass?.let { effectiveExams(it, settings) }.orEmpty()
-        val rawLabs = if (klass != null) personalLabs(klass, settings.labs) else emptyList()
-        val labs = top.hicancan.studev.timetable.CourseCatalog.attendingLabs(rawLabs, settings.labs)
-        return top.hicancan.studev.timetable.Courses.named(top.hicancan.studev.world.CampusLine(term, periods(), schedule?.meetings.orEmpty(), labs, exams, top.hicancan.studev.world.CampusLine.holidays(calendar()), null, tasks, courseMeetings = courseMeetings), settings.timetableEdits(term.term).names, settings.events)
-    }
-    suspend fun effectiveExams(id: String, settings: top.hicancan.studev.me.PersonalSettings): List<Exam> {
-        val edits = settings.timetableEdits(release.teaching)
-        return top.hicancan.studev.timetable.ExamAttendance.select(examCandidates(id, edits), settings.examChoices(release.exams, id))
+        val edits = settings.timetableEdits(term.term)
+        val own = selection(settings, term, if (edits.added.isEmpty()) emptyList() else catalog())
+        val labs = settings.klass?.let { personalLabs(it, settings.labs) }.orEmpty()
+        return Courses.named(CampusLine(term, periods(), own.meetings, CourseCatalog.attendingLabs(labs, settings.labs),
+            own.attending(settings, release.exams), CampusLine.holidays(calendar()), null, tasks,
+            courseMeetings = (own.base + own.uncut).distinctBy { it.id }), edits.names, settings.events)
     }
     private val lenient = dataJson
     suspend fun calendar() = withContext(Dispatchers.Default) { lenient.decodeFromString<top.hicancan.studev.world.CalendarFile>(bytes("calendar.json").decodeToString()).terms }

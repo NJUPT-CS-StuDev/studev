@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -7,49 +6,43 @@ using StuDev.Ui;
 
 namespace StuDev.World;
 
-internal static class WorldCopy
-{
-    private static readonly JsonElement Words = Load();
-
-    private static JsonElement Load()
-    {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "design", "strings.json")));
-        return document.RootElement.GetProperty("world").Clone();
-    }
-
-    public static string Get(string key) => Words.GetProperty(key).GetString()!;
-}
-
-/** The game and the original native map share an entry, not a rendering surface. */
 public sealed partial class WorldGameScreen : Screen
 {
     private readonly Grid contents = new();
-    private readonly RadioButton gameChoice = new() { Content = WorldCopy.Get("game"), GroupName = "world-mode" };
-    private readonly RadioButton mapChoice = new() { Content = WorldCopy.Get("map"), GroupName = "world-mode" };
-    private readonly WorldGame game = new();
     private readonly Tap fullscreen;
+    private readonly StackPanel gameTools;
     private Map.MapScreen? map;
-    private bool mapSelected, active;
+    private WorldGame? game;
+    private bool mapSelected = true, active;
 
     public WorldGameScreen()
     {
-        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        RowDefinitions.Add(new RowDefinition());
-        fullscreen = Kit.Action(WorldCopy.Get("enterFullscreen"), ToggleFullscreen);
+        fullscreen = Kit.Action(Copy.World("enterFullscreen"), ToggleFullscreen);
         AutomationProperties.SetAutomationId(fullscreen, "world-fullscreen");
-        var modes = Kit.Line(12, gameChoice, mapChoice, fullscreen);
+        var back = Kit.Action(Copy.World("map"), () => Select(true));
+        AutomationProperties.SetAutomationId(back, "world-map");
+        gameTools = Kit.Line(8, back, fullscreen);
+        gameTools.HorizontalAlignment = HorizontalAlignment.Left;
+        gameTools.VerticalAlignment = VerticalAlignment.Top;
+        gameTools.Margin = new Thickness(8);
+        gameTools.Visibility = Visibility.Collapsed;
+        Children.Add(contents);
+        Children.Add(gameTools);
         UpdateFullscreenButton();
-        modes.Margin = new Thickness(16, 4, 16, 4);
-        Children.Add(modes);
-        Grid.SetRow(contents, 1); Children.Add(contents);
-        AutomationProperties.SetAutomationId(gameChoice, "world-game");
-        AutomationProperties.SetAutomationId(mapChoice, "world-map");
-        gameChoice.IsChecked = true;
-        gameChoice.Checked += (_, _) => Select(false);
-        mapChoice.Checked += (_, _) => Select(true);
-        contents.Children.Add(game);
-        Loaded += (_, _) => game.Show(active && !mapSelected);
-        Unloaded += (_, _) => { ExitFullscreen(); game.Show(false); };
+        Loaded += (_, _) => game?.Show(active && !mapSelected);
+        Unloaded += (_, _) => { ExitFullscreen(); game?.Show(false); };
+    }
+
+    private void ChooseView()
+    {
+        var panel = Kit.Column(12);
+        panel.Children.Add(Pages.SheetHead(Pages.SheetTitle(Copy.World("modeLabel")), () => App.Window?.Close()));
+        panel.Children.Add(Kit.Row(Copy.World("map"), Kit.Text("当前", Role.Label, "brand"), () => App.Window?.Close()));
+        var blocks = Kit.Action(Copy.World("game"), () => { App.Window?.Close(); Select(false); });
+        AutomationProperties.SetAutomationId(blocks, "world-game");
+        panel.Children.Add(blocks);
+        panel.Children.Add(Kit.Text(Copy.World("experimental"), Role.Label, "muted"));
+        App.Window?.Sheet(panel, 400);
     }
 
     internal bool CanToggleFullscreen => active && !mapSelected && IsLoaded && App.Window?.SheetOpen == false;
@@ -69,7 +62,7 @@ public sealed partial class WorldGameScreen : Screen
 
     private void UpdateFullscreenButton()
     {
-        string label = WorldCopy.Get(App.Window?.WorldFullscreen == true ? "exitFullscreen" : "enterFullscreen");
+        string label = Copy.World(App.Window?.WorldFullscreen == true ? "exitFullscreen" : "enterFullscreen");
         ((TextBlock)fullscreen.Content).Text = label;
         AutomationProperties.SetName(fullscreen, label);
         AutomationProperties.SetAcceleratorKey(fullscreen, "F11");
@@ -80,33 +73,34 @@ public sealed partial class WorldGameScreen : Screen
     {
         if (nativeMap) ExitFullscreen();
         mapSelected = nativeMap;
-        fullscreen.Visibility = nativeMap ? Visibility.Collapsed : Visibility.Visible;
-        gameChoice.IsChecked = !nativeMap; mapChoice.IsChecked = nativeMap;
-        game.Visibility = nativeMap ? Visibility.Collapsed : Visibility.Visible;
-        game.Show(!nativeMap && active && IsLoaded);
+        gameTools.Visibility = nativeMap ? Visibility.Collapsed : Visibility.Visible;
         if (nativeMap)
         {
-            map ??= new Map.MapScreen();
+            game?.Show(false);
+            if (game != null) game.Visibility = Visibility.Collapsed;
+            map ??= new Map.MapScreen(ChooseView);
             if (!contents.Children.Contains(map)) contents.Children.Add(map);
             map.Shown(argument);
         }
-        else if (map != null)
-            contents.Children.Remove(map); // Detach the native render surface as the original shell did.
+        else
+        {
+            if (map != null) contents.Children.Remove(map);
+            if (game == null) { game = new WorldGame(); contents.Children.Add(game); }
+            game.Visibility = Visibility.Visible;
+            game.Show(active && IsLoaded);
+        }
     }
 
     internal void Leave()
     {
-        active = false; ExitFullscreen(); game.Show(false);
+        active = false; ExitFullscreen(); game?.Show(false);
         if (map != null) contents.Children.Remove(map);
     }
 
     public override void Shown(object? argument)
     {
         active = true;
-        // Old timetable, search and /map/ links still target the native map directly.
-        if (argument is Uri address && address.AbsolutePath.TrimEnd('/') == "/world") Select(false);
-        else if (argument != null) Select(true, argument);
-        else Select(mapSelected);
+        Select(argument is not Uri address || address.AbsolutePath.TrimEnd('/') != "/world", argument);
     }
 }
 
@@ -127,7 +121,7 @@ internal sealed partial class WorldGame : Grid
         notice.HorizontalAlignment = HorizontalAlignment.Center;
         notice.VerticalAlignment = VerticalAlignment.Center;
         notice.Margin = new Thickness(16);
-        retry = Kit.Action(WorldCopy.Get("retry"), () => {
+        retry = Kit.Action(Copy.World("retry"), () => {
             DropBrowser(); failed = false; Notice("loading"); _ = SyncAsync();
         });
         retry.HorizontalAlignment = HorizontalAlignment.Center;
@@ -185,7 +179,7 @@ internal sealed partial class WorldGame : Grid
 
     private void Notice(string key)
     {
-        status.Text = WorldCopy.Get(key);
+        status.Text = Copy.World(key);
         retry.Visibility = key == "loading" ? Visibility.Collapsed : Visibility.Visible;
         notice.Visibility = Visibility.Visible;
         browserSlot.Opacity = 0; browserSlot.IsHitTestVisible = false;

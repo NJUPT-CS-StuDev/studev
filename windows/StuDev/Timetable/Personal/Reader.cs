@@ -1,0 +1,94 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using StuDev.Data;
+
+namespace StuDev.Timetable.Personal;
+
+/** One length-prefixed JSON request and an optional document. The kernel never receives a path. */
+public static partial class Reader
+{
+    [LibraryImport("studev_schedule", EntryPoint = "schedule_run")]
+    private static unsafe partial nint Run(byte* input, int length);
+    [LibraryImport("studev_schedule", EntryPoint = "schedule_free")]
+    private static partial void Free(nint response, int length);
+
+    private static unsafe T Read<T>(JsonTypeInfo<T> type, Action<Utf8JsonWriter> write, byte[]? document = null)
+    {
+        using var input = new MemoryStream();
+        input.Position = 4;
+        using (var json = new Utf8JsonWriter(input))
+        {
+            json.WriteStartObject();
+            write(json);
+            json.WriteEndObject();
+        }
+        BinaryPrimitives.WriteInt32LittleEndian(input.GetBuffer(), (int)input.Length - 4);
+        if (document != null) input.Write(document);
+        nint output;
+        fixed (byte* start = input.GetBuffer()) output = Run(start, (int)input.Length);
+        if (output == 0) throw new InvalidDataException("文件读取失败，未更改日程。");
+        var size = Marshal.ReadInt32(output);
+        try
+        {
+            var bytes = new ReadOnlySpan<byte>((void*)(output + 4), size);
+            if (bytes.StartsWith("{\"error\":"u8))
+            {
+                var reader = new Utf8JsonReader(bytes);
+                reader.Read(); reader.Read(); reader.Read();
+                throw new InvalidDataException(reader.GetString());
+            }
+            return JsonSerializer.Deserialize(bytes, type) ?? throw new InvalidDataException("日程读取失败。");
+        }
+        finally { Free(output, size + 4); }
+    }
+
+    public static Plan Parse(byte[] bytes, bool exams, string term, Plan before)
+    {
+        var now = DateTime.UtcNow.ToString("O");
+        void Request(Utf8JsonWriter writer)
+        {
+            writer.WriteString("kind", exams ? "exams" : "courses");
+            writer.WriteString("term", term);
+        }
+        return exams
+            ? before with { Exams = new(now, Read(StorageJson.Default.ListSeat, Request, bytes)) }
+            : before with { Courses = new(now, Read(StorageJson.Default.ListLesson, Request, bytes)) };
+    }
+
+    public static async Task<Plan> Open(string path, bool exams, string term, Plan before)
+    {
+        await using var file = File.OpenRead(path);
+        if (file.Length > 5 * 1024 * 1024) throw new InvalidDataException("文件过大，请只导出本人的单学期记录。");
+        var bytes = new byte[file.Length];
+        await file.ReadExactlyAsync(bytes);
+        return await Task.Run(() => Parse(bytes, exams, term, before));
+    }
+
+    public static async Task<Projection> Project(Repository repo, Plan plan)
+    {
+        if (!plan.Imported) return Projection.Empty;
+        var exams = plan.Exams != null && repo.Release.Exams is { } key ? await repo.Bytes($"exams/{key}/exams.json") : null;
+        var meetings = plan.Courses != null ? await repo.Bytes($"teaching/{repo.Release.Teaching}/meetings.json") : null;
+        return await Task.Run(() => Project(plan, exams, meetings));
+    }
+
+    public static Projection Project(Plan plan, byte[]? exams, byte[]? meetings) =>
+        Read(FactsJson.Default.Projection, writer =>
+        {
+            writer.WriteString("kind", "project");
+            if (plan.Exams is { } own)
+            {
+                writer.WritePropertyName("seats");
+                JsonSerializer.Serialize(writer, [.. own.Rows, .. own.Added ?? []], StorageJson.Default.ListSeat);
+            }
+            if (plan.Courses is { } classes)
+            {
+                writer.WritePropertyName("lessons");
+                JsonSerializer.Serialize(writer, classes.Rows, StorageJson.Default.ListLesson);
+            }
+            if (exams != null) { writer.WritePropertyName("exams"); writer.WriteRawValue(exams, skipInputValidation: true); }
+            if (meetings != null) { writer.WritePropertyName("meetings"); writer.WriteRawValue(meetings, skipInputValidation: true); }
+        });
+}

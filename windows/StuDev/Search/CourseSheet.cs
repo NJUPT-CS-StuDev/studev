@@ -55,7 +55,7 @@ public static class CourseSheet
         body.Children.Add(Pages.SheetHead(Pages.SheetTitle(name), () => App.Window?.Close()));
         CourseInfo.Arrangements(body, campus, meetings);
         body.Children.Add(Kit.TextAction("预览课表", () => { App.Window?.Close(); App.OpenLink($"/?preview={Uri.EscapeDataString(id)}&scale=week"); }));
-        var own = campus.ClassMeetings.Any(meeting => meeting.TeachingClass.Id == id);
+        var own = campus.BaseMeetings.Any(meeting => meeting.TeachingClass.Id == id);
         var edits = Choices.Edits(campus.Preferences, term.Term);
         if (own && !edits.Hidden.Contains(id)) body.Children.Add(Kit.Text("已在我的课表", Role.Label, "muted"));
         else if (own) body.Children.Add(Kit.Action("恢复到课表", () => { Choices.Restore(campus.Preferences, term.Term, id); App.Window?.Close(); }));
