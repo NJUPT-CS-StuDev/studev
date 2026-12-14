@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
-import { CAMPUS_POINTER_PATH, V5_BROWSER_RELEASE_CACHE, campusPointer } from '../../src/campus/world/release.ts';
+import { CAMPUS_POINTER_V5_PATH, V5_BROWSER_RELEASE_CACHE, campusPointer } from '../../src/campus/world/release.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const origin = process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4324';
@@ -27,7 +27,7 @@ try {
             localStorage.setItem(cacheKey, JSON.stringify({ release, entry }));
             localStorage.setItem('studev_prefs', JSON.stringify({ campus: '仙林' }));
             localStorage.setItem('studev_ai_model', JSON.stringify({ use: 'own', own: { base: 'https://calendar-inference.test', model: 'test', key: 'test-only' }, runtime: { model: '' } }));
-        }, { cacheKey: V5_BROWSER_RELEASE_CACHE, release: pointer, entry: new URL(CAMPUS_POINTER_PATH, dataOrigin).href });
+        }, { cacheKey: V5_BROWSER_RELEASE_CACHE, release: pointer, entry: new URL(CAMPUS_POINTER_V5_PATH, dataOrigin).href });
         const page = await context.newPage(), requests = [], privateReads = [];
         let termReads = 0;
         await context.route(`${dataOrigin}/**`, async route => {
@@ -35,7 +35,7 @@ try {
             if (path === termPath) {
                 termReads++;
                 await route.fulfill(state === 'unknown' ? { status: 503, body: 'Calendar temporarily unavailable' } : { json: state === 'out' ? { ...term, weeks: [] } : term });
-            } else if (path === CAMPUS_POINTER_PATH) await route.fulfill({ json: pointer });
+            } else if (path === CAMPUS_POINTER_V5_PATH) await route.fulfill({ json: pointer });
             else {
                 if (/\/classes\/[^/]+\.json$/.test(path)) privateReads.push(path);
                 try { await route.fulfill({ body: await readFile(join(root, 'public', decodeURIComponent(path))), contentType: 'application/json' }); }

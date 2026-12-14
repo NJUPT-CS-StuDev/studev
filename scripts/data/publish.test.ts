@@ -2,11 +2,45 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } fro
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it, vi } from 'vitest';
-import { captureStableLegacy45 } from './frozen-45';
+import { createServer } from 'node:http';
+import { checkProductionWorkflow } from './production-context';
 import { publishFullV5 } from './publish';
-import { startSite } from './test-frozen-45';
 import { v5Fixture } from './test-v5-fixture';
-import { assetReceipt } from './twin';
+
+async function startSite() {
+    const requests: { path: string; encoding?: string; range?: string; cache?: string; live: boolean }[] = [];
+    let published: string | undefined;
+    let intercept: (path: string, reads: number, inPublished: boolean) => { value?: string | Buffer; status?: number; headers?: Record<string, string> } | undefined =
+        () => undefined;
+    const server = createServer(async (request, response) => {
+        const path = decodeURIComponent(new URL(request.url!, 'http://127.0.0.1').pathname);
+        requests.push({ path, encoding: request.headers['accept-encoding'], range: request.headers.range, cache: request.headers['cache-control'], live: !!published });
+        const forced = intercept(path, requests.filter(row => row.path === path).length, !!published);
+        try {
+            const payload = forced?.value ?? (published ? await readFile(join(published, path)) : undefined);
+            const bytes = payload === undefined ? Buffer.alloc(0) : Buffer.from(payload);
+            const partial = request.headers.range?.match(/^bytes=(\d+)-(\d+)$/);
+            if (partial && !forced?.status) {
+                const offset = Number(partial[1]), last = Number(partial[2]);
+                response.writeHead(206, {
+                    'Content-Range': `bytes ${offset}-${last}/${bytes.length}`, 'Content-Length': last - offset + 1, 'Content-Type': 'application/octet-stream',
+                    'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length', ...forced?.headers,
+                }).end(bytes.subarray(offset, last + 1));
+            } else response.writeHead(forced?.status ?? (payload === undefined ? 404 : 200), {
+                'Content-Length': bytes.length, ...forced?.headers,
+            }).end(bytes);
+        } catch { response.writeHead(404).end(); }
+    });
+    await new Promise<void>((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('missing loopback address');
+    return {
+        origin: `http://127.0.0.1:${address.port}`, requests,
+        replaceWith(value: string) { published = value; },
+        change(handler: typeof intercept) { intercept = handler; },
+        async close() { server.closeAllConnections(); await new Promise<void>(ok => server.close(() => ok())); },
+    };
+}
 
 const pending: (() => Promise<void>)[] = [];
 afterEach(async () => { while (pending.length) await pending.pop()!(); });
@@ -15,8 +49,7 @@ async function work() {
     pending.push(() => rm(base, { recursive: true, force: true }));
     const network = await startSite();
     pending.push(network.close);
-    const frozenDirectory = join(base, 'frozen'), root = join(base, 'source');
-    const legacy = await captureStableLegacy45(frozenDirectory, network.origin, { rate: Infinity, delayMs: 0 });
+    const root = join(base, 'source');
     const { files, snapshot } = v5Fixture('publish');
     const input = { ...files, [`${snapshot.search_base}/manifest.json`]: '{}', [`${snapshot.knowledge_base}/knowledge.json`]: '{}' };
     snapshot.all = Object.keys(input);
@@ -32,53 +65,47 @@ async function work() {
         await expect(access(join(site, 'manifest.json'))).rejects.toMatchObject({ code: 'ENOENT' });
         await expect(access(join(site, 'app-release.json'))).rejects.toMatchObject({ code: 'ENOENT' });
         const { headers } = JSON.parse(await readFile(join(site, 'edgeone.json'), 'utf8'));
-        expect(headers.find((rule: { source: string }) => rule.source === '/*').headers).toContainEqual({ key: 'Access-Control-Allow-Origin', value: '*' });
-        expect(headers.find((rule: { source: string }) => rule.source === '/campus-release.json').headers)
-            .toContainEqual({ key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' });
+        for (const path of ['/campus-release-v5.json', '/campus-pointer-v5.json']) {
+            const locator = headers.find((rule: { source: string }) => rule.source === path);
+            expect(locator.headers).toContainEqual({ key: 'Access-Control-Allow-Origin', value: '*' });
+            expect(locator.headers).toContainEqual({ key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' });
+        }
         expect(headers.find((rule: { source: string }) => rule.source === snapshot.twin.pack.url).headers)
             .toContainEqual({ key: 'Cache-Control', value: 'public, max-age=31536000, immutable, no-transform' });
-        for (const [path, value] of Object.entries(network.fixture.roots)) expect(await readFile(join(site, path), 'utf8')).toBe(value);
+        for (const path of ['campus-release.json', 'campus-pointer.json']) {
+            await expect(access(join(site, path))).rejects.toMatchObject({ code: 'ENOENT' });
+        }
         network.replaceWith(site);
         return 'mock-only';
     });
-    const capturedSha256 = assetReceipt(await readFile(join(frozenDirectory, 'manifest.json'))).sha256;
-    const options = { snapshot, root, frozenDirectory, tempBase: join(base, 'pending-build'),
-        origin: network.origin, capturedSha256, deploy, fence: vi.fn(), visibleWithinMs: 0 };
-    return { ...network, options, deploy, legacy };
+    const options = { snapshot, root, tempBase: join(base, 'pending-build'),
+        origin: network.origin, deploy, fence: vi.fn(), visibleWithinMs: 0 };
+    return { ...network, options, deploy };
 }
-it('combines the exact old snapshot with v5 and verifies all old files and two actual HTTP ranges after one mocked deploy', async () => {
-    const { options, deploy, requests, legacy } = await work();
+it('publishes one snapshot and checks both locators and two actual HTTP ranges', async () => {
+    const { options, deploy, requests } = await work();
     const result = await publishFullV5(options);
-    expect(result).toMatchObject({ deploymentId: 'mock-only', legacyFiles: legacy.files.length, v5Files: options.snapshot.all.length });
+    expect(result).toMatchObject({ deploymentId: 'mock-only', files: options.snapshot.all.length });
     expect(deploy).toHaveBeenCalledTimes(1);
     expect(options.fence).toHaveBeenCalledOnce();
-    const old = new Set(legacy.files.map(row => row.path));
-    expect(requests.slice(0, 2).map(row => row.path)).toEqual(['/campus-release.json', '/campus-pointer.json']);
-    const pre = requests.filter(row => !row.live);
-    expect(pre.slice(-2).map(row => row.path)).toEqual(['/campus-release.json', '/campus-pointer.json']);
-    expect(requests.filter(row => row.live && old.has(row.path)).map(row => row.path).sort()).toEqual([...old].sort());
+    expect(requests.every(row => row.live)).toBe(true);
+    expect(requests.slice(0, 2).map(row => row.path).sort()).toEqual(['/campus-pointer-v5.json', '/campus-release-v5.json']);
     expect(await readdir(join(options.root, '.data'))).toEqual([]);
     expect(requests.filter(row => row.path === options.snapshot.twin.pack.url && row.range)).toHaveLength(2);
     expect(requests.some(row => row.path === '/app-release.json')).toBe(false);
     // Node may append another identity for a Range request.
     expect(requests.filter(row => !row.encoding || !row.encoding.split(',').every(value => value.trim() === 'identity')
         || !row.cache?.includes('no-cache'))).toEqual([]);
-    expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['full-site', 'published.json']);
+    expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['published.json', 'site']);
 });
 
-it.each(['locked checkout', 'missing frozen asset', 'old asset SHA mismatch', 'rewritten manifest', 'v5 source alias', 'old live pointer drift'] as const)(
+it.each(['locked checkout', 'missing source', 'v5 source alias', 'main moved'] as const)(
     'stops before the deploy call for %s',
     async scenario => {
-        const { options, deploy, change, fixture } = await work();
+        const { options, deploy } = await work();
         if (scenario === 'locked checkout') await mkdir(join(options.root, '.data', 'campus-data-publish.lock'), { recursive: true });
-        if (scenario === 'rewritten manifest') {
-            const file = join(options.frozenDirectory, 'manifest.json');
-            await writeFile(file, (await readFile(file, 'utf8')) + ' ');
-        }
-        const asset = fixture.release.all.at(-1)!;
-        const body = join(options.frozenDirectory, 'site', asset);
-        if (scenario === 'missing frozen asset') await rm(body);
-        if (scenario === 'old asset SHA mismatch') await writeFile(body, Buffer.alloc(Buffer.byteLength(fixture.files[asset]!), 32));
+        if (scenario === 'main moved') options.fence.mockImplementation(() => { throw new Error('stale commit'); });
+        if (scenario === 'missing source') await rm(join(options.root, 'public', options.snapshot.twin.pack.url));
         if (scenario === 'v5 source alias') {
             const mirror = join(options.root, 'public', options.snapshot.knowledge_base);
             const elsewhere = join(options.root, 'another');
@@ -87,34 +114,35 @@ it.each(['locked checkout', 'missing frozen asset', 'old asset SHA mismatch', 'r
             await rm(mirror, { recursive: true });
             await symlink(elsewhere, mirror, 'junction');
         }
-        if (scenario === 'old live pointer drift') change(path => path === '/campus-pointer.json' ? { value: fixture.roots[path] + ' ' } : undefined);
         await expect(publishFullV5(options)).rejects.toThrow({
             'locked checkout': 'already locked',
-            'missing frozen asset': 'partial or has unlisted files',
-            'old asset SHA mismatch': 'bytes changed',
-            'rewritten manifest': 'this run’s captured digest',
+            'missing source': 'ENOENT',
             'v5 source alias': 'invalid v5 resource file',
-            'old live pointer drift': 'no longer matches',
+            'main moved': 'stale commit',
         }[scenario]);
         expect(deploy).not.toHaveBeenCalled();
     });
 
-it.each(['maker failure', 'old asset drift', 'bad pack status', 'compressed pack range'] as const)(
+it.each(['maker failure', 'public asset drift', 'missing pointer', 'redirect', 'wrong inventory', 'bad pack status', 'compressed pack range'] as const)(
     'never retries deploy or records a verified publication after %s',
     async scenario => {
-        const { options, deploy, change, fixture, requests } = await work();
+        const { options, deploy, change, requests } = await work();
         if (scenario === 'maker failure') deploy.mockRejectedValue(new Error('mock maker returned error'));
-        if (scenario === 'old asset drift') change((path, _, live) => live && path === fixture.release.all[0] ? { value: 'corrupted old bytes' } : undefined);
+        if (scenario === 'public asset drift') change(path => path === options.snapshot.search_base + '/manifest.json' ? { value: 'corrupt' } : undefined);
+        if (scenario === 'missing pointer') change(path => path === '/campus-pointer-v5.json' ? { status: 404 } : undefined);
+        if (scenario === 'redirect') change(path => path === '/campus-release-v5.json' ? { status: 302, headers: { location: '/' } } : undefined);
+        if (scenario === 'wrong inventory') change(path => path === '/campus-release-v5.json'
+            ? { value: JSON.stringify({ ...options.snapshot, all: options.snapshot.all.slice(1) }) } : undefined);
         if (scenario === 'bad pack status') change((path, _, live) => live && path === options.snapshot.twin.pack.url ? { status: 200 } : undefined);
         if (scenario === 'compressed pack range') change((path, _, live) => live && path === options.snapshot.twin.pack.url ? { headers: { 'Content-Encoding': 'gzip' } } : undefined);
         await expect(publishFullV5(options)).rejects.toThrow('production publication could not be verified');
         expect(deploy).toHaveBeenCalledTimes(1);
-        expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['full-site']);
+        expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['site']);
         if (scenario === 'maker failure') expect(requests.every(row => !row.live)).toBe(true);
     });
 
-it('waits for the new pointer before scanning the preserved tree once', async () => {
-    const { options, deploy, change, requests, legacy } = await work();
+it('waits for the matching pointer without a second deployment', async () => {
+    const { options, deploy, change, requests } = await work();
     let stale = 2;
     change((path, _, live) => live && path === '/campus-pointer-v5.json' && stale-- > 0 ? { value: '{}' } : undefined);
     const result = await publishFullV5({ ...options, visibleWithinMs: 5_000 });
@@ -122,36 +150,17 @@ it('waits for the new pointer before scanning the preserved tree once', async ()
     expect(deploy).toHaveBeenCalledTimes(1);
     const live = requests.filter(row => row.live).map(row => row.path);
     const pointer = '/campus-pointer-v5.json';
-    const preserved = legacy.files.map(row => row.path);
     expect(live.filter(path => path === pointer)).toHaveLength(3);
-    expect(live.slice(0, live.lastIndexOf(pointer)).some(path => preserved.includes(path))).toBe(false);
-    expect(live.filter(path => preserved.includes(path)).sort()).toEqual(preserved.sort());
+    expect(live.filter(path => path === options.snapshot.twin.pack.url)).toHaveLength(2);
 }, 20_000);
 
-it('refuses any unverified reuse when this run’s captured 4.5 locators are out of date', async () => {
-    const { options, deploy, change, fixture } = await work();
-    change(path => path === '/campus-release.json' ? { value: fixture.roots[path] + ' ' } : undefined);
-    await expect(publishFullV5(options)).rejects.toThrow('no longer matches');
-    expect(deploy).not.toHaveBeenCalled();
-    expect(await readdir(join(options.root, '.data'))).toEqual([]);
-});
-
-it('keeps the existing hosted triggers in one serialized main-branch publication job', async () => {
-    const workflow = await readFile('.github/workflows/data.yml', 'utf8');
-    expect(workflow).toContain('workflow_dispatch:');
-    expect(workflow).toMatch(/repository_dispatch:\s*types: \[upstream-release\]/);
-    expect(workflow).toMatch(/concurrency:\s*group: campus-data\s*cancel-in-progress: false/);
-    expect(workflow).toContain("github.ref == 'refs/heads/main'");
-    const ordered = ['name: Build the last legacy 4.5 update', 'run: npm run data:legacy',
-        "name: Archive this run's 4.5 origin proof", 'name: Check data producer types', 'run: npm run data:publish'];
-    const positions = ordered.map(fragment => workflow.indexOf(fragment));
-    expect(positions.every((index, i) => index >= 0 && (i === 0 || index > positions[i - 1]!))).toBe(true);
-    expect(workflow.indexOf('run: npm run digest', positions[2]!)).toBeGreaterThan(positions[2]!);
-    expect(workflow).toContain('git worktree add --detach');
-    expect(workflow).toContain('/site/campus-release.json');
-    expect(workflow).toContain('if-no-files-found: error');
-    expect(workflow).toContain('npx --no-install tsc --noEmit -p scripts/data/tsconfig.json');
-    expect(workflow).toContain('run: npm run test:data');
-    expect(workflow).toContain('run: npm run test:campus');
-    expect(workflow).not.toMatch(/NEW_CONTRACT|gh workflow run deploy\.yml/);
+it('only allows production publication from the main data workflow', () => {
+    const env = { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'NJUPT-CS-StuDev/studev', GITHUB_REF: 'refs/heads/main',
+        GITHUB_WORKFLOW_REF: 'NJUPT-CS-StuDev/studev/.github/workflows/data.yml@refs/heads/main',
+        GITHUB_SHA: '0'.repeat(40), GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2', RUNNER_TEMP: tmpdir() };
+    expect(checkProductionWorkflow(env)).toBe(env.GITHUB_SHA);
+    for (const change of [{}, { GITHUB_REF: 'refs/heads/twin-map' }, { GITHUB_WORKFLOW_REF: 'other' }, { GITHUB_RUN_ID: '../x' }]) {
+        if (!Object.keys(change).length) expect(() => checkProductionWorkflow(change)).toThrow('serialized data.yml');
+        else expect(() => checkProductionWorkflow({ ...env, ...change })).toThrow('serialized data.yml');
+    }
 });

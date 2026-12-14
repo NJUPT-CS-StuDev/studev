@@ -107,7 +107,7 @@ async function authenticData(repo, staged) {
     const releaseFile = staged ? join(directory, CAMPUS_RELEASE_V5_PATH.slice(1)) :
         join(repo, 'src/data/campus-release.json');
     const raw = await readFile(releaseFile).catch(error => {
-        throw new Error('Install a complete v5 snapshot with npm run data:pull, or set STUDEV_MAP_SMOKE_DATA_DIR to a prepared additive directory.', { cause: error });
+        throw new Error('Install a complete v5 snapshot with npm run data:pull, or set STUDEV_MAP_SMOKE_DATA_DIR to a prepared site directory.', { cause: error });
     });
     const snapshot = JSON.parse(raw);
     const paths = v5Inventory(snapshot);
