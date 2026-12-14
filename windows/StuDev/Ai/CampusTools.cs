@@ -167,7 +167,7 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
                 return result;
             }
         }
-        var line = campus.Line ?? throw new InvalidOperationException("请先选择班级，等待课表读取完成。");
+        var line = await campus.SharedLine() ?? throw new InvalidOperationException("请先选择班级。个人导入的日程不提供给助手。");
         var now = Moment.Now();
         switch (name)
         {

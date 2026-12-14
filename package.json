@@ -8,9 +8,10 @@
   },
   "scripts": {
     "build:logo": "node scripts/build-logo.mjs",
-    "dev": "astro dev",
+    "dev": "npm run schedule && astro dev",
     "world:stage": "python3 scripts/world/stage.py",
-    "build": "node scripts/world/prepare.mjs && node scripts/world/prepare-next.mjs && node scripts/server/build.mjs && astro build",
+    "schedule": "cargo build --manifest-path schedule/Cargo.toml --target-dir schedule/target --locked --release --target wasm32-unknown-unknown",
+    "build": "npm run schedule && node scripts/world/prepare.mjs && node scripts/world/prepare-next.mjs && node scripts/server/build.mjs && astro build",
     "test:platform": "node --test src/platform/tests/*.test.mjs",
     "check": "astro check",
     "test:site": "node --test src/site/tests/*.test.mjs",

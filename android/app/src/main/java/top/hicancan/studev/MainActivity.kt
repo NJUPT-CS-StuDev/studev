@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
             }
         } }
     }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); readLink(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); readLink(intent) }
     override fun onSaveInstanceState(outState: Bundle) { outState.putString("pendingPlace", place); super.onSaveInstanceState(outState) }
     private fun readLink(intent: Intent) {
         val uri = intent.data ?: return

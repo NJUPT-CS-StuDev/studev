@@ -577,8 +577,7 @@ try {
     ManagedCourses
     [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
     Press $window '世界' 'the world tab'
-    $mapMode = Find $window (Is $A::AutomationIdProperty 'world-map') $null 'the native map mode'
-    $mapMode.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Find $window (Is $A::AutomationIdProperty 'world-views') $null 'the native map view picker' | Out-Null
     Find $window (Both $Pressable (Is $A::NameProperty $building.names[0])) { param($e) -not $e.Current.IsOffscreen } 'a real building projected over a rendered map frame' 60 | Out-Null
     MapHealthy
     Alive 'the map, drawn with its released building label'

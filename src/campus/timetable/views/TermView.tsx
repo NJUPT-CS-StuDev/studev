@@ -5,7 +5,6 @@ import { usePreferences } from '@/world/usePreferences';
 import { loadCalendar, type CalendarTerm, type ExamRecord } from '@/world/data';
 import type { Exam, Practice } from '@/world/facts';
 import { wasChanged, weeksText } from '@/world/exams';
-import { outsideTimetable } from '@/timetable/model/examAttendance';
 import { practiceName, practiceProgress } from '@/world/practice';
 import { PracticeSheet } from '../PracticeSheet';
 import { ExamHistory } from '../ExamHistory';
@@ -134,7 +133,6 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
     const eventOf = (exam: Exam) => eventsOn(line, exam.date).find(item => item.exam?.id === exam.id);
     // What one has taken away stays listed, greyed; exams of courses not on one's timetable can be taken away at once.
     const skipped = useMemo(() => [...(line.skippedExams ?? [])].sort((left, right) => left.date.localeCompare(right.date) || left.start.localeCompare(right.start)), [line.skippedExams]);
-    const outside = useMemo(() => line.ownCodes ? outsideTimetable(line.exams, line.ownCodes) : [], [line.exams, line.ownCodes]);
     const examRow = (exam: Exam, lead: string) => (
         <button key={exam.id} className="xrow" onClick={() => { const event = eventOf(exam); if (event) onOpen(event); }}>
             <span className="cd">{lead}</span>
@@ -239,7 +237,7 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
         <>
             <div className="xlist">
                 {/* The first thing to know: how soon, and what. */}
-                <div className="xhead">{ahead[0] ? <><b>{lead(ahead[0].days)}考试</b><span>{ahead[0].exams.map(exam => courseShort(exam.course.name)).join('、')}</span></> : <b>暂未查到待考安排</b>}</div>
+                <div className="xhead">{ahead[0] ? <><b>{lead(ahead[0].days)}考试</b><span>{ahead[0].exams.map(exam => courseShort(exam.course.name)).join('、')}</span></> : <b>当前记录中没有待考安排，请核对教务系统</b>}</div>
                 {ahead.map((day, at) => <section key={day.date} className="xgroup">
                     <div className={`xdate ${at === 0 ? 'next' : ''}`}><small>{Number(day.date.slice(5, 7))}月</small><b>{Number(day.date.slice(8))}</b><small>{WEEKDAYS[weekdayOf(day.date)]}</small></div>
                     <div className="xitems">{day.exams.map(exam => (
@@ -249,9 +247,6 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
                         </button>
                     ))}</div>
                 </section>)}
-                {isMe && outside.length > 0 && <div className="xtidy">
-                    <button onClick={() => onExamChoices(Object.fromEntries(outside.map(exam => [exam.id, false])))}>去掉课表里没有的课的考试（{outside.length}）</button>
-                </div>}
                 {taken.length > 0 && <details className="xhist"><summary><span>已考</span><span className="xcount">{taken.length} 场<Chevron /></span></summary>{taken.map(exam => examRow(exam, dateLabel(exam.date)))}</details>}
                 {/* Taken away: out of the way, folded at the bottom, each one a tap from coming back. */}
                 {skipped.length > 0 && <details className="xhist xskipped">
@@ -289,7 +284,7 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
                             {ahead[0] ? <>
                                 <span className="tcard-lead"><b>{dayHead(ahead[0].date)}</b><span className="tcard-pill">{lead(ahead[0].days)}</span></span>
                                 {ahead[0].exams.map(exam => <span key={exam.id} className="tcard-row"><span>{courseName(exam.course.name)}</span><small>{exam.start} · {placeOf(exam)}</small></span>)}
-                            </> : <span className="tcard-row"><span className="faint">{courses ? '都考完了' : '没有待考科目'}</span></span>}
+                            </> : <span className="tcard-row"><span className="faint">{courses ? '都考完了' : '当前记录无待考'}</span></span>}
                         </button>}
                         {offGrid.length > 0 && <section className="tcard practice">
                             <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.practice}</i><b>实践课程</b><span className="tcard-meta">不占课表格子</span></span>

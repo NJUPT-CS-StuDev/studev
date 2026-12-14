@@ -20,14 +20,14 @@ const campusHeader = ['timetable', 'knowledge', 'search', 'ai'].includes(active)
 const appPage = ['timetable', 'map', 'knowledge', 'search', 'ai'].includes(active);
 const tabs = [
   { href: '/', label: '课表', key: 'timetable', glyph: tokens.glyph.timetable },
-  { href: '/world/', label: strings.world.title, key: 'world', glyph: tokens.glyph.map },
+  { href: '/map/', label: strings.world.title, key: 'world', glyph: tokens.glyph.map },
   { href: '/knowledge/', label: '知识', key: 'knowledge', glyph: tokens.glyph.knowledge },
   { href: '/search/', label: '搜索', key: 'search', glyph: tokens.glyph.search },
   { href: '/ai/', label: 'AI', key: 'ai', glyph: tokens.glyph.ai },
   { href: '/forms/', label: '收集', key: 'forms', glyph: 'M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 3h8v4H8zM8 12h8M8 16h8' },
 ] as const;
 const isTabActive = (key: string) => key === active || (key === 'world' && active === 'map');
-const fullPageTab = (key: string) => key === 'world' || key === 'forms';
+const fullPageTab = (key: string) => active === 'world' || key === 'forms';
 const clubPage = ['club', 'study', 'develop', 'life', 'history'].includes(active);
 const clubNav = [
   { href: '/study/', label: '学习', key: 'study' },

@@ -14,12 +14,13 @@ internal static class NextClassCommand
         try
         {
             var preferences = Preferences.Load();
-            if (preferences.Class is not { } klass) return State("class_required");
             var repo = await Repository.Open();
             var classes = repo.Classes(); var term = repo.Term(); var periods = repo.Periods(); var calendar = repo.Calendar();
             await Task.WhenAll(classes, term, periods, calendar);
-            if (!classes.Result.Any(item => item.Id == klass)) return State("class_required");
-            var personal = await PersonalLine.Read(repo, preferences, klass, term.Result, periods.Result, calendar.Result);
+            var local = new Personal.PlanStore(term.Result.Term).Read();
+            var klass = classes.Result.FirstOrDefault(item => item.Id == preferences.Class)?.Id;
+            if (klass == null && local.Plan.Courses == null) return State("class_required");
+            var personal = await PersonalLine.Read(repo, preferences, local, klass, term.Result, periods.Result, calendar.Result);
             if (personal.Line.NextClass(Moment.Now()) is not { } next) return State("no_upcoming_class");
             return new JsonObject {
                 ["state"] = "found",

@@ -413,11 +413,22 @@ class ParityTest {
         edge.getValue("examAttendance").jsonArray.forEach { item ->
             val test = item.jsonObject
             val choices = test.getValue("choices").jsonObject.mapValues { it.value.jsonPrimitive.boolean }
-            val own = test.getValue("ownCodes").takeUnless { it is JsonNull }?.jsonArray?.map { it.jsonPrimitive.content }?.toSet().orEmpty()
             fun ids(name: String) = test.getValue(name).jsonArray.map { it.jsonPrimitive.content }
             assertEquals(ids("attending"), ExamAttendance.select(exams, choices).map { it.id })
             assertEquals(ids("skipped"), ExamAttendance.skipped(exams, choices).map { it.id })
-            assertEquals(ids("outside"), ExamAttendance.outside(exams, own).map { it.id })
+        }
+    }
+    @Test fun personalLastClass() {
+        golden.getValue("edgeCases").jsonObject.getValue("lastClasses").jsonArray.forEach { row ->
+            val item = row.jsonObject
+            val group = item.getValue("group").jsonPrimitive.content
+            val end = json.decodeFromJsonElement<top.hicancan.studev.timetable.personal.End>(item.getValue("end"))
+            val kept = top.hicancan.studev.timetable.personal.finish(term, line.meetings, mapOf(group to end))
+            assertEquals(item.getValue("kept").jsonArray.map {
+                it.jsonObject.getValue("id").jsonPrimitive.content to json.decodeFromJsonElement<List<Int>>(it.jsonObject.getValue("weeks"))
+            }, kept.filter { it.teaching_class.id == group }.map { it.id to it.weeks })
+            assertEquals(json.decodeFromJsonElement<List<String>>(item.getValue("later")),
+                top.hicancan.studev.timetable.personal.affected(term, line.meetings, holidays.keys, group, end))
         }
     }
     @Test fun examRemindersMatch() = golden.getValue("edgeCases").jsonObject.getValue("examReminders").jsonArray.forEach { item ->

@@ -84,7 +84,8 @@ open class CampusWidget : GlanceAppWidget() {
             val moment = now.atZone(CampusDay.zone).let { Moment(it.toLocalDate(), it.hour * 60 + it.minute) }
             var unavailable = false
             val line = try {
-                if (settings.klass == null) null else AcademicRepository.open(context).line(settings, top.hicancan.studev.me.TaskStore.live(top.hicancan.studev.me.TaskStore(context).all.value))
+                AcademicRepository.open(context).line(settings, top.hicancan.studev.me.TaskStore.live(top.hicancan.studev.me.TaskStore(context).all.value))
+                    .takeIf { settings.klass != null || it.meetings.isNotEmpty() || it.exams.isNotEmpty() }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { unavailable = true; null }
             val json = when {
                 settings.klass == null -> placeholder("StuDev", "打开 StuDev 选择班级")

@@ -21,8 +21,9 @@ public static class ClassPicker
         if (heading)
         {
             column.Children.Add(Kit.Text("你在哪个班？", Role.Title));
-            var lead = Kit.Text("按班号或专业搜索，选择后即可查看本班课表、考试和校历。", Role.Body, "muted", wrap: true); lead.Margin = new Thickness(0, 6, 0, 18);
+            var lead = Kit.Text("输入班号或专业查看班级安排，或直接导入个人日程。", Role.Body, "muted", wrap: true); lead.Margin = new Thickness(0, 6, 0, 18);
             column.Children.Add(lead);
+            column.Children.Add(Kit.TextAction("从本机导入个人课表或考表", Timetable.Personal.PersonalSheet.Open));
         }
         var box = Kit.Field("", "例如 B240402", "班号或专业");
         column.Children.Add(Kit.SearchField(box));

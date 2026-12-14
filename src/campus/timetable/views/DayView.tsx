@@ -90,7 +90,13 @@ export function DayView({ line, day, now, isMe, record, order, onPick, onOpen, o
     const fold = today && isMe;
     const gone = fold ? events.filter(event => event.end <= now.min) : [];
     const live = fold ? events.filter(event => event.end > now.min) : events;
-    if (!live.length) return <>{head}{strip}{dues}{gone.length > 0 && <div className="gone">已结束 {gone.length} 项 · {goneSummary(gone)}</div>}<div className="empty">今天的课都上完了</div></>;
+    const ended = gone.length > 0 && <details key={day} className="gone">
+        <summary>已结束 {gone.length} 项 · {goneSummary(gone)}</summary>
+        {gone.map(event => <button key={event.id} className="kv" onClick={() => onOpen(event)}>
+            <span className="k">{hm(event.start)}</span><span className="v">{event.name}</span>
+        </button>)}
+    </details>;
+    if (!live.length) return <>{head}{strip}{dues}{ended}<div className="empty">今天的课都上完了</div></>;
     // The campus day opens with the first period. Before that nobody looks for a room, and the column does not
     // stretch back to midnight: "now" joins it only within the hour before the day's first thing.
     const opens = minutesOf(line.periods[0]!.start);
@@ -105,7 +111,7 @@ export function DayView({ line, day, now, isMe, record, order, onPick, onOpen, o
     return (
         <>
             {head}{strip}{dues}
-            {gone.length > 0 && <div className="gone">已结束 {gone.length} 项 · {goneSummary(gone)}</div>}
+            {ended}
             <div className="tl" style={{ height: y(to) }}>
                 {hours.map(time => <div key={time}><div className="hl" style={{ top: y(time) }} />{!(awake && Math.abs(time - now.min) < 16) && <div className="hn" style={{ top: y(time) }}>{time / 60}:00</div>}</div>)}
                 {awake && live[0]!.start - free >= 45 && gap(free, live[0]!.start, 'first', free === now.min)}

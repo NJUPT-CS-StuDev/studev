@@ -22,12 +22,13 @@ foreach ($term in @($release.teaching, $release.exams, $release.labs)) {
 if (!$release.teaching) { throw 'The campus release must provide its teaching term.' }
 $facts = Join-Path $root "public$($release.base)"
 $teaching = "teaching/$($release.teaching)"
-$paths = @('calendar.json', 'morning-run.json', "$teaching/term.json", "$teaching/periods.json", "$teaching/classes.json")
+$paths = @('calendar.json', 'morning-run.json', "$teaching/term.json", "$teaching/periods.json", "$teaching/classes.json", "$teaching/meetings.json")
 $slices = @($teaching)
 foreach ($kind in @('exams', 'labs')) {
     if ($release[$kind]) {
         $term = "$kind/$($release[$kind])"
         $paths += "$term/index.json"
+        if ($kind -eq 'exams') { $paths += "$term/exams.json" }
         $slices += $term
     }
 }

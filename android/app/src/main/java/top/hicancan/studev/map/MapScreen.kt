@@ -85,6 +85,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     LaunchedEffect(route.place, route.nav) { if (route.place != null || route.nav != null) closed = false }
     var dragPeek by remember { mutableStateOf<Float?>(null) }
     var picker by remember { mutableStateOf<Boolean?>(null) }
+    var viewsOpen by remember { mutableStateOf(false) }
     var campusOpen by remember { mutableStateOf(false) }
     var turning by remember { mutableStateOf(false) }
     // Once per phone, when the map first shows: the ball turns the map a little and back, and says what it does.
@@ -364,6 +365,9 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                 val faint = Ink.faint
                 val pitch = controller.pose.pitch
                 MapBall(bearing, pitch, turning || hinting, Ink.paper, Ink.text, faint.copy(alpha = .8f), Ink.muted, needle, Modifier.size(58.dp).pointerInput(Unit) { detectDragGestures(onDragStart = { turning = true }, onDragEnd = { turning = false }, onDragCancel = { turning = false }) { _, drag -> scene?.steer(drag.x / density * .9, -drag.y / density * .5) } }.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { scene?.square() }.testTag("tilt"))
+                if (!navigation.active) Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Ink.paper)
+                    .border(1.dp, Ink.line, RoundedCornerShape(10.dp)).clickable { viewsOpen = true }.testTag("world-views"),
+                    contentAlignment = Alignment.Center) { Plain("视图", 13.sp, Ink.text, FontWeight.Medium) }
                 if (floors.isNotEmpty()) Column(Modifier.clip(RoundedCornerShape(8.dp)).background(Ink.paper).border(1.dp, Ink.line, RoundedCornerShape(8.dp))) {
                     floors.reversed().forEach { level ->
                         val on = level == floor
@@ -477,6 +481,10 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             if (kept) KeyRow(null, "删除这个标记", color = marks().danger, onClick = { keep(events.filter { it.id != event.id }); openEvent = null })
             else KeyRow(null, "收下这个活动", "保存在我的地图上，到时间前都能看到", chevron = true, onClick = { keep(events + event); route.event = null; openEvent = event })
         }
+    }
+    if (viewsOpen) PlainSheet(WorldCopy.modeLabel, { viewsOpen = false }) {
+        KeyRow(null, WorldCopy.map, "地点、空教室和路线", trailing = { Plain("当前", 12.5.sp, Ink.brand) }, onClick = { viewsOpen = false })
+        KeyRow(null, WorldCopy.game, WorldCopy.experimental, chevron = true, onClick = { viewsOpen = false; route.tab = "world" })
     }
     if (campusOpen) PlainSheet("校区", { campusOpen = false }) {
         KeyRow(null, "仙林", "${model?.buildings?.size ?: ""} 栋楼", trailing = { Plain("当前", 12.5.sp, Ink.brand) })

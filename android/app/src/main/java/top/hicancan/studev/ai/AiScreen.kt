@@ -128,8 +128,8 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
     val academic by model.state.collectAsState()
     val openedProject = projects.firstOrNull { it.id == activeProject }
     val memory = openedProject?.let { preferences.memory.copy(text = it.memory) } ?: preferences.memory
-    val courses = remember(academic.schedule) {
-        academic.schedule?.meetings.orEmpty().mapNotNull { meeting ->
+    val courses = remember(academic.selected.published) {
+        academic.selected.published.mapNotNull { meeting ->
             meeting.course.code?.takeIf(String::isNotBlank)?.let { CourseProject(it, Names.course(meeting.course.name)) }
         }.distinctBy { it.code }.sortedBy { it.name }
     }

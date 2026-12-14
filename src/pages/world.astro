@@ -1,7 +1,6 @@
 ---
 import strings from '../../design/strings.json';
 import SiteLayout from '../site/SiteLayout.astro';
-import WorldModes from '../site/WorldModes.astro';
 import WorldGame from '../campus/game/WorldGame';
 const { world, worldCredits } = strings;
 const source = 'https://github.com/hicancan/njupt-map/blob/167c9f8b9f2c598d9fb9ba21f519fbd82cb0dd26';
@@ -21,7 +20,11 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
   <div class="world-game-pane">
     <WorldGame client:only="react" />
     <div class="world-game-tools">
-      <WorldModes mode="game" />
+      <a href="/map/" class="return-to-map" data-astro-reload>← {world.map}</a>
+      <script is:inline>
+        const search = new URLSearchParams(location.search).get('map');
+        if (search) document.querySelector('.return-to-map').search = new URLSearchParams(search).toString();
+      </script>
       <details class="world-credit-disclosure">
         <summary>{worldCredits.open}</summary>
         <aside class="world-credits" aria-label={worldCredits.label}>
@@ -45,7 +48,7 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
   :global(html:root[data-world-fill] > body) { padding-bottom:0; }
   :global(html[data-world-fill] > body > .site-header),
   :global(html[data-world-fill] > body > .phone-tabs),
-  :global(html[data-world-app-embed]) .world-game-tools > :global(.world-modes) {
+  :global(html[data-world-app-embed]) .return-to-map {
     display:none;
   }
   :global(html[data-world-fill] > body > main.main-fill),
@@ -78,7 +81,7 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
   @media (max-width:360px) and (orientation:portrait) {
     .world-game-tools { inset-block-start:6.75rem; }
   }
-  .world-credit-disclosure summary {
+  .return-to-map, .world-credit-disclosure summary {
     display:grid; place-items:center; min-height:var(--size-target); padding-inline:.625rem;
     border:1px solid var(--line); border-radius:var(--radius-pill); background:var(--surface-raised);
     color:var(--ink); font-size:.8125rem; white-space:nowrap; list-style:none; cursor:pointer;

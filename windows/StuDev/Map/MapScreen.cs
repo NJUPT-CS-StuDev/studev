@@ -58,7 +58,7 @@ public sealed partial class MapScreen : Screen
     private uint labelGeneration;
 
 
-    public MapScreen()
+    public MapScreen(Action chooseView)
     {
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(360) });
         ColumnDefinitions.Add(new ColumnDefinition());
@@ -74,6 +74,9 @@ public sealed partial class MapScreen : Screen
         var controls = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 16, 16, 0) };
         ball = new Ball(Steer, Square, () => steering = null) { HorizontalAlignment = HorizontalAlignment.Center };
         controls.Children.Add(ball);
+        var views = Round(Copy.World("modeLabel"), "M1,6 L10,1 19,6 10,11 Z M1,10 L10,15 19,10 M1,14 L10,19 19,14", chooseView);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(views, "world-views");
+        controls.Children.Add(views);
         controls.Children.Add(new Border { Child = floorsBar, CornerRadius = new CornerRadius(8), Background = Paint.Brush("paper"), Translation = new System.Numerics.Vector3(0, 0, 6), Shadow = new ThemeShadow() });
         controls.Children.Add(Round("我的位置", "M13,10 A3,3 0 1 1 7,10 A3,3 0 1 1 13,10 Z M17.5,10 A7.5,7.5 0 1 1 2.5,10 A7.5,7.5 0 1 1 17.5,10 Z", () => _ = Locate()));
         var controlsScroll = new ScrollViewer { Content = controls, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

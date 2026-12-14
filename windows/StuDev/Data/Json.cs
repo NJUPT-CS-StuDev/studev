@@ -4,12 +4,14 @@ using System.Text.Json.Serialization;
 using StuDev.Map;
 using StuDev.Me;
 using StuDev.World;
+using StuDev.Timetable.Personal;
 
 namespace StuDev.Data;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(DataRelease))]
 [JsonSerializable(typeof(TeachingTerm))]
+[JsonSerializable(typeof(Projection))]
 [JsonSerializable(typeof(List<TeachingPeriod>))]
 [JsonSerializable(typeof(List<TeachingClass>))]
 [JsonSerializable(typeof(ClassSchedule))]
@@ -33,6 +35,11 @@ namespace StuDev.Data;
 public sealed partial class FactsJson : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(List<Lesson>))]
+[JsonSerializable(typeof(List<Seat>))]
+[JsonSerializable(typeof(LocalPlan))]
+[JsonSerializable(typeof(Remote))]
+[JsonSerializable(typeof(Plan))]
 [JsonSerializable(typeof(List<PersonalTask>))]
 [JsonSerializable(typeof(PersonalTask))]
 [JsonSerializable(typeof(Dictionary<string, TimetableEdits>))]

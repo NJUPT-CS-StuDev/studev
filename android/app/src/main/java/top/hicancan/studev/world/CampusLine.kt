@@ -76,7 +76,7 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
                  val holidays: Map<LocalDate, String>, val run: RunPlan?,
                  /** One's own tasks, steps included; only someone's own line has any. */
                  val tasks: List<Task> = emptyList(), val preferences: Map<String, EventPreference> = emptyMap(), val names: Map<String, String> = emptyMap(),
-                 val courseMeetings: List<TeachingMeeting> = meetings) {
+                 val courseMeetings: List<TeachingMeeting> = meetings, val reference: Boolean = false) {
     private val byPeriod = periods.associateBy { it.period }
     fun weekOf(date: LocalDate) = term.weeks.find { date.toString() >= it.start && date.toString() <= it.end }?.week
     fun on(date: LocalDate): List<LineEvent> = buildList<LineEvent> {

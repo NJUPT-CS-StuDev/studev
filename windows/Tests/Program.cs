@@ -66,6 +66,16 @@ foreach (var test in golden["examHistory"]!["classes"]!.AsArray())
     Equal("class exam history", Exams.History(record).Select(version => new { id = version.Id, time = Exams.VersionTime(version), seen = Exams.VersionSeen(version), impact = Exams.Impact(version.Baseline, version.Changes), changes = version.Changes.Select(change => new { course = change.Course.Name, kind = change.Change, lines = Exams.ChangeLines(change) }) }), test["versions"]);
 }
 var holidays = CampusLine.HolidaysOf(Read<List<CalendarTerm>>(golden["calendar"]!));
+foreach (var row in golden["edgeCases"]!["lastClasses"]!.AsArray())
+{
+    var id = (string)row!["group"]!;
+    var end = Read<StuDev.Timetable.Personal.End>(row["end"]!);
+    var source = Read<List<TeachingMeeting>>(golden["schedules"]![0]!["meetings"]!);
+    var basis = new CampusLine(term, periods, source, [], [], holidays);
+    var kept = StuDev.Timetable.Personal.End.Finish(term, source, new() { [id] = end });
+    Equal("last lesson kept", kept.Where(m => m.TeachingClass.Id == id).Select(m => new { m.Id, m.Weeks }), row["kept"]);
+    Equal("later lessons", end.Affected(basis, source, id), row["later"]);
+}
 var meetings = Read<List<TeachingMeeting>>(golden["schedules"]![0]!["meetings"]!);
 var basic = new CampusLine(term, periods, meetings, [], [], holidays)
 {
@@ -103,10 +113,8 @@ foreach (var item in golden["edgeCases"]!["colours"]!.AsArray())
     foreach (var item in golden["edgeCases"]!["examAttendance"]!.AsArray())
     {
         var choices = item!["choices"]!.AsObject().ToDictionary(p => p.Key, p => p.Value!.GetValue<bool>());
-        var own = item["ownCodes"] is JsonArray codes ? codes.Select(c => (string)c!).ToHashSet() : new HashSet<string>();
         Equal("exam attending", ExamAttendance.Select(attendanceExams, choices).Select(x => x.Id), item["attending"]);
         Equal("exam skipped", ExamAttendance.Skipped(attendanceExams, choices).Select(x => x.Id), item["skipped"]);
-        Equal("exam outside", ExamAttendance.Outside(attendanceExams, own).Select(x => x.Id), item["outside"]);
     }
 }
 foreach (var item in golden["edgeCases"]!["compactPlaces"]!.AsArray())

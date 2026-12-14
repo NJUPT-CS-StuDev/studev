@@ -23,6 +23,7 @@ public sealed partial class TimetableScreen : Screen
     private readonly Dictionary<(Who? Who, string Scale, string Mode), double> scroll = new();
     private ScrollViewer? frame;
     private (Who? Who, string Scale, string Mode) frameView;
+    private bool reference;
     private string termMode = "course";
     private (string Scale, DateOnly? Day, string Mode)? myView;
     /** Whose timetable this is when it is not one's own, and their line once it is gathered. */
@@ -78,6 +79,7 @@ public sealed partial class TimetableScreen : Screen
 
     private void Show(string view)
     {
+        reference = false;
         scale = view;
         termMode = "course";
         Draw();
@@ -181,7 +183,7 @@ public sealed partial class TimetableScreen : Screen
             return;
         }
         if (campus.Repository is null) return;
-        if (campus.Preferences.Class is null || campus.Line is null && campus.Classes.All(c => c.Id != campus.Preferences.Class))
+        if (who == null && campus.Line == null && campus.Classes.All(c => c.Id != campus.Preferences.Class))
         {
             if (picker is not { } kept)
             {
@@ -202,6 +204,8 @@ public sealed partial class TimetableScreen : Screen
         }
         if ((who is null ? campus.Line : others) is not { } line || campus.Term is not { } term) return;
         var mine = who is null;
+        reference &= mine && scale == "exam" && campus.Selected is { Plan.Exams: not null, Reference.Count: > 0 };
+        if (reference) line = new CampusLine(line.Term, line.Periods, [], [], campus.Selected!.Reference, line.Holidays);
         var previewIds = previewRows?.Select(meeting => meeting.Id).ToHashSet() ?? [];
         if (mine && previewRows is { Count: > 0 }) line = new CampusLine(line.Term, line.Periods, line.Meetings.Concat(previewRows).DistinctBy(meeting => meeting.Id).ToList(), line.Labs, line.Exams, line.Holidays) {
             CourseMeetings = line.CourseMeetings.Concat(previewRows).DistinctBy(meeting => meeting.Id).ToList(), Tasks = line.Tasks, CourseNames = line.CourseNames,
@@ -230,9 +234,10 @@ public sealed partial class TimetableScreen : Screen
             "week" => $"{(ahead == 1 ? "下周 · " : ahead > 1 ? $"{ahead} 周后 · " : "")}{Clock.DateLabel(monday)} – {Clock.DateLabel(monday.AddDays(6))}",
             _ => week is { } dw ? $"第 {dw} 周" : "假期",
         };
-        if (wide && mine) subtitle += $" · {campus.Preferences.Class}";
+        if (wide && mine && campus.Preferences.Class != null) subtitle += $" · {campus.Preferences.Class}";
         var actions = new List<UIElement>();
-        if (mine) actions.Add(Kit.Button("添加课程", () => App.Open("search", "course")));
+        if (mine) actions.Add(Kit.Button("我的日程", Personal.PersonalSheet.Open));
+        if (mine && scale is not ("exam" or "list")) actions.Add(Kit.Button("添加课程", () => App.Open("search", "course")));
         if (mine) actions.Add(Kit.Button("新任务", () => TaskSheet.New(campus, now), Icons.Plus, 20));
         else actions.Add(Kit.Button("我的课表", Mine));
 
@@ -287,7 +292,7 @@ public sealed partial class TimetableScreen : Screen
             var previewBar = Kit.Column(8, Kit.Text(words, Role.Body, bold: true));
             var buttons = Kit.Line(12, Kit.TextAction("取消预览", () => { preview = null; previewRows = null; Draw(); }));
             if (previewRows is { Count: > 0 }) {
-                var own = campus.ClassMeetings.Any(meeting => meeting.TeachingClass.Id == previewId);
+                var own = campus.BaseMeetings.Any(meeting => meeting.TeachingClass.Id == previewId);
                 var edits = Me.Choices.Edits(campus.Preferences, term.Term);
                 if (own && !edits.Hidden.Contains(previewId) || edits.Added.Contains(previewId)) buttons.Children.Add(Kit.Text("已在我的课表", Role.Label, "muted"));
                 else buttons.Children.Add(Kit.Action(own ? "恢复到课表" : "加入课表", () => {
@@ -298,14 +303,14 @@ public sealed partial class TimetableScreen : Screen
             } else if (previewError is not null) buttons.Children.Add(Kit.TextAction("重试", () => { previewError = null; _ = GatherPreview(previewId); Draw(); }, Icons.Again));
             previewBar.Children.Add(buttons); previewBar.Margin = new Thickness(0, 0, 0, 18); page.Children.Add(previewBar);
         }
-        void Open(LineEvent e) { if (e.Task is { } task) TaskSheet.Open(campus, task.Id, now); else Events.Open(campus, e, now, !mine || e.Meeting is { } meeting && previewIds.Contains(meeting.Id) ? line : null); }
+        void Open(LineEvent e) { if (e.Task is { } task) TaskSheet.Open(campus, task.Id, now); else Events.Open(campus, e, now, !mine || reference || e.Meeting is { } meeting && previewIds.Contains(meeting.Id) ? line : null); }
         void OpenTask(World.PersonalTask task) => TaskSheet.Open(campus, task.Id, now);
         var record = recordClass is not null ? examRecord : null;
         page.Children.Add(scale switch
         {
             "week" => WeekView.Make(line, day, now, wide, Open, OpenTask),
             "day" => DayView.Make(line, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
-            "term" or "exam" => TermView.Make(line, recordClass, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
+            "term" or "exam" => TermView.Make(line, recordClass, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
             _ => ListView.Make(campus, line, now, OpenTask, Open, roomy),
         });
         if (scale == "exam" && recordClass is not null && recordError is { } recordMessage) page.Children.Add(Kit.TextAction($"{recordMessage} · 重试", () => { recordError = null; _ = GatherRecord(campus.Repository, recordClass); Draw(); }));

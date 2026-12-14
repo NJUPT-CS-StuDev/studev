@@ -166,7 +166,9 @@ public static class Events
             Course(courseName, courseCode);
             Materials(courseName);
             Row("考试", Value($"全部考试 · {line.Exams.Select(o => o.Course.Code ?? o.Course.Name).Distinct().Count()} 门"), mine ? () => { Close(); App.Open("timetable", "exams"); } : null);
-            if (mine && campus.Preferences.Class is { } klass) Danger("从课表隐藏这场考试", () => { Choices.SkipExam(campus.Preferences, term, klass, x.Id); Close(); });
+            if (mine) Danger("不参加这场考试", () => Personal.PersonalSheet.Confirm("确认不参加这场考试？",
+                $"{x.Course.Name} · {x.Date} {x.Start}–{x.End} · {x.Location}\n将从我的日程和提醒中移除，可在考试页恢复。",
+                () => Personal.PersonalSheet.Attend([x.Id], false)));
             return root;
         }
 
@@ -210,6 +212,16 @@ public static class Events
             var editName = Kit.TextAction("编辑名称", () => { naming.Visibility = Visibility.Visible; secondary.Visibility = Visibility.Visible; box.Focus(FocusState.Programmatic); box.SelectAll(); }); Grid.SetColumn(editName, 1); nameRow.Children.Add(editName);
             Row("名称", nameRow);
             body.Children.Add(naming); body.Children.Add(secondary);
+        }
+        if (meeting != null && campus.Selected is { } selected)
+        {
+            var id = meeting.TeachingClass.Id;
+            var end = new Personal.End(Clock.Text(e.Date), meeting.Periods[^1], meeting.Course.Name);
+            var later = end.Affected(line, selected.Uncut, id);
+            if (later.Count > 0) Row("", Value("设为最后一节课", $"保留本次，只隐藏此教学班后续 {later.Count} 次课", "brand"), () =>
+                Personal.PersonalSheet.Confirm($"{end.Name} 从这节课后结课？",
+                    "保留本次课，实验和考试不变。可在我的日程中撤销。\n" + string.Join("\n", later),
+                    () => Personal.PersonalSheet.Save(selected, selected.Plan.Until(id, end))));
         }
         if (meeting is not null)
             Danger(meeting.TeachingClass.Id.StartsWith("custom:") ? "删除这门课" : "从我的课表移除", () => { Choices.Hide(campus.Preferences, term, meeting.TeachingClass.Id); Close(); });

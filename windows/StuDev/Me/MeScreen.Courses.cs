@@ -23,7 +23,7 @@ public sealed partial class MeScreen
         void Results()
         {
             list.Children.Clear();
-            var groups = Choices.ManagedCourses(campus.ClassMeetings, campus.Line?.CourseMeetings ?? [], edits).Where(c => showHidden || !c.Hidden).Where(c => c.Meetings.Any(m =>
+            var groups = Choices.ManagedCourses(campus.BaseMeetings, campus.Line?.CourseMeetings ?? [], edits).Where(c => showHidden || !c.Hidden).Where(c => c.Meetings.Any(m =>
                 $"{m.Course.Name} {m.Course.Code} {edits.Names?.GetValueOrDefault(CourseTones.Identity(m.Course.Code, m.Course.Name))} {string.Join(' ', m.Teachers.Select(t => t.Name))}".Contains(courseQuery, StringComparison.OrdinalIgnoreCase))).ToList();
             foreach (var course in groups)
             {

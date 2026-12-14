@@ -68,7 +68,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - run: npm ci
+      - run: npm run schedule
       - name: Configure the platform runtime
         run: |
           # The CLI reports a missing project link and still exits 0, so link it first.

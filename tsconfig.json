@@ -1,7 +1,6 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", ".data", "public/data"],
+  "include": [".astro/types.d.ts", "*.ts", "*.mjs", "src", "scripts", "cloud-functions", "edge-functions"],
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "react",

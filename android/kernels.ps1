@@ -57,4 +57,9 @@ foreach ($kernel in $kernels) {
 }
 $wayfindPin = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'wayfind.rev') -Raw).Trim()
 Set-Content -LiteralPath (Join-Path $destination 'WAYFIND_REVISION') -Value $wayfindPin -Encoding ascii
+Push-Location "$PSScriptRoot/../schedule"
+try {
+    & cargo ndk -t arm64-v8a -t x86_64 -P 26 -o "$destination/jniLibs" build --locked --release
+    if ($LASTEXITCODE -ne 0) { throw 'Building the personal schedule reader failed' }
+} finally { Pop-Location }
 Write-Host "The native kernels and their Kotlin bindings are ready in $destination"

@@ -50,7 +50,6 @@ public static class Choices
         labs = key == "skip" ? labs with { Skip = [.. (labs.Skip ?? []).Append(value).Distinct()] } : labs with { Drop = [.. (labs.Drop ?? []).Append(value).Distinct()] };
         prefs.Set("labs", labs, Data.StorageJson.Default.LabChoices);
     }
-    public static void SkipExam(Preferences prefs, string term, string klass, string exam) => ExamChoices(prefs, term, klass, new() { [exam] = false });
     /// Takes exams away from one's own line (false) or brings them back (true).
     public static void ExamChoices(Preferences prefs, string term, string klass, Dictionary<string, bool> choices)
     {
