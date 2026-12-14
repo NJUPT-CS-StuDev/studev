@@ -28,6 +28,7 @@ class Arrivals(unittest.TestCase):
         self.meta={**self.gc,'format':'njupt-campus-columns','version':1,'arrays':LAYOUT,'surfaces':SURFACES}
         self.planes=struct.pack('<6h6h6B6H6h6h6B',*([7]*6+[-32768]*6+[1]*6+[0]*6+[0]*6+[-32768]*6+[0]*6))
         self.parts={'campus.bin':compress(self.planes),'campus.json':encoded(self.meta),
+            'finished.json':encoded({'schema':'finished-grade-feasibility/1','units_per_m':8,'nodes':{},'columns':[]}),
             'interiors.json':encoded({'version':1,'bytes':0,'levels':[],'flights':[]}),
             'interiors.bin':compress(b''), 'landmarks.json':encoded({'schema':1,'solid':[],'subjects':[]}),
             'vegetation.json':encoded({'version':1,'clear_surfaces':[1],'anchors':[],'templates':[]})}
@@ -38,6 +39,19 @@ class Arrivals(unittest.TestCase):
 
     def index(self):
         with patch('arrivals.read_payload',return_value=self.parts):return compile_index(self.doc,self.pack,'a'*64,'b'*64)
+
+    def test_flat_paving_replaces_ground_and_moves_clearance_with_it(self):
+        grade=json.loads(self.parts['finished.json'])
+        grade['columns']=[[0,0,8,'paved']]
+        grade['nodes']['paved']=[6,2,'stone','paving']
+        self.parts['finished.json']=encoded(grade)
+        self.assertEqual(self.index()['places']['court'],[0,10,0])
+        self.parts['landmarks.json']=encoded({'schema':1,'solid':[[0,12,0]],'subjects':[]})
+        self.assertNotIn('court',self.index()['places'])
+        self.parts['landmarks.json']=encoded({'schema':1,'solid':[],'subjects':[]})
+        grade['nodes']['paved'].append([[-.5,-.5,-.5,0,.25,.5]])
+        self.parts['finished.json']=encoded(grade)
+        self.assertNotIn('court',self.index()['places'])
 
     def test_spawn_uses_authored_cell_not_place_and_refuses_unverifiable(self):
         def pair():

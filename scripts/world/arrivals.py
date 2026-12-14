@@ -64,7 +64,7 @@ def utm50n(lon, lat):
 
 def read_payload(pack):
     root = 'luanti/games/njupt/mods/campus/'
-    fields = {'campus.json','campus.bin','interiors.json','interiors.bin','landmarks.json','vegetation.json'}
+    fields = {'campus.json','campus.bin','interiors.json','interiors.bin','landmarks.json','vegetation.json','finished.json'}
     out = {}
     with subprocess.Popen(['zstd','-qd','-c',str(pack)],stdout=subprocess.PIPE) as proc:
         try:
@@ -103,6 +103,15 @@ class WorldGrid:
             "published grid differs from packed world")
         need(all(type(h[k]) is int for k in ('x0','z0','w','h')) and h['w']>0 and h['h']>0,"invalid world bounds")
         self.count=h['w']*h['h'];self.planes=decompress(payload['campus.bin'],12*self.count)
+        # The renderer replaces the entire column's ground height when it lays paving.
+        # A cut tread has several elevations, so it has no single verified landing face.
+        grade=json.loads(payload['finished.json'])
+        need(grade['schema']=='finished-grade-feasibility/1' and grade['units_per_m']==8,"unsupported paving schema")
+        self.finished={}
+        for x,z,y,key in grade['columns']:
+            material=grade['nodes'][key]
+            need(type(y) is int and 1<=material[1]<=8,"invalid paving column")
+            self.finished[x,z]=y if len(material)==4 else None
         self.interior=json.loads(payload['interiors.json'])
         need(self.interior['version']==1,"unsupported interior schema")
         self.cells=decompress(payload['interiors.bin'],self.interior['bytes'])
@@ -131,7 +140,8 @@ class WorldGrid:
         unpack=struct.unpack_from
         g=unpack('<h',self.planes,2*i)[0];water=unpack('<h',self.planes,2*n+2*i)[0]
         surface=self.planes[4*n+i];building=unpack('<H',self.planes,5*n+2*i)[0]
-        if water!=-32768 or surface>=7 or building or not -30900<=g+2<=30900:return None
+        g=self.finished.get((x,z),g)
+        if g is None or water!=-32768 or surface>=7 or building or not -30900<=g+2<=30900:return None
         if any((x,y,z) in self.solid for y in range(g,g+5)):return None
         if surface in self.clear and any(lo<=g+4 and hi>=g+1 for lo,hi in self.trees.get((x,z),())):return None
         for lv in self.interior['levels']:

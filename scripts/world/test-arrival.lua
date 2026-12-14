@@ -54,6 +54,20 @@ local function scene(link, single, creative)
 end
 test("ready loaded target is checked then used",function()local s=scene();s.join();s.run(0);s.status() end)
 test("invalid target never teleports",function()local s=scene("bad");s.join();s.run(0);s.status("blocked-arrival") end)
+test("only dry flat campus paving with a complete collision face qualifies",function()
+    local function test_face(name,box,damage,reason)
+        local s=scene()
+        core.registered_nodes[name]={walkable=true,drawtype="nodebox",liquidtype="none",damage_per_second=damage,
+            collision_box={type="fixed",fixed=box}}
+        s.nodes[10]=name;s.join();s.run(0);s.status(reason)
+    end
+    local flat={-.5,-.5,-.5,.5,-.25,.5}
+    test_face("campus:tread_2_paving",flat,0)
+    test_face("other:slab",flat,0,"blocked-arrival")
+    test_face("campus:tread_2_paving",flat,1,"blocked-arrival")
+    test_face("campus:tread_cut",{flat,flat},0,"blocked-arrival")
+    test_face("campus:tread_cut",{-.5,-.5,-.5,0,-.25,.5},0,"blocked-arrival")
+end)
 test("ordinary join keeps saved location",function()local s=scene("");s.join();s.run(0);assert(#s.moves==0 and #s.logs==1) end)
 for _,name in ipairs({"water","slab","thorn","unregistered","air"}) do test("reject "..name.." support",function()
     local s=scene();s.nodes[10]=name;s.join();s.run(0);s.status("blocked-arrival") end) end

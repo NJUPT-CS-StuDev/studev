@@ -26,8 +26,10 @@ public sealed partial class WorldGameScreen : Screen
         gameTools.VerticalAlignment = VerticalAlignment.Top;
         gameTools.Margin = new Thickness(8);
         gameTools.Visibility = Visibility.Collapsed;
-        Children.Add(contents);
+        // Put the native controls before the browser's accessibility tree and above its surface.
+        Canvas.SetZIndex(gameTools, 1);
         Children.Add(gameTools);
+        Children.Add(contents);
         UpdateFullscreenButton();
         Loaded += (_, _) => game?.Show(active && !mapSelected);
         Unloaded += (_, _) => { ExitFullscreen(); game?.Show(false); };
