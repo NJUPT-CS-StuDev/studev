@@ -1,3 +1,4 @@
+import { schedule as words } from '../../../design/strings.json';
 import definitions from './tools.json';
 import { dueOn, eventsOn, type Timeline } from './events';
 import { availableSlots } from './planning';
@@ -59,9 +60,9 @@ export function schedulingTool(line: Timeline, args: Record<string, unknown>, no
         .map(slot => ({ date: slot.date, start: slot.start, end: slot.end, day: toolDay(slot.date), time: `${hm(slot.start)}–${hm(slot.end)}`, overlaps: slot.clashes.length }));
 }
 
-/** Every exam of the term one sits, as published, in order; those already sat said so. */
+/** Only the class reference may be shared with an assistant. */
 export function readExams(line: Timeline, today = momentNow().date) {
     const exams = [...line.exams].sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
         .map(exam => ({ course: exam.course.name, day: toolDay(exam.date), time: `${exam.start}–${exam.end}`, room: exam.location, ...(exam.date < today ? { done: true } : {}) }));
-    return exams.length ? { exams } : { exams, note: '学校还没有发布这学期你的考试安排。' };
+    return { exams, note: words.assistantExams };
 }

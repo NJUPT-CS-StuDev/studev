@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using StuDev.Data;
 using StuDev.Map;
 using StuDev.World;
+using StuDev.Ui;
 
 namespace StuDev.Ai;
 
@@ -194,9 +195,7 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
                     if (string.CompareOrdinal(x.Date, Clock.Text(now.Date)) < 0) o["done"] = true;
                     return (JsonNode)o;
                 }).ToList();
-                var said = new JsonObject { ["exams"] = new JsonArray([.. exams]) };
-                if (exams.Count == 0) said["note"] = "学校还没有发布这学期你的考试安排。";
-                return said;
+                return new JsonObject { ["exams"] = new JsonArray([.. exams]), ["note"] = Copy.Schedule("assistantExams") };
             }
             case "list_tasks": return JsonSerializer.SerializeToNode(campus.Tasks.Live.ToList(), StorageJson.Default.ListPersonalTask);
             case "suggest_slots":

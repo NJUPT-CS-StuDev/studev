@@ -137,7 +137,7 @@ internal class Conversations(private val context: Context, private val model: Ca
         val external = remote.values.map { it.definition() }
         val offered = names + remote.keys
         val available = campus + external
-        val tools = CampusTools(context, { model.state.value.repository }, { model.myLine(model.state.value, model.settings.state.value) }, model.tasks,
+        val tools = CampusTools(context, { model.state.value.repository }, model::sharedLine, model.tasks,
             remember = { fact ->
                 check(model.settings.state.value.memory.on) { "记忆已关闭。" }
                 if (projectId == null) model.settings.update { it.copy(memory = it.memory.copy(text = Memory.remembered(it.memory.text, fact))) }

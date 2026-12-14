@@ -2,6 +2,7 @@ package top.hicancan.studev.world
 
 import kotlinx.serialization.json.*
 import java.time.LocalDate
+import top.hicancan.studev.app.ScheduleCopy
 import top.hicancan.studev.data.AcademicRepository
 import top.hicancan.studev.me.TaskStore
 import top.hicancan.studev.navigation.*
@@ -180,13 +181,13 @@ class CampusTools(private val context: android.content.Context, private val repo
                 put("due", JsonArray(line.dueOn(day).map { task -> val due = task.due!!; buildJsonObject { put("task", task.id); put("title", task.title); put("when", "${toolDay(LocalDate.parse(due.date))} ${due.time?.let(::hm) ?: "当天"}"); put("done", task.done != null) } }))
             } })
         }
-        /** Every exam of the term one sits, as readExams in src/campus/world/tools.ts. */
+        /** Class reference only, as readExams in src/campus/world/tools.ts. */
         fun exams(line: CampusLine, today: LocalDate): JsonObject {
             val exams = line.exams.sortedWith(compareBy({ it.date }, { it.start })).map { exam -> buildJsonObject {
                 put("course", exam.course.name); put("day", toolDay(LocalDate.parse(exam.date))); put("time", "${exam.start}–${exam.end}"); put("room", exam.location)
                 if (exam.date < today.toString()) put("done", true)
             } }
-            return buildJsonObject { put("exams", JsonArray(exams)); if (exams.isEmpty()) put("note", "学校还没有发布这学期你的考试安排。") }
+            return buildJsonObject { put("exams", JsonArray(exams)); put("note", ScheduleCopy.assistantExams) }
         }
         fun slots(line: CampusLine, args: JsonObject, now: Moment): JsonArray {
             val from = date(args.getValue("from").jsonPrimitive.content); val to = date(args.getValue("to").jsonPrimitive.content)

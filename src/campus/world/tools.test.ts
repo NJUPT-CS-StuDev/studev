@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import golden from './parity/golden.json';
 import { eventsOn, holidayMap, type Timeline } from './events';
-import { readTimeline, schedulingTool, taskProposal, toolArguments } from './tools';
+import { readExams, readTimeline, schedulingTool, taskProposal, toolArguments } from './tools';
 import type { TeachingMeeting, Lab, TeachingPeriod, TeachingTerm } from './facts';
 import type { CalendarTerm } from './data';
 
 const line: Timeline = { term: golden.term as TeachingTerm, periods: golden.periods as TeachingPeriod[], meetings: golden.labs.meetings as unknown as TeachingMeeting[], labs: golden.labs.labs as unknown as Lab[], exams: [], holidays: holidayMap(golden.calendar as CalendarTerm[]), tasks: [{ id: 'report', title: '报告', date: '2026-11-09', start: 600, end: 660, due: { date: '2026-11-13', time: 1439, remind: [60] }, modified: 'm' }], run: null };
 describe('tools over released facts and local choices', () => {
+    it('never infers personal absence from an empty class reference', () => {
+        const result = readExams(line);
+        expect(result.exams).toHaveLength(0);
+        expect(result.note).toContain('仅供班级参考');
+        expect(result.note).toContain('查不到也不能认定没有考试');
+    });
     it('keeps coincident labs and separates a planned task from its deadline', () => {
         const days = readTimeline(line, '2026-11-09', '2026-11-13');
         expect(days[0]!.day).toBe('11月9日 周一');
