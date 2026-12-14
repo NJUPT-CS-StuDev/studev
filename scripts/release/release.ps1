@@ -96,7 +96,7 @@ New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 # The two native builds share no input, so the Windows one runs beside the Android build and its emulator smoke test.
 $windowsLog = Join-Path $tempRoot 'windows-build.log'
 $windowsArgs = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'build-windows.ps1'), '-OutputDir', $tempRoot) + @(if ($Conversations) { '-Conversations' })
-$windowsBuild = Start-Process pwsh -ArgumentList $windowsArgs -NoNewWindow -PassThru -RedirectStandardOutput $windowsLog -RedirectStandardError "$windowsLog.err"
+$windowsBuild = Start-Process pwsh -ArgumentList $windowsArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput $windowsLog -RedirectStandardError "$windowsLog.err"
 Mark "Windows build started (log $windowsLog)"
 & (Join-Path $PSScriptRoot 'build-android.ps1') -OutputDir $tempRoot -GradleArgs $GradleArgs
 if ($LASTEXITCODE -ne 0) { throw 'signed Android build failed' }
