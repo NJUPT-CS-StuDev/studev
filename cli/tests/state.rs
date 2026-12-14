@@ -98,6 +98,12 @@ impl Fixture {
             .env("STUDEV_AGE_IDENTITY_FILE", self.root.path().join("key"))
             .env("STUDEV_DEV_BACKUP_DIR", self.root.path().join("objects"))
             .env("STUDEV_SNAPSHOT_KEEP", "2");
+        // Keep the test hermetic without removing WinSock's system location
+        // or sending temporary ciphertext to a protected Windows directory.
+        #[cfg(windows)]
+        cmd.env("SystemRoot", std::env::var_os("SystemRoot").unwrap())
+            .env("TEMP", self.root.path())
+            .env("TMP", self.root.path());
         cmd
     }
     fn run(&self, args: &[&str]) -> Output {
