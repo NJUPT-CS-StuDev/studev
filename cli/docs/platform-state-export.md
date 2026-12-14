@@ -8,7 +8,7 @@ a web view, hand a platform session to a DNS provider, or infer a grant from CLI
 | --- | --- |
 | Application: account/session | Existing platform session and account; sensitive owner operations additionally require MFA. Do not use the export token. |
 | Application: organizations, collections and submissions | The existing platform handlers own membership and organization checks. The owner operates platform-wide; an administrator manages collections only where authorized; an ordinary member can act only on their own permitted submissions. CLI/MCP must not add a role override. |
-| Application: state export | An independently provisioned machine principal has exactly `state:export` on the route below. A normal member, admin or owner web/native login does not imply this machine capability. |
+| Application: state export | An independently provisioned machine principal has exactly `state:export` on the two routes below. A normal member, admin or owner web/native login does not imply this machine capability. |
 | Application: restore | Not a machine capability. Require a verified owner on a local console, private age identity held locally, validated complete archive and an empty/quiesced destination. Never add a generic remote put/delete endpoint for arbitrary record keys. A dry run is not a restore. |
 | Object storage: mirror | Read current authoritative attachment references, use separate source-read and destination-prefix permissions; never delete or change the source. A state export credential alone cannot read either provider's file bytes. |
 | Object storage: move | This changes the physical primary, not merely a backup prefix. Owner/CI infrastructure authorization and a verified copy/cutover/rollback plan are separate from snapshot. |
@@ -36,16 +36,22 @@ Success and failure are non-cacheable. Do not log or expose response bodies to a
 {"version":1,"records":[{"key":"platform-v1/example.json","data":"e30=","sha256":"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"}],"nextCursor":null}
 ```
 
-The entire durable `platform-v1/` record namespace in the JS SDK's strong-consistency
-`studev-collections` store is exported, not just current submissions. This includes private
+The export covers durable `platform-v1/` records in the strongly consistent
+`studev-collections` store except `platform-v1/personal/`. Personal schedules remain outside
+the backup retention window. The export includes private
 identity/authentication records and superseded revisions; treat all output as sensitive. It
 does not contain configuration/environment secrets, function code, other Blob namespaces or
 object-storage attachment bytes. File metadata can be reconciled with a **separate** mirror.
-Protect export recipients, ciphertext and retention independently. For attachment mirrors,
-resolve current authoritative revisions rather than treating every historical submission as live;
-an ETag is not generally a SHA-256.
+Protect export recipients, ciphertext and retention independently.
 
-* Version 1 returns exact stored bytes in standard base64 and a lowercase SHA-256 over the
+`GET /api/platform/state/attachments[?cursor=<opaque>]` uses the same grant and
+pagination envelope. Each page selects up to 32 current submission heads using the
+board's own revision rules. A change in the ordered heads invalidates the cursor.
+Records contain only `{id, objectKey, size, type, etag}` for active files. The CLI
+checks storage paths, byte counts, actual content and multipart layout before a
+copy. Names and answers stay out of this endpoint. Cursors are endpoint-specific.
+
+* The snapshot route returns exact stored bytes in standard base64 and a lowercase SHA-256 over the
   original bytes. A consumer must verify every digest and unique key, follow the exact returned
   cursor, and require an explicit final null before publishing a complete archive.
 * The locked JS SDK (`@edgeone/pages-blob@0.0.17`) lists at most 32 keys per call. Preflight

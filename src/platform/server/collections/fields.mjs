@@ -1,3 +1,4 @@
+import { validAnswer } from 'colligo';
 import { randomUUID } from '../crypto.mjs';
 import { fail, text } from '../common.mjs';
 
@@ -15,9 +16,11 @@ function boolean(value, fallback = false) {
   if (typeof value !== 'boolean') fail(400, 'INVALID_FIELD', '开关设置无效。');
   return value;
 }
-function date(value, label) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) fail(400, 'INVALID_FIELD', `${label}日期无效。`);
-  return value;
+// StuDev owns input normalization, limits and localized errors. Colligo
+// checks the normalized value against the definition for the chosen round.
+function accepts({ id, label, required, type, options, min, max }, value) {
+  const kind = type === 'number' ? { type, min, max } : options ? { type, options } : { type };
+  return validAnswer({ id, label, required, kind }, value);
 }
 export function fields(value) {
   if (!Array.isArray(value) || value.length < 1 || value.length > 30) fail(400, 'INVALID_FIELDS', '请设置 1–30 个字段。');
@@ -60,16 +63,16 @@ export function answersInput(value, schema) {
     const v = Object.hasOwn(value, f.id) ? value[f.id] : undefined;
     if (f.type === 'checkbox') {
       const options = v === undefined ? [] : v;
-      if (!Array.isArray(options) || options.length > f.options.length || options.some((x) => typeof x !== 'string' || !f.options.includes(x)) || new Set(options).size !== options.length || (f.required && !options.length)) fail(400, 'INVALID_ANSWERS', `${f.label}请选择有效选项。`);
+      if (!Array.isArray(options) || options.length > f.options.length || !accepts(f, options)) fail(400, 'INVALID_ANSWERS', `${f.label}请选择有效选项。`);
       result[f.id] = [...options];
     } else if (f.type === 'number') {
       if (v === undefined || v === null || v === '') { if (f.required) fail(400, 'INVALID_ANSWERS', `${f.label}为必填项。`); result[f.id] = null; continue; }
-      if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > Number.MAX_SAFE_INTEGER || (f.min !== undefined && v < f.min) || (f.max !== undefined && v > f.max)) fail(400, 'INVALID_ANSWERS', `${f.label}不在允许的数字范围内。`);
+      if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > Number.MAX_SAFE_INTEGER || !accepts(f, v)) fail(400, 'INVALID_ANSWERS', `${f.label}不在允许的数字范围内。`);
       result[f.id] = v;
     } else {
       const normalized = text(v, f.label, f.maxLength || 160, f.required);
-      if (normalized && f.type === 'date') date(normalized, f.label);
-      if (normalized && f.type === 'select' && !f.options.includes(normalized)) fail(400, 'INVALID_ANSWERS', `${f.label}请选择有效选项。`);
+      if (normalized && f.type === 'date' && !accepts(f, normalized)) fail(400, 'INVALID_FIELD', `${f.label}日期无效。`);
+      if (normalized && f.type === 'select' && !accepts(f, normalized)) fail(400, 'INVALID_ANSWERS', `${f.label}请选择有效选项。`);
       result[f.id] = normalized;
     }
   }

@@ -1,9 +1,9 @@
 // The platform at the edge: the requests in routes.mjs are answered here; every other one goes to the Node function.
-import { createPlatformHandler } from './app.mjs';
+import { createRequestHandler } from './handler.mjs';
 import { hex, hmac } from './crypto.mjs';
 import { edgeRoute, forwardProof } from './routes.mjs';
 
-const handle = createPlatformHandler({ academicYear: __STUDEV_ACADEMIC_YEAR__ });
+const handle = createRequestHandler({ academicYear: __STUDEV_ACADEMIC_YEAR__ });
 const hmacHex = (secret, text) => hex(hmac(secret, text));
 
 export async function onRequest(context) {

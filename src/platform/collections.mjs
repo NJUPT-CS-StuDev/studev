@@ -1,3 +1,4 @@
+import { acceptsSubmissions, deadlineReached as reached, participation } from 'colligo';
 import product from '../../product.json' with { type: 'json' };
 
 export const pinnedCollectionLinks = [
@@ -69,12 +70,11 @@ export function semesterLabel(id) {
 }
 
 export function deadlineReached(deadline, now) {
-  return Boolean(deadline && Date.parse(deadline) <= now);
+  return reached(deadline ? Date.parse(deadline) : null, now);
 }
 
 export function roundAcceptsSubmissions(item, round, now) {
-  return item.status === 'published' && round.policy !== 'closed' &&
-    (round.policy === 'allow-late' || !deadlineReached(round.deadline, now));
+  return acceptsSubmissions(item.status, round.policy, round.deadline ? Date.parse(round.deadline) : null, now);
 }
 
 /**
@@ -95,31 +95,17 @@ export function selectCollectionRound(rounds, id, isOpen) {
  * @param {boolean} selected
  */
 export function collectionProgress(rows, selected) {
-  const expected = new Map();
-  const submissions = new Set();
-  const latest = new Map();
+  const roster = new Map();
+  const receipts = [];
   for (const row of rows) {
     const person = row.studentId || row.personId || row.id;
-    if (row.expected && !expected.has(person)) expected.set(person, row);
+    if (selected && row.expected && !roster.has(person)) roster.set(person, row);
     const complete = row.complete ?? (row.status !== 'missing' && row.status !== 'uploading');
-    if (!complete || !row.submissionId) continue;
-    submissions.add(row.submissionId);
-    if (selected && !row.expected) continue;
-    const previous = latest.get(person);
-    const time = row.submittedAt || '';
-    const previousTime = previous?.submittedAt || '';
-    if (!previous || time > previousTime || (time === previousTime && row.submissionId > previous.submissionId)) {
-      latest.set(person, row);
-    }
+    if (complete && row.submissionId) receipts.push({
+      id: row.submissionId, person, receivedAtMs: row.submittedAt ? Date.parse(row.submittedAt) : 0, late: row.late,
+    });
   }
-  return {
-    counts: {
-      total: selected ? expected.size : null,
-      submitted: latest.size,
-      missing: selected ? expected.size - latest.size : null,
-      late: [...latest.values()].filter(row => row.late).length,
-      records: submissions.size,
-    },
-    missingRows: selected ? [...expected].filter(([person]) => !latest.has(person)).map(([, row]) => row) : [],
-  };
+  const { counts, missing } = participation(selected ? [...roster.keys()] : null, receipts);
+  const people = [...roster.values()];
+  return { counts, missingRows: missing.map(index => people[index]) };
 }

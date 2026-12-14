@@ -9,12 +9,12 @@ export function metadataStore() {
 
 // Attachments live in one S3-compatible object store at a time. product.json names the stores the platform can use
 // (endpoint, bucket, region) and the current one; a store's credentials are STORAGE_<ID>_ACCESS_KEY_ID and
-// STORAGE_<ID>_SECRET_ACCESS_KEY. Changing stores moves every attachment first (scripts/platform/move-attachments.mjs),
-// then changes storage.store.
+// STORAGE_<ID>_SECRET_ACCESS_KEY. Use studev state move before changing storage.store.
 export const storagePrefix = 'studev-submissions/';
 export const currentStore = product.storage.store;
 
-export function objectStore(env, id = currentStore) {
+export function objectStore(env) {
+  const id = currentStore;
   const store = Object.hasOwn(product.storage.stores, id) ? product.storage.stores[id] : null;
   const name = `STORAGE_${String(id).toUpperCase()}_`;
   const accessKeyId = env[name + 'ACCESS_KEY_ID'], secretAccessKey = env[name + 'SECRET_ACCESS_KEY'];
@@ -55,12 +55,11 @@ export function objectGateway(config, now = Date.now, retries = [300, 1000]) {
     url.searchParams.set('X-Amz-Signature', signature(method, url, all, signedHeaders, datetime, UNSIGNED).value);
     return url.href;
   }
-  // Every request the platform makes repeats safely (the same bytes, the same read, the same deletion), so a dropped
-  // connection or a 5xx/429 is asked again before it fails the caller; any other answer is final.
-  async function send(method, key, headers = {}, signal, body, query = {}) {
+  // HEAD and DELETE are safe to repeat after transient errors.
+  async function send(method, key, signal) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await sendOnce(method, key, headers, signal, body, query);
+        return await sendOnce(method, key, signal);
       } catch (error) {
         const transient = !error.status || error.status === 429 || error.status >= 500;
         if (!transient || signal?.aborted || attempt >= retries.length + 1) throw error;
@@ -68,14 +67,13 @@ export function objectGateway(config, now = Date.now, retries = [300, 1000]) {
       }
     }
   }
-  async function sendOnce(method, key, headers, signal, body, query) {
+  async function sendOnce(method, key, signal) {
     const url = objectUrl(key), datetime = stamp(now());
-    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
-    const all = { ...headers, host: url.host, 'x-amz-content-sha256': UNSIGNED, 'x-amz-date': datetime };
+    const all = { host: url.host, 'x-amz-content-sha256': UNSIGNED, 'x-amz-date': datetime };
     const signedHeaders = Object.keys(all).sort();
     const { scope, value } = signature(method, url, all, signedHeaders, datetime, UNSIGNED);
     const { host, ...sent } = all;
-    const response = await fetch(url, { method, signal, body, headers: {
+    const response = await fetch(url, { method, signal, headers: {
       ...sent, 'accept-encoding': 'identity',
       authorization: `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders.join(';')}, Signature=${value}`,
     } });
@@ -102,29 +100,8 @@ export function objectGateway(config, now = Date.now, retries = [300, 1000]) {
       const response = await send('HEAD', objectKey);
       return response && { size: Number(response.headers.get('content-length')), etag: response.headers.get('etag'), contentType: response.headers.get('content-type') };
     },
-    // Whole objects, for moving attachments between stores; an attachment is at most a few megabytes.
-    async read(objectKey) {
-      return Buffer.from(await (await send('GET', objectKey)).arrayBuffer());
-    },
-    // With partSize, the object is written in parts of that size, so its ETag is the one a multipart upload made.
-    async write(objectKey, bytes, contentType, partSize) {
-      if (!partSize) {
-        await send('PUT', objectKey, { 'content-type': contentType, 'content-length': String(bytes.length) }, undefined, bytes);
-        return;
-      }
-      const created = await (await send('POST', objectKey, { 'content-type': contentType }, undefined, undefined, { uploads: '' })).text();
-      const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(created)?.[1];
-      if (!uploadId) throw new Error('Object storage started no multipart upload');
-      const parts = [];
-      for (let number = 1, start = 0; start < bytes.length; number++, start += partSize) {
-        const part = bytes.subarray(start, start + partSize);
-        const response = await send('PUT', objectKey, { 'content-length': String(part.length) }, undefined, part, { partNumber: String(number), uploadId });
-        parts.push(`<Part><PartNumber>${number}</PartNumber><ETag>${response.headers.get('etag')}</ETag></Part>`);
-      }
-      await send('POST', objectKey, {}, undefined, `<CompleteMultipartUpload>${parts.join('')}</CompleteMultipartUpload>`, { uploadId });
-    },
     async delete(objectKey, abortSignal) {
-      await send('DELETE', objectKey, {}, abortSignal);
+      await send('DELETE', objectKey, abortSignal);
     },
     async presignDownload(record, etag, expiresIn) {
       const fallbackName = record.fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\;]/g, '_');

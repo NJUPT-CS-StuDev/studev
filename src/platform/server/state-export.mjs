@@ -1,5 +1,8 @@
 // Node-only capability. Do not register this handler on the edge or as an identity/session role.
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { liveAttachments } from './collections/attachments.mjs';
+import { collectionKeys } from './collections/records.mjs';
+import { createRepository } from './store.mjs';
 import { AppError, fail, response } from './common.mjs';
 
 const ROOT = 'platform-v1/';
@@ -34,8 +37,8 @@ function authorize(request, env) {
 }
 
 // The provider marker can contain private record names. Authenticate AND encrypt before it enters URLs/access logs.
-function cursors(secret) {
-  const key = createHmac('sha256', secret).update('studev/state:export/v1/cursor').digest();
+function cursors(secret, scope) {
+  const key = createHmac('sha256', secret).update('studev/state:export/v1/cursor/' + scope).digest();
   return {
     seal(marker, offset, prefixHash) {
       const input = Buffer.from(JSON.stringify([marker, offset, prefixHash]));
@@ -89,13 +92,36 @@ function meta(m, etag) {
 }
 const prefixHash = (entries, length) => hash(JSON.stringify(entries.slice(0, length).map(e => [e.key, tag(e.etag)])));
 
+// Head names are immutable. A changed or deleted submission between pages
+// invalidates the entire manifest before the client starts copying objects.
+async function attachmentPage(repo, cursor, marker, call) {
+  const tips = await call(() => repo.heads(collectionKeys.submissions));
+  const ordered = [...tips].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  const revision = hash(JSON.stringify(ordered.map(([, tip]) => [tip.key, tip.etag])));
+  let start = 0;
+  if (marker) {
+    const [known, position] = marker.split(':');
+    start = Number(position);
+    if (known !== revision || !Number.isSafeInteger(start) || start <= 0 || start >= ordered.length) changed();
+  }
+  const end = start + EXPORT_LIMITS.keys;
+  const records = await call(() => liveAttachments(repo, ordered.slice(start, end)));
+  const nextCursor = end < ordered.length ? cursor.seal(revision + ':' + end, 0, null) : null;
+  return response({ version: 1, records, nextCursor });
+}
+
 export async function exportState(request, env, openStore, now = clock) {
   authorize(request, env);
   const params = new URL(request.url).searchParams;
   if ([...params.keys()].some(key => key !== 'cursor') || params.getAll('cursor').length > 1) invalid();
-  const cursor = cursors(env.PLATFORM_SESSION_SECRET);
+  const scope = new URL(request.url).pathname.replace(/\/+$/, '').split('/').at(-1);
+  const cursor = cursors(env.PLATFORM_SESSION_SECRET, scope);
   const [marker, offset, seen] = cursor.open(params.get('cursor'));
   const store = openStore(), end = now() + EXPORT_LIMITS.ms, call = budgeted(end, now);
+  if (scope === 'attachments') {
+    const repo = createRepository(store, { secret: env.PLATFORM_SESSION_SECRET });
+    return attachmentPage(repo, cursor, marker, call);
+  }
   const result = await call(() => store.list({ prefix: ROOT, consistency: 'strong', paginate: false,
     limit: EXPORT_LIMITS.keys, ...(marker ? { cursor: marker } : {}) }));
   if (!Array.isArray(result?.blobs) || result.blobs.length > EXPORT_LIMITS.keys || result.directories?.length ||
@@ -114,6 +140,9 @@ export async function exportState(request, env, openStore, now = clock) {
   for (; index < entries.length; index++) {
     if (records.length && end - now() < 12_000) break;
     const { key, etag } = entries[index];
+    // A student's opt-in schedule is removable across devices. Never carry
+    // old copies into the operator's independent backup retention window.
+    if (key.startsWith(ROOT + 'personal/')) continue;
     const head = () => store.getMetadata(key, { consistency: 'strong' });
     const length = meta(await call(head), etag);
     const wire = Buffer.byteLength(JSON.stringify({ key, data: '', sha256: '0'.repeat(64) })) + 1 + 4 * Math.ceil(length / 3);

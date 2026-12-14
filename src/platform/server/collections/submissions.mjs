@@ -2,28 +2,18 @@ import { base64url, digest as sha256Hex, hex, hmac, randomUUID, safeEqual } from
 import { archiveAttachmentName, deadlineReached, roundAcceptsSubmissions } from '../../collections.mjs';
 import { fail, readJson, text } from '../common.mjs';
 import { isConflict } from '../store.mjs';
-import { objectStore, storagePrefix } from '../storage.mjs';
+import { archivedFile, ownsFinalObject, roundObjectPrefix } from './attachments.mjs';
+import { objectStore } from '../storage.mjs';
 import { isRecipient } from './definition.mjs';
 import { answersInput, fileInput } from './fields.mjs';
 import { collectionKeys as keys, locateSubmission, mapConcurrent, revisionKey, studentId, submissionId } from './records.mjs';
 import { confirmationMillis, roundQuota, uploadSeconds } from './quota.mjs';
 
-const strongETag = (value) => typeof value === 'string' && /^"[^"\r\n]+"$/.test(value);
 
 // Work a response does not wait for. A platform that offers waitUntil keeps the function alive for it; elsewhere it
 // runs while the instance does, and what it leaves undone is picked up by the durable records it works from.
 function detach(context, job) {
   if (typeof context.waitUntil === 'function') context.waitUntil(job);
-}
-
-function roundObjectPrefix({ itemId, roundId }) {
-  return `${storagePrefix}collection/${itemId}/${roundId}/`;
-}
-
-function ownsFinalObject(file, prefix) {
-  if (!file.objectKey?.startsWith(prefix)) return false;
-  const parts = file.objectKey.slice(prefix.length).split('/');
-  return parts.length === 3 && parts[1] === file.id && parts.every((part) => submissionId.test(part));
 }
 
 export function ownsSubmission(record, user) {
@@ -407,9 +397,7 @@ export function collectionSubmissions({ repo, env, now, getGateway, measure = (_
 
   async function download(record, file, expiresIn = 60) {
     if (!file) fail(404, 'NOT_FOUND', '附件不存在。');
-    if (!ownsFinalObject(file, roundObjectPrefix(record) + 'final/') || !strongETag(file.etag)) {
-      fail(409, 'OBJECT_CHANGED', '附件归档信息无效。');
-    }
+    archivedFile(record, file);
     // The signed GET carries If-Match. A storage round trip here would add
     // latency while still leaving a race between a HEAD and the actual GET.
     return gateway().presignDownload({ fileName: file.name, finalObjectKey: file.objectKey }, file.etag, expiresIn);

@@ -147,7 +147,26 @@ sent, a later interruption ends that turn. Provider warnings record the model
 and failure stage (and HTTP status when relevant) without prompts or credentials.
 A device using its own provider key calls that provider directly.
 
+## Personal schedules
+
+`POST /api/platform/sync/schedule` requires the signed-in student's session.
+A read sends `{account, term}` and returns `{revision, plan}`. The account must match
+the session. A term such as `2026-2027-1` scopes the entire plan. Files are parsed
+on the device. Students choose whether to sync the resulting schedule.
+
+To change the plan, include the observed `revision` and a `changes` object.
+Only supplied sections (`courses`, `exams`, `last`) change. A null section removes
+it. Sending `changes: null` clears the term. The server retains the revision so an
+offline device cannot restore a cleared schedule silently. A stale revision
+returns 409. Read the current plan and let the student choose before writing again.
+Accounts and terms are isolated. Deleting an account removes its schedules.
+Operator snapshots exclude personal schedules.
+
 ## Collections
+
+Colligo defines participation, timing and shared field rules. StuDev owns
+authentication, authorization, record storage, signed attachments and the HTTP
+contract. Operator exports use the [machine routes](../../cli/docs/platform-state-export.md).
 
 Collections live at `/forms/` on desktop and mobile Web. Android and Windows
 open a collection in the browser and share the account service with Web.
@@ -242,16 +261,12 @@ stable through review and later changes to round settings. The receipt response
 contains the submission ID, status, late flag and timestamps. Answers,
 identity and attachment names require account authorization. File uploads and
 downloads go directly to one S3-compatible object store. `product.json` names
-the stores the platform can use (OSCA, R2) and the current one. Changing stores
-first moves every attachment the latest revisions hold, verified by size and
-ETag (`scripts/platform/move-attachments.mjs <from> <to>`), then changes
-`storage.store`. The move only copies what the target lacks, so the same command
-keeps the other store as a backup: run it from the current store now and then
-(after a collection closes, say), and when the current store stops accepting
-writes, `storage.store` can change at once; what the backup lacks is moved when
-the failed store answers again. Students are in mainland China, so OSCA is the
-store while it works; R2 is reached across the border and is several times
-slower. Storage calls from the backend, browser uploads, and starting and
+the stores the platform can use (OSCA, R2) and the current one. To switch stores, pause writes and run
+`studev state move --from ID --to ID`. Review the plan and repeat with
+`--confirm DIGEST` to copy missing objects and verify their bytes and ETags.
+Change `storage.store` only after the final check. For backup use
+`studev state mirror`. See the [command reference](../../cli/README.md).
+OSCA is the primary store for students in mainland China. Storage calls from the backend, browser uploads, and starting and
 confirming a submission all repeat after a dropped connection or a 5xx, since
 each of them is safe to repeat. The page computes each file's MD5 and the
 signed upload address binds it as Content-MD5, so the address writes only the

@@ -28,7 +28,10 @@ def names(response):
     assert [x["name"] for x in response["result"]["tools"]] == ["state_snapshot_list"]
 
 with tempfile.TemporaryDirectory() as data:
-    env = {"STUDEV_DEV_BACKUP_DIR":data,"STUDEV_MCP_TOOLS":"state_snapshot_list"}
+    env = {"STUDEV_DEV_BACKUP_DIR": data, "STUDEV_MCP_TOOLS": "state_snapshot_list"}
+    if os.name == "nt":
+        # Winsock resolves its providers relative to SystemRoot.
+        env["SystemRoot"] = os.environ["SystemRoot"]
     with subprocess.Popen([binary, "mcp", "stdio"], env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as proc:
         for msg in (init,ready,tools,call,denied):
@@ -53,7 +56,12 @@ with tempfile.TemporaryDirectory() as data:
         for _ in range(100):
             try:
                 with socket.create_connection(("127.0.0.1",port),timeout=.1): break
-            except OSError: time.sleep(.02)
+            except OSError:
+                if proc.poll() is not None:
+                    raise RuntimeError(f"HTTP server exited with {proc.returncode}")
+                time.sleep(.02)
+        else:
+            raise TimeoutError("HTTP listener did not start")
         base={"Content-Type":"application/json","Accept":"application/json, text/event-stream"}
         def post(msg,extra):
             c=http.client.HTTPConnection("127.0.0.1",port,timeout=5)
