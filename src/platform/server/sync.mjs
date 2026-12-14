@@ -1,3 +1,4 @@
+import { personalSchedule } from './personal.mjs';
 import { fail, readJson, response } from './common.mjs';
 import { isConflict } from './store.mjs';
 import { mergeSettings, mergeTasks, SECTIONS } from '../../campus/world/merge.mjs';
@@ -45,9 +46,11 @@ export function syncedKnown(input) {
  */
 export function createSyncService({ identity, repo }) {
   return async function handle(context, path) {
-    if (path !== '/api/platform/sync') return null;
+    const personal = path === '/api/platform/sync/schedule';
+    if (!personal && path !== '/api/platform/sync') return null;
     if (context.request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED', '不支持此请求方式。');
     const session = await identity.authenticate(context.request, { required: true, csrf: true });
+    if (personal) return personalSchedule(repo, session.user.id, await readJson(context.request, 128 * 1024));
     const body = await readJson(context.request, 4 * 1024 * 1024);
     const incoming = syncedTasks(body.tasks), settings = syncedSettings(body.settings), known = syncedKnown(body.known);
     // Only a write is rate limited; a device that brings nothing new costs reads alone.

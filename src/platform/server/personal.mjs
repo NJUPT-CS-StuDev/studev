@@ -1,0 +1,65 @@
+import { fail, response } from './common.mjs';
+
+const valid = condition => { if (!condition) fail(400, 'SCHEDULE_INVALID', '个人日程格式有误，请检查学期并重新导入。'); };
+const record = value => value && typeof value === 'object' && !Array.isArray(value);
+const exact = (value, fields) => record(value) && Object.keys(value).every(key => fields.includes(key));
+const text = (s, max = 120) => typeof s === 'string' && s.length > 0 && s.length <= max && !/[\u0000-\u001f]/.test(s);
+const date = s => text(s, 10) && /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
+const time = s => text(s, 5) && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
+const positive = (x, max) => Number.isInteger(x) && x > 0 && x <= max;
+const list = (v, max) => Array.isArray(v) && v.length <= max;
+const stamped = v => text(v, 40) && /^\d{4}-\d\d-\d\dT/.test(v) && Number.isFinite(Date.parse(v));
+const seat = x => exact(x, ['name', 'code', 'date', 'start', 'end', 'campus', 'location']) &&
+  text(x.name) && text(x.code, 40) && date(x.date) && time(x.start) && time(x.end) && x.start < x.end &&
+  text(x.campus, 40) && text(x.location);
+const lesson = x => exact(x, ['name', 'teacher', 'campus', 'location', 'weekday', 'periods', 'weeks']) &&
+  text(x.name) && (x.teacher === '' || text(x.teacher, 180)) && (x.campus === '' || text(x.campus, 40)) &&
+  (x.location === '' || text(x.location)) && positive(x.weekday, 7) &&
+  list(x.periods, 2) && x.periods.length === 2 && x.periods.every(p => positive(p, 20)) && x.periods[0] <= x.periods[1] &&
+  list(x.weeks, 30) && x.weeks.length && x.weeks.every((w, i) => positive(w, 30) && (!i || w > x.weeks[i - 1]));
+const identifier = s => text(s, 160) && /^[a-zA-Z0-9:/_.-]+$/.test(s) && !['__proto__', 'constructor', 'prototype'].includes(s);
+
+function validatePlan(plan) {
+  valid(exact(plan, ['courses', 'exams', 'last']));
+  const { courses, exams, last } = plan;
+  if (exams !== undefined) {
+    valid(exact(exams, ['at', 'rows', 'added', 'skip']) && stamped(exams.at) &&
+      list(exams.rows, 100) && exams.rows.length && exams.rows.every(seat));
+    if (exams.added !== undefined) valid(list(exams.added, 100) && exams.added.every(seat));
+    if (exams.skip !== undefined) valid(list(exams.skip, 200) && exams.skip.every(identifier));
+  }
+  if (courses !== undefined) valid(exact(courses, ['at', 'rows']) && stamped(courses.at) && list(courses.rows, 240) &&
+    courses.rows.length && courses.rows.every(lesson));
+  if (last !== undefined) valid(record(last) && Object.keys(last).length <= 240 && Object.entries(last).every(([id, end]) =>
+    identifier(id) && exact(end, ['date', 'period', 'name']) && date(end.date) && positive(end.period, 20) && text(end.name)));
+}
+
+// Missing parts are untouched. A null part removes only that part, null changes clears the term.
+// The revision survives a clear, so a device coming back online cannot silently resurrect it.
+export async function personalSchedule(repo, account, input) {
+  const fields = ['courses', 'exams', 'last'];
+  valid(exact(input, ['account', 'term', 'changes', 'revision']) && input.account === account &&
+    text(input.term, 11) && /^20\d\d-20\d\d-[123]$/.test(input.term));
+  const [year, nextYear] = input.term.split('-').map(Number);
+  valid(nextYear === year + 1);
+  const prefix = 'personal/' + account + '/' + input.term;
+  const current = await repo.latest(prefix) ?? { revision: 0, plan: null };
+  if (!Object.hasOwn(input, 'changes')) return response(current);
+  if (input.revision !== current.revision) fail(409, 'SCHEDULE_CHANGED', '云端日程已更新，请先核对两端内容。');
+  let plan = null;
+  if (input.changes !== null) {
+    valid(exact(input.changes, fields) && Object.keys(input.changes).length > 0);
+    const merged = { ...current.plan };
+    for (const [key, value] of Object.entries(input.changes)) {
+      if (value === null) delete merged[key];
+      else merged[key] = value;
+    }
+    validatePlan(merged);
+    if (Object.keys(merged).length) plan = merged;
+  }
+  await repo.throttle('personal', account, 30);
+  // Reserve the next revision atomically, keeping only the current record.
+  const saved = await repo.append(prefix, { plan }, current.revision);
+  if (current.revision) await repo.remove(prefix + '/' + String(current.revision).padStart(8, '0') + '.json');
+  return response(saved);
+}
