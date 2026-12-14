@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { inspectAiTrace } from './ai-web.mjs';
+import { V5_DATA_CACHE } from '../../src/campus/world/release.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const origin = new URL(process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4322');
@@ -154,16 +155,16 @@ async function searchNavigation(page, name) {
 }
 async function searchRanges(page, name) {
     await page.waitForFunction(() => navigator.serviceWorker?.controller !== null && Boolean(navigator.serviceWorker?.controller));
-    const cachedPacks = () => page.evaluate(async () => {
-        const cache = await caches.open('studev-public-data');
+    const cachedPacks = () => page.evaluate(async name => {
+        const cache = await caches.open(name);
         return (await cache.keys()).filter(request => /\/search\/[^/]+\/pack-[^/]+\./.test(new URL(request.url).pathname)).length;
-    });
+    }, V5_DATA_CACHE);
     assert.equal(await cachedPacks(), 0, 'the first search starts without a complete cached search archive');
     const requests = [], responses = [];
     // Index files contain solely the index and can be preloaded whole. The
     // much larger packs with postings and pages still use byte ranges.
-    const pack = url => url.origin === dataOrigin.origin && !url.pathname.endsWith('/pack-000.bin') &&
-        [release.search_base, release.search_stable_base].some(base => base && url.pathname.startsWith(base + "/pack-"));
+    // At runtime the public pointer can already name a newer index than this build.
+    const pack = url => url.origin === dataOrigin.origin && /^\/search\/v5-[^/]+\/pack-(?!000\.)\d+\.bin$/.test(url.pathname);
     const context = page.context();
     const onRequest = request => { if (pack(new URL(request.url()))) requests.push({ range: request.headers().range ?? null }); };
     const onResponse = response => { if (pack(new URL(response.url()))) responses.push({ status: response.status(), range: response.headers()['content-range'] ?? null }); };
@@ -322,6 +323,7 @@ async function searchGeometry(page) {
 async function headerAligned(page, selector) {
     if (page.viewportSize().width >= 1000) return;
     await page.locator(selector).waitFor({ state: 'visible' });
+    await page.locator('[data-me]').waitFor({ state: 'visible' });
     const delta = await page.evaluate(selector => {
         const avatar = document.querySelector('[data-me]').getBoundingClientRect();
         const entry = document.querySelector(selector).getBoundingClientRect();
@@ -466,7 +468,7 @@ async function mapAvailability(name, viewport) {
         await route.fulfill({ status: 503, contentType: 'text/plain', body: 'Deliberate day-file availability test' });
     });
     const mapUrl = (date, place) => new URL(`/map/?t=${date}T08:00${place ? `&place=${encodeURIComponent(place)}&f=1` : ''}`, origin).href;
-    const unknown = '暂无这一天的排课数据';
+    const unknown = '查不到这一天的排课';
     async function unknownOccupancy() {
         await page.locator('.mbody').getByText(unknown, { exact: true }).waitFor({ state: 'visible' });
         const text = await page.locator('.mbody').innerText();

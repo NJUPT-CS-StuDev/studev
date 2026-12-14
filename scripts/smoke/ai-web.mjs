@@ -10,7 +10,9 @@ export async function inspectAiTrace(page, { root, output, name }) {
     await composer.waitFor();
     const desktop = page.viewportSize().width >= 900;
     const navigation = page.locator('.site-nav:visible, .phone-tabs:visible');
-    assert.equal(await navigation.locator('a.campus-tab svg[aria-hidden="true"]').count(), 5);
+    const tabs = navigation.locator('a.campus-tab');
+    assert.deepEqual(await tabs.allTextContents(), ['课表', '世界', '知识', '搜索', 'AI', '收集']);
+    assert.equal(await tabs.locator('svg[aria-hidden="true"]').count(), await tabs.count());
     assert.equal(await navigation.getByRole('link', { name: 'AI', exact: true }).getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('.ai-bar .ai-title').textContent(), '');
     await page.screenshot({ path: join(output, `${name}-ai-welcome.png`), fullPage: false });
@@ -78,7 +80,7 @@ export async function inspectAiTrace(page, { root, output, name }) {
             remaining: element.scrollHeight - element.clientHeight - element.scrollTop };
     });
     assert(following && remaining > 64, 'return to the answer text leaves the open resource list below the viewport');
-    return `five navigation icons, an editable campus suggestion, searchable history and ${calls.length} recorded calls`;
+    return `six navigation icons, an editable campus suggestion, searchable history and ${calls.length} recorded calls`;
 }
 
 export async function inspectParallelReplies(browser, origin) {
