@@ -1,0 +1,29 @@
+name: Published campus
+description: Share the published public files between data publication, CI and deployment
+runs:
+  using: composite
+  steps:
+    - id: published
+      shell: bash
+      run: |
+        node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
+        import { Publication } from './scripts/data/pull.ts';
+        import { bundledComponents } from './src/campus/world/release.ts';
+        const release = await new Publication().snapshot();
+        const components = bundledComponents(release);
+        const roots = [release.base, ...Object.values(components)].filter(Boolean);
+        console.log('version=' + release.version);
+        console.log('paths<<END');
+        for (const root of roots.sort()) console.log('public' + root);
+        // The native packages mirror components locally. Cache each public file once.
+        for (const copy of Object.keys(components))
+          console.log('!public' + release.base + '/' + copy);
+        console.log('END');
+        JS
+    - uses: actions/cache@v5
+      with:
+        key: campus-snapshot-${{ steps.published.outputs.version }}
+        path: ${{ steps.published.outputs.paths }}
+    - name: Read and verify the live snapshot
+      shell: bash
+      run: npm run data:pull

@@ -91,3 +91,5 @@ jobs:
             .data/search
             public/search/${{ steps.built.outputs.search }}
             public/texts/${{ steps.built.outputs.search }}
+      # Once the site has passed read-back, populate the cache used by every application build.
+      - uses: ./.github/actions/campus
