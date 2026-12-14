@@ -29,6 +29,18 @@ local function emit(player, phase)
     }))
 end
 
+local function supports(name)
+    local d = core.registered_nodes[name]
+    if not d or not d.walkable or d.liquidtype ~= "none" or (d.damage_per_second or 0) > 0 then return false end
+    local collision = d.collision_box
+    if d.drawtype == "normal" then return not collision or collision.type == "regular" end
+    -- Only the campus's flat paving spans the cell. Cut treads and player-built slabs do not qualify.
+    local b = collision and collision.type == "fixed" and collision.fixed
+    return d.drawtype == "nodebox" and name:match("^campus:tread_") and type(b) == "table" and #b == 6
+        and b[1] == -0.5 and b[2] == -0.5 and b[3] == -0.5 and b[4] == 0.5 and b[6] == 0.5
+        and type(b[5]) == "number" and b[5] > -0.5 and b[5] <= 0.5
+end
+
 -- Arrival y = authored ground + 2. After placement gravity settles the feet on the
 -- upper face. Clear the whole entry and settling column; vegetation/water are not air.
 local function check(x, y, z)
@@ -36,11 +48,7 @@ local function check(x, y, z)
         local node = core.get_node_or_nil({x=x, y=y+dy, z=z})
         if not node or node.name == "ignore" then return "arrival-unloaded" end
         if dy == -2 then
-            local d = core.registered_nodes[node.name]
-            if not d or d.walkable ~= true or d.liquidtype ~= "none" or d.drawtype ~= "normal"
-                or (d.collision_box and d.collision_box.type ~= "regular") or (d.damage_per_second or 0) > 0 then
-                return "blocked-arrival"
-            end
+            if not supports(node.name) then return "blocked-arrival" end
         elseif node.name ~= "air" then return "blocked-arrival" end
     end
     return nil

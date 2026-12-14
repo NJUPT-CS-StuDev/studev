@@ -1,6 +1,7 @@
 import { launchMode } from './launch-mode';
 import strings from '../../../design/strings.json';
-import { CHANNEL, parseRelease, parseState, playerLabel, resolvePlace, type State } from './protocol';
+import { arrivals, asset, worldRelease } from './assets';
+import { CHANNEL, parseState, playerLabel, resolvePlace, type State } from './protocol';
 
 interface EngineArgs { go: boolean; name: string; world: string }
 declare const LuantiArgs: new () => EngineArgs;
@@ -22,11 +23,6 @@ declare const LuantiLauncher: { publishedWorldVersion?: number;
 
 const parentOrigin = location.origin;
 const report = (state: State | { type: 'ready' }) => parent.postMessage({ channel: CHANNEL, ...state }, parentOrigin);
-async function json(path: string, cache: RequestCache = 'default') {
-  const res = await fetch(path, { credentials: 'same-origin', cache, redirect: 'error' });
-  if (!res.ok) throw new Error('Missing world asset');
-  return await res.json();
-}
 function loadScript(src: string) {
   return new Promise<void>((resolve, reject) => {
     const script = document.createElement('script'); // classic global launcher, not an ES module
@@ -41,11 +37,10 @@ async function start(at: unknown, nickname: unknown) {
       || !navigator.storage?.getDirectory) {
     report({ type: 'error', reason: 'unsupported' }); return;
   }
-  const release = parseRelease(await json('/world/release.json', 'no-cache'));
+  const release = await worldRelease();
   const mode = launchMode(document.body.dataset.worldLaunchMode, release.world);
-  const asset = (hash: string, file: string) => `/world/assets/${hash}/${file}`;
   const [arrival] = await Promise.all([
-    typeof at === 'string' ? json(asset(release.places, 'places.json')).then(idx => resolvePlace(idx, at, release.world)) : null,
+    typeof at === 'string' ? arrivals(release).then(idx => resolvePlace(idx, at, release.world)) : null,
     loadScript(asset(release.engine, 'launcher.js')),
   ]);
   if (arrival && 'reason' in arrival) report({ type: 'invalid-place', reason: arrival.reason });
