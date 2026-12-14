@@ -511,9 +511,19 @@ export async function checkFrozen45Locators(file: string, origin: string, sha256
 export async function verifyPublishedFrozen45(manifest: Frozen45) {
     const wait = pace();
     await bounded(manifest.files, async (expected, signal) => {
-        await wait(signal);
-        if (!matches(await download(manifest.origin, expected.path, signal), expected)) {
-            throw new Error(`live frozen 4.5 bytes changed: ${expected.path}`);
+        for (let attempt = 1; ; attempt++) {
+            await wait(signal);
+            try {
+                if (!matches(await download(manifest.origin, expected.path, signal), expected)) {
+                    throw new Error(`live frozen 4.5 bytes changed: ${expected.path}`);
+                }
+                return;
+            } catch (error) {
+                signal.throwIfAborted();
+                if (!retryable(error)) throw error;
+                if (attempt === 3) throw new Error(`could not read live frozen 4.5 asset: ${expected.path}`, { cause: error });
+                await sleep(1000 * attempt, undefined, { signal });
+            }
         }
     });
 }
