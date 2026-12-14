@@ -21,15 +21,16 @@ describe('official exam sources', () => {
         }
     });
 
-    it('keeps two adopted filenames when their source URL is shared, without inventing two attachment links', () => {
+    it('keeps adopted filenames and links a shared attachment once per announcement', () => {
         const version = index.history.at(-1)!;
         expect(version.files.length).toBeGreaterThan(1);
-        const first = version.files[0]!;
-        const files = version.files.map(file => ({ ...file, url: first.url }));
+        const notices = new Set(version.files.map(file => file.notice));
+        const attachment = version.files.find(file => file.url && !notices.has(file.url))!.url;
+        const files = version.files.map(file => ({ ...file, url: attachment }));
         const html = renderToStaticMarkup(<ExamSources files={files} />);
-        expect(html.split(`href="${first.url}"`).length - 1).toBe(1);
+        expect(html.split(`href="${attachment}"`).length - 1).toBe(notices.size);
         for (const file of files) expect(html).toContain(examFileName(file.file));
         const inherited = renderToStaticMarkup(<ExamSources files={files.map(file => ({ ...file, url: file.notice }))} />);
-        expect((inherited.match(/<a /g) ?? []).length).toBe(new Set(files.map(file => file.notice)).size);
+        expect((inherited.match(/<a /g) ?? []).length).toBe(notices.size);
     });
 });
