@@ -2,24 +2,23 @@
 
 # StuDev
 
-**Official Site & Club Platform of the NJUPT CS Student Development Center · An Open-Source Spatial-Temporal Digital Campus**  
+**Official Site & Club Platform of the NJUPT CS Student Development Center · An Open-Source Spatial-Temporal Digital Campus**
 *Official Site · Club Operations ｜ Spatial-Temporal Linkage · Unified Search · Digital Twin*
 
 [![Website](https://img.shields.io/badge/Live-studev.cn-2563eb?style=flat-square)](https://studev.cn/)
-[![Android](https://img.shields.io/badge/Android_APK-v2.3.8-16a34a?style=flat-square&logo=android&logoColor=white)](https://studev.cn/download/)
+[![Downloads](https://img.shields.io/github/v/release/NJUPT-CS-StuDev/studev?label=Android%20%2B%20Windows&style=flat-square)](https://studev.cn/download/)
 [![Astro](https://img.shields.io/badge/Astro-7.4-ff5d01?style=flat-square&logo=astro&logoColor=white)](https://astro.build/)
 [![React](https://img.shields.io/badge/React-19.3-087ea4?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7f52ff?style=flat-square&logo=kotlin&logoColor=white)](https://developer.android.com/compose)
 [![Rust Wasm](https://img.shields.io/badge/Rust-WebAssembly_%26_JNI-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Twinview](https://img.shields.io/badge/3D-Twinview-396cb2?style=flat-square)](https://github.com/hicancan/twinview)
-[![Development](https://img.shields.io/badge/History-11_Months_%7C_1%2C150%2B_Commits-10b981?style=flat-square&logo=git&logoColor=white)](https://github.com/NJUPT-CS-StuDev/studev)
-[![Tests](https://img.shields.io/badge/Verification-177_Tests_%7C_36_Golden_Vectors-0d9488?style=flat-square)](#development--verification)
+[![CI](https://github.com/NJUPT-CS-StuDev/studev/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NJUPT-CS-StuDev/studev/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-f59e0b?style=flat-square)](./LICENSE)
 
 [简体中文](./README.md) · **English**
 
-[**Live Site (studev.cn)**](https://studev.cn/) · [**Download Android App**](https://studev.cn/download/) · [**Architecture & About**](https://studev.cn/about/) · [**Club Portal**](https://studev.cn/club/) · [**Terms of Service**](https://studev.cn/terms/) · [**Privacy Policy**](https://studev.cn/privacy/)
+[**Live Site (studev.cn)**](https://studev.cn/) · [**Download for Android and Windows**](https://studev.cn/download/) · [**Architecture & About**](https://studev.cn/about/) · [**Club Portal**](https://studev.cn/club/) · [**Terms of Service**](https://studev.cn/terms/) · [**Privacy Policy**](https://studev.cn/privacy/)
 
 </div>
 
@@ -33,7 +32,7 @@
    - **Unified Search**: courses, instructors, classes, classrooms, notices, attachment full text, and study materials in a single query, with search terms never leaving the device;
    - **Digital Twin**: a spatial foundation of 3 campuses, 129 3D buildings, and 564 classrooms, shared with the companion repository [**CARBENTRA Campus (`hicancan/carbentra-campus-platform`)**](https://github.com/hicancan/carbentra-campus-platform). Together they form the spatial-temporal digital twin engineering suite for *"Carbon to the Fullest — AI-Driven Zero-Carbon Campus Energy Management System"*, a finalist flagship project in the 28th NJUPT "Innovation Cup" Extracurricular Academic and Technological Competition.
 
-> **Why do a Digital Campus and an AIoT Zero-Carbon Energy Platform share the same spatial-temporal foundation?**  
+> **Why do a Digital Campus and an AIoT Zero-Carbon Energy Platform share the same spatial-temporal foundation?**
 > On a university campus, lighting, HVAC, and ventilation across academic buildings account for the majority of carbon emissions—and the fundamental variable driving room-by-room energy demand is the university's live teaching schedule and classroom occupancy. Built around a shared **3D campus spatial package (3 campuses, 129 3D building models, and multi-floor classroom units) and semester timetable timeline**, the two repositories operate in tandem:
 > - **For Students & Faculty (`studev`, this repository)**: Couples the 20-week academic calendar, timetables, exams, and holiday shifts with 3D building floor cutaways to deliver local-first **timetable lookup, real-time free-classroom discovery, and indoor/outdoor pedestrian navigation**;
 > - **For AIoT Campus Energy Orchestration ([`carbentra-campus-platform`](https://github.com/hicancan/carbentra-campus-platform))**: Reuses the same 3D spatial baseline and class-schedule constraints alongside edge gateways, smart plugs, mmWave presence sensors, and smart lighting switches to perform **room- and circuit-level carbon accounting, load forecasting, policy evaluation, and explicit dispatch**.
@@ -70,7 +69,7 @@ Across most universities, everyday academic and campus life is fragmented across
 StuDev answers with its two identities—the Center's official site and club platform, and a single **Campus Spatial-Temporal Domain Model**:
 
 1. **The Center's Official Site & Collaboration Platform, Passed Down Every Year**: Study guides, engineering postmortems, community essays, and leadership archives are maintained as strongly typed Markdown collections inside the repository, turning student contributions into permanent, searchable institutional memory. Member accounts, sign-ups, and form review run on the same platform, so club business no longer scatters across group chats and cloud drives.
-2. **Local-First & Zero-Tracking by Default**: Timetables, exam schedules, academic calendars, real-time free classrooms, 3D building maps, and full-text search work **without registration or sign-in**. Selected classes, custom lessons, morning workout check-ins, and reminders live strictly on the user's device (`localStorage` on Web, `SharedPreferences` on Android). The server never receives or logs personal query trajectories.
+2. **Local imports.** Guests can use public services and import their own timetable and exams. Signed-in users can sync preferences and tasks. Sharing an imported schedule across devices requires a separate opt-in for that term.
 3. **One Unified Timeline Across the Term**: Lectures, final exams, practical weeks, public holidays, makeup days, sports meets, university anniversaries, and morning exercises are projected onto a single continuous timeline—scalable across **Day, Week, and 20-Week Term** views and exportable to native system calendars in one tap.
 4. **Real-Time Spatial-Temporal Cutaways**: Dragging the time scrubber to any minute of the day immediately updates 3D floor cutaways across campus buildings, highlighting available classrooms in emerald green alongside seat capacities and free-until timestamps, paired with an on-device Rust routing engine for indoor-outdoor pedestrian navigation.
 
@@ -91,12 +90,13 @@ Enter a class code—or jump directly from search to any instructor, course, or 
 
 - **Collision-Free 12-Tone Palette**: Courses within a timetable are jointly assigned hues spaced 30° apart around the color wheel, guaranteeing adjacent same-day courses never collide and reusing hues only across courses that never meet on the same day.
 - **Odd/Even Split & In-Place Off-Week Lessons**: Odd-week and even-week courses share a 50/50 split cell; courses within their active week span that do not meet in the current week remain in place in muted gray—tapping jumps straight to the next active week.
-- **Native Exam & Academic Calendar Integration**: Final exams render as amber blocks inside both the weekly timetable and the 20-week term panorama, complete with countdowns, room numbers, and provenance from academic affairs bulletins.
+- **Personal schedule.** In the timetable, open 我的日程 and choose a personal exam export (.xlsx) or a supported timetable (.pdf or .xlsx). Review the term, rows and changes before saving. Files stay on this device. Mark the last class from a specific meeting to hide later meetings of that teaching section. Undo restores the current public schedule.
+- **Exam checks.** Compare your personal exam list with the class reference. Ambiguous or changed public records need review. Check the university portal and current notices before every exam.
 
 ### 3. Digital Twin: 3D Campus Map, Free Classrooms & Walking Navigation (`/map/`)
 
 A full-scale digital twin rendered by the in-house twinview engine, built from 129 hand-modeled Blender 3D buildings, and the spatial topology of 564 classrooms.
-
+- **World** opens the 3D map. Select the experimental block view from the map to load it on demand.
 - **Indoor Floor Cutaways at Any Timestamp**: Scrub the `07:00–22:00` time ruler to inspect floor-by-floor room availability in 3D, with exact seat counts and next-occupied times.
 - **On-Device Pedestrian Routing & Voice Guidance**: Powered by [`wayfind`](https://github.com/hicancan/wayfind), a stateless Rust routing kernel running via WebAssembly on Web and CMake/JNI on Android, supporting cross-building, cross-floor pathfinding, off-route recalculation, and background voice prompts.
 
@@ -113,47 +113,33 @@ Driven by [`wasm-search`](https://github.com/hicancan/wasm-search), a custom Rus
 
 ```mermaid
 flowchart TB
-    subgraph Contract["Standardized Spatial-Temporal & Knowledge Contracts"]
-        FACTS["Academic & Room Facts<br/>(Terms / Meetings / Exams / Rooms)"]
-        SPACE["3D GIS & Indoor Graph<br/>(Twinview scene pack / floor plans / Wayfind graph)"]
-        INDEX["Content-Addressed Search Shards<br/>(wasm-search Binary Bundles)"]
-    end
-
-    subgraph Core["Shared Domain Model & Golden Parity"]
-        DOMAIN["Timeline Projection & 12-Tone Palette Engine<br/>(src/campus/world & timetable)"]
-        PARITY["36 Cross-Platform Golden Vectors<br/>(src/campus/world/parity/golden.json)"]
-        DOMAIN --> PARITY
-    end
-
-    subgraph Surfaces["Dual Native Surfaces"]
-        WEB["Web Client<br/>Astro 7 + React 19 Islands + Twinview"]
-        ANDROID["Native Android Client<br/>Kotlin + Jetpack Compose + Rust JNI + Home Widget"]
-    end
-
-    Contract --> Core
-    PARITY --> WEB
-    PARITY --> ANDROID
+    upstream["Map · campus facts · knowledge"] --> data["Published campus data and search index"]
+    data --> rules["Local schedule rules · Rust"]
+    files["Personal files on this device"] --> rules
+    rules --> clients["Web · Android · Windows"]
+    data --> clients
+    clients <-->|Opt-in schedule sync| platform["StuDev platform · accounts, forms, sync"]
+    framework["Colligo · collection rules"] --> platform
+    tools["CLI and MCP · one command table"] --> platform
 ```
 
 ### Technology Stack
 
 | Layer | Technologies | Engineering Role |
 | :--- | :--- | :--- |
-| **Web Surface** | Astro 7 · React 19 Islands · TypeScript 6 · Tailwind CSS 4 | Zero-JS static editorial pages, `< 40 KB` initial shell script budget, on-demand interactive islands, offline-capable PWA |
+| **Web** | Astro · React · TypeScript | Static pages, interactive campus views and offline resources |
 | **Android Surface** | Kotlin · Jetpack Compose · Material 3 · Glance Widget | 100% native declarative UI, home-screen next-lesson widget, incremental sync with Android `CalendarContract` |
+| **Windows** | C# · .NET · WinUI | Desktop timetable, map, search, widgets and updates |
 | **3D GIS & Map** | Twinview · Wayfind · Blender · QGIS | 117 detailed Xianlin buildings, indoor floors and rooms, timeline-linked cutaway coloring |
 | **On-Device Compute** | Rust · WebAssembly · Android NDK (CMake / JNI) | [`wasm-search`](https://github.com/hicancan/wasm-search) client-side BM25 search & [`wayfind`](https://github.com/hicancan/wayfind) offline pedestrian routing |
-| **Identity & Forms** | Edge Functions · KV / Blob · `@noble/hashes` (`scrypt`) | Optimistic concurrency control (OCC), single-use refresh token rotation, TOTP 2FA, campus NAT-aware rate limiting |
+| **Platform** | EdgeOne Cloud Functions · Blob · object storage | Accounts, collections, attachment access and private sync |
 | **Publishing Pipeline** | docstream · Shiki · `subset-font` | Articles drawn as HTML at build time by docstream, the kernel the AI answers, the knowledge board and the blog share: formulas and Mermaid diagrams as SVG in the colour of the text, per-page glyph extraction into lightweight WOFF2 subsets |
 
-### Three Engineering Invariants
+### Ownership and data boundaries
 
-1. **One Model, Two Native Surfaces (36 Golden Parity Vectors)**  
-   The Web client (TypeScript) and native Android client (Kotlin) never drift apart. [`src/campus/world/parity/golden.json`](./src/campus/world/parity/golden.json) freezes 36 real-world input/output vectors covering timetable grids, holiday & sports-meet projections, off-week jumps, 12-tone color assignments, free-room checks, and exam reminders. Both `parity.test.tsx` (Vitest) and `ParityTest.kt` (JUnit) assert against the exact same file.
-2. **Stateless Rust Kernels Across Wasm and JNI**  
-   Compute-heavy full-text search and multi-floor pedestrian routing are written once in Rust, compiled to WebAssembly for browsers and `arm64-v8a` shared libraries via CMake/NDK for Android—eliminating backend search servers altogether.
-3. **83 Security & Concurrency Invariants**  
-   [`src/platform/`](./src/platform/) implements optimistic concurrency control, token-family replay detection, atomic form quota reservation, and presigned attachment verification directly over edge KV/Blob primitives, verified by 83 automated security and race-condition tests.
+1. [schedule](./schedule/) builds for WebAssembly, Android and Windows. It reads personal files and compares them with the public release. Class and exam choices affect the student’s own calendar only. Occupancy uses the public schedule.
+2. The clients share [reference cases](./src/campus/world/parity/) for calendar rules, meetings, navigation and reminders. A last-class marker includes the selected meeting and respects the term and teaching section.
+3. [Colligo](https://github.com/hicancan/colligo) owns reusable collection rules. [StuDev](./src/platform/) supplies identity, permissions, storage and the HTTP API. The [CLI and MCP interface](./cli/) share one command table and read the authorized export through that API.
 
 ---
 
@@ -166,15 +152,18 @@ studev/
 │   │   ├── timetable/     # Day / Week / Term views, 12-tone color allocator & ICS export
 │   │   ├── map/           # Twinview 3D building/floor cutaways, free-room timeline & routing
 │   │   ├── search/        # Wasm full-text search client & multi-facet filters
-│   │   └── world/         # Domain contracts (facts.ts), timeline engine & 36 golden vectors (parity/)
-│   ├── platform/          # Identity auth (scrypt / TOTP), form engine & 83 security tests
+│   │   └── world/         # Public data, time rules and cross-client reference cases
+│   ├── platform/          # Identity, collections and sync
 │   ├── site/              # Static publishing layout, dual-theme Mermaid, per-page font subsetting
 │   ├── content/           # Markdown collections for Study, Develop, Life, History & About
 │   └── pages/             # Astro routes (including /terms/ and /privacy/)
 ├── android/               # Native Android app (Kotlin, Compose, Twinview, Rust JNI, Widget)
-├── design/                # Shared design tokens (tokens.json -> CSS & Kotlin)
+├── windows/               # Windows app and native parity tests
+├── schedule/              # Shared Rust import and reconciliation library
+├── cli/                   # CLI and MCP server
+├── design/                # Shared text and design tokens
 ├── campus.config.ts       # Search synonyms, notice categories & study room type rules
-└── product.json           # Site metadata, campus coordinates, filings & client versions
+└── product.json           # Origins and release metadata
 ```
 
 ---
@@ -185,13 +174,13 @@ studev/
 
 Every university shares the same fundamental spatial-temporal primitives: academic calendars, daily period bells, odd/even week schedules, final exam rosters, multi-floor classroom buildings, and departmental bulletins. StuDev cleanly decouples its **universal spatial-temporal engine** from **institution-specific data and configuration**:
 
-1. **Populate the Standardized Facts Contract ([`src/campus/world/facts.ts`](./src/campus/world/facts.ts))**  
+1. **Populate the Standardized Facts Contract ([`src/campus/world/facts.ts`](./src/campus/world/facts.ts))**
    Convert your university's public term calendar (`TeachingTerm`), bell schedule (`TeachingPeriod`), class meetings (`TeachingMeeting`), exam schedule (`Exam`), and room directory (`Room`) into the static JSON schema defined in `facts.ts` to immediately power both the Web and Android clients.
-2. **Customize Declarative Campus & Search Configs ([`product.json`](./product.json) & [`campus.config.ts`](./campus.config.ts))**  
+2. **Customize Declarative Campus & Search Configs ([`product.json`](./product.json) & [`campus.config.ts`](./campus.config.ts))**
    - Update [`product.json`](./product.json) with your institution name, domain, campus list, and center coordinates (`campus.centre`);
    - Configure campus-specific synonyms, bulletin categories, and study room types in [`campus.config.ts`](./campus.config.ts);
    - Compile your search shards and GeoJSON pedestrian graph using [`wasm-search`](https://github.com/hicancan/wasm-search) and [`wayfind`](https://github.com/hicancan/wayfind).
-3. **Sync Cross-Platform Design Tokens ([`design/tokens.json`](./design/tokens.json))**  
+3. **Sync Cross-Platform Design Tokens ([`design/tokens.json`](./design/tokens.json))**
    Adjust brand and semantic palettes in [`design/tokens.json`](./design/tokens.json) to automatically regenerate both Web CSS variables and Android Compose `Tokens.kt`.
 
 **We warmly welcome student developers, university tech clubs, and open-source contributors everywhere to fork StuDev, adapt it for your campus, or contribute upstream!**
@@ -213,21 +202,23 @@ Exams expose current arrangements, changes, class impact and official sources, w
 
 ## Development & Verification
 
-Requirements: **Node.js >= 22.13.0** (building the native Android client requires **JDK 21** and **Android SDK 36+**).
+Use Node.js 24, Rust stable, Python 3 and zstd. Android needs JDK 21 and the Android SDK/NDK. Build Windows on Windows with .NET 10 and the MSVC toolchain.
 
 ```powershell
-# 1. Install dependencies
+rustup target add wasm32-unknown-unknown
 npm ci
 npm run data:pull
+npm run schedule
+npm run typecheck
+npm run test:campus
+npm run test:platform
+npm run build
+npm run test:site
+cargo test --locked --manifest-path schedule/Cargo.toml
+cargo test --locked --manifest-path cli/Cargo.toml
 
-# 2. Start local dev server (http://localhost:4321)
-npm run dev
-
-# 3. Run the full verification suite (177 automated tests)
-npm run typecheck      # Strict Astro & TypeScript type checking
-npm run test:campus    # Domain model, 36 cross-platform golden vectors & PWA tests (76 tests)
-npm run test:platform  # Zero-trust auth, concurrency quotas, TOTP & replay tests (83 tests)
-npm run test:site      # Article drawing, built HTML, diagrams, formulas & link integrity tests (19 tests)
+# Development server
+npm run dev -- --background
 ```
 
 ---
@@ -237,5 +228,5 @@ npm run test:site      # Article drawing, built HTML, diagrams, formulas & link 
 - **Non-Official Disclaimer**: **StuDev is an independent student-run open-source project and is not an official administrative or academic system of Nanjing University of Posts and Telecommunications (NJUPT).** All timetables, exam rooms, calendar dates, and classroom states are compiled from publicly released university teaching schedules for personal study reference only. **Always refer to official notices from the Academic Affairs Office and your school for authoritative schedule or exam changes.**
 - **Notice & Takedown**: For errata or removal requests, please contact `studev@hicancan.top`.
 - **Filings**: Website [苏ICP备2026038426号-3](https://beian.miit.gov.cn/) · Android app [苏ICP备2026038426号-2A](https://beian.miit.gov.cn/) · [苏公网安备32011302323512号](https://beian.mps.gov.cn/#/query/webSearch?code=32011302323512) · [Terms of Service](https://studev.cn/terms/) · [Privacy Policy](https://studev.cn/privacy/)
-- **License**: Licensed under the [GNU Affero General Public License v3.0](./LICENSE) (`AGPL-3.0`).  
+- **License**: Licensed under the [GNU Affero General Public License v3.0](./LICENSE) (`AGPL-3.0`).
   Copyright © 2026 StuDev Studio.
