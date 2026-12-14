@@ -83,15 +83,23 @@ export function v5MapFiles(mapBase: string): string[] {
     ];
 }
 
+/** Native package directories point at independently published components. */
+export function bundledComponents(snapshot: CampusPointer) {
+    return {
+        space: snapshot.map_base, knowledge: snapshot.knowledge_base, search: snapshot.search_base,
+        'search-base': snapshot.search_stable_base, texts: snapshot.texts_base,
+    };
+}
+
 /** An inventory may not import a legacy namespace or a second copy of a component. */
 export function v5ResourcePaths(snapshot: CampusRelease): string[] {
     if (!Array.isArray(snapshot.all) || !snapshot.all.length || !Array.isArray(snapshot.core) || !snapshot.core.length) {
         throw new Error('the v5 campus release has no complete resource inventory');
     }
     const maps = new Set(v5MapFiles(snapshot.map_base));
-    const bases = [snapshot.base, snapshot.map_base, snapshot.knowledge_base, snapshot.search_base, snapshot.texts_base, snapshot.search_stable_base]
-        .filter((base): base is string => Boolean(base));
-    const mirrors = ['space', 'knowledge', 'search', 'search-base', 'texts'].map(name => `${snapshot.base}/${name}/`);
+    const components = bundledComponents(snapshot);
+    const bases = [snapshot.base, ...Object.values(components)].filter((base): base is string => Boolean(base));
+    const mirrors = Object.keys(components).map(name => `${snapshot.base}/${name}/`);
     const unique = new Set<string>();
     for (const path of snapshot.all) {
         if (typeof path !== 'string' || !bases.some(base => path.startsWith(base + '/')) || path.includes('\\')
