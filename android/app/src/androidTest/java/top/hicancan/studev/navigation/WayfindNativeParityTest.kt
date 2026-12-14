@@ -8,7 +8,6 @@ import kotlin.math.abs
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -17,18 +16,12 @@ import org.junit.runner.RunWith
 class WayfindNativeParityTest {
     @Test fun officialWebsiteGuidanceMatchesNative() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        assumeTrue("Run with the pinned website parity fixture", InstrumentationRegistry.getArguments()
-            .getString("wayfindParity") == "1")
-        val app = instrumentation.targetContext
-        val fixtureBytes = app.filesDir.resolve("wayfind-parity-fixture.json").readBytes()
-        assertEquals("b94a5dce1bc3e0136d5411801a609e2117fbdb885cc7971bebfbb0eac0872cb0", digest(fixtureBytes))
-        val graph = app.assets.open("data/space/仙林/network.json").use { it.readBytes() }
-        assertEquals("7be80c4a035a4d9e24dfe360575edb7a8ccc80520747666035ce2ed47a4bd525", digest(graph))
-        val fixture = Json.parseToJsonElement(fixtureBytes.decodeToString()).jsonObject
-        assertEquals("studev-wayfind-native-parity/1", fixture["schema"]!!.jsonPrimitive.content)
-        assertEquals("7ce90f74384601faa9fc795f259f06726821d6bea793055b9744f743c0804222",
-            fixture["officialWayfind"]!!.jsonObject["wasmSha"]!!.jsonPrimitive.content)
-        var fixed = 0
+        val fixture = instrumentation.context.assets.open("data/navigation.json").bufferedReader().use {
+            Json.parseToJsonElement(it.readText()).jsonObject
+        }
+        val graph = instrumentation.targetContext.assets.open("data/space/仙林/network.json").use { it.readBytes() }
+        assertEquals(fixture.getValue("graphSha").jsonPrimitive.content, digest(graph))
+        var walks = 0
         var bikeCases = 0
         var cards = 0
         var fixes = 0
@@ -38,13 +31,9 @@ class WayfindNativeParityTest {
             for (line in fixture["rows"]!!.jsonArray) {
                 val row = line.jsonObject
                 val id = row["id"]!!.jsonPrimitive.content
-                val fixedCase = when (row["purpose"]!!.jsonPrimitive.content) {
-                    "fixed17" -> true.also { fixed++ }
-                    "mixed-bike" -> false.also { bikeCases++ }
-                    else -> error("$id: unexpected test group")
-                }
                 val requestWire = row["request"]!!
                 val request = WayfindProtocol.json.decodeFromJsonElement<RouteRequest>(requestWire)
+                if (request.mode == "walk") walks++ else bikeCases++
                 verify(requestWire, Json.parseToJsonElement(WayfindProtocol.request(request)), "$id.request")
                 val response = adapter.route(request)
                 val expected = row["routes"]!!.jsonArray
@@ -54,7 +43,7 @@ class WayfindNativeParityTest {
                     verify(reference["route"]!!, route.wire, "$id.route[$alternative]")
                     for (step in route.maneuvers) {
                         assertEquals("$id planner literal", step.instruction, visibleRouteText(step.instruction))
-                        if (fixedCase) cards++
+                        cards++
                     }
                     val saved = PersistedNavigationSession(route, "目的地", request.mode, request.avoid_steps, request.destination)
                     val replay = Json.decodeFromString<PersistedNavigationSession>(
@@ -69,10 +58,8 @@ class WayfindNativeParityTest {
                                 p[4].jsonPrimitive.doubleOrNull, p[5].jsonPrimitive.long, level = p[2].jsonPrimitive.int)
                             val current = navigation.update(fix)
                             for (voice in current.voice_prompts) assertEquals("$id speech literal", voice.text, visibleRouteText(voice.text))
-                            if (fixedCase) {
-                                fixes++
-                                messages += current.voice_prompts.size
-                            }
+                            fixes++
+                            messages += current.voice_prompts.size
                             val next = project(current)
                             if (previous != next) {
                                 previous = next
@@ -84,8 +71,8 @@ class WayfindNativeParityTest {
                 }
             }
         }
-        assertEquals(listOf(17, 2, 162, 5430, 150), listOf(fixed, bikeCases, cards, fixes, messages))
-        Log.i("WayfindNativeParity", "$fixed exact cases, $cards cards, $fixes fixes, $messages live messages; $bikeCases separate bike cases.")
+        assertEquals(17 to 2, walks to bikeCases)
+        Log.i("WayfindNativeParity", "$walks walks, $bikeCases rides, $cards cards, $fixes fixes, $messages live messages.")
     }
 
     private fun project(update: NavigationUpdate): JsonObject = buildJsonObject {

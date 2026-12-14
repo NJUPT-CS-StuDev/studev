@@ -1,4 +1,5 @@
-// `npm run golden` after the data or a shared rule changes. No network; freezes the web's actual results for Android to pass.
+// Freeze the website's answers for both native clients from the installed campus release.
+import { navigation } from './navigation';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sunAt } from '@/map/model/sun';
 import { campusFrame } from '@/map/model/frame';
@@ -49,6 +50,7 @@ const read = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T
 const campusTimes = ['2026-11-16T15:59:59Z', '2026-11-16T16:00:00Z', '2026-12-31T16:00:00Z', '2026-11-17T00:00:00Z', '2026-03-08T10:30:00Z']
     .map(instant => ({ instant, now: momentNow(new Date(instant)) }));
 const release = read<{ version: string; map_base: string; teaching: string; exams?: string; labs: string }>('src/data/campus-release.json');
+await navigation(release.map_base);
 const base = `public/data/${release.version}`;
 const examIndex = read<{ sources: ExamSource[]; checked: string | null; history: ExamVersion[] }>(`${base}/exams/${release.exams}/index.json`);
 const examChanges = read<ExamChange[]>(`${base}/exams/${release.exams}/changes.json`);

@@ -230,6 +230,7 @@ val packageAcademicTestFixtures = tasks.register<Sync>("packageAcademicTestFixtu
         include("knowledge/materials/batch-2/B0300053S/数据结构第5章-树课件.md")
     }
     from(manifest) { rename { "release.json" } }
+    from(rootProject.file("../node_modules/.cache/parity/navigation.json"))
     into(layout.buildDirectory.dir("generated/academic-test/data"))
 }
 val verifyNativeInputs = tasks.register<VerifyNativeInputsTask>("verifyNativeInputs") {
@@ -324,8 +325,7 @@ android {
     androidResources { noCompress += "pack" }
     sourceSets {
         getByName("main") {
-            // The shared data pull still stages legacy map assets here for older consumers.
-            // This app's data and world assets are registered explicitly by their generators.
+            // Only the generated campus and world assets belong in the app.
             assets.setSrcDirs(emptyList<String>())
             for (root in listOf("kernels","kernels/twin")) {
                 kotlin.directories.add(rootProject.file("$root/kotlin").absolutePath)

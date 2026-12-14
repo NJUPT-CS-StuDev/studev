@@ -5,12 +5,6 @@ using StuDev.Me;
 using StuDev.World;
 using StuDev.Map;
 
-if (args is ["--wayfind-parity", var graph, var fixture])
-{
-    WayfindNativeParity.Run(graph, fixture);
-    return 0;
-}
-
 // These are the TypeScript implementation's released-data vectors, also read by Android's ParityTest.
 // The verification executable has no UI dependency and never substitutes a fixture implementation for app code.
 // The verification reads test-only shapes too, so it keeps reflection, with the same naming as the app's two contexts.
@@ -261,6 +255,7 @@ foreach (var (name, receipt) in wrongCampusReceipts)
     Equal("Windows v5 rejects " + name, Repository.Valid(receipt), JsonValue.Create(false));
 var nativeMapPath = nativeRelease.MapBase.TrimStart('/');
 var nativeGraph = Path.Combine(repositoryRoot.FullName, "public", nativeMapPath, "仙林", "network.json");
+WayfindNativeParity.Run(nativeGraph, Path.Combine(repositoryRoot.FullName, "node_modules", ".cache", "parity", "navigation.json"));
 using (var router = new StuDev.Kernels.Wayfind.Router(File.ReadAllText(nativeGraph)))
 {
     var answer = router.Route("""
