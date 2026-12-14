@@ -1,0 +1,232 @@
+use crate::{key, normalize, workbook, Result};
+use chrono::{NaiveDate, NaiveTime};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Only data printed on the student's own exam timetable. Never retain a
+/// filename, student identity, seat number, teaching group roster or notes.
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Seat {
+    pub code: String,
+    pub name: String,
+    pub campus: String,
+    pub location: String,
+    pub date: String,
+    pub start: String,
+    pub end: String,
+}
+
+impl Seat {
+    fn id(&self) -> String {
+        key(
+            "exam",
+            &[
+                &self.code,
+                &self.date,
+                &self.start,
+                &self.end,
+                &normalize(&self.campus),
+                &normalize(&self.location),
+            ],
+        )
+    }
+    fn matches(&self, row: &Value) -> bool {
+        row["date"] == self.date
+            && row["start"] == self.start
+            && row["end"] == self.end
+            && row["location"]
+                .as_str()
+                .is_some_and(|s| normalize(s) == normalize(&self.location))
+            && row["campus"]
+                .as_str()
+                .is_some_and(|s| normalize(s) == normalize(&self.campus))
+    }
+    fn exam(&self) -> Value {
+        json!({"id":self.id(),"classes":[],"course":{"code":self.code,"name":self.name},
+        "teacher":null,"campus":self.campus,"location":self.location,"room":null,
+        "date":self.date,"start":self.start,"end":self.end,"students":null,"note":null,
+        "source":"个人考表","kind":"event","subtype":"exam"})
+    }
+}
+
+pub fn parse(bytes: &[u8], term: &str) -> Result<Vec<Seat>> {
+    let columns = [
+        "学年",
+        "学期",
+        "课程代码",
+        "课程名称",
+        "考试校区",
+        "考试地点",
+        "考试时间",
+    ];
+    let rows = workbook::read(bytes, &columns, 100)?;
+    let mut seen = BTreeSet::new();
+    let mut result = Vec::new();
+    for (idx, row) in rows.iter().enumerate() {
+        let n = idx + 2;
+        let get = |i: usize| {
+            row.get(i)
+                .filter(|v| !v.is_empty() && v.len() <= 360 && !v.chars().any(char::is_control))
+                .cloned()
+                .ok_or_else(|| format!("第 {n} 行「{}」缺失或无效，未导入。", columns[i]))
+        };
+        let from = format!("{}-{}", get(0)?, get(1)?);
+        if from != term {
+            return Err(format!(
+                "第 {n} 行学期与当前学期 {term} 不符，请核对教务查询条件。"
+            ));
+        }
+        let raw = normalize(&get(6)?);
+        let invalid = || format!("第 {n} 行考试时间不完整，请核对教务原表。");
+        let (date, times) = raw
+            .strip_suffix(')')
+            .and_then(|s| s.split_once('('))
+            .ok_or_else(invalid)?;
+        let (start, end) = times.split_once('-').ok_or_else(invalid)?;
+        let date = NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| invalid())?;
+        let start = NaiveTime::parse_from_str(start, "%H:%M").map_err(|_| invalid())?;
+        let end = NaiveTime::parse_from_str(end, "%H:%M").map_err(|_| invalid())?;
+        if start >= end
+            || !term
+                .split('-')
+                .take(2)
+                .any(|s| s == date.format("%Y").to_string())
+        {
+            return Err(invalid());
+        }
+        let seat = Seat {
+            code: get(2)?,
+            name: get(3)?,
+            campus: get(4)?,
+            location: get(5)?,
+            date: date.to_string(),
+            start: start.format("%H:%M").to_string(),
+            end: end.format("%H:%M").to_string(),
+        };
+        if !seen.insert(seat.id()) {
+            return Err(format!("第 {n} 行与前面的考试重复，请核对后重新导出。"));
+        }
+        result.push(seat);
+    }
+    result.sort_by_key(|s| (s.date.clone(), s.start.clone(), s.code.clone()));
+    Ok(result)
+}
+
+/// Code identifies a subject, never a sitting or a student. A new time or
+/// another room is evidence for review, not evidence of personal attendance.
+pub fn project(seats: &[Seat], catalog: &[Value]) -> Result<Value> {
+    let mut by_code: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
+    for e in catalog {
+        if let Some(code) = e["course"]["code"].as_str() {
+            by_code.entry(code).or_default().push(e)
+        }
+    }
+    let mut unique = BTreeSet::new();
+    let mut reviews = Vec::new();
+    let mut exams = Vec::new();
+    let mut matched = Vec::new();
+    for seat in seats {
+        if !unique.insert(seat.id()) {
+            return Err("这场考试已在个人考表中，请勿重复添加。".into());
+        }
+        let candidates = by_code
+            .get(seat.code.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let same: Vec<_> = candidates
+            .iter()
+            .copied()
+            .filter(|e| seat.matches(e))
+            .collect();
+        let mut row = seat.exam();
+        if let [one] = same.as_slice() {
+            matched.push(&one["id"]);
+            // Attendance choices are scoped to the printed sitting, even when
+            // a release renumbers it or temporarily omits its public row.
+            row = (*one).clone();
+            row["id"] = json!(seat.id());
+        } else {
+            let reason = if candidates.is_empty() {
+                "unlisted"
+            } else if same.is_empty() {
+                "different"
+            } else {
+                "ambiguous"
+            };
+            let mut options: Vec<_> = candidates
+                .iter()
+                .map(|e| {
+                    format!(
+                        "{} {}–{} {} {}",
+                        e["date"].as_str().unwrap_or_default(),
+                        e["start"].as_str().unwrap_or_default(),
+                        e["end"].as_str().unwrap_or_default(),
+                        e["campus"].as_str().unwrap_or_default(),
+                        e["location"].as_str().unwrap_or_default()
+                    )
+                })
+                .collect();
+            options.sort();
+            options.dedup();
+            reviews.push(json!({"id":row["id"],"reason":reason,"options":options}));
+            row["note"] = json!("个人考表待核对，请立即查看教务系统最新安排。");
+        }
+        exams.push(row);
+    }
+    Ok(json!({"exams":exams,"reviews":reviews,"matched":matched}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record() -> Seat {
+        Seat {
+            code: "C01".into(),
+            name: "课程".into(),
+            campus: "仙林".into(),
+            location: "教1-101".into(),
+            date: "2027-01-06".into(),
+            start: "09:00".into(),
+            end: "11:00".into(),
+        }
+    }
+
+    #[test]
+    fn only_a_unique_exact_sitting_confirms_attendance() {
+        let seat = record();
+        let mut entry = seat.exam();
+        entry["id"] = json!("one");
+        entry["room"] = json!("building/101");
+        let seats = std::slice::from_ref(&seat);
+        let actual = project(seats, &[entry.clone()]).unwrap();
+        assert_eq!(actual["matched"], json!(["one"]));
+        assert_eq!(actual["exams"][0]["room"], "building/101");
+        assert_eq!(actual["exams"][0]["id"], seat.id());
+        assert_eq!(
+            project(seats, &[]).unwrap()["reviews"][0]["reason"],
+            "unlisted"
+        );
+        let mut second = entry.clone();
+        second["id"] = json!("two");
+        let ambiguous = project(seats, &[entry, second.clone()]).unwrap();
+        assert_eq!(ambiguous["reviews"][0]["reason"], "ambiguous");
+        assert_eq!(
+            ambiguous["reviews"][0]["options"].as_array().unwrap().len(),
+            1
+        );
+        assert!(ambiguous["exams"][0]["room"].is_null());
+        for k in ["start", "date", "end", "campus", "location"] {
+            let mut changed = second.clone();
+            changed[k] = json!("changed");
+            let result = project(seats, &[changed]).unwrap();
+            assert_eq!(result["reviews"][0]["reason"], "different");
+            assert_eq!(result["exams"][0][k], seat.exam()[k]);
+            assert_eq!(result["exams"][0]["id"], seat.id());
+            assert_eq!(result["matched"], json!([]));
+        }
+        assert!(project(&[seat.clone(), seat], &[]).is_err());
+    }
+}

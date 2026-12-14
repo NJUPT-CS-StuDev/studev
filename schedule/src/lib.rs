@@ -1,0 +1,72 @@
+//! Local academic records. The ABI transports UTF-8 JSON and optional file
+//! bytes separately. No file path, credentials, network or filesystem access.
+mod courses;
+mod exams;
+mod timetable;
+mod wire;
+mod workbook;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+type Result<T> = std::result::Result<T, String>;
+fn normalize(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| match c {
+            '－' | '–' | '—' => '-',
+            '（' => '(',
+            '）' => ')',
+            '：' => ':',
+            other => other,
+        })
+        .collect()
+}
+fn key(kind: &str, parts: &[&str]) -> String {
+    let digest = Sha256::digest(parts.join("\0").as_bytes());
+    format!(
+        "personal/{kind}/{:x}",
+        u128::from_le_bytes(digest[..16].try_into().unwrap())
+    )
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum Request {
+    Exams {
+        term: String,
+    },
+    Courses {
+        term: String,
+    },
+    Project {
+        #[serde(default)]
+        seats: Vec<exams::Seat>,
+        #[serde(default)]
+        exams: Vec<Value>,
+        #[serde(default)]
+        lessons: Vec<courses::Lesson>,
+        #[serde(default)]
+        meetings: Vec<Value>,
+    },
+}
+pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
+    let req: Request =
+        serde_json::from_slice(request).map_err(|_| "个人日程格式有误，请重新导入。")?;
+    match req {
+        Request::Exams { term } => Ok(json!(exams::parse(file, &term)?)),
+        Request::Courses { term } => Ok(json!(timetable::parse(file, &term)?)),
+        Request::Project {
+            seats,
+            exams,
+            lessons,
+            meetings,
+        } => {
+            let mut out = exams::project(&seats, &exams)?;
+            let courses = courses::project(&lessons, &meetings);
+            out.as_object_mut()
+                .unwrap()
+                .extend(courses.as_object().unwrap().clone());
+            Ok(out)
+        }
+    }
+}
