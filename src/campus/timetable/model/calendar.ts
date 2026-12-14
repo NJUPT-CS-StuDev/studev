@@ -3,6 +3,7 @@
 import type { Exam, Lab, TeachingMeeting } from '@/world/facts';
 import type { CalendarTerm } from '@/world/data';
 import { weekOfDate, type RunPlan, type Timeline } from '@/world/events';
+import { examWarning } from '@/world/exams';
 import { courseName, roomLabel } from '@/world/names';
 import { addDays, minutesOf } from '@/world/time';
 import { personalCourseName } from './courses';
@@ -112,8 +113,8 @@ export const labEntries = (line: Timeline): Entry[] => line.labs.map((lab: Lab) 
 }));
 
 export const examEntries = (exams: Exam[], reminders: ExamReminder[], line?: Timeline): Entry[] => exams.map(exam => ({
-    uid: exam.id, summary: `考试 · ${(line && personalCourseName(exam, line.courseMeetings ?? line.meetings, line.names)) ?? courseName(exam.course.name)}`, location: roomLabel(exam.room ?? exam.location),
-    description: [exam.teacher ? `任课老师 ${exam.teacher}` : '', exam.students ? `本考场 ${exam.students} 人` : ''].filter(Boolean).join(' · '),
+    uid: exam.id, summary: `${examWarning(exam)}考试 · ${(line && personalCourseName(exam, line.courseMeetings ?? line.meetings, line.names)) ?? courseName(exam.course.name)}`, location: roomLabel(exam.room ?? exam.location),
+    description: [exam.review && exam.note, exam.teacher ? `任课老师 ${exam.teacher}` : '', exam.students ? `本考场 ${exam.students} 人` : ''].filter(Boolean).join(' · '),
     date: exam.date, start: minutesOf(exam.start), end: minutesOf(exam.end),
     reminders: reminders.map(key => examReminderMinutes(key, minutesOf(exam.start))),
 }));

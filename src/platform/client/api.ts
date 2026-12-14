@@ -230,7 +230,7 @@ async function refreshCookieSession(generation: string | null, foreground: boole
 }
 /** Requests that change nothing this device keeps a copy of: the ticket renewal, a download link, and campus sync,
  *  whose tasks and settings have their own local store. */
-const unreplicated = (path: string) => path === '/auth/refresh' || path === '/sync' || path.endsWith('/download');
+const unreplicated = (path: string) => path === '/auth/refresh' || path === '/sync' || path === '/sync/schedule' || path.endsWith('/download');
 export async function api<T>(path: string, body?: unknown, options: RequestInit = {}, retry = true): Promise<T> { if (!path.startsWith('/') || path.startsWith('//'))
     throw new PlatformError('请求路径无效。'); let response: Response; let generation: string | null;
     const publicCollectionRead = body === undefined && (!options.method || options.method === 'GET') &&

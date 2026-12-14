@@ -24,6 +24,23 @@ import top.hicancan.studev.app.*
     }
 }
 
+@Composable fun ExamReviews(rows: Projection) {
+    rows.checked?.let { Plain("公开考表最近核对于 ${importedAt(it)}", 13.sp, Ink.muted) }
+    rows.exams.forEach { exam ->
+        val review = exam.review ?: return@forEach
+        val reason = when (review.reason) {
+            "different" -> ScheduleCopy.different
+            "unlisted" -> ScheduleCopy.unlisted
+            "ambiguous" -> ScheduleCopy.ambiguous
+            else -> ScheduleCopy.unavailable
+        }
+        Plain("待核对 · $reason", 14.sp, marks().danger)
+        Plain("个人记录 · ${exam.label()}", 14.sp)
+        review.options.forEach { Plain("公开安排 · $it", 14.sp) }
+        Plain(ScheduleCopy.verify, 13.5.sp, Ink.muted)
+    }
+}
+
 @Composable fun ExamNotice(state: AcademicState, model: CampusModel, showClass: Boolean, onSwitch: () -> Unit, onManage: () -> Unit) {
     val selection = state.selected
     val plan = selection.plan
@@ -43,23 +60,14 @@ import top.hicancan.studev.app.*
         Plain(if (imported == null) ScheduleCopy.reference
             else "个人考表于 ${importedAt(imported.at)} 导入，${rows.matched.size} 场与公开表吻合。切换视图不改变提醒。", 13.5.sp, Ink.muted)
         Plain(ScheduleCopy.official, 13.5.sp, Ink.muted)
-        rows.reviews.forEach { review ->
-            val reason = when (review.reason) {
-                "different" -> ScheduleCopy.different
-                "unlisted" -> ScheduleCopy.unlisted
-                else -> ScheduleCopy.ambiguous
-            }
-            Plain("待核对 · $reason", 14.sp, marks().danger)
-            Plain("个人记录 · ${rows.exams.first { it.id == review.id }.label()}", 14.sp)
-            review.options.forEach { Plain("公开安排 · $it", 14.sp) }
-            Plain(ScheduleCopy.verify, 13.5.sp, Ink.muted)
-        }
+        ExamReviews(rows)
         if (imported != null && extra.isNotEmpty()) {
             TextAction(if (expanded) "收起班级其他考试" else "班级另有 ${extra.size} 场未列入个人考表", { expanded = !expanded })
             if (expanded) extra.forEach { exam ->
                 val row = exam.seat()
                 KeyRow(null, exam.label(), trailing = {
-                    if (row != null) TextAction("加入", {
+                    if (row != null && rows.exams.any { it.course.code == row.code }) Plain(ScheduleCopy.sameCourse, 12.sp, Ink.muted)
+                    else if (row != null) TextAction("加入", {
                         decision = Decision("已在教务系统确认参加？", exam.label()) {
                             model.savePersonal(plan.copy(exams = imported.copy(added = imported.added + row)))
                         }

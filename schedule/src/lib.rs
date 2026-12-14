@@ -42,7 +42,7 @@ enum Request {
         #[serde(default)]
         seats: Vec<exams::Seat>,
         #[serde(default)]
-        exams: Vec<Value>,
+        exams: Option<Vec<Value>>,
         #[serde(default)]
         lessons: Vec<courses::Lesson>,
         #[serde(default)]
@@ -61,7 +61,7 @@ pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
             lessons,
             meetings,
         } => {
-            let mut out = exams::project(&seats, &exams)?;
+            let mut out = exams::project(&seats, exams.as_deref())?;
             let courses = courses::project(&lessons, &meetings);
             out.as_object_mut()
                 .unwrap()

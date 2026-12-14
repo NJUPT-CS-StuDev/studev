@@ -17,11 +17,11 @@ class ReaderTest {
         val result = repo.project(original)
         assertEquals(1, result.matched.size)
         assertEquals(entry, result.exams.single().seat())
-        assertTrue(result.reviews.isEmpty())
+        assertTrue(result.exams.single().review == null)
         val changed = entry.copy(location = entry.location + "（教学楼调整）")
         val conflict = repo.project(Plan(exams = ExamsFile("2026-12-14T11:00:00Z", listOf(changed))))
         assertTrue(conflict.matched.isEmpty())
-        assertEquals("different", conflict.reviews.single().reason)
+        assertEquals("different", conflict.exams.single().review?.reason)
         assertEquals(changed, conflict.exams.single().seat())
     }
 

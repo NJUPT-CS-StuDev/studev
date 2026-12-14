@@ -116,15 +116,14 @@ pub fn parse(bytes: &[u8], term: &str) -> Result<Vec<Seat>> {
 
 /// Code identifies a subject, never a sitting or a student. A new time or
 /// another room is evidence for review, not evidence of personal attendance.
-pub fn project(seats: &[Seat], catalog: &[Value]) -> Result<Value> {
+pub fn project(seats: &[Seat], catalog: Option<&[Value]>) -> Result<Value> {
     let mut by_code: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
-    for e in catalog {
+    for e in catalog.unwrap_or_default() {
         if let Some(code) = e["course"]["code"].as_str() {
             by_code.entry(code).or_default().push(e)
         }
     }
     let mut unique = BTreeSet::new();
-    let mut reviews = Vec::new();
     let mut exams = Vec::new();
     let mut matched = Vec::new();
     for seat in seats {
@@ -148,7 +147,9 @@ pub fn project(seats: &[Seat], catalog: &[Value]) -> Result<Value> {
             row = (*one).clone();
             row["id"] = json!(seat.id());
         } else {
-            let reason = if candidates.is_empty() {
+            let reason = if catalog.is_none() {
+                "unavailable"
+            } else if candidates.is_empty() {
                 "unlisted"
             } else if same.is_empty() {
                 "different"
@@ -170,12 +171,12 @@ pub fn project(seats: &[Seat], catalog: &[Value]) -> Result<Value> {
                 .collect();
             options.sort();
             options.dedup();
-            reviews.push(json!({"id":row["id"],"reason":reason,"options":options}));
+            row["review"] = json!({"reason":reason,"options":options});
             row["note"] = json!("个人考表待核对，请立即查看教务系统最新安排。");
         }
         exams.push(row);
     }
-    Ok(json!({"exams":exams,"reviews":reviews,"matched":matched}))
+    Ok(json!({"exams":exams,"matched":matched}))
 }
 
 #[cfg(test)]
@@ -201,32 +202,40 @@ mod tests {
         entry["id"] = json!("one");
         entry["room"] = json!("building/101");
         let seats = std::slice::from_ref(&seat);
-        let actual = project(seats, &[entry.clone()]).unwrap();
+        let actual = project(seats, Some(&[entry.clone()])).unwrap();
         assert_eq!(actual["matched"], json!(["one"]));
         assert_eq!(actual["exams"][0]["room"], "building/101");
+        assert!(actual["exams"][0].get("review").is_none());
+        let offline = project(seats, None).unwrap();
+        assert_eq!(offline["exams"][0]["review"]["reason"], "unavailable");
+        assert_eq!(offline["exams"][0]["date"], seat.date);
+        assert_eq!(offline["exams"][0]["location"], seat.location);
         assert_eq!(actual["exams"][0]["id"], seat.id());
         assert_eq!(
-            project(seats, &[]).unwrap()["reviews"][0]["reason"],
+            project(seats, Some(&[])).unwrap()["exams"][0]["review"]["reason"],
             "unlisted"
         );
         let mut second = entry.clone();
         second["id"] = json!("two");
-        let ambiguous = project(seats, &[entry, second.clone()]).unwrap();
-        assert_eq!(ambiguous["reviews"][0]["reason"], "ambiguous");
+        let ambiguous = project(seats, Some(&[entry, second.clone()])).unwrap();
+        assert_eq!(ambiguous["exams"][0]["review"]["reason"], "ambiguous");
         assert_eq!(
-            ambiguous["reviews"][0]["options"].as_array().unwrap().len(),
+            ambiguous["exams"][0]["review"]["options"]
+                .as_array()
+                .unwrap()
+                .len(),
             1
         );
         assert!(ambiguous["exams"][0]["room"].is_null());
         for k in ["start", "date", "end", "campus", "location"] {
             let mut changed = second.clone();
             changed[k] = json!("changed");
-            let result = project(seats, &[changed]).unwrap();
-            assert_eq!(result["reviews"][0]["reason"], "different");
+            let result = project(seats, Some(&[changed])).unwrap();
+            assert_eq!(result["exams"][0]["review"]["reason"], "different");
             assert_eq!(result["exams"][0][k], seat.exam()[k]);
             assert_eq!(result["exams"][0]["id"], seat.id());
             assert_eq!(result["matched"], json!([]));
         }
-        assert!(project(&[seat.clone(), seat], &[]).is_err());
+        assert!(project(&[seat.clone(), seat], Some(&[])).is_err());
     }
 }

@@ -4,6 +4,8 @@ import type { ExamRecord } from './data';
 import type { Exam, ExamChange, ExamSlot, ExamVersion, TeachingMeeting, TeachingTerm } from './facts';
 import { addDays, weekdayOf, type Moment } from './time';
 
+export const examWarning = (exam?: Exam) => exam?.review ? '待核对 · ' : '';
+
 /** Public versions with the selected class's complete impact, independent of personal attendance. */
 export const examHistory = (record: ExamRecord) => record.history.map(version => ({
     ...version,

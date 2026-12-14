@@ -1,12 +1,25 @@
 import { schedule as words } from '../../../../design/strings.json';
 import { useState } from 'react';
 import type { Exam } from '@/world/facts';
-import { seatOf } from './model';
-import { when } from './PersonalSheet';
+import { seatOf, when, type Projection } from './model';
 import type { Personal } from './usePersonal';
 
 const announcement = `studev:exam-notice:${words.noticeTerm}`;
 const label = (e: Exam) => `${e.course.name} · ${e.date} ${e.start}–${e.end} · ${e.campus ?? ''} ${e.location}`;
+
+export function ExamReviews({ rows }: { rows: Projection }) {
+    return <>
+        {rows.checked && <p>公开考表最近核对于 {when(rows.checked)}</p>}
+        {rows.exams.map(exam => {
+            const review = exam.review;
+            return review && <div className="personal-notice" role="alert" key={exam.id}>
+                <b className="danger">待核对 · {words[review.reason]}</b><p>个人记录 · {label(exam)}</p>
+                {review.options.map(option => <p key={option}>公开安排 · {option}</p>)}
+                <p>{words.verify}</p>
+            </div>;
+        })}
+    </>;
+}
 
 export function ExamNotice({ personal, term, reference, showClass, onSwitch, onManage }: {
     personal: Personal; term: string; reference: Exam[]; showClass: boolean; onSwitch: () => void; onManage: () => void;
@@ -29,22 +42,15 @@ export function ExamNotice({ personal, term, reference, showClass, onSwitch, onM
         </div>
         <p>{imported ? `个人考表于 ${when(imported.at)} 导入，${rows.matched.length} 场与公开表吻合。切换视图不改变提醒。` : words.reference}</p>
         <p>{words.official}</p>
-        {rows.reviews.map(review => {
-            const exam = rows.exams.find(e => e.id === review.id)!;
-            return <div className="personal-notice" role="alert" key={review.id}>
-                <b className="danger">待核对 · {words[review.reason]}</b><p>个人记录 · {label(exam)}</p>
-                {review.options.map(option => <p key={option}>公开安排 · {option}</p>)}
-                <p>{words.verify}</p>
-            </div>;
-        })}
+        <ExamReviews rows={rows} />
         {imported && extra.length > 0 && <details>
             <summary>班级另有 {extra.length} 场未列入个人考表</summary>
             {extra.map(exam => {
                 const row = seatOf(exam);
                 return <div className="kv" key={exam.id}><span className="v">{label(exam)}</span>
-                    {row && <button className="ib" onClick={() => {
+                    {row && (rows.exams.some(other => other.course.code === row.code) ? <small>{words.sameCourse}</small> : <button className="ib" onClick={() => {
                         if (window.confirm(`已在教务系统确认参加？\n${label(exam)}`)) personal.save({ ...plan, exams: { ...imported, added: [...(imported.added ?? []), row] } });
-                    }}>加入</button>}</div>;
+                    }}>加入</button>)}</div>;
             })}
         </details>}
     </section>;

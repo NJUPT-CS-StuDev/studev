@@ -52,7 +52,7 @@ public static class TermView
                 var items = new StackPanel();
                 foreach (var exam in exams)
                 {
-                    var words = Kit.Column(2, Kit.Text(Names.Course(exam.Course.Name), Role.Body, bold: true, wrap: true), Kit.Text($"{exam.Start}–{exam.End} · {PlaceOf(exam)}", Role.Label, "muted", wrap: true));
+                    var words = Kit.Column(2, Kit.Text(exam.Warning + Names.Course(exam.Course.Name), Role.Body, bold: true, wrap: true), Kit.Text($"{exam.Start}–{exam.End} · {PlaceOf(exam)}", Role.Label, "muted", wrap: true));
                     ((TextBlock)words.Children[0]).FontSize = 16;
                     var row = new Grid { Padding = new Thickness(0, 6, 0, 10) }; row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     row.Children.Add(words); var chev = Kit.Icon(Icons.Chevron, 14, "faint"); Grid.SetColumn(chev, 1); row.Children.Add(chev);
@@ -70,7 +70,7 @@ public static class TermView
             if (taken.Count > 0)
             {
                 list.Children.Add(Pages.Section($"已考 {taken.Count} 场"));
-                foreach (var exam in taken) list.Children.Add(Row(Clock.DateLabel(Clock.Parse(exam.Date)), Names.Course(exam.Course.Name), $"{exam.Start}–{exam.End} · {PlaceOf(exam)}", () => { if (EventOf(exam) is { } e) open(e); }));
+                foreach (var exam in taken) list.Children.Add(Row(Clock.DateLabel(Clock.Parse(exam.Date)), exam.Warning + Names.Course(exam.Course.Name), $"{exam.Start}–{exam.End} · {PlaceOf(exam)}", () => { if (EventOf(exam) is { } e) open(e); }));
             }
             if (skippedExams.Count > 0)
             {
@@ -84,10 +84,10 @@ public static class TermView
                     var off = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 9, 0, 9), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0) };
                     off.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) }); off.ColumnDefinitions.Add(new ColumnDefinition()); off.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     off.Children.Add(Kit.Text(Clock.DateLabel(Clock.Parse(exam.Date)), Role.Label, "faint"));
-                    var words = Kit.Column(1, Kit.Text(Names.Course(exam.Course.Name), Role.Body, "faint"), Kit.Text($"{exam.Start}–{exam.End} · {PlaceOf(exam)}", Role.Caption, "faint")); Grid.SetColumn(words, 1); off.Children.Add(words);
+                    var words = Kit.Column(1, Kit.Text(exam.Warning + Names.Course(exam.Course.Name), Role.Body, "faint"), Kit.Text($"{exam.Start}–{exam.End} · {PlaceOf(exam)}", Role.Caption, "faint")); Grid.SetColumn(words, 1); off.Children.Add(words);
                     var x = exam;
                     var restore = Kit.Action("恢复", () => Personal.PersonalSheet.Attend([x.Id], true)); Grid.SetColumn(restore, 2); off.Children.Add(restore);
-                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(restore, $"恢复 {Names.Course(exam.Course.Name)}");
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(restore, $"恢复 {exam.Warning + Names.Course(exam.Course.Name)}");
                     body.Children.Add(off);
                 }
                 var foldHead = new Tap(Paint.Clear, Paint.Faded("surfaceSunken", .55)) { Content = Kit.Text($"已去掉 {skippedExams.Count} 场 · 不提醒", Role.Label, "muted"), Padding = new Thickness(0, 11, 0, 11), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
@@ -252,7 +252,7 @@ public static class TermView
                     foreach (var exam in ahead[0].Exams)
                     {
                         var line2 = new Grid(); line2.ColumnDefinitions.Add(new ColumnDefinition()); line2.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                        line2.Children.Add(Kit.Text(Names.Course(exam.Course.Name), Role.Label)); var w = Kit.Text($"{exam.Start} · {PlaceOf(exam)}", Role.Label, "muted"); Grid.SetColumn(w, 1); line2.Children.Add(w);
+                        line2.Children.Add(Kit.Text(exam.Warning + Names.Course(exam.Course.Name), Role.Label)); var w = Kit.Text($"{exam.Start} · {PlaceOf(exam)}", Role.Label, "muted"); Grid.SetColumn(w, 1); line2.Children.Add(w);
                         card.Children.Add(line2);
                     }
                 }

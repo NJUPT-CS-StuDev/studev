@@ -8,7 +8,8 @@ const date = s => text(s, 10) && /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(
 const time = s => text(s, 5) && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
 const positive = (x, max) => Number.isInteger(x) && x > 0 && x <= max;
 const list = (v, max) => Array.isArray(v) && v.length <= max;
-const stamped = v => text(v, 40) && /^\d{4}-\d\d-\d\dT/.test(v) && Number.isFinite(Date.parse(v));
+const stamped = s => text(s, 30) && date(s.slice(0, 10)) &&
+  /^.{10}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/.test(s);
 const seat = x => exact(x, ['name', 'code', 'date', 'start', 'end', 'campus', 'location']) &&
   text(x.name) && text(x.code, 40) && date(x.date) && time(x.start) && time(x.end) && x.start < x.end &&
   text(x.campus, 40) && text(x.location);
@@ -19,13 +20,21 @@ const lesson = x => exact(x, ['name', 'teacher', 'campus', 'location', 'weekday'
   list(x.weeks, 30) && x.weeks.length && x.weeks.every((w, i) => positive(w, 30) && (!i || w > x.weeks[i - 1]));
 const identifier = s => text(s, 160) && /^[a-zA-Z0-9:/_.-]+$/.test(s) && !['__proto__', 'constructor', 'prototype'].includes(s);
 
-function validatePlan(plan) {
+function validatePlan(plan, term) {
   valid(exact(plan, ['courses', 'exams', 'last']));
   const { courses, exams, last } = plan;
   if (exams !== undefined) {
     valid(exact(exams, ['at', 'rows', 'added', 'skip']) && stamped(exams.at) &&
       list(exams.rows, 100) && exams.rows.length && exams.rows.every(seat));
     if (exams.added !== undefined) valid(list(exams.added, 100) && exams.added.every(seat));
+    const sittings = new Set();
+    const years = term.split('-').slice(0, 2);
+    for (const row of [...exams.rows, ...exams.added ?? []]) {
+      valid(years.includes(row.date.slice(0, 4)));
+      const id = [row.code, row.date, row.start, row.end, row.campus, row.location].join('\0');
+      valid(!sittings.has(id));
+      sittings.add(id);
+    }
     if (exams.skip !== undefined) valid(list(exams.skip, 200) && exams.skip.every(identifier));
   }
   if (courses !== undefined) valid(exact(courses, ['at', 'rows']) && stamped(courses.at) && list(courses.rows, 240) &&
@@ -43,7 +52,13 @@ export async function personalSchedule(repo, account, input) {
   const [year, nextYear] = input.term.split('-').map(Number);
   valid(nextYear === year + 1);
   const prefix = 'personal/' + account + '/' + input.term;
-  const current = await repo.latest(prefix) ?? { revision: 0, plan: null };
+  // Term values are replaceable. A listing provides both the latest revision and
+  // any earlier value left by a request interrupted after its conditional write.
+  const keys = await repo.list(prefix + '/');
+  const key = keys.at(-1);
+  const current = key ? await repo.get(key) : { revision: 0, plan: null };
+  if (!current) fail(409, 'SCHEDULE_CHANGED', '云端日程已更新，请重新核对。');
+  if (keys.length > 1) await Promise.all(keys.slice(0, -1).map(old => repo.remove(old)));
   if (!Object.hasOwn(input, 'changes')) return response(current);
   if (input.revision !== current.revision) fail(409, 'SCHEDULE_CHANGED', '云端日程已更新，请先核对两端内容。');
   let plan = null;
@@ -54,12 +69,12 @@ export async function personalSchedule(repo, account, input) {
       if (value === null) delete merged[key];
       else merged[key] = value;
     }
-    validatePlan(merged);
+    validatePlan(merged, input.term);
     if (Object.keys(merged).length) plan = merged;
   }
   await repo.throttle('personal', account, 30);
   // Reserve the next revision atomically, keeping only the current record.
   const saved = await repo.append(prefix, { plan }, current.revision);
-  if (current.revision) await repo.remove(prefix + '/' + String(current.revision).padStart(8, '0') + '.json');
+  if (key) await repo.remove(key);
   return response(saved);
 }

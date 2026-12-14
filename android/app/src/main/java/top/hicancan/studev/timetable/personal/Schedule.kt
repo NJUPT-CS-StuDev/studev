@@ -25,9 +25,8 @@ import top.hicancan.studev.timetable.ExamAttendance
         return copy(exams = current.copy(skip = skip.toList()))
     }
 }
-@Serializable data class Review(val id: String, val reason: String, val options: List<String>)
 @Serializable data class Projection(val meetings: List<TeachingMeeting> = emptyList(), val local: Int = 0,
-    val exams: List<Exam> = emptyList(), val matched: List<String> = emptyList(), val reviews: List<Review> = emptyList())
+    val exams: List<Exam> = emptyList(), val matched: List<String> = emptyList(), val checked: String? = null)
 
 fun Exam.seat(): Seat? { return Seat(course.code ?: return null, course.name, campus ?: return null, location, date, start, end) }
 fun Exam.label() = "${course.name} · $date $start–$end · ${campus.orEmpty()} $location"

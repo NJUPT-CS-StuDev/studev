@@ -1,4 +1,5 @@
-import { loadExams, loadMeetings } from '@/world/data';
+import { DATA_RELEASE } from '@/world/config';
+import { loadExamRecord, loadExams, loadMeetings } from '@/world/data';
 import { empty, type Plan, type Projection, type Lesson, type Seat } from './model';
 
 function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
@@ -28,7 +29,13 @@ export async function parse(kind: Kind, file: File, term: string, plan: Plan): P
 
 export async function project({ courses, exams }: Plan): Promise<Projection> {
     if (!courses && !exams) return empty;
-    const [catalog, meetings] = await Promise.all([exams ? loadExams() : [], courses ? loadMeetings() : []]);
-    return read<Projection>({ kind: 'project', meetings, exams: catalog,
+    const compare = Boolean(exams && DATA_RELEASE.exams);
+    const [catalog, record, meetings] = await Promise.all([
+        compare ? loadExams().catch(() => null) : null,
+        compare ? loadExamRecord('').catch(() => null) : null,
+        courses ? loadMeetings() : [],
+    ]);
+    const result = await read<Projection>({ kind: 'project', meetings, exams: catalog,
         seats: [...(exams?.rows ?? []), ...(exams?.added ?? [])], lessons: courses?.rows ?? [] });
+    return { ...result, checked: catalog && record?.checked };
 }

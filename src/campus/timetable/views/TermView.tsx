@@ -4,7 +4,7 @@ import { updateRun, writePreferences } from '@/world/preferences';
 import { usePreferences } from '@/world/usePreferences';
 import { loadCalendar, type CalendarTerm, type ExamRecord } from '@/world/data';
 import type { Exam, Practice } from '@/world/facts';
-import { wasChanged, weeksText } from '@/world/exams';
+import { examWarning, wasChanged, weeksText } from '@/world/exams';
 import { practiceName, practiceProgress } from '@/world/practice';
 import { PracticeSheet } from '../PracticeSheet';
 import { ExamHistory } from '../ExamHistory';
@@ -136,7 +136,7 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
     const examRow = (exam: Exam, lead: string) => (
         <button key={exam.id} className="xrow" onClick={() => { const event = eventOf(exam); if (event) onOpen(event); }}>
             <span className="cd">{lead}</span>
-            <span className="m">{courseName(exam.course.name)}{wasChanged(record, exam) && <span className="xk changed">改过</span>}<small>{lead === exam.start ? `到 ${exam.end}` : `${exam.start}–${exam.end}`} · {placeOf(exam)}</small></span>
+            <span className="m">{examWarning(exam) + courseName(exam.course.name)}{wasChanged(record, exam) && <span className="xk changed">改过</span>}<small>{lead === exam.start ? `到 ${exam.end}` : `${exam.start}–${exam.end}`} · {placeOf(exam)}</small></span>
             <Chevron />
         </button>
     );
@@ -237,12 +237,12 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
         <>
             <div className="xlist">
                 {/* The first thing to know: how soon, and what. */}
-                <div className="xhead">{ahead[0] ? <><b>{lead(ahead[0].days)}考试</b><span>{ahead[0].exams.map(exam => courseShort(exam.course.name)).join('、')}</span></> : <b>当前记录中没有待考安排，请核对教务系统</b>}</div>
+                <div className="xhead">{ahead[0] ? <><b>{lead(ahead[0].days)}考试</b><span>{ahead[0].exams.map(exam => examWarning(exam) + courseShort(exam.course.name)).join('、')}</span></> : <b>当前记录中没有待考安排，请核对教务系统</b>}</div>
                 {ahead.map((day, at) => <section key={day.date} className="xgroup">
                     <div className={`xdate ${at === 0 ? 'next' : ''}`}><small>{Number(day.date.slice(5, 7))}月</small><b>{Number(day.date.slice(8))}</b><small>{WEEKDAYS[weekdayOf(day.date)]}</small></div>
                     <div className="xitems">{day.exams.map(exam => (
                         <button key={exam.id} className="xitem" onClick={() => { const event = eventOf(exam); if (event) onOpen(event); }}>
-                            <span className="m"><b>{courseName(exam.course.name)}</b>{wasChanged(record, exam) && <span className="xk changed">改过</span>}<small>{exam.start}–{exam.end} · {placeOf(exam)}</small></span>
+                            <span className="m"><b>{examWarning(exam) + courseName(exam.course.name)}</b>{wasChanged(record, exam) && <span className="xk changed">改过</span>}<small>{exam.start}–{exam.end} · {placeOf(exam)}</small></span>
                             <Chevron />
                         </button>
                     ))}</div>
@@ -254,7 +254,7 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
                     <div className="xtidy"><button onClick={() => onExamChoices(Object.fromEntries(skipped.map(exam => [exam.id, true])))}>全部恢复</button></div>
                     {skipped.map(exam => <div key={exam.id} className="xrow off">
                         <span className="cd">{dateLabel(exam.date)}</span>
-                        <span className="m">{courseName(exam.course.name)}<small>{exam.start}–{exam.end} · {placeOf(exam)}</small></span>
+                        <span className="m">{examWarning(exam) + courseName(exam.course.name)}<small>{exam.start}–{exam.end} · {placeOf(exam)}</small></span>
                         <button className="ib" onClick={() => onExamChoices({ [exam.id]: true })}>恢复</button>
                     </div>)}
                 </details>}
@@ -283,7 +283,7 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
                             <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.exam}</i><b>考试</b><span className="tcard-meta">{courses ? `${courses} 门` : '更新记录'}{fresh && <i className="dot" aria-label="有新变动" />}<Chevron /></span></span>
                             {ahead[0] ? <>
                                 <span className="tcard-lead"><b>{dayHead(ahead[0].date)}</b><span className="tcard-pill">{lead(ahead[0].days)}</span></span>
-                                {ahead[0].exams.map(exam => <span key={exam.id} className="tcard-row"><span>{courseName(exam.course.name)}</span><small>{exam.start} · {placeOf(exam)}</small></span>)}
+                                {ahead[0].exams.map(exam => <span key={exam.id} className="tcard-row"><span>{examWarning(exam) + courseName(exam.course.name)}</span><small>{exam.start} · {placeOf(exam)}</small></span>)}
                             </> : <span className="tcard-row"><span className="faint">{courses ? '都考完了' : '当前记录无待考'}</span></span>}
                         </button>}
                         {offGrid.length > 0 && <section className="tcard practice">

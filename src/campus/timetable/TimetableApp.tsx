@@ -51,8 +51,10 @@ export default function TimetableApp() {
     const [manage, setManage] = useState(false);
     const [reference, setReference] = useState(false);
     const { loaded, error, previewRows } = useTimeline(who, prefs, ready, preview, tasks, personal);
+    const reviewCount = personal.rows.exams.length - personal.rows.matched.length;
     const manager = manage && <PersonalSheet key={personal.account} personal={personal} term={DATA_RELEASE.teaching} onClose={() => setManage(false)} />;
     const [open, setOpen] = useState<CampusEvent | null>(null);
+    useEffect(() => { setOpen(null); setReference(false); }, [personal.account, personal.plan.exams]);
     // A task is opened by its id, so the sheet always shows it as it now is.
     const [taskId, setTaskId] = useState<string | null>(null);
     const classId = who.type === 'me' ? prefs.class ?? null : who.type === 'class' ? who.id : null;
@@ -216,7 +218,7 @@ export default function TimetableApp() {
                 {!wide && dateNav && <div className="view-nav">{dateNav}</div>}
                 {isMe && personal.issue && <button className="text-action" onClick={() => setManage(true)}>{personal.issue}</button>}
                 {isMe && scale === 'exam' && <ExamNotice personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} onManage={() => setManage(true)} />}
-                {isMe && scale !== 'exam' && personal.rows.reviews.length > 0 && <button className="text-action danger" onClick={() => set({ scale: 'exam' })}>有 {personal.rows.reviews.length} 场考试待核对</button>}
+                {isMe && scale !== 'exam' && reviewCount > 0 && <button className="text-action danger" onClick={() => set({ scale: 'exam' })}>有 {reviewCount} 场考试待核对</button>}
                 {scale === 'day' && <DayView line={line} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'week' && <WeekView line={line} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} onOpen={openEvent} />}
