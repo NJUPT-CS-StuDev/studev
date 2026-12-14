@@ -168,7 +168,7 @@ export default function TimetableApp() {
 
     const lesson = open?.meeting;
     const ends = personal.plan.last ?? {};
-    const ending = lesson && open && isMe ? {
+    const ending = lesson && open && isMe && !personal.rows.coursesPending ? {
         active: Boolean(ends[lesson.teaching_class.id]),
         choose: () => {
             const id = lesson.teaching_class.id;
@@ -216,6 +216,7 @@ export default function TimetableApp() {
                     {wide && dateNav}
                 </div>
                 {!wide && dateNav && <div className="view-nav">{dateNav}</div>}
+                {isMe && personal.rows.coursesPending && <p role="status">暂按个人课表原件显示。教学班、隐藏和结课标记待联网核对。</p>}
                 {isMe && personal.issue && <button className="text-action" onClick={() => setManage(true)}>{personal.issue}</button>}
                 {isMe && scale === 'exam' && <ExamNotice personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} onManage={() => setManage(true)} />}
                 {isMe && scale !== 'exam' && reviewCount > 0 && <button className="text-action danger" onClick={() => set({ scale: 'exam' })}>有 {reviewCount} 场考试待核对</button>}

@@ -20,7 +20,7 @@ export interface Plan {
 export const when = (at: string) => new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
 }).format(new Date(at));
-export interface Projection { meetings: TeachingMeeting[]; local: number; exams: Exam[]; matched: string[]; checked?: string | null }
+export interface Projection { meetings: TeachingMeeting[]; local: number; exams: Exam[]; matched: string[]; checked?: string | null; coursesPending?: boolean }
 export const empty: Projection = { meetings: [], local: 0, exams: [], matched: [] };
 export const hasPlan = (plan: Plan) => Boolean(plan.courses || plan.exams || Object.keys(plan.last ?? {}).length);
 

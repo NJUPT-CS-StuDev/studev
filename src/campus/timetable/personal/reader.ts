@@ -33,9 +33,9 @@ export async function project({ courses, exams }: Plan): Promise<Projection> {
     const [catalog, record, meetings] = await Promise.all([
         compare ? loadExams().catch(() => null) : null,
         compare ? loadExamRecord('').catch(() => null) : null,
-        courses ? loadMeetings() : [],
+        courses ? loadMeetings().catch(() => null) : [],
     ]);
-    const result = await read<Projection>({ kind: 'project', meetings, exams: catalog,
+    const result = await read<Projection>({ kind: 'project', meetings: meetings ?? [], exams: catalog,
         seats: [...(exams?.rows ?? []), ...(exams?.added ?? [])], lessons: courses?.rows ?? [] });
-    return { ...result, checked: catalog && record?.checked };
+    return { ...result, coursesPending: meetings === null, checked: catalog && record?.checked };
 }

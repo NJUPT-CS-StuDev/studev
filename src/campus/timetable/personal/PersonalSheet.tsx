@@ -31,6 +31,7 @@ function Changes({ preview }: { preview: Preview }) {
         <p>{kind === 'exams'
             ? `与当前公开表唯一吻合 ${result.matched.length} 场，待核对 ${result.exams.length - result.matched.length} 场。请逐项核实考试时间和考场。`
             : `共 ${result.meetings.length} 条上课安排，${result.local} 条仅使用个人记录。未排时间的「其他课程」不生成日程。`}</p>
+        {kind === 'courses' && result.coursesPending && <p role="status">暂时无法读取全校课表，可先保存个人记录。联网后会重新核对教学班。</p>}
         {kind === 'exams' && <ExamReviews rows={result} />}
         {previous.length > 0 && <p className="danger">确认后将替换这份{title[kind]}。{kind === 'exams' ? '本次重新按新文件确定参加名单，手动补入和跳过的场次会重置。' : '手动增删课程和已设结课时间会保留。'}</p>}
         {removed.length > 0 && <div role="alert"><b>新文件不再包含以下 {removed.length} 项，请确认导出完整</b>
