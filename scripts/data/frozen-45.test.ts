@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } f
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it } from 'vitest';
-import { appendFrozen45, captureFrozen45, captureStableLegacy45, checkFrozen45Locators, verifyFrozen45 } from './frozen-45';
+import { appendFrozen45, captureFrozen45, captureStableLegacy45, checkFrozen45Locators, verifyFrozen45, verifyPublishedFrozen45 } from './frozen-45';
 import { legacyFixture, startSite } from './test-frozen-45';
 
 const pending: (() => Promise<void>)[] = [];
@@ -55,6 +55,21 @@ it('restarts both complete reads after an equal-length drift then compares all h
     expect(await readFile(join(directory, 'site', asset))).toEqual(Buffer.from(fixture.files[asset]!));
     expect(stable).toEqual((await verifyFrozen45(directory, origin)).manifest);
     expect(await readdir(base)).toEqual(['exact-legacy']);
+});
+
+it('retries a transient live failure per asset and rejects changed bytes on the first read', async () => {
+    const { directory, origin, requests, change, fixture } = await work();
+    const manifest = await captureFrozen45(directory, origin);
+    const asset = fixture.release.all.at(-1)!;
+    requests.length = 0;
+    change((path, count) => path === asset && count === 1 ? { status: 503 } : undefined);
+    await verifyPublishedFrozen45(manifest);
+    for (const { path } of manifest.files) expect(requests.filter(row => row.path === path)).toHaveLength(path === asset ? 2 : 1);
+
+    requests.length = 0;
+    change(path => path === asset ? { value: Buffer.alloc(Buffer.byteLength(fixture.files[asset]!), 90) } : undefined);
+    await expect(verifyPublishedFrozen45(manifest)).rejects.toThrow(`bytes changed: ${asset}`);
+    expect(requests.filter(row => row.path === asset)).toHaveLength(1);
 });
 
 it('fails closed when every complete pair drifts', async () => {
