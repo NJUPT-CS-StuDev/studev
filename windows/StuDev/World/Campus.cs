@@ -66,9 +66,9 @@ public sealed class Campus
     /** Imported schedules never enter assistant tool results. */
     public async Task<CampusLine?> SharedLine()
     {
-        if (Selected == null || Selected.Plan.Empty) return Line;
-        if (Repository is not { } repo || Term is not { } term || Preferences.Class is not { } klass) return null;
-        var shared = await PersonalLine.Read(repo, Preferences, new(new(), ""), klass, term, Periods, Calendar);
+        if (Selected is { Plan.Empty: true }) return Line;
+        if (Repository is not { } repo || Term is not { } term) return null;
+        var shared = await PersonalLine.Read(repo, Preferences, new(new(), ""), Preferences.Class, term, Periods, Calendar);
         shared.Line.Tasks = Tasks.Live.ToList();
         return shared.Line;
     }

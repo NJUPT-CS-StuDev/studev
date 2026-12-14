@@ -270,6 +270,15 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         settings.updateExamAttendance(term, klass, choices)
         syncPhone()
     }
+    fun sharedLine(): CampusLine? {
+        val current = state.value
+        val term = current.term ?: return null
+        if (current.classBusy) return null
+        val prefs = settings.state.value
+        val shared = current.selected.forAssistant(prefs, term, current.catalog)
+        return myLine(current.copy(selected = shared), prefs)
+    }
+
     /** The visitor's own timeline, the same line the web draws. */
     fun myLine(state: AcademicState, settings: PersonalSettings, tasks: List<top.hicancan.studev.world.Task> = top.hicancan.studev.me.TaskStore.live(this.tasks.all.value)): CampusLine? {
         val term = state.term ?: return null

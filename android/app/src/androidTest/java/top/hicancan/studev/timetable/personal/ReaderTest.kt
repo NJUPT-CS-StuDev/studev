@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import top.hicancan.studev.data.AcademicRepository
+import top.hicancan.studev.me.PersonalSettings
 
 /** The same native reader used after the document picker, with public rows from the packaged release. */
 class ReaderTest {
@@ -23,6 +24,17 @@ class ReaderTest {
         assertTrue(conflict.matched.isEmpty())
         assertEquals("different", conflict.exams.single().review?.reason)
         assertEquals(changed, conflict.exams.single().seat())
+
+        val published = repo.meetings().take(1)
+        val privateMeeting = published.single().copy(location = "仅供个人查看")
+        val local = LocalPlan(Plan(exams = ExamsFile("2026-12-14T11:00:00Z", listOf(changed))))
+        val selection = Selection(local, conflict, published, listOf(privateMeeting), meetings = listOf(privateMeeting))
+        val shared = selection.forAssistant(PersonalSettings(), repo.term(), emptyList())
+        assertTrue(shared.plan.empty)
+        assertTrue(shared.candidates.isEmpty())
+        assertEquals(published, shared.meetings)
+        assertEquals(changed, selection.candidates.single().seat())
+        assertEquals(listOf(privateMeeting), selection.meetings)
     }
 
     @Test fun catalogueJoinsNeverInventAGroup() = runBlocking {

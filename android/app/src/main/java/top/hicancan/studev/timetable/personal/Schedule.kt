@@ -60,6 +60,10 @@ data class Selection(val local: LocalPlan = LocalPlan(), val rows: Projection = 
         ?: settings.examChoices(term, settings.klass)
     fun attending(settings: PersonalSettings, term: String?) = ExamAttendance.select(candidates, choices(settings, term))
     fun skipped(settings: PersonalSettings, term: String?) = ExamAttendance.skipped(candidates, choices(settings, term))
+    /** Build from published records. Never reuse an imported meeting, exam, skip, or end marker. */
+    fun forAssistant(settings: PersonalSettings, term: TeachingTerm, catalog: List<CatalogCourse>) =
+        Selection(published = published, base = published, reference = reference).edit(settings, term, catalog)
+
     fun edit(settings: PersonalSettings, term: TeachingTerm, catalog: List<CatalogCourse>): Selection {
         val chosen = CourseCatalog.effectiveMeetings(base, catalog, settings.timetableEdits(term.term))
         return copy(uncut = chosen, meetings = finish(term, chosen, plan.last))

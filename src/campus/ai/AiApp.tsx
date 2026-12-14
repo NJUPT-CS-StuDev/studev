@@ -1283,7 +1283,7 @@ export default function AiApp() {
                 <button key={entry} type="button" onClick={() => { setDraft(prompt); composeInput.current?.focus(); }}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tokens.glyph[entry as keyof typeof tokens.glyph]} /></svg>{label}
                 </button>)}</div>}
-            {!project && !prefs.class && <p className="fine">在「我」里选好班级后，即可询问个人课表。</p>}
+            {!project && !prefs.class && <p className="fine">在「我」里选好班级后，可查询班级参考。助手不读取个人导入文件。</p>}
         </div>}
         {loadError && <p role="status" className="fine">课表还没读完：{loadError}</p>}
         <div className="ai-turns" aria-live="polite">{turns.map(turn => {
