@@ -67,7 +67,7 @@ export function usePersonal(term: string) {
                 const result = await project(plan);
                 if (!live) return;
                 setResolved({ key: source, result });
-                if (!plan.exams || result.checked) return;
+                if (!result.coursesPending && (!plan.exams || result.checked)) return;
             } catch (e) {
                 if (!live) return;
                 setFault(e instanceof Error ? e.message : '无法核对个人日程。');

@@ -160,7 +160,7 @@ async function save(release, all) {
     const shell = await caches.open(SHELL);
     const shellFailed = await saveFiles([...SHELL_PATHS, '/manifest.webmanifest', '/pwa-icons/180.png', '/pwa-icons/192.png', '/pwa-icons/512.png', '/pwa-icons/512-maskable.png'], shell, true);
     const data = await caches.open(DATA);
-    const failed = shellFailed + await saveFiles(all ? [...release.core, ...release.all] : release.core, data);
+    const failed = shellFailed + await saveFiles(all ? release.all : release.core, data);
     if (!failed) await data.put('/__studev_offline_ready__', new Response(JSON.stringify({ version: release.version, all }), { headers: { 'Content-Type': 'application/json' } }));
     await announce({ type: failed ? 'OFFLINE_PARTIAL' : 'OFFLINE_READY', version: release.version, all, failed });
     return failed;
