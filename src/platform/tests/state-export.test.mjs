@@ -4,7 +4,7 @@ import { createHash, randomBytes, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createPlatformHandler } from '../server/app.mjs';
-import { testEnvironment } from './fixtures.mjs';
+import { memoryBlob, testEnvironment } from './fixtures.mjs';
 import { exportState, EXPORT_LIMITS as lim } from '../server/state-export.mjs';
 import { edgeRoute, forwardProof } from '../server/routes.mjs';
 
@@ -158,4 +158,40 @@ test('direct Node route refuses unsigned requests, signed forward still requires
     env.PLATFORM_SESSION_SECRET, when, address, 'GET', route);
   res = await onRequest({ request: request(internal, { 'x-studev-at': String(when), 'x-studev-client': address, 'x-studev-proof': proof }), env });
   assert.equal(res.status, 401); assert.equal((await res.json()).error.code, 'EXPORT_CREDENTIAL_REQUIRED');
+});
+
+test('operator snapshots never read personal schedule entries', async () => {
+  const privateKey = 'platform-v1/personal/account/term/00000001.json';
+  const store = source([[privateKey, Buffer.from('{}')], [key(1), Buffer.from('{}')]]);
+  const response = await handler(store)({ request: request(), env });
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).records.map(record => record.key), [key(1)]);
+  assert.equal(store.calls.some(([, value]) => value === privateKey), false);
+});
+
+test('the attachment manifest is machine-only and a changed snapshot cannot resume', async () => {
+  const store = memoryBlob();
+  const path = '/api/platform/state/attachments';
+  const handle = handler(store);
+  const read = (url, headers = bearer) => handle({ request: request(url, headers), env });
+  const insert = async i => {
+    const id = '00000000-0000-0000-0000-' + String(i).padStart(12, '0');
+    const file = { id, objectKey: 'studev-submissions/collection/form/term/final/' + [id, id, id].join('/'),
+      type: 'text/plain', size: 1, etag: '"' + '0'.repeat(32) + '"', name: 'private.txt' };
+    await store.setJSON('platform-v1/collection/submissions/form/term/' + id + '/00000001.json',
+      { id, itemId: 'form', roundId: 'term', revision: 1, files: [file], studentName: 'private' });
+  };
+  for (let i = 0; i <= lim.keys; i++) await insert(i);
+  assert.equal((await read(path, {})).status, 401);
+  assert.equal((await read(path, { ...bearer, cookie: 'browser=1' })).status, 403);
+  const page = await (await read(path)).json();
+  assert.equal(page.records.length, lim.keys);
+  assert.equal(JSON.stringify(page).includes('private'), false);
+  const cursor = '?cursor=' + page.nextCursor;
+  assert.equal((await read(route + cursor)).status, 400);
+  const last = await (await read(path + cursor)).json();
+  assert.equal(last.records.length, 1);
+  assert.equal(last.nextCursor, null);
+  await insert(lim.keys + 1);
+  assert.equal((await read(path + cursor)).status, 409);
 });

@@ -10,7 +10,7 @@ import { hashPassword } from '../server/crypto.mjs';
 import { AppError, fail } from '../server/common.mjs';
 import { loadOrganizations, saveOrganization } from '../server/organizations.mjs';
 import product from '../../../product.json' with { type: 'json' };
-import { moveAttachments } from '../server/collections/attachments.mjs';
+import { liveAttachments } from '../server/collections/attachments.mjs';
 import { currentStore } from '../server/storage.mjs';
 import { declaredFile, memoryBlob, memoryGateway, testEnvironment } from './fixtures.mjs';
 
@@ -816,7 +816,7 @@ test('replacement preserves retained files, retries cleanup and rejects noncanon
   assert.equal((await f.repo.latest(prefix)).files.filter((row) => row.fieldId === 'upload')[0].name, '新.txt');
 });
 
-test('moving attachments copies what each latest revision holds, verifies it and finishes an interrupted run', async () => {
+test('the mirror receives only attachments from the current committed submissions', async () => {
   const f = await collectionsFixture();
   const item = await f.create({ round: { fields: [note, attachment, { ...attachment, id: 'keep', label: '保留', required: false }] } });
   const file = (fieldId, name, content = 'old') => declaredFile(fieldId, name, content);
@@ -832,42 +832,20 @@ test('moving attachments copies what each latest revision holds, verifies it and
   const held = [...f.gateway.objects.keys()].filter((key) => key.includes('/final/'));
   assert.equal(held.length, 3);
 
-  const target = memoryGateway('https://target.test');
-  // The first run stops partway: the target refuses one write.
-  const write = target.write;
-  let refused = false;
-  target.write = function (key, ...rest) {
-    if (!refused) { refused = true; return Promise.reject(new Error('busy')); }
-    return write.call(this, key, ...rest);
-  };
-  const partial = await moveAttachments(f.repo, f.gateway, target, { attempts: 1, wait: async () => {} });
-  assert.deepEqual([partial.files, partial.moved, partial.failed.length], [3, 2, 1]);
-  target.write = write;
-  const finished = await moveAttachments(f.repo, f.gateway, target, { wait: async () => {} });
-  assert.deepEqual([finished.files, finished.present, finished.moved, finished.failed], [3, 2, 1, []]);
-  for (const key of held) assert.equal(target.objects.get(key).etag, f.gateway.objects.get(key).etag);
-
-  // A source whose bytes no longer match the record is reported, never copied.
-  const changed = memoryGateway('https://changed.test');
-  for (const [key, value] of f.gateway.objects) changed.objects.set(key, value);
-  changed.upload({ objectKey: held[0], contentType: 'text/plain' }, 'bad');
-  const empty = memoryGateway('https://empty.test');
-  const refusedChange = await moveAttachments(f.repo, changed, empty, { attempts: 1, wait: async () => {} });
-  assert.equal(refusedChange.failed.length, 1);
-  assert.equal(empty.objects.has(held[0]), false);
-
-  // An attachment that arrived in parts is checked against its multipart ETag and written in parts of the same size.
-  const record = await f.repo.latest(collectionKeys.submission(item.id, item.rounds[0].id, other.data.submission.id));
-  const bytes = Buffer.alloc((5 << 20) + 7, 3);
-  const parted = memoryGateway('https://parted.test');
-  await parted.write(record.files[0].objectKey, bytes, 'text/plain', 5 << 20);
-  const multipart = { ...record.files[0], size: bytes.length, etag: parted.objects.get(record.files[0].objectKey).etag };
-  assert.match(multipart.etag, /-2"$/);
-  await f.repo.append(collectionKeys.submission(item.id, item.rounds[0].id, record.id), { ...record, files: [multipart] }, record.revision);
-  const partedTarget = memoryGateway('https://parted-target.test');
-  const fromParts = await moveAttachments(f.repo, { ...parted, read: async (key) => key === multipart.objectKey ? bytes : f.gateway.read(key) }, partedTarget, { attempts: 1, wait: async () => {} });
-  assert.deepEqual(fromParts.failed, []);
-  assert.equal(partedTarget.objects.get(multipart.objectKey).etag, multipart.etag);
+  const snapshot = async () => liveAttachments(f.repo, [...await f.repo.heads(collectionKeys.submissions)]);
+  const files = await snapshot();
+  assert.deepEqual(files.map(file => file.objectKey).sort(), held.sort());
+  for (const file of files) {
+    assert.deepEqual(Object.keys(file).sort(), ['etag', 'id', 'objectKey', 'size', 'type']);
+    assert.equal(file.etag, f.gateway.objects.get(file.objectKey).etag);
+  }
+  const key = collectionKeys.submission(item.id, item.rounds[0].id, other.data.submission.id);
+  const record = await f.repo.latest(key);
+  const foreign = { ...record.files[0], objectKey: held[0].replace(item.id, 'another') };
+  const next = await f.repo.append(key, { ...record, files: [foreign] }, record.revision);
+  await assert.rejects(snapshot, error => error.code === 'OBJECT_CHANGED');
+  await f.repo.append(key, { deleted: true }, next.revision);
+  assert.equal((await snapshot()).length, 2);
 });
 
 test('only verified identities inherit unclaimed historical submissions, while anonymous history stays staff-only', async () => {

@@ -32,13 +32,6 @@ pub struct Stats {
     pub records: u64,
     pub bytes: u64,
 }
-#[derive(Deserialize)]
-struct Page {
-    version: u8,
-    records: Vec<Record>,
-    #[serde(rename = "nextCursor")]
-    next: Option<String>,
-}
 #[derive(Serialize, Deserialize)]
 struct Manifest {
     version: u8,
@@ -78,48 +71,19 @@ fn check_record(r: &Record, seen: &mut HashSet<String>) -> Result<Vec<u8>> {
     );
     Ok(data)
 }
-pub async fn walk_export(
-    ep: &Endpoint,
-    mut visit: impl FnMut(&Record, &[u8]) -> Result<()>,
-) -> Result<Stats> {
+async fn walk_export(ep: &Endpoint, mut visit: impl FnMut(&Record) -> Result<()>) -> Result<Stats> {
     let mut stats = Stats::default();
-    let mut cursors = HashSet::new();
     let mut seen = HashSet::new();
-    let mut cursor: Option<String> = None;
-    loop {
-        ensure!(stats.pages < 100000, "pagination limit exceeded");
-        let query = cursor
-            .as_deref()
-            .map(|c| vec![("cursor", c)])
-            .unwrap_or_default();
-        let val = ep
-            .get(
-                "/api/platform/state/export",
-                &query,
-                "STUDEV_STATE_EXPORT_TOKEN",
-            )
-            .await?;
-        ensure!(val.get("nextCursor").is_some(), "missing terminal cursor");
-        let p: Page = serde_json::from_value(val).context("invalid export page")?;
-        ensure!(p.version == 1, "unsupported export format");
-        stats.pages += 1;
-        for r in p.records {
-            let b = check_record(&r, &mut seen)?;
-            visit(&r, &b)?;
+    stats.pages = ep
+        .export("/api/platform/state/export", |row: Record| {
+            let bytes = check_record(&row, &mut seen)?;
+            visit(&row)?;
             stats.records += 1;
-            stats.bytes += b.len() as u64;
-        }
-        match p.next {
-            None => return Ok(stats),
-            Some(n) => {
-                ensure!(
-                    !n.is_empty() && n.len() <= 8192 && cursors.insert(n.clone()),
-                    "cyclic or invalid export cursor"
-                );
-                cursor = Some(n);
-            }
-        }
-    }
+            stats.bytes += bytes.len() as u64;
+            Ok(())
+        })
+        .await?;
+    Ok(stats)
 }
 fn path(id: &str, suffix: &str) -> Result<Path> {
     ensure!(valid_id(id), "invalid snapshot ID");
@@ -254,7 +218,7 @@ pub async fn snapshot() -> Result<Value> {
         &mut w,
         &json!({"format":"studev-state","version":1,"consistency":"rolling"}),
     )?;
-    let stats = walk_export(&ep, |r, _| line(&mut w, r)).await?;
+    let stats = walk_export(&ep, |r| line(&mut w, r)).await?;
     line(&mut w, &json!({"end":stats}))?;
     w.finish()?;
     let id = format!(

@@ -20,7 +20,7 @@ grant.
 | state snapshot list; state snapshot verify --id ID | Read-only R2 listing/checksum; no private identity or export token required. |
 | state restore --id ID --check | Trusted local operator and MFA-verified owner session, read-only R2, local age identity. Decrypts and validates every record, writes no plaintext. |
 | state restore --id ID --into-new ABSOLUTE_FILE | Same restrictions; after full validation creates a **new confidential local development** Blob file, never overwrites or contacts a production importer. Use an owner-only directory; never upload or commit. |
-| state mirror | Scoped record export, read-only credentials for current attachment source and separate attachment-target credentials. Copies without deleting source or replacing existing objects. |
+| state mirror | Live attachment manifest, read-only credentials for current attachment source and separate attachment-target credentials. Copies without deleting source or replacing existing objects. |
 | state move --from ID --to ID | Reads and verifies all referenced attachments; returns an environment-bound plan digest. |
 | state move --from ID --to ID --confirm DIGEST | Also requires local owner session and `STUDEV_MOVE_PREPARE=FROM:TO`. Repeat census, copy missing attachments, rescan and verify again. Emits proposed product configuration patch; does not change primary, delete, deploy or bypass owner review. |
 
@@ -35,7 +35,11 @@ environment is required; retention owns its `snapshots/v1/` namespace.
 Serialize snapshot jobs. Mirror uses separate attachment-bucket credentials
 and `STUDEV_SOURCE_S3_{ENDPOINT,BUCKET,REGION,ACCESS_KEY_ID,SECRET_ACCESS_KEY}`;
 source must match the active store compiled from product.json. Limit access
-on both storage providers. Never grant an export credential cloud control-plane
+on both storage providers. A move uses the active source and named target in
+`product.json` with `STORAGE_<ID>_ACCESS_KEY_ID` and `STORAGE_<ID>_SECRET_ACCESS_KEY`
+for each store (uppercase ID). Both operations request only the platform's live
+attachment manifest from `/api/platform/state/attachments`. The snapshot endpoint
+excludes private student schedules. Never grant an export credential cloud control-plane
 access. Do not give CI the private age identity or human session.
 
 **Recovery:** Set `STUDEV_AGE_IDENTITY_FILE` to an absolute local X25519

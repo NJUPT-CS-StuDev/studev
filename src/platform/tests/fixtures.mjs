@@ -39,15 +39,6 @@ export function memoryGateway(endpoint = 'https://fgws3-ocloud.ihep.ac.cn') {
       return { url: endpoint + '/test-only-not-a-real-signed-url', method: 'PUT', headers: { 'Content-Type': record.contentType, 'Content-MD5': record.contentMd5 }, expiresAt: Date.now() + 300000 };
     },
     async head(key) { const result = objects.get(key); return result ? { size: result.size, etag: result.etag, contentType: result.contentType } : null; },
-    async read(key) { const result = objects.get(key); if (!result) throw Object.assign(new Error('not found'), { status: 404 }); return Buffer.from(result.body); },
-    async write(key, bytes, contentType, partSize) {
-      this.upload({ objectKey: key, contentType }, bytes);
-      if (!partSize) return;
-      // A multipart upload's ETag, as S3 forms it: the MD5 of the parts' MD5s, then the part count.
-      const md5 = (data) => createHash('md5').update(data).digest();
-      const parts = Array.from({ length: Math.ceil(bytes.length / partSize) }, (_, index) => md5(bytes.subarray(index * partSize, (index + 1) * partSize)));
-      objects.get(key).etag = `"${md5(Buffer.concat(parts)).toString('hex')}-${parts.length}"`;
-    },
     async delete(key) { objects.delete(key); },
     async presignDownload(record, etag) { return { url: endpoint + '/test-only-download', headers: { 'If-Match': etag }, fileName: record.fileName, expiresAt: Date.now() + 60000 }; },
   };

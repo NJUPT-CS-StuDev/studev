@@ -38,6 +38,7 @@
     "@local-runtime-mcp/browser-extension": "https://github.com/hicancan/local-runtime-mcp/releases/download/v14.2.0/local-runtime-mcp-web-sdk-14.2.0.tgz",
     "@noble/hashes": "^2.4.0",
     "astro": "^7.4.12",
+    "colligo": "https://github.com/hicancan/colligo/releases/download/v0.1.0/colligo-0.1.0.tgz",
     "docstream": "https://github.com/hicancan/docstream/releases/download/v0.14.0/docstream-0.14.0.tgz",
     "lucide-react": "^1.66.0",
     "qrcode": "^1.5.4",

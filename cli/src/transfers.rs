@@ -1,6 +1,9 @@
-//! Attachment backup is additive. Only live records from the authenticated rolling
-//! export name objects; neither listing a bucket nor a guessed prefix is authoritative.
-use anyhow::{Result, anyhow, bail, ensure};
+//! Copy the authorized live object manifest. Only the platform elects revisions.
+use crate::{
+    platform::setting,
+    storage::{StoreDef, storage},
+};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use bytes::{Bytes, BytesMut};
 use futures_util::StreamExt;
 use md5::Md5;
@@ -14,11 +17,10 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::env;
 
-const SUBMISSIONS: &str = "platform-v1/collection/submissions/";
 const FILE_LIMIT: u64 = 50 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct FileRef {
     id: String,
     object_key: String,
@@ -28,14 +30,6 @@ struct FileRef {
     mime: String,
 }
 
-fn uuid(s: &str) -> bool {
-    uuid::Uuid::parse_str(s).is_ok_and(|u| u.hyphenated().to_string() == s)
-}
-fn collection(s: &str) -> bool {
-    (4..=80).contains(&s.len())
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-}
 fn etag_parts(e: &str) -> Result<(&str, Option<usize>)> {
     let d = e
         .strip_prefix('"')
@@ -64,16 +58,16 @@ fn etag_parts(e: &str) -> Result<(&str, Option<usize>)> {
     Ok((hash, n))
 }
 impl FileRef {
-    fn validate(&self, item: &str, round: &str) -> Result<()> {
-        let prefix = format!("studev-submissions/collection/{item}/{round}/final/");
-        let tail = self
-            .object_key
-            .strip_prefix(&prefix)
-            .ok_or_else(|| anyhow!("noncanonical attachment prefix"))?;
-        let parts: Vec<_> = tail.split('/').collect();
+    fn validate(&self) -> Result<()> {
+        let path = Path::parse(&self.object_key).context("invalid storage object key")?;
         ensure!(
-            parts.len() == 3 && parts.iter().all(|v| uuid(v)) && parts[1] == self.id,
-            "noncanonical attachment path"
+            !self.id.is_empty()
+                && self.id.len() <= 128
+                && !self.object_key.is_empty()
+                && self.object_key.len() <= 1024
+                && !self.object_key.contains(['%', '\\'])
+                && path.as_ref() == self.object_key,
+            "ambiguous storage object key"
         );
         ensure!(
             (1..=FILE_LIMIT).contains(&self.size),
@@ -97,158 +91,15 @@ impl FileRef {
     }
 }
 
-#[derive(Default)]
-struct Heads(BTreeMap<(String, String, String), (u32, [u8; 32], Vec<FileRef>)>);
-impl Heads {
-    fn ingest(&mut self, key: &str, data: &[u8]) -> Result<()> {
-        let Some(rest) = key.strip_prefix(SUBMISSIONS) else {
-            return Ok(());
-        };
-        let p: Vec<_> = rest.split('/').collect();
-        // Match repo.heads: non-revision entries cannot elect a submission.
-        let revstr = p.last().and_then(|v| v.strip_suffix(".json"));
-        let Some(r) = revstr.filter(|v| v.len() == 8 && v.bytes().all(|b| b.is_ascii_digit()))
-        else {
-            return Ok(());
-        };
-        ensure!(
-            p.len() == 4 && collection(p[0]) && collection(p[1]) && uuid(p[2]),
-            "unknown submission revision key"
-        );
-        let rev: u32 = r.parse()?;
-        ensure!(rev > 0, "invalid zero submission revision");
-        let group = (p[0].to_owned(), p[1].to_owned(), p[2].to_owned());
-        let digest: [u8; 32] = Sha256::digest(data).into();
-        if let Some((old, sha, _)) = self.0.get(&group) {
-            if *old > rev {
-                return Ok(());
-            }
-            if *old == rev {
-                ensure!(sha == &digest, "conflicting bytes for immutable revision");
-                return Ok(());
-            }
+fn include_file(files: &mut BTreeMap<String, FileRef>, file: FileRef) -> Result<()> {
+    file.validate()?;
+    match files.entry(file.object_key.clone()) {
+        Entry::Vacant(entry) => {
+            entry.insert(file);
         }
-        let v: Value =
-            serde_json::from_slice(data).map_err(|_| anyhow!("unreadable submission revision"))?;
-        ensure!(
-            v.get("revision").and_then(Value::as_u64) == Some(rev.into()),
-            "mismatched submission revision"
-        );
-        let deleted = match v.get("deleted") {
-            None => false,
-            Some(Value::Bool(x)) => *x,
-            _ => bail!("invalid tombstone"),
-        };
-        let files = if deleted {
-            Vec::new()
-        } else {
-            ensure!(
-                v["itemId"] == p[0] && v["roundId"] == p[1] && v["id"] == p[2],
-                "submission identity differs from revision key"
-            );
-            let fs: Vec<FileRef> = serde_json::from_value(v["files"].clone())
-                .map_err(|_| anyhow!("missing or malformed submission files"))?;
-            ensure!(fs.len() <= 10, "submission attachment limit exceeded");
-            fs
-        };
-        // Validate objects after electing all winners; replaced legacy refs do not
-        // prevent a later canonical revision from winning.
-        self.0.insert(group, (rev, digest, files));
-        Ok(())
+        Entry::Occupied(entry) => ensure!(entry.get() == &file, "conflicting attachment metadata"),
     }
-    fn manifest(self) -> Result<BTreeMap<String, FileRef>> {
-        let mut result = BTreeMap::new();
-        for ((item, round, _), (_, _, fs)) in self.0 {
-            for f in fs {
-                f.validate(&item, &round)?;
-                match result.entry(f.object_key.clone()) {
-                    Entry::Vacant(v) => {
-                        v.insert(f);
-                    }
-                    Entry::Occupied(o) => ensure!(o.get() == &f, "conflicting attachment metadata"),
-                }
-            }
-        }
-        Ok(result)
-    }
-}
-
-fn required(k: &str) -> Result<String> {
-    env::var(k)
-        .ok()
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| anyhow!("missing {k}"))
-}
-
-#[derive(Deserialize)]
-struct Product {
-    storage: Storage,
-}
-#[derive(Deserialize)]
-struct Storage {
-    store: String,
-    stores: BTreeMap<String, StoreDef>,
-}
-#[derive(Deserialize)]
-struct StoreDef {
-    endpoint: String,
-    bucket: String,
-    region: String,
-}
-
-fn storage() -> Result<Storage> {
-    Ok(serde_json::from_str::<Product>(include_str!("../../product.json"))?.storage)
-}
-pub(crate) fn r2_origin(s: &str) -> Result<reqwest::Url> {
-    let u = reqwest::Url::parse(s)?;
-    let account = u
-        .host_str()
-        .and_then(|h| h.strip_suffix(".r2.cloudflarestorage.com"))
-        .unwrap_or("");
-    let a = account
-        .strip_suffix(".eu")
-        .or_else(|| account.strip_suffix(".fedramp"))
-        .unwrap_or(account);
-    ensure!(
-        a.len() == 32
-            && a.bytes().all(|c| c.is_ascii_hexdigit())
-            && u.scheme() == "https"
-            && u.port().is_none()
-            && u.username().is_empty()
-            && u.password().is_none()
-            && u.query().is_none()
-            && u.fragment().is_none()
-            && u.path() == "/",
-        "invalid R2 origin"
-    );
-    Ok(u)
-}
-fn stores(s: &Storage) -> Result<(AmazonS3Builder, String, String)> {
-    let active = s
-        .stores
-        .get(&s.store)
-        .ok_or_else(|| anyhow!("unknown configured source store"))?;
-    let endpoint = required("STUDEV_SOURCE_S3_ENDPOINT")?;
-    let region = required("STUDEV_SOURCE_S3_REGION")?;
-    let bucket = required("STUDEV_SOURCE_S3_BUCKET")?;
-    ensure!(
-        endpoint == active.endpoint && region == active.region && bucket == active.bucket,
-        "source must match the active store in product.json"
-    );
-    let dest = required("STUDEV_R2_ENDPOINT")?;
-    let dest_bucket = required("STUDEV_R2_BUCKET")?;
-    let dest_origin = r2_origin(&dest)?;
-    ensure!(
-        dest_origin.origin() != reqwest::Url::parse(&endpoint)?.origin() || dest_bucket != bucket,
-        "source and destination must differ"
-    );
-    let b = AmazonS3Builder::new()
-        .with_endpoint(endpoint)
-        .with_bucket_name(bucket)
-        .with_region(region)
-        .with_access_key_id(required("STUDEV_SOURCE_S3_ACCESS_KEY_ID")?)
-        .with_secret_access_key(required("STUDEV_SOURCE_S3_SECRET_ACCESS_KEY")?);
-    Ok((b, dest, dest_bucket))
+    Ok(())
 }
 
 fn layout(bytes: &[u8], tag: &str) -> Result<Option<usize>> {
@@ -271,7 +122,7 @@ fn layout(bytes: &[u8], tag: &str) -> Result<Option<usize>> {
         ensure!(matches(bytes.len()), "multipart bytes do not match");
         return Ok(Some(bytes.len()));
     }
-    // Mirror the whole MiB / whole MB layouts the platform's writtenAs accepts.
+    // Recreate the original multipart boundaries from the ETag and whole MiB or MB part sizes.
     let mut tried = std::collections::BTreeSet::new();
     for unit in [1 << 20, 1_000_000] {
         let mut part = bytes.len().div_ceil(n).div_ceil(unit) * unit;
@@ -292,10 +143,10 @@ struct MultiWriter {
 impl MultiWriter {
     async fn create(&self, path: &Path, f: &FileRef, bytes: Bytes, part: usize) -> Result<()> {
         use object_store::multipart::MultipartStore;
-        // R2 requires equal-length non-final parts of at least 5 MiB.
+        // S3 requires equal-length non-final parts of at least 5 MiB.
         ensure!(
             bytes.len() <= part || part >= 5 * 1024 * 1024,
-            "recorded part size cannot be recreated on R2"
+            "recorded part size cannot be recreated by the target"
         );
         let plain = self
             .builder
@@ -466,10 +317,13 @@ async fn census(
     Ok((n, format!("{:x}", identity.finalize())))
 }
 async fn scan(endpoint: &crate::platform::Endpoint) -> Result<(u64, BTreeMap<String, FileRef>)> {
-    let mut heads = Heads::default();
-    let stats =
-        crate::snapshot::walk_export(endpoint, |rec, bytes| heads.ingest(&rec.key, bytes)).await?;
-    Ok((stats.pages, heads.manifest()?))
+    let mut files = BTreeMap::new();
+    let pages = endpoint
+        .export("/api/platform/state/attachments", |file| {
+            include_file(&mut files, file)
+        })
+        .await?;
+    Ok((pages, files))
 }
 fn plan_token(context: &[&str], manifest: &str) -> String {
     let mut h = Sha256::new();
@@ -491,7 +345,7 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
         env::var_os("STUDEV_DEV_BACKUP_DIR").is_none(),
         "object transfers require explicit object stores"
     );
-    let (builder, target, target_bucket) = stores(&config)?;
+    let active = StoreDef::active(&config)?;
     let conf = if let Some(v) = args.get("confirm") {
         Some(
             v.as_str()
@@ -501,7 +355,8 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
     } else {
         None
     };
-    let (from, to) = if moving {
+    let mirror;
+    let (from, to, target, source_keys, target_keys) = if moving {
         let from = args
             .get("from")
             .and_then(Value::as_str)
@@ -518,12 +373,7 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
             .stores
             .get(to)
             .ok_or_else(|| anyhow!("unknown destination store"))?;
-        ensure!(
-            r2_origin(&target)?.origin() == r2_origin(&def.endpoint)?.origin()
-                && target_bucket == def.bucket
-                && def.region == "auto",
-            "move target differs from declared store"
-        );
+
         // Never allow a scheduled machine or an accidentally exported flag to
         // prepare a migration. The operator must arm these exact store IDs.
         if conf.is_some() {
@@ -534,36 +384,56 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
                 "migration preparation is not locally armed"
             );
         }
-        (from, to)
+        (
+            from,
+            to,
+            def,
+            format!("STORAGE_{}", from.to_ascii_uppercase()),
+            format!("STORAGE_{}", to.to_ascii_uppercase()),
+        )
     } else {
         ensure!(args.is_empty(), "mirror takes no arguments");
-        ("", "")
+        ensure!(
+            setting("STUDEV_SOURCE_S3_ENDPOINT")? == active.endpoint
+                && setting("STUDEV_SOURCE_S3_REGION")? == active.region
+                && setting("STUDEV_SOURCE_S3_BUCKET")? == active.bucket,
+            "source differs from product.json"
+        );
+        mirror = StoreDef::r2()?;
+        (
+            config.store.as_str(),
+            "mirror",
+            &mirror,
+            "STUDEV_SOURCE_S3".into(),
+            "STUDEV_R2".into(),
+        )
     };
+    ensure!(
+        reqwest::Url::parse(&active.endpoint)?.origin()
+            != reqwest::Url::parse(&target.endpoint)?.origin()
+            || active.bucket != target.bucket,
+        "source and destination must differ"
+    );
     let endpoint = crate::platform::Endpoint::from_env()?;
     if moving {
         crate::snapshot::require_local_owner().await?;
     }
-    let source = builder
+    let source = active
+        .builder(&source_keys)?
         .build()
         .map_err(|_| anyhow!("invalid source storage configuration"))?;
-    let dest = crate::storage::backup_store()?;
     let multi = MultiWriter {
-        builder: AmazonS3Builder::new()
-            .with_endpoint(&target)
-            .with_bucket_name(&target_bucket)
-            .with_region("auto")
-            .with_access_key_id(required("STUDEV_R2_ACCESS_KEY_ID")?)
-            .with_secret_access_key(required("STUDEV_R2_SECRET_ACCESS_KEY")?),
+        builder: target.builder(&target_keys)?,
         options: object_store::ClientOptions::new(),
     };
+    let dest = multi
+        .builder
+        .clone()
+        .build()
+        .map_err(|_| anyhow!("invalid target storage configuration"))?;
     let (pages, files) = scan(&endpoint).await?;
-    let (mut counts, manifest) =
-        census(&source, dest.as_ref(), &files, moving, Some(&multi)).await?;
-    let active = config
-        .stores
-        .get(&config.store)
-        .ok_or_else(|| anyhow!("unknown source store"))?;
-    let api = required("STUDEV_PLATFORM_URL")?;
+    let (mut counts, manifest) = census(&source, &dest, &files, moving, Some(&multi)).await?;
+    let api = setting("STUDEV_PLATFORM_URL")?;
     let token = plan_token(
         &[
             &api,
@@ -572,9 +442,9 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
             &active.bucket,
             &active.region,
             to,
-            &target,
-            &target_bucket,
-            "auto",
+            &target.endpoint,
+            &target.bucket,
+            &target.region,
         ],
         &manifest,
     );
@@ -585,14 +455,13 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
         );
         // Only conditional creates, never overwriting conflicting targets. A
         // stopped run may leave verified target copies, not an active cutover.
-        let (written, prepared) =
-            census(&source, dest.as_ref(), &files, false, Some(&multi)).await?;
+        let (written, prepared) = census(&source, &dest, &files, false, Some(&multi)).await?;
         ensure!(
             prepared == manifest,
             "source changed during preparation; no cutover"
         );
         let (_, end) = scan(&endpoint).await?;
-        let (audited, after) = census(&source, dest.as_ref(), &end, true, Some(&multi)).await?;
+        let (audited, after) = census(&source, &dest, &end, true, Some(&multi)).await?;
         ensure!(
             after == manifest && audited.missing == 0 && audited.present == end.len() as u64,
             "final reread did not certify the original plan; no cutover"
@@ -619,54 +488,35 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::r2_origin;
     const U: &str = "d54ebadd-ce71-49cb-93a0-63ca2b882560";
-    fn key(n: u32) -> String {
-        format!("{SUBMISSIONS}form/term/{U}/{n:08}.json")
-    }
     fn file() -> FileRef {
         FileRef {
             id: U.into(),
-            object_key: format!("studev-submissions/collection/form/term/final/{U}/{U}/{U}"),
+            object_key: format!("documents/{U}"),
             size: 3,
             etag: "\"900150983cd24fb0d6963f7d28e17f72\"".into(),
             mime: "application/pdf".into(),
         }
     }
-    fn rev(n: u32, files: &[FileRef]) -> Vec<u8> {
-        serde_json::to_vec(
-            &json!({"revision":n,"itemId":"form","roundId":"term","id":U,"files":files}),
-        )
-        .unwrap()
+    #[test]
+    fn identical_manifest_entries_are_idempotent_and_conflicts_fail_before_copy() {
+        let mut files = BTreeMap::new();
+        include_file(&mut files, file()).unwrap();
+        include_file(&mut files, file()).unwrap();
+        assert_eq!(files.len(), 1);
+        let mut altered = file();
+        altered.size = 4;
+        assert!(include_file(&mut files, altered).is_err());
     }
     #[test]
-    fn latest_immutable_revision_and_tombstone() {
-        let mut h = Heads::default();
-        let f = file();
-        h.ingest(&key(2), &rev(2, &[])).unwrap();
-        h.ingest(&key(1), &rev(1, &[f.clone()])).unwrap();
-        assert!(h.manifest().unwrap().is_empty());
-        let mut h = Heads::default();
-        h.ingest(&key(1), &rev(1, &[f])).unwrap();
-        h.ingest(&key(2), br#"{"revision":2,"deleted":true}"#)
-            .unwrap();
-        assert!(h.manifest().unwrap().is_empty());
-    }
-    #[test]
-    fn conflicting_revision_and_foreign_object_are_rejected() {
-        let f = file();
-        let mut h = Heads::default();
-        let b = rev(1, &[f.clone()]);
-        h.ingest(&key(1), &b).unwrap();
-        assert!(h.ingest(&key(1), &b).is_ok());
-        assert!(h.ingest(&key(1), &rev(1, &[])).is_err());
-        let mut wrong = f.clone();
-        wrong.object_key = wrong.object_key.replace("/form/", "/evil/");
-        assert!(wrong.validate("form", "term").is_err());
-        assert!(f.validate("form", "term").is_ok());
+    fn only_canonical_object_keys_and_verifiable_bytes_can_be_copied() {
+        for key in ["", "a/../b", "/a", "a//b", "a/%2e", "a\\b"] {
+            let mut entry = file();
+            entry.object_key = key.into();
+            assert!(entry.validate().is_err(), "{key}");
+        }
         assert!(layout(b"abc", "\"c4ca4238a0b923820dcc509a6f75849b-2\"").is_err());
-        let mut bad = f;
-        bad.id = "file".into();
-        assert!(bad.validate("form", "term").is_err());
     }
     #[test]
     fn plan_is_bound_to_migration_direction_and_source_content() {
