@@ -158,6 +158,43 @@ it('cancels a resource backoff immediately when another worker stops the snapsho
     expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
+it('shares an EdgeOne cooldown across the batch, then retries only the limited file', async () => {
+    const work = await workspace(), snapshot = await pointer('shared-limit');
+    const target = snapshot.all[0]!;
+    let limited = 0, released = 0;
+    const seen = new Set<string>();
+    const early: string[] = [];
+    let waiting!: () => void;
+    const paused = new Promise<void>(resolve => { waiting = resolve; });
+    backoff.entered = waiting;
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+        const path = urlPath(input);
+        if (path === releasePath) return Response.json(snapshot);
+        if (path === target && ++limited === 1) {
+            released = Date.now() + 1000;
+            return new Response(null, { status: 570 });
+        }
+        // Responses already in flight can finish. Subsequent requests must wait.
+        if (released && Date.now() < released && backoff.active) early.push(path);
+        await paused;
+        seen.add(path);
+        return resource(path);
+    }));
+    await expect(pullSnapshot(entry, work)).resolves.toMatchObject({ version: snapshot.version });
+    expect(early).toEqual([]);
+    expect(limited).toBe(2);
+    expect(seen.size).toBe(snapshot.all.length);
+});
+
+it('honours a long Retry-After by stopping without installing any files', async () => {
+    const work = await workspace();
+    const fetch = vi.fn(async () => new Response(null, { status: 571, headers: { 'Retry-After': '120' } }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(pullSnapshot(entry, work)).rejects.toThrow('571');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+});
+
 it('does not treat an HTTP429 as a transient CDN error', async () => {
     const work = await workspace(), snapshot = await pointer('limited');
     const target = snapshot.all[0]!;
