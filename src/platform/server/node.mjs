@@ -1,9 +1,10 @@
 // The platform in Node, behind /node/platform: the requests the edge hands over (routes.mjs), with the visitor's address.
+import { exportState } from './state-export.mjs';
 import { createPlatformHandler } from './app.mjs';
 import { hex, hmac, safeEqual } from './crypto.mjs';
 import { forwardProof } from './routes.mjs';
 
-const handle = createPlatformHandler({ academicYear: __STUDEV_ACADEMIC_YEAR__ });
+const handle = createPlatformHandler({ academicYear: __STUDEV_ACADEMIC_YEAR__, stateExport: exportState });
 const hmacHex = (secret, text) => hex(hmac(secret, text));
 const refuse = () => new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: '接口不存在。' } }), { status: 404, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 
