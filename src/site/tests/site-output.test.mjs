@@ -24,6 +24,13 @@ async function pages(directory) {
 const walk = (node, fn) => { fn(node); node.childNodes?.forEach((child) => walk(child, fn)); };
 const attributes = (node) => Object.fromEntries((node.attrs ?? []).map(({ name, value }) => [name, value]));
 
+test('the application publishes the same snapshot entry that all three clients read', async () => {
+  const product = JSON.parse(await readFile('product.json', 'utf8'));
+  const release = JSON.parse(await readFile(join(output, 'app-release.json'), 'utf8'));
+  assert.deepEqual(release.android, product.android);
+  assert.equal(release.campus_entry, new URL('/campus-release-v5.json', product.campusOrigin).href);
+});
+
 test('download links name immutable packages without depending on a weekly site rebuild', async () => {
   const product = JSON.parse(await readFile('product.json', 'utf8'));
   const hrefs = [];

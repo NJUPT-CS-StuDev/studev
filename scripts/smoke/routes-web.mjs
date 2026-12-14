@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
-import { CAMPUS_POINTER_PATH, V5_BROWSER_RELEASE_CACHE, campusPointer } from '../../src/campus/world/release.ts';
+import { CAMPUS_POINTER_V5_PATH, V5_BROWSER_RELEASE_CACHE, campusPointer } from '../../src/campus/world/release.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const origin = process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4324';
@@ -34,10 +34,10 @@ try {
     await context.addInitScript(({release,entry,cacheKey})=>{
       localStorage.setItem(cacheKey,JSON.stringify({release,entry}));
       localStorage.setItem('studev_ball_hinted','1');
-    },{cacheKey:V5_BROWSER_RELEASE_CACHE,release:pointer,entry:new URL(CAMPUS_POINTER_PATH, dataOrigin).href});
+    },{cacheKey:V5_BROWSER_RELEASE_CACHE,release:pointer,entry:new URL(CAMPUS_POINTER_V5_PATH, dataOrigin).href});
     await context.route(`${dataOrigin}/**`,async route=>{
       const url=new URL(route.request().url()), path=join(root,'public',decodeURIComponent(url.pathname));
-      if(url.pathname===CAMPUS_POINTER_PATH) return route.fulfill({json:pointer});
+      if(url.pathname===CAMPUS_POINTER_V5_PATH) return route.fulfill({json:pointer});
       try {
         const range=route.request().headers().range?.match(/^bytes=(\d+)-(\d+)$/);
         const contentType=url.pathname.endsWith('.json')?'application/json':url.pathname.endsWith('.png')?'image/png':'application/octet-stream';

@@ -6,7 +6,7 @@ import * as bundle from '../../data/campus-release.json';
 import product from '../../../product.json';
 import { PRODUCT_CONFIG } from './product';
 import { readsV5Formats } from './formats';
-import { CAMPUS_POINTER_PATH, V5_BROWSER_RELEASE_CACHE, releaseAt, validV5Release, type CampusPointer } from './release';
+import { CAMPUS_POINTER_V5_PATH, V5_BROWSER_RELEASE_CACHE, releaseAt, validV5Release, type CampusPointer } from './release';
 
 /** A release this build can read: valid, and in the encodings it reads. */
 const readable = (value: unknown): value is CampusPointer => validV5Release(value) && readsV5Formats(value.formats);
@@ -21,7 +21,7 @@ const local = {
 };
 if (!readable(local)) throw new Error('the web bundle requires v5 campus data');
 const browser = typeof window !== 'undefined';
-const entry = new URL(CAMPUS_POINTER_PATH, product.campusOrigin).href;
+const entry = new URL(CAMPUS_POINTER_V5_PATH, product.campusOrigin).href;
 const dataOrigin = import.meta.env.DEV ? (browser ? location.origin : product.origin) : product.campusOrigin;
 let available: string | undefined;
 function kept(): CampusPointer | undefined {

@@ -1,23 +1,20 @@
-// Run from the StuDev checkout. This helper can also be kept outside the repo.
+// Install a prepared campus site through the production reader over loopback.
 import { createReadStream } from 'node:fs';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { pathToFileURL } from 'node:url';
+import { CAMPUS_RELEASE_V5_PATH as entry } from '../../src/campus/world/release.ts';
+import { pullSnapshot } from './pull.ts';
+import { v5Inventory } from './channel-v5.ts';
+import { verifyGraphFiles } from './space-contract.ts';
+import { verifyVersionedTwin } from './twin.ts';
 
 if (process.argv.length !== 3) {
-    throw new Error('Usage: node /path/to/local-v5.mjs /path/to/prepared/additive (run from the StuDev checkout)');
+    throw new Error('Usage: node scripts/data/local-v5.mjs /path/to/site');
 }
 const repo = await realpath(process.cwd());
 const stage = await realpath(resolve(process.argv[2]));
-const fromRepo = async path => import(pathToFileURL(join(repo, path)).href);
-const [{ pullSnapshot }, { v5Inventory }, { verifyGraphFiles }, { verifyVersionedTwin }] = await Promise.all([
-    fromRepo('scripts/data/pull.ts'), fromRepo('scripts/data/channel-v5.ts'),
-    fromRepo('scripts/data/space-contract.ts'), fromRepo('scripts/data/twin.ts'),
-]);
-const entry = '/campus-release-v5.json';
-
 async function localFile(path) {
     const file = join(stage, path.slice(1));
     const info = await lstat(file);

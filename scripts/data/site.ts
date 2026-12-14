@@ -1,10 +1,8 @@
-// v5-only staging is additive. The production publisher separately proves
-// and combines the frozen 4.5 tree before replacing the data project's files.
 import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
-    CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, LEGACY_CAMPUS_POINTER_PATH, LEGACY_CAMPUS_RELEASE_PATH, campusPointer, validV5Release, type CampusRelease,
+    CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, campusPointer, validV5Release, type CampusRelease,
 } from '../../src/campus/world/release.ts';
 import { verifyVersionedTwin } from './twin.ts';
 import { verifyGraphFiles } from './space-contract.ts';
@@ -38,17 +36,6 @@ const commonSiteHeaders = [
     { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
 ];
 
-/** Retain the old data project's global CORS/cache policy and locator overrides. */
-export function fullSiteHeaders(snapshot: CampusRelease) {
-    return { headers: [
-        { source: '/*', headers: [...commonSiteHeaders, { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
-        ...[LEGACY_CAMPUS_RELEASE_PATH, LEGACY_CAMPUS_POINTER_PATH].map(source => ({
-            source, headers: [{ key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' }],
-        })),
-        ...v5SiteHeaders(snapshot).headers,
-    ] };
-}
-
 const info = async (path: string) => lstat(path).catch(error => {
     if (error?.code === 'ENOENT') return undefined;
     throw error;
@@ -65,8 +52,7 @@ async function exactDirectory(root: string, dir: string) {
     if (await realpath(dir) !== dir) throw new Error(`staging directory is an alias: ${dir}`);
 }
 
-/** Stage only the two v5 entries and inventoried v5 assets. No legacy entry,
- * project configuration, or arbitrary sibling file is copied or rewritten. */
+/** Stage just the two locators and the inventory they publish. */
 export async function prepareSite(destination: string, release?: CampusRelease, root = process.cwd()) {
     const snapshot = release ?? await (await import('../../src/pwa/release.ts')).offlineRelease();
     const paths = v5Inventory(snapshot);

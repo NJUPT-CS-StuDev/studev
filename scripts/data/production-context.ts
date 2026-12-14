@@ -1,6 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { lstat, realpath } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
 import product from '../../product.json' with { type: 'json' };
 
 const branch = 'refs/heads/main';
@@ -14,24 +12,18 @@ export function checkProductionWorkflow(env: NodeJS.ProcessEnv = process.env) {
         || !/^\d+$/.test(env.GITHUB_RUN_ATTEMPT || '') || !env.RUNNER_TEMP) {
         throw new Error('publish campus data via the serialized data.yml workflow on main');
     }
-    return { revision: env.GITHUB_SHA!, temp: resolve(env.RUNNER_TEMP), run: env.GITHUB_RUN_ID!, attempt: env.GITHUB_RUN_ATTEMPT! };
-}
-
-export async function publicationDirectory() {
-    const run = checkProductionWorkflow();
-    if (!(await lstat(run.temp)).isDirectory() || await realpath(run.temp) !== run.temp) throw new Error('invalid runner temporary directory');
-    return join(run.temp, 'legacy-45-' + run.run + '-' + run.attempt);
+    return env.GITHUB_SHA!;
 }
 
 export function requireCurrentMain(root: string = process.cwd()) {
-    const run = checkProductionWorkflow();
+    const revision = checkProductionWorkflow();
     const git = (args: string[]) => spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 30_000,
         env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'pipe', 'ignore'] });
     const checkout = git(['rev-parse', 'HEAD']);
     // Check the real publisher repo, not an environment-controlled arbitrary origin.
     const remote = git(['ls-remote', '--exit-code', 'https://github.com/' + product.repository + '.git', branch]);
-    if (checkout.status !== 0 || checkout.stdout.trim() !== run.revision
-        || remote.status !== 0 || remote.stdout.trim() !== run.revision + '\t' + branch) {
+    if (checkout.status !== 0 || checkout.stdout.trim() !== revision
+        || remote.status !== 0 || remote.stdout.trim() !== revision + '\t' + branch) {
         throw new Error('main moved during publication; rerun data.yml from its current revision');
     }
 }

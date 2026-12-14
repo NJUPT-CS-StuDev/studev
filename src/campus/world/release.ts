@@ -1,8 +1,5 @@
-export const LEGACY_CAMPUS_RELEASE_PATH = '/campus-release.json';
-export const LEGACY_CAMPUS_POINTER_PATH = '/campus-pointer.json';
 export const CAMPUS_RELEASE_V5_PATH = '/campus-release-v5.json';
 export const CAMPUS_POINTER_V5_PATH = '/campus-pointer-v5.json';
-export const CAMPUS_POINTER_PATH = CAMPUS_POINTER_V5_PATH;
 export const V5_PATH_PREFIX = 'v5-';
 export const V5_BROWSER_RELEASE_CACHE = 'studev-campus-release-v5';
 export const V5_DATA_CACHE = 'studev-public-v5-data';
@@ -59,7 +56,7 @@ export function campusPointer(release: CampusRelease): CampusPointer {
     };
 }
 
-/** Only v5 may be consumed by this client. Older public mirrors stay untouched. */
+/** A pointer omits the inventory. Both forms describe the same v5 encodings. */
 export function validV5Release(value: unknown): value is CampusRelease {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const r = value as CampusRelease;

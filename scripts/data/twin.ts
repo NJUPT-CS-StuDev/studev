@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { identityResponse } from './frozen-45.ts';
+import { identityResponse } from './channel-v5.ts';
 import {
     isAssetReceipt, TWIN_CAMPUS_PATH, TWIN_FILES, TWIN_FORMAT, resourceAt, twinAssetPath,
     type AssetReceipt, type TwinRelease,
