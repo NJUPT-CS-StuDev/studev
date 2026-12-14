@@ -1,4 +1,4 @@
-import { reloadIfGone } from '@/world/stale';
+import { checkCampusUpdate } from '@/world/config';
 
 export interface FetchOptions {
     signal?: AbortSignal;
@@ -9,7 +9,7 @@ const request = async (url: string, options: FetchOptions = {}): Promise<Respons
     const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
     const response = await fetch(url, { signal });
     if (!response.ok) {
-        if (response.status === 404) void reloadIfGone();
+        if (response.status === 404) void checkCampusUpdate();
         throw new Error(`数据请求失败: ${url} HTTP ${response.status}`);
     }
     return response;

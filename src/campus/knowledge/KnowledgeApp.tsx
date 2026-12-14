@@ -6,7 +6,7 @@ import { Doc, readDoc, docReady, DocPlaceProvider, DocStream, DocText, type DocP
 import { containsAnchor, knowledgeFile, knowledgePlace, loadKnowledge, loadKnowledgeCatalog, loadKnowledgeText, materialParts, referenced, toneOf, KIND_TONE, type Knowledge, type KnowledgeCourse, type KnowledgeMaterial, type KnowledgeTopic } from '@/world/knowledge';
 import { referencePreviews } from './references';
 import { catalogScope, courseRelations, type CatalogCourse, type CatalogCurriculum, type KnowledgeCatalog } from './catalog';
-import { reloadIfGone } from '@/world/stale';
+import { checkCampusUpdate } from '@/world/config';
 import { usePreferences } from '@/world/usePreferences';
 import { loadClasses } from '@/world/data';
 import type { TeachingClass } from '@/world/facts';
@@ -56,7 +56,7 @@ export default function KnowledgeApp({ catalog: initialCatalog }: { catalog: Kno
         let current = true;
         setFailed('');
         void loadKnowledge().then(index => { if (current) setKnowledge(index); })
-            .catch(() => { if (current) { void reloadIfGone(); setFailed('知识暂时无法加载。'); } });
+            .catch(() => { if (current) { void checkCampusUpdate(); setFailed('知识暂时无法加载。'); } });
         return () => { current = false; };
     }, [requested, knowledge, attempt]);
     const topic = knowledge?.topics.find(item => item.id === topicId) ?? null;

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { SearchClient } from 'wasm-search';
-import { DATA_RELEASE, latestCampusRelease } from '../../../campus/world/config';
+import { DATA_RELEASE } from '../../../campus/world/config';
 
 export interface CollectionCourse {
     id: string | null;
@@ -14,10 +14,9 @@ type SearchState = {
     error?: string;
 };
 
-let courseClient: Promise<SearchClient> | undefined;
+let courseClient: SearchClient | undefined;
 function courseSearch() {
-    return courseClient ??= latestCampusRelease().then(release =>
-        new SearchClient({ baseUrl: `${(release ?? DATA_RELEASE).base}/entities/course-search` }));
+    return courseClient ??= new SearchClient({ baseUrl: `${DATA_RELEASE.base}/entities/course-search` });
 }
 
 export default function CollectionCoursePicker({ value, onChange }: {
@@ -37,7 +36,7 @@ export default function CollectionCoursePicker({ value, onChange }: {
         let client: SearchClient | undefined;
         const timer = window.setTimeout(async () => {
             try {
-                client = await courseSearch();
+                client = courseSearch();
                 await client.initialize();
                 if (!active) return;
                 const request = client.search({ query, sort: 'relevance', limit: 12, filters: {} });
@@ -59,7 +58,7 @@ export default function CollectionCoursePicker({ value, onChange }: {
     }, [attempt, query, value]);
 
     useEffect(() => {
-        if (!value) void courseSearch().then(client => client.initialize()).catch(() => undefined);
+        if (!value) void courseSearch().initialize().catch(() => undefined);
     }, [value]);
 
     const result = state?.query === query ? state : undefined;
@@ -70,14 +69,13 @@ export default function CollectionCoursePicker({ value, onChange }: {
         </> : <>
             <label htmlFor={inputId}>课程（选填）</label>
             <input id={inputId} type="search" value={input} placeholder="搜索课程编号或名称" autoComplete="off"
-                onFocus={() => void courseSearch().then(client => client.initialize()).catch(() => undefined)}
+                onFocus={() => void courseSearch().initialize().catch(() => undefined)}
                 onChange={event => setInput(event.target.value)} />
             {query && <div aria-live="polite" aria-busy={!result}>
                 {result?.error || (!result ? '正在查找课程…' : !result.items.length ? '未找到课程。' : '')}
                 {result?.error && <button type="button" onClick={() => {
-                    const failed = courseClient;
+                    courseClient?.dispose();
                     courseClient = undefined;
-                    void failed?.then(client => client.dispose()).catch(() => undefined);
                     setState(undefined);
                     setAttempt(attempt + 1);
                 }}>重试课程搜索</button>}

@@ -128,7 +128,8 @@ export default function Workspace() {
     const activeDetail = detail?.id === id ? detail.data : undefined;
     const info = activeDetail || activeCatalog;
     const clock = id ? activeDetail && detail : activeCatalog && catalog;
-    const now = clock ? clock.data.serverTime + performance.now() - clock.clockAnchor : Date.now();
+    // Deadlines are whole UTC milliseconds. Keep the fractional timer out of the wire value.
+    const now = clock ? clock.data.serverTime + Math.floor(performance.now() - clock.clockAnchor) : Date.now();
     const timingItems: Item[] = activeDetail ? [activeDetail.item] : id ? [] : activeCatalog?.items || [];
     let nextDeadline = Infinity;
     for (const item of timingItems) {

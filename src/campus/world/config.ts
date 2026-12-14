@@ -31,7 +31,7 @@ function kept(): CampusPointer | undefined {
     } catch { return undefined; }
 }
 let discovering: Promise<CampusPointer | undefined> | undefined;
-export function latestCampusRelease(): Promise<CampusPointer | undefined> {
+function latestCampusRelease(): Promise<CampusPointer | undefined> {
     return discovering ??= discoverCampus().finally(() => { discovering = undefined; });
 }
 async function discoverCampus(): Promise<CampusPointer | undefined> {
@@ -47,26 +47,28 @@ async function discoverCampus(): Promise<CampusPointer | undefined> {
 }
 const cached = browser && !import.meta.env.DEV ? kept() : undefined;
 const initial = browser ? releaseAt(cached ?? local, dataOrigin, import.meta.env.DEV) : local;
-const opensSearch = browser && !import.meta.env.DEV && location.pathname === '/search/' && navigator.onLine;
-/** The visit reads one snapshot. On a direct cold search, resolve the live pointer before opening its index:
- * the deployment's bundled snapshot may have been retired by a separate data release. */
-export const DATA_RELEASE: CampusPointer = (opensSearch ? await latestCampusRelease() : undefined) ?? initial;
+// A data release can retire the bundled addresses long before the next app build.
+const opensCampus = browser && !import.meta.env.DEV && navigator.onLine && document.querySelector('link[data-campus-entry]');
+export const DATA_RELEASE: CampusPointer = (opensCampus ? await latestCampusRelease() : undefined) ?? initial;
+const snapshot = (r: CampusPointer) => JSON.stringify([r.version, r.base, r.map_base, r.knowledge_base, r.search_base]);
+/** A new release cannot navigate away from drafts or a personal import preview. */
+export async function checkCampusUpdate() {
+    if (!browser || import.meta.env.DEV || !navigator.onLine) return;
+    const next = await latestCampusRelease();
+    if (!next) return;
+    const key = snapshot(next);
+    if (key === snapshot(DATA_RELEASE) || key === available) return;
+    available = key;
+    window.dispatchEvent(new CustomEvent('studev:campus-update', { detail: next.version }));
+}
 if (browser && !import.meta.env.DEV) {
-    const check = async () => {
-        if (!navigator.onLine) return;
-        const next = await latestCampusRelease();
-        const key = next && JSON.stringify([next.version, next.base, next.map_base, next.knowledge_base, next.search_base]);
-        const current = JSON.stringify([DATA_RELEASE.version, DATA_RELEASE.base, DATA_RELEASE.map_base, DATA_RELEASE.knowledge_base, DATA_RELEASE.search_base]);
-        if (next && key !== current && key !== available) {
-            available = key;
-            window.dispatchEvent(new CustomEvent('studev:campus-update', { detail: next.version }));
-        }
-    };
-    setInterval(() => void check(), 10 * 60_000);
-    window.addEventListener('focus', () => void check());
-    if (!opensSearch) {
-        if ('requestIdleCallback' in window) requestIdleCallback(() => void check(), { timeout: 2000 });
-        else setTimeout(() => void check(), 1000);
+    const check = () => void checkCampusUpdate();
+    setInterval(check, 10 * 60_000);
+    window.addEventListener('online', check);
+    window.addEventListener('focus', check);
+    if (!opensCampus) {
+        if ('requestIdleCallback' in window) requestIdleCallback(check, { timeout: 2000 });
+        else setTimeout(check, 1000);
     }
 }
 
