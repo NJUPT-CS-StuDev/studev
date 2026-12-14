@@ -117,8 +117,9 @@ internal static class PersonalSheet
                 var before = Labels(plan, exams).ToHashSet();
                 var after = Labels(next, exams).ToHashSet();
                 preview.Children.Add(Note(exams
-                    ? $"个人考表 {after.Count} 场 · {projection.Matched.Count} 场与公开表吻合，{projection.Reviews.Count} 场待核对。重新导入会替换先前的个人考表和参加选择。"
+                    ? $"个人考表 {after.Count} 场 · {projection.Matched.Count} 场与公开表吻合，{projection.Exams.Count - projection.Matched.Count} 场待核对。重新导入会替换先前的个人考表和参加选择。"
                     : $"个人课表 {after.Count} 行 · {projection.Local} 条只按个人记录显示。原有课程调整和结课标记保留。"));
+                if (exams) ExamNotice.AppendReviews(preview, projection);
                 foreach (var item in before.Except(after)) preview.Children.Add(Note("移除 · " + item, "danger"));
                 foreach (var item in after) preview.Children.Add(Note((before.Contains(item) ? "保留 · " : "新增 · ") + item, "ink"));
                 preview.Children.Add(Kit.Line(14, Kit.TextAction("取消", Open),
@@ -137,6 +138,8 @@ internal static class PersonalSheet
                 var compare = Card("管理同步");
                 compare.Children.Add(Note("本机 · " + Describe(plan), "ink"));
                 compare.Children.Add(Note("云端 · " + Describe(remote.Plan), "ink"));
+                if (local.Revision == null && plan.Empty && remote.Plan == null)
+                    compare.Children.Add(Kit.Action("开启本学期同步", () => Apply(() => { store.Adopt(local, remote); return Task.CompletedTask; })));
                 if (!plan.Empty) compare.Children.Add(Kit.Action("使用本机并同步", () =>
                     Confirm("使用本机日程？", "覆盖云端当前学期的日程，并开启同步。", () => Apply(() => store.Upload(local, remote.Revision)))));
                 if (remote.Plan != null)

@@ -203,6 +203,9 @@ test('personal schedules are explicit, scoped to account and term, and stay clea
   assert.deepEqual((await call(a.client)).body, { revision: 0, plan: null });
   for (const bad of [{ rawFile: 'data' }, { exams: { ...plan.exams, rows: [] } },
     { exams: { ...plan.exams, rows: [{ ...plan.exams.rows[0], studentId: 'id' }] } },
+    { exams: { ...plan.exams, at: '2026-12-14T25:00:00Z' } },
+    { exams: { ...plan.exams, added: plan.exams.rows } },
+    { exams: { ...plan.exams, rows: [{ ...plan.exams.rows[0], date: '2024-12-14' }] } },
     { courses: { at: plan.exams.at, rows: ['unknown'] } }, { last: { a: { name: '课', period: 0, date: 'bad' } } }])
     assert.equal((await call(a.client, { changes: bad, revision: 0 })).status, 400);
   assert.deepEqual((await call(a.client, { changes: plan, revision: 0 })).body, { plan, revision: 1 });
@@ -214,7 +217,12 @@ test('personal schedules are explicit, scoped to account and term, and stay clea
   assert.deepEqual((await call(a.client, { changes: { exams: null }, revision: 2 })).body.plan, { last: plan.last, courses });
   assert.equal((await call(a.client, { changes: null, revision: 3 })).body.revision, 4);
   assert.equal((await call(a.client, { changes: plan, revision: 1 })).status, 409);
+  const prefix = 'platform-v1/personal/' + a.user.id + '/' + request.term + '/';
+  // A delayed deletion after writing the clear marker cannot bring old data back.
+  f.store.values.set(prefix + '00000002.json', { revision: 2, plan });
   assert.deepEqual((await call(a.client)).body, { revision: 4, plan: null });
+  assert.deepEqual([...f.store.values].filter(([key]) => key.startsWith(prefix)),
+    [[prefix + '00000004.json', { revision: 4, plan: null }]]);
   assert.equal((await call(a.client, { term: '2026-2034-1' })).status, 400);
 });
 

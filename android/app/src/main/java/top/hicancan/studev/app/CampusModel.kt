@@ -90,6 +90,8 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             Accounts.get(application).presence.map { it.user?.id }.distinctUntilChanged().drop(1).collect {
+                transfer?.cancel()
+                _state.update { state -> state.copy(selected = Selection(), labs = emptyList()) }
                 if (state.value.repository != null) reloadPersonal()
             }
         }
@@ -147,7 +149,8 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             val edits = prefs.timetableEdits(term.term)
             val catalog = if (edits.added.isNotEmpty() && current.catalog.isEmpty()) repo.catalog() else current.catalog
             val selection = repo.selection(prefs, term, catalog)
-            if (settings.state.value.klass != id || state.value.repository !== repo) return
+            if (settings.state.value.klass != id || state.value.repository !== repo ||
+                selection.local.owner != Accounts.get(getApplication()).current()?.id.orEmpty()) return
             _state.update { now ->
                 if (now.repository !== repo || settings.state.value.klass != id) return@update now
                 now.copy(selected = selection, catalog = catalog.ifEmpty { now.catalog }, classBusy = false)

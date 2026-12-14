@@ -12,7 +12,8 @@ export interface TeachingMeeting {
     teaching_class: { id: string; size: number | null };
     campus: string | null; room: string | null; location: string | null; weekday: number; periods: [number, number]; weeks: number[]; method: string | null; classes: string[];
 }
-export interface Exam { id: string; classes: string[]; course: { code: string | null; name: string }; teacher: string | null; campus: string | null; location: string; room: string | null; date: string; start: string; end: string; students: number | null; note: string | null; source: string }
+export interface ExamReview { reason: 'unlisted' | 'unavailable' | 'ambiguous' | 'different'; options: string[] }
+export interface Exam { review?: ExamReview; id: string; classes: string[]; course: { code: string | null; name: string }; teacher: string | null; campus: string | null; location: string; room: string | null; date: string; start: string; end: string; students: number | null; note: string | null; source: string }
 /** One lab sitting a laboratory centre scheduled: a course's project, on one date, over a run of periods. */
 export interface Lab { id: string; classes: string[]; group: number | null; course: { code: string | null; name: string }; project: string; teachers: string[]; location: string; place: string; short: string; room: string | null; week: number; weekday: number; periods: [number, number]; date: string; start: string; end: string; students: number | null; source: string }
 export interface ExamSlot { date: string; start: string; end: string; campus: string | null; location: string | null; teacher: string | null; students: number | null; note?: string | null }

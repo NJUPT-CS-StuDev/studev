@@ -70,7 +70,8 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
             var linked = sourceName is null ? null : CourseMeetings.FirstOrDefault(m => CourseTones.Same(m.Course.Code, m.Course.Name, code, sourceName));
             var identity = sourceName is null ? null : CourseTones.Identity(linked?.Course.Code ?? code, linked?.Course.Name ?? sourceName);
             var name = e.Meeting?.TeachingClass.Id.StartsWith("custom:") == true ? e.Meeting.Course.Name : identity is null ? null : CourseNames?.GetValueOrDefault(identity);
-            return e with { Name = name ?? e.Name, Short = name ?? e.Short, Avoid = choice.Avoid!, Layer = choice.Layer ?? 0 };
+            var warning = e.Exam?.Warning;
+            return e with { Name = warning + (name ?? e.Name), Short = warning + (name ?? e.Short), Avoid = choice.Avoid!, Layer = choice.Layer ?? 0 };
         }).OrderBy(e => e.Start).ThenBy(e => e, FrontFirst(Order)).ToList();
     }
 

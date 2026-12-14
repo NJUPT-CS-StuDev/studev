@@ -25,6 +25,16 @@ describe('the timeline as a calendar', () => {
         expect(file).toContain('TRIGGER:-PT60M');
         for (const row of file.split('\r\n')) expect(new TextEncoder().encode(row).length).toBeLessThanOrEqual(75);
     });
+    it('keeps the printed time and flags an unverified sitting in the calendar and its alarm', () => {
+        const exam = { id: 'local', course: { code: 'X', name: '离散数学' }, date: '2026-11-11', start: '13:30', end: '15:20',
+            classes: [], room: null, campus: '仙林', location: '教2-519', teacher: null, students: null, source: 'personal',
+            note: '请核对教务系统', review: { reason: 'different', options: [] } } satisfies Exam;
+        const file = calendarFile('t', examEntries([exam], ['hour']), new Date('2026-11-08T00:00:00Z'));
+        expect(file).toContain('DTSTART;TZID=Asia/Shanghai:20261111T133000');
+        expect(file).toContain('SUMMARY:待核对 · 考试 · 离散数学');
+        expect(file).toContain('DESCRIPTION:请核对教务系统');
+        expect(file).toContain('DESCRIPTION:待核对 · 考试 · 离散数学');
+    });
     it('marks the days without lessons inside the term, and nothing in the break', () => {
         const terms = [{ number: 1, start: '2026-08-31', end: '2027-01-15', weeks: 20, break: { name: '寒假', start: '2027-01-16', end: '2027-02-21' },
             holidays: [{ name: '国庆节', start: '2026-10-01', end: '2026-10-01' }, { name: '春节', start: '2027-02-06', end: '2027-02-06' }],

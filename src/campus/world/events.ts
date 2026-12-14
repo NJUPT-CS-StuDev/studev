@@ -1,3 +1,4 @@
+import { examWarning } from './exams';
 // A person or room unfolded along time: lessons, labs, exams, the school calendar, 早锻炼 and one's own tasks on one line.
 import type { Exam, Lab, TeachingMeeting, TeachingPeriod, TeachingTerm } from '@/world/facts';
 import { courseName, courseShort } from './names';
@@ -138,7 +139,8 @@ export function eventsOn(line: Timeline, date: string): CampusEvent[] {
     return out.map(event => {
         const item = event.meeting ?? event.lab ?? event.exam;
         const name = item ? personalCourseName(item, line.courseMeetings ?? line.meetings, line.names) : undefined;
-        return { ...event, ...(name ? { name, short: name } : {}), ...eventPreference(event, line.term.term, line.preferences) };
+        const prefix = examWarning(event.exam);
+        return { ...event, name: prefix + (name ?? event.name), short: prefix + (name ?? event.short), ...eventPreference(event, line.term.term, line.preferences) };
     }).sort((left, right) => left.start - right.start || frontFirst(LAYER_ORDER)(left, right));
 }
 

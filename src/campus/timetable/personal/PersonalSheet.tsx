@@ -2,14 +2,12 @@ import { schedule as words } from '../../../../design/strings.json';
 import { useState } from 'react';
 import { Sheet } from '@/world/ui';
 import { dateLabel, WEEKDAYS } from '@/world/time';
-import { type Plan, type Projection, type Seat, type Lesson, hasPlan } from './model';
+import { type Plan, type Projection, type Seat, type Lesson, hasPlan, when } from './model';
+import { ExamReviews } from './ExamNotice';
 import { parse, project, type Kind } from './reader';
 import type { Personal } from './usePersonal';
 
 const title = { exams: '个人考表', courses: '个人课表' };
-export const when = (at: string) => new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-}).format(new Date(at));
 function labels(plan: Plan, kind: Kind) {
     const exam = (r: Seat) => `${r.date} ${r.start}–${r.end} · ${r.name} · ${r.campus} ${r.location}`;
     const course = (r: Lesson) => `${r.name} · ${WEEKDAYS[r.weekday]} ${r.periods.join('–')} 节 · ${r.location} · 第 ${r.weeks.join('、')} 周 · ${r.teacher}`;
@@ -31,8 +29,9 @@ function Changes({ preview }: { preview: Preview }) {
     return <>
         <p><b>{title[kind]} · {next.length} {kind === 'exams' ? '场' : '行'}</b></p>
         <p>{kind === 'exams'
-            ? `与当前公开表唯一吻合 ${result.matched.length} 场，待核对 ${result.reviews.length} 场。请逐项核实考试时间和考场。`
+            ? `与当前公开表唯一吻合 ${result.matched.length} 场，待核对 ${result.exams.length - result.matched.length} 场。请逐项核实考试时间和考场。`
             : `共 ${result.meetings.length} 条上课安排，${result.local} 条仅使用个人记录。未排时间的「其他课程」不生成日程。`}</p>
+        {kind === 'exams' && <ExamReviews rows={result} />}
         {previous.length > 0 && <p className="danger">确认后将替换这份{title[kind]}。{kind === 'exams' ? '本次重新按新文件确定参加名单，手动补入和跳过的场次会重置。' : '手动增删课程和已设结课时间会保留。'}</p>}
         {removed.length > 0 && <div role="alert"><b>新文件不再包含以下 {removed.length} 项，请确认导出完整</b>
             {removed.map((label, i) => <p key={i} className="danger">{label}</p>)}</div>}
@@ -57,7 +56,7 @@ export function PersonalSheet({ personal, term, onClose }: { personal: Personal;
     });
     const save = (next: Plan) => { personal.save(next); onClose(); };
     return <Sheet title={preview ? '核对导入内容' : '我的日程'} onClose={onClose} className="personal-sheet">
-        <p className="meta">{term} · {enabled ? '已开启个人日程同步' : '只保存在本机'}</p>
+        <p className="meta">{term} · {!enabled ? '只保存在本机' : personal.pending ? '等待同步' : '已开启个人日程同步'}</p>
         {error && <p className="danger" role="alert">{error}</p>}
         {busy && <p role="status">处理中…</p>}
         {preview ? <>
@@ -100,6 +99,8 @@ export function PersonalSheet({ personal, term, onClose }: { personal: Personal;
                 {remote && <>
                     <small>云端 · {description(remote.plan)}</small>
                     <div className="personal-actions">
+                        {!enabled && !hasPlan(plan) && !remote.plan && <button className="ib" disabled={busy}
+                            onClick={() => run(async () => { await personal.adopt(remote); onClose(); })}>开启本学期同步</button>}
                         {hasPlan(plan) && <button className="ib" disabled={busy} onClick={() => run(async () => {
                             if (window.confirm('用本机这份日程替换云端并开启同步？')) { await personal.upload(remote); onClose(); }
                         })}>使用本机并同步</button>}

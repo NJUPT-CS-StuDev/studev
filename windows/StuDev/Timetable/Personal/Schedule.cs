@@ -63,10 +63,9 @@ public sealed record Plan(CoursesFile? Courses = null, ExamsFile? Exams = null, 
     }
 }
 
-public sealed record Review(string Id, string Reason, List<string> Options);
-public sealed record Projection(List<TeachingMeeting> Meetings, int Local, List<Exam> Exams, List<string> Matched, List<Review> Reviews)
+public sealed record Projection(List<TeachingMeeting> Meetings, int Local, List<Exam> Exams, List<string> Matched, string? Checked = null)
 {
-    public static Projection Empty { get; } = new([], 0, [], [], []);
+    public static Projection Empty { get; } = new([], 0, [], []);
 }
 public sealed record Selection(LocalPlan Local, Projection Rows, List<TeachingMeeting> Uncut, List<Exam> Reference)
 {

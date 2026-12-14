@@ -567,7 +567,7 @@ private fun goneSummary(events: List<LineEvent>): String {
     fun placeOf(exam: Exam) = exam.room?.let(Names::room) ?: exam.location
     fun eventOf(exam: Exam) = line.on(LocalDate.parse(exam.date)).firstOrNull { it.exam?.id == exam.id }
     @Composable fun examRow(exam: Exam, lead: String) =
-        AheadRow(lead, Names.course(exam.course.name) + if (Exams.wasChanged(record, exam)) " · 改过" else "", (if (lead == exam.start) "到 ${exam.end}" else "${exam.start}–${exam.end}") + " · ${placeOf(exam)}") { eventOf(exam)?.let(onOpen) }
+        AheadRow(lead, exam.warning + Names.course(exam.course.name) + if (Exams.wasChanged(record, exam)) " · 改过" else "", (if (lead == exam.start) "到 ${exam.end}" else "${exam.start}–${exam.end}") + " · ${placeOf(exam)}") { eventOf(exam)?.let(onOpen) }
     // What each day is, decided once: an exam outranks a lesson, being rarer and mattering more.
     val dates = remember(line) { line.term.weeks.flatMap { week -> (0L until 7L).map { LocalDate.parse(week.start).plusDays(it) } } }
     val states = remember(line, now, mode) {
@@ -630,7 +630,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                                 Row(Modifier.fillMaxWidth().then(if (index > 0) Modifier.topHairline(hairline) else Modifier).clickable { eventOf(exam)?.let(onOpen) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Plain(Names.course(exam.course.name), 16.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+                                            Plain(exam.warning + Names.course(exam.course.name), 16.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
                                             if (Exams.wasChanged(record, exam)) Plain("改过", 11.5.sp, mark.warning, FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
                                         }
                                         Plain("${exam.start}–${exam.end} · ${placeOf(exam)}", 13.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
@@ -655,7 +655,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                         Row(Modifier.fillMaxWidth().topHairline(hairline).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Plain(dateLabel(LocalDate.parse(exam.date)), 13.sp, Ink.faint, modifier = Modifier.width(52.dp))
                             Column(Modifier.weight(1f)) {
-                                Plain(Names.course(exam.course.name), 15.sp, Ink.faint, maxLines = 1)
+                                Plain(exam.warning + Names.course(exam.course.name), 15.sp, Ink.faint, maxLines = 1)
                                 Plain("${exam.start}–${exam.end} · ${placeOf(exam)}", 12.5.sp, Ink.faint)
                             }
                             TextAction("恢复", onClick = { model.examAttendance(exam.id, true) })
@@ -731,7 +731,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                     Plain("${dayHead(first.first)} · ${lead(first.second)}", 14.sp, weight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
                     first.third.forEach { exam ->
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Plain(Names.course(exam.course.name), 13.5.sp, Ink.muted, modifier = Modifier.weight(1f), maxLines = 1)
+                            Plain(exam.warning + Names.course(exam.course.name), 13.5.sp, Ink.muted, modifier = Modifier.weight(1f), maxLines = 1)
                             Plain("${exam.start} · ${placeOf(exam)}", 13.5.sp, Ink.muted)
                         }
                     }

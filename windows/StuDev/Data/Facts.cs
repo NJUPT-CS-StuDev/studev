@@ -24,8 +24,12 @@ public sealed record TeachingMeeting(string Id, Course Course, List<Teacher> Tea
     int Weekday, List<int> Periods, List<int> Weeks, string? Method, List<string> Classes, string Kind, string Subtype);
 public sealed record ClassSchedule([property: JsonPropertyName("class")] TeachingClass Klass, List<TeachingMeeting> Meetings);
 public sealed record ExamCourse(string? Code, string Name);
+public sealed record ExamReview(string Reason, List<string> Options);
 public sealed record Exam(string Id, List<string> Classes, ExamCourse Course, string? Teacher, string? Campus, string Location, string? Room, string Date, string Start, string End,
-    int? Students, string? Note, string Source, string Kind, string Subtype);
+    int? Students, string? Note, string Source, string Kind, string Subtype, ExamReview? Review = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public string Warning => Review == null ? "" : "待核对 · ";
+}
 public sealed record ExamSource(string File, string Url, string Notice, string Title, string? Published = null);
 public sealed record ExamVersion(string Id, string? Observed, string Published, bool Baseline, List<ExamSource> Files);
 public sealed record ExamSlot(string Date, string Start, string End, string? Campus, string? Location, string? Teacher, int? Students, string? Note = null);

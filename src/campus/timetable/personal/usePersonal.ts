@@ -28,6 +28,7 @@ function write(key: string, next: Local) {
 export function usePersonal(term: string) {
     const [current, setCurrent] = useState({ key: '', account: '', data: blank });
     const [issue, setIssue] = useState('');
+    const [storageFault, setStorageFault] = useState('');
     const [fault, setFault] = useState('');
     const [resolved, setResolved] = useState<{ key: string; result: Projection }>();
     const { account, key, data } = current;
@@ -40,8 +41,11 @@ export function usePersonal(term: string) {
             try {
                 const data = read(key);
                 setCurrent(previous => previous.key === key && JSON.stringify(previous.data) === JSON.stringify(data) ? previous : { key, account, data });
-                setFault('');
-            } catch { setFault('本机个人日程不可读，原有内容已保留。请检查浏览器的网站存储权限。'); }
+                setStorageFault('');
+            } catch {
+                setCurrent({ key: '', account, data: blank });
+                setStorageFault('本机个人日程不可读，原有内容已保留。请检查浏览器的网站存储权限。');
+            }
         };
         refresh();
         const events = [changed, 'storage', 'studev:account'];
@@ -49,16 +53,29 @@ export function usePersonal(term: string) {
         return () => events.forEach(e => window.removeEventListener(e, refresh));
     }, [term]);
 
-    // Only a different set of printed records requires another join against the catalogue.
+    useEffect(() => { setIssue(''); }, [key]);
+
+    // A change of attendance or the last lesson does not change the printed records.
     const source = useMemo(() => JSON.stringify({ courses: plan.courses, exams: plan.exams }), [plan]);
     useEffect(() => {
         if (!ready) return;
         let live = true;
-        setFault('');
-        void project(JSON.parse(source)).then(result => {
-            if (live) setResolved({ key: source, result });
-        }).catch(e => { if (live) setFault(e instanceof Error ? e.message : '无法核对个人日程。'); });
-        return () => { live = false; };
+        const plan: Plan = JSON.parse(source);
+        const check = async () => {
+            setFault('');
+            try {
+                const result = await project(plan);
+                if (!live) return;
+                setResolved({ key: source, result });
+                if (!plan.exams || result.checked) return;
+            } catch (e) {
+                if (!live) return;
+                setFault(e instanceof Error ? e.message : '无法核对个人日程。');
+            }
+            window.addEventListener('online', check, { once: true });
+        };
+        void check();
+        return () => { live = false; window.removeEventListener('online', check); };
     }, [source, ready]);
 
     const replace = useCallback((next: Local) => {
@@ -72,8 +89,8 @@ export function usePersonal(term: string) {
     };
     const exchange = useCallback(async (edit?: { revision: number; changes: ReturnType<typeof changes> | null }) => {
         if (!account || owner() !== account) throw new Error('请先登录当前账号。');
-        const { api, session } = await import('../../../platform/client/api');
-        if ((await session())?.user.id !== account) throw new Error('登录状态已变化，请重新登录。');
+        const { api, requestSession } = await import('../../../platform/client/api');
+        if ((await requestSession())?.user.id !== account) throw new Error('登录状态已变化，请重新登录。');
         return api<Remote>('/sync/schedule', { account, term, ...edit });
     }, [account, term]);
 
@@ -95,7 +112,7 @@ export function usePersonal(term: string) {
         return () => { live = false; clearTimeout(timer); window.removeEventListener('online', refresh); window.removeEventListener('focus', refresh); };
     }, [account, data, exchange, ready, replace, retry]);
 
-    return { plan, account, issue, fault, save, exchange, enabled: data.revision !== undefined,
+    return { plan, account, issue, fault: storageFault || fault, save, exchange, enabled: data.revision !== undefined,
         pending: Boolean(data.pending?.length), ready: ready && resolved?.key === source,
         rows: ready && resolved?.key === source ? resolved.result : empty,
         stop: () => replace({ plan }),

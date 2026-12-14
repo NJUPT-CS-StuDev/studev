@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using StuDev.Data;
@@ -69,9 +70,22 @@ public static partial class Reader
     public static async Task<Projection> Project(Repository repo, Plan plan)
     {
         if (!plan.Imported) return Projection.Empty;
-        var exams = plan.Exams != null && repo.Release.Exams is { } key ? await repo.Bytes($"exams/{key}/exams.json") : null;
+        byte[]? exams = null;
+        string? stamp = null;
+        if (plan.Exams != null && repo.Release.Exams is { } key)
+        {
+            try
+            {
+                exams = await repo.Bytes($"exams/{key}/exams.json");
+                stamp = (await repo.ExamRecord(null)).Checked;
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
+            {
+                // Keep the student's printing. A missing catalogue cannot confirm a sitting.
+            }
+        }
         var meetings = plan.Courses != null ? await repo.Bytes($"teaching/{repo.Release.Teaching}/meetings.json") : null;
-        return await Task.Run(() => Project(plan, exams, meetings));
+        return await Task.Run(() => Project(plan, exams, meetings) with { Checked = stamp });
     }
 
     public static Projection Project(Plan plan, byte[]? exams, byte[]? meetings) =>

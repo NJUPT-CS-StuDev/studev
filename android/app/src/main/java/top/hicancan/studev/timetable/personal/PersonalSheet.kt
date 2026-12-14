@@ -84,8 +84,9 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                 val kinds = if (draft.exams) "个人考表" else "个人课表"
                 val next = labels(draft.next, draft.exams)
                 val old = labels(plan, draft.exams)
-                Plain(if (draft.exams) "共 ${next.size} 场，${draft.rows.matched.size} 场与公开表吻合，${draft.rows.reviews.size} 场待核对。"
+                Plain(if (draft.exams) "共 ${next.size} 场，${draft.rows.matched.size} 场与公开表吻合，${draft.rows.exams.size - draft.rows.matched.size} 场待核对。"
                     else "共 ${draft.rows.meetings.size} 条上课安排，${draft.rows.local} 条仅使用个人记录。其他未排时间的课程不生成日程。")
+                if (draft.exams) ExamReviews(draft.rows)
                 if (old.isNotEmpty()) Plain("确认后替换原$kinds。" + if (draft.exams) "手动补入和跳过的场次将重置。" else "手动增删与结课标记保留。", 14.sp, marks().danger)
                 old.filterNot { it in next }.forEach { Plain("新文件中未找到 · $it", 14.sp, marks().danger) }
                 next.forEach { Plain(it, 14.sp) }
@@ -113,6 +114,9 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                     if (local.revision != null) TextAction("停止同步", { run { store.stop(local); done() } })
                     remote?.let { copy ->
                         Plain("云端 · " + describe(copy.plan), 14.sp)
+                        if (local.revision == null && plan.empty && copy.plan == null) TextAction("开启本学期同步", {
+                            run { store.adopt(local, copy); done() }
+                        })
                         if (!plan.empty) TextAction("使用本机并同步", {
                             confirm = Decision("使用本机日程？", "覆盖云端当前学期的日程，并开启同步。") { run { store.upload(local, copy.revision); done() } }
                         })

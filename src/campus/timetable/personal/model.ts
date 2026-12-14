@@ -17,9 +17,11 @@ export interface Plan {
     exams?: Import<Seat> & { added?: Seat[]; skip?: string[] };
     last?: Ends;
 }
-export interface Review { id: string; reason: 'unlisted' | 'ambiguous' | 'different'; options: string[] }
-export interface Projection { meetings: TeachingMeeting[]; local: number; exams: Exam[]; matched: string[]; reviews: Review[] }
-export const empty: Projection = { meetings: [], local: 0, exams: [], matched: [], reviews: [] };
+export const when = (at: string) => new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+}).format(new Date(at));
+export interface Projection { meetings: TeachingMeeting[]; local: number; exams: Exam[]; matched: string[]; checked?: string | null }
+export const empty: Projection = { meetings: [], local: 0, exams: [], matched: [] };
 export const hasPlan = (plan: Plan) => Boolean(plan.courses || plan.exams || Object.keys(plan.last ?? {}).length);
 
 export function seatOf(exam: Exam): Seat | null {

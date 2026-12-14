@@ -6,6 +6,7 @@ import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,9 +51,12 @@ suspend fun parse(resolver: ContentResolver, uri: Uri, exams: Boolean, term: Str
 
 suspend fun AcademicRepository.project(plan: Plan): Projection = withContext(Dispatchers.Default) {
     if (!plan.imported) return@withContext Projection()
-    val exams = if (plan.exams != null && release.exams != null) bytes("exams/${release.exams}/exams.json").decodeToString() else "[]"
+    val exams = if (plan.exams != null && release.exams != null) try {
+        bytes("exams/${release.exams}/exams.json").decodeToString()
+    } catch (_: IOException) { null } else null
+    val checked = if (exams != null) try { examIndex()?.checked } catch (_: IOException) { null } else null
     val meetings = if (plan.courses != null) bytes("teaching/${release.teaching}/meetings.json").decodeToString() else "[]"
     val rows = plan.exams?.let { it.rows + it.added }.orEmpty()
     val request = """{"kind":"project","seats":${dataJson.encodeToString(rows)},"lessons":${dataJson.encodeToString(plan.courses?.rows.orEmpty())},"exams":$exams,"meetings":$meetings}"""
-    runSchedule<Projection>(request)
+    runSchedule<Projection>(request).copy(checked = checked)
 }
