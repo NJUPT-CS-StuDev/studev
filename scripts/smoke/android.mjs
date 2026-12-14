@@ -459,16 +459,14 @@ async function managedCourses() {
 }
 async function mapFloors() {
     await tap('世界', 'the world tab', 30);
-    // The game goes immersive, and Android confirms that once per app with a notice
-    // that covers the whole window until it is dismissed.
-    for (let i = 0; i < 16; i++) {
-        const notice = (await screen()).find(node => node.text === 'Got it' || node.text === '知道了');
-        if (notice) { adb('shell', 'input', 'tap', String(Math.round(notice.x)), String(Math.round(notice.y))); await sleep(900); break; }
-        await sleep(500);
-    }
-    await tap('地图', 'the native map mode', 30);
     await find(opening.names[0], `the projected ${opening.names[0]} building label`, 30);
-    await healthy('the map has real building labels');
+    await healthy('the native map opens first with real building labels');
+    await tap('视图', 'open map views');
+    await find('三维地图', 'the current 3D map');
+    await find('方块世界', 'the experimental block view is optional');
+    await find(node => node.text.includes('实验功能'), 'the experimental status is visible');
+    adb('shell', 'input', 'keyevent', '4');
+    await find('视图', 'back to the native map');
     await capture('map-campus');
     await link(`/map/?place=${encodeURIComponent(opening.id)}&f=${floors[0]}`, 'unfold the configured opening building');
     await find(`${opening.names[0]} ${floors[0]} 层`, 'the selected building and its actual first floor', 30);
