@@ -335,6 +335,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
     await saveUser(user, { status: 'disabled', securityVersion: secretToken() }, { syncIndex: false });
     if (user.qq) await repo.remove(`identity/qq/${user.qq}.json`);
     if (user.studentId) await repo.remove(studentKey(user.studentId));
+    for (const key of await repo.list(`personal/${user.id}/`)) await repo.remove(key);
     for (const key of await repo.list(`identity/users/${user.id}`)) await repo.remove(key);
     await syncDirectoryIndex([], [user.id]);
   }

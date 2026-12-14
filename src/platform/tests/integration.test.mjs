@@ -190,6 +190,34 @@ test('student login, owner verification and submission identity preserve a priva
   assert.ok(!JSON.stringify(publicForms.body).includes(member.user.studentId));
 });
 
+test('personal schedules are explicit, scoped to account and term, and stay cleared on an old device', async () => {
+  const f = await fixture();
+  const a = await f.member('100002', '成员甲'), b = await f.member('100003', '成员乙');
+  const request = { account: a.user.id, term: '2026-2027-1' };
+  const call = (client, body = {}) => client.call('/sync/schedule', { method: 'POST', body: { ...request, ...body } });
+  const plan = { exams: { at: '2026-12-14T12:00:00Z', rows: [
+    { code: 'X01', name: '高等数学', date: '2027-01-05', start: '08:00', end: '10:00', campus: '仙林', location: '教1-101' },
+  ] }, last: { 'teaching-class/a': { date: '2026-12-14', period: 9, name: '高等数学' } } };
+  assert.equal((await call(f.client())).status, 401);
+  assert.equal((await call(b.client)).status, 400);
+  assert.deepEqual((await call(a.client)).body, { revision: 0, plan: null });
+  for (const bad of [{ rawFile: 'data' }, { exams: { ...plan.exams, rows: [] } },
+    { exams: { ...plan.exams, rows: [{ ...plan.exams.rows[0], studentId: 'id' }] } },
+    { courses: { at: plan.exams.at, rows: ['unknown'] } }, { last: { a: { name: '课', period: 0, date: 'bad' } } }])
+    assert.equal((await call(a.client, { changes: bad, revision: 0 })).status, 400);
+  assert.deepEqual((await call(a.client, { changes: plan, revision: 0 })).body, { plan, revision: 1 });
+  assert.deepEqual((await call(a.client)).body.plan, plan);
+  assert.equal((await call(b.client, { account: b.user.id })).body.plan, null);
+  assert.equal((await call(a.client, { term: '2026-2027-2' })).body.plan, null);
+  const courses = { at: plan.exams.at, rows: [{ name: '高等数学', teacher: '', campus: '', location: '教1-101', weekday: 1, periods: [1, 2], weeks: [2, 5] }] };
+  assert.deepEqual((await call(a.client, { changes: { courses }, revision: 1 })).body, { plan: { ...plan, courses }, revision: 2 });
+  assert.deepEqual((await call(a.client, { changes: { exams: null }, revision: 2 })).body.plan, { last: plan.last, courses });
+  assert.equal((await call(a.client, { changes: null, revision: 3 })).body.revision, 4);
+  assert.equal((await call(a.client, { changes: plan, revision: 1 })).status, 409);
+  assert.deepEqual((await call(a.client)).body, { revision: 4, plan: null });
+  assert.equal((await call(a.client, { term: '2026-2034-1' })).status, 400);
+});
+
 test('tasks sync per person: the later change of a task wins, a deletion travels, and nobody else sees them', async () => {
   const f = await fixture(); const a = await f.member('100002', '成员甲'), b = await f.member('100003', '成员乙');
   assert.equal((await f.client().call('/sync', { method: 'POST', body: { tasks: [] } })).status, 401);
