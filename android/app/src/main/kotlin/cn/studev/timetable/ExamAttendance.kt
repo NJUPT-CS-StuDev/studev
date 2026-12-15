@@ -1,12 +1,21 @@
 package cn.studev.timetable
 
-import cn.studev.data.*
+import cn.studev.data.Exam
+import cn.studev.world.core
 
-/** Only a student’s explicit exclusions can remove exams from the selected source. */
 object ExamAttendance {
     fun scope(term: String, klass: String) = "$term:${klass.uppercase(java.util.Locale.ROOT)}"
-    /** The exams one sits: all of them, but those one has explicitly said one does not take. */
-    fun select(exams: List<Exam>, choices: Map<String, Boolean>): List<Exam> = exams.filter { !it.skipped && choices[it.id] != false }
-    /** The exams one has taken away, kept to show greyed and to restore. */
-    fun skipped(exams: List<Exam>, choices: Map<String, Boolean>): List<Exam> = exams.filter { it.skipped || choices[it.id] == false }
+
+    fun key(exam: Exam): String = with(exam) {
+        val text = listOf(id, course.code.orEmpty(), course.name, campus.orEmpty(), location, date, start, end).joinToString("\u0000")
+        val input = IntArray(48 + text.length)
+        text.forEachIndexed { i, c -> input[48 + i] = c.code }
+        require(core.studev_class_exam(input, input.size) == 1)
+        String(input, 1, input[0])
+    }
+
+    fun partition(exams: List<Exam>, choices: Map<String, Boolean>): Pair<List<Exam>,List<Exam>> {
+        val filter = choices.containsValue(false)
+        return exams.partition { !it.skipped && (!filter || choices[key(it)] != false) }
+    }
 }

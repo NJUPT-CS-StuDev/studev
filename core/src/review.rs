@@ -110,7 +110,7 @@ pub fn compare(
     }
     let state: Vec<_> = slots.iter().map(|(s, (_, count))| (s, count)).collect();
     let revision = key(
-        "review",
+        "personal/review",
         &[&original.id(), &serde_json::to_string(&state).unwrap()],
     );
     if original

@@ -32,14 +32,14 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
         var selected = new Selection(local, rows, uncut, reference);
         var candidates = selected.Candidates;
         var examChoices = preferences.Get("examAttendance", StorageJson.Default.DictionaryStringDictionaryStringBoolean)?.GetValueOrDefault($"{term.Term}:{klass}") ?? [];
-        var attendingExams = ExamAttendance.Select(candidates, examChoices);
+        var (attendingExams, skippedExams) = ExamAttendance.Partition(candidates, examChoices);
         var runRule = runs.Result?.GetValueOrDefault(term.Term);
         var run = RunSettings.For(preferences, term.Term, runRule);
         var grade = int.TryParse(schedule.Result?.Klass?.Grade, out var year) ? term.Year - year + 1 : 0;
         var line = new CampusLine(term, periods, End.Finish(term, uncut, local.Plan.Last), Choices.Labs(personalLabs, labChoices), attendingExams, CampusLine.HolidaysOf(calendar))
         {
             CourseMeetings = chosen.Concat(uncut).DistinctBy(m => m.Id).ToList(),
-            SkippedExams = ExamAttendance.Skipped(candidates, examChoices),
+            SkippedExams = skippedExams,
             CourseNames = edits.Names,
             Preferences = preferences.Get("events", StorageJson.Default.DictionaryStringEventChoice),
             HiddenLayers = preferences.Get("hiddenLayers", StorageJson.Default.ListString) ?? [],

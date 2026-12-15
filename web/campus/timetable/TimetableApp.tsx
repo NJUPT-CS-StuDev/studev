@@ -13,6 +13,7 @@ import { usePreferences } from '@/app/usePreferences';
 import { useTasks } from '@/app/useTasks';
 import { LAYER_ORDER, visibleLine } from '@/world/layers';
 import { eventsOn, lastLesson, toggleRun, weekOfDate, weekShown, type CampusEvent } from '@/world/events';
+import { classExam } from '@/world/examAttendance';
 import { examAgenda } from '@/world/exams';
 import { loadExamRecord, type ExamRecord } from '@/world/data';
 import { roomLabel } from '@/world/names';
@@ -180,7 +181,7 @@ export default function TimetableApp() {
             const mine = personal.rows.exams.filter(e => Object.hasOwn(choices, e.id));
             if (mine.length) void attend(personal.plan, mine, choices).then(personal.save)
                 .catch(error => setAttendanceError(error instanceof Error ? error.message : '未能保存，请再试一次。'));
-            const shared = Object.fromEntries(loaded.reference.filter(e => Object.hasOwn(choices, e.id)).map(e => [e.id, choices[e.id]!]));
+            const shared = Object.fromEntries(loaded.reference.filter(e => Object.hasOwn(choices, e.id)).map(e => [classExam(e), choices[e.id]!]));
             if (prefs.class && Object.keys(shared).length) updateExamAttendance(term.term, prefs.class, shared);
         },
         labs: (key: 'skip' | 'drop', value: string) => writePreferences(current => ({ ...current, labs: { ...current.labs, [key]: [...new Set([...(current.labs?.[key] ?? []), value])] } })),

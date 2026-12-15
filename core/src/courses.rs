@@ -69,10 +69,10 @@ impl Lesson {
         // With no verified teaching group, a cutoff must not hide another
         // occurrence of a similarly named course in a different slot.
         let identity = serde_json::to_string(&self.evidence()).unwrap();
-        let group = key("group", &[&identity]);
-        let id = key("lesson", &[&identity]);
+        let group = key("personal/group", &[&identity]);
+        let id = key("personal/lesson", &[&identity]);
         let teachers: Vec<_> = self.teachers().map(|name| {
-            json!({"id": key("teacher", &[name]), "name":name, "title":null, "role":null, "weeks":self.weeks})
+            json!({"id": key("personal/teacher", &[name]), "name":name, "title":null, "role":null, "weeks":self.weeks})
         }).collect();
         json!({
             "id":id, "kind":"event", "subtype":"teaching",

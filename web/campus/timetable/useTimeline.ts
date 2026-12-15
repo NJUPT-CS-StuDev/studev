@@ -8,7 +8,7 @@ import type { Exam, Lab, TeachingClass, TeachingMeeting, TeachingPeriod, Teachin
 import type { Task } from '@/world/tasks';
 import { attendingLabs, personalLabs } from '@/world/labs';
 import { customMeetings } from '@/world/courses';
-import { attendingExams, skippedExams } from '@/world/examAttendance';
+import { examAttendance } from '@/world/examAttendance';
 import { examAttendanceScope, timetableEdits, type Preferences, type TimetableEdits } from '@/world/preferences';
 import { loadCalendar, loadClasses, loadClassExams, loadClassLabs, loadClassMeetings, loadExams, loadLabs, loadMeetings, loadRuns, type MorningRun, type CalendarTerm } from '@/world/data';
 import { gradeOf, holidayMap, type Timeline } from '@/world/events';
@@ -99,15 +99,15 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
         const classInfo = classId ? base.classes.find(item => item.id === classId || item.name === classId) ?? null : null;
         const candidates = plan?.exams && rows ? [...rows.exams, ...rows.retained] : reference;
         const choices = (classId && prefs.examAttendance?.[examAttendanceScope(base.term.term, classId)]) || {};
-        const selected = who.type === 'me' ? attendingExams(candidates, choices) : reference;
+        const attendance = me ? examAttendance(candidates, choices) : { attending: reference, skipped: [] };
         const grade = gradeOf(classInfo?.grade, base.term);
         const planRun = base.run && scopedRun(prefs.run, base.term.term, base.run);
         const runOn = who.type === 'me' && planRun && (planRun.on ?? (grade === 1 || grade === 2));
         const ownLabs = me ? personalLabs(sessions, prefs.labs?.classes ?? [], catalogLabs) : sessions;
         const attending = me ? attendingLabs(ownLabs, prefs.labs) : sessions;
-        const line: Timeline = { term: base.term, periods, meetings: finished, labs: attending, exams: selected, holidays: base.holidays, run: runOn && base.run ? { rule: base.run, days: planRun!.days, adjust: planRun!.adjust } : null, tasks: who.type === 'me' ? tasks : [], names: edits.names };
+        const line: Timeline = { term: base.term, periods, meetings: finished, labs: attending, exams: attendance.attending, holidays: base.holidays, run: runOn && base.run ? { rule: base.run, days: planRun!.days, adjust: planRun!.adjust } : null, tasks: who.type === 'me' ? tasks : [], names: edits.names };
         line.preferences = who.type === 'me' ? prefs.events : undefined;
-        line.skippedExams = who.type === 'me' ? skippedExams(candidates, choices) : [];
+        line.skippedExams = attendance.skipped;
         line.courseMeetings = distinct([...baseRows, ...plain]);
         const loaded: Loaded = { ...base, line, basis: baseRows, added, classInfo, reference, uncut: plain, unavailable, loading, retry, sessions: ownLabs };
         return { loaded, term, error, previewRows };

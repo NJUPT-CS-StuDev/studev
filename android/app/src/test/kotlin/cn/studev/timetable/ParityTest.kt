@@ -404,17 +404,14 @@ class ParityTest {
             assertEquals(test.getValue("short").jsonPrimitive.content, Names.courseShort(value))
             assertEquals(test.getValue("room").jsonPrimitive.content, Names.room(value))
         }
-        val exams = edge.getValue("attendanceExams").jsonArray.map { row ->
-            val exam = row.jsonObject
-            val course = exam.getValue("course").jsonObject
-            Exam(exam.getValue("id").jsonPrimitive.content, listOf("A"), ExamCourse(course["code"]?.jsonPrimitive?.contentOrNull, course.getValue("name").jsonPrimitive.content), null, null, "教1-101", null, "2026-11-05", "08:00", "09:00", null, null, "2026-11-04-sheet.xlsx", "event", "event:exam")
-        }
+        val exams = json.decodeFromJsonElement<List<Exam>>(edge.getValue("attendanceExams"))
         edge.getValue("examAttendance").jsonArray.forEach { item ->
             val test = item.jsonObject
             val choices = test.getValue("choices").jsonObject.mapValues { it.value.jsonPrimitive.boolean }
             fun ids(name: String) = test.getValue(name).jsonArray.map { it.jsonPrimitive.content }
-            assertEquals(ids("attending"), ExamAttendance.select(exams, choices).map { it.id })
-            assertEquals(ids("skipped"), ExamAttendance.skipped(exams, choices).map { it.id })
+            val (attending, skipped) = ExamAttendance.partition(exams, choices)
+            assertEquals(ids("attending"), attending.map { it.id })
+            assertEquals(ids("skipped"), skipped.map { it.id })
         }
     }
     @Test fun personalLastClass() {
