@@ -119,7 +119,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
             <Guide kind={page} />
             <div className="personal-actions">
                 <label className="ib primary">{imported ? '重新导入' : '选择'}{title[page]}
-                    <input type="file" disabled={busy} accept={page === 'exams' ? '.xlsx' : '.pdf,.xlsx'} onChange={e => {
+                    <input type="file" disabled={busy} accept={page === 'exams' ? '.xlsx,.txt,.dbf' : '.pdf,.xlsx'} onChange={e => {
                         const file = e.target.files?.[0]; e.target.value = ''; if (file) void choose(page, file);
                     }} /></label>
                 {imported && <button className="text-action danger" disabled={busy} onClick={() => {

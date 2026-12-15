@@ -395,7 +395,8 @@ async function coldAvatar(viewport, name) {
         assert(await exams.isVisible(), 'a late settings import cannot replace the chosen schedule');
         await exams.click();
         await menu.getByText(/考试信息查询/).first().waitFor();
-        assert.equal(await menu.locator('input[type=file]').getAttribute('accept'), '.xlsx');
+        const accepts = await menu.locator('input[type=file]').getAttribute('accept');
+        assert.deepEqual(accepts.split(',').sort(), ['.dbf', '.txt', '.xlsx']);
         await closeSheet(page);
         await page.getByRole('dialog').waitFor({ state: 'detached' });
         await page.waitForFunction(() => !history.state?.sheet);

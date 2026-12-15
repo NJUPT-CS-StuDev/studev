@@ -13,6 +13,7 @@ default = ["documents"]
 documents = []
 
 [dependencies]
+encoding_rs = "0.8"
 roxmltree = "0.21"
 flate2 = "1"
 zip = { version = "4.6", default-features = false, features = ["deflate-flate2"] }
