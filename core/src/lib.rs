@@ -12,6 +12,7 @@ pub mod rooms;
 mod table;
 pub mod teaching;
 mod timetable;
+pub mod tones;
 pub mod week;
 mod wire;
 use serde_json::Value;

@@ -4,7 +4,7 @@ import { newTaskId } from '@/world/tasks';
 import { updateTimetableEdits } from '@/world/preferences';
 import { WEEKDAYS } from '@/world/time';
 import { Sheet, TextAction } from '@/world/ui';
-import { parseWeeks, type CustomCourse } from './model/courses';
+import { parseWeeks, type CustomCourse } from '@/world/courses';
 
 export function CustomCourses({ term, weeks, periods, initial, onClose }: { term: string; weeks: number; periods: number; initial?: CustomCourse; onClose: () => void }) {
     const [name, setName] = useState(initial?.name ?? '');

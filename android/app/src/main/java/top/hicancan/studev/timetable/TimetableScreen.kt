@@ -188,7 +188,7 @@ import java.time.LocalDate
                             onLayers = if (isMe) ({ choosingLayers = true }) else null) { onEvent(it, line) }
                         "term", "exam" -> TermView(line, display, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
                             { reference = !reference }, { managing = "exams" }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
-                        else -> DayView(display, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
+                        else -> DayView(display, line, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
                     }
                 }
             }
@@ -253,10 +253,10 @@ private fun goneSummary(events: List<LineEvent>): String {
     return counts.entries.joinToString("、") { (name, count) -> if (count > 1) "$name（$count 节）" else name }
 }
 
-@Composable private fun DayView(line: CampusLine, day: LocalDate, now: Moment, isMe: Boolean, record: ExamRecord?, route: Route, walk: suspend (String) -> top.hicancan.studev.navigation.WalkEstimate?, order: List<String>, store: top.hicancan.studev.me.TaskStore, onOpen: (LineEvent) -> Unit) {
+@Composable private fun DayView(line: CampusLine, attending: CampusLine, day: LocalDate, now: Moment, isMe: Boolean, record: ExamRecord?, route: Route, walk: suspend (String) -> top.hicancan.studev.navigation.WalkEstimate?, order: List<String>, store: top.hicancan.studev.me.TaskStore, onOpen: (LineEvent) -> Unit) {
     val today = day == now.date
     val events = remember(line, day) { line.on(day) }
-    val tones = remember(line) { TimetablePresentation.tones(line) }
+    val tones = remember(attending) { CourseTones.of(attending) }
     val monday = day.minusDays((day.dayOfWeek.value - 1).toLong())
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         if (isMe && today) NextBlock(line, now, route, walk)
@@ -319,7 +319,7 @@ private fun goneSummary(events: List<LineEvent>): String {
             if (awake && live.first().start - free >= 45) gap(free, live.first().start, leadNow = free == now.min)
             // Everything on, at its own time, back to front: what is behind shows beside what is in front.
             CampusLine.layers(live, order).forEach { (event, under) ->
-                EventTile(event, TimetablePresentation.toneOf(event, tones, line.courseMeetings), false, Modifier.padding(start = 44.dp, end = (under * 8).dp).fillMaxWidth().offset(y = y(event.start) + 1.dp).height(maxOf(40.dp, y(event.end) - y(event.start) - 2.dp)), true,
+                EventTile(event, CourseTones.toneOf(event, tones, line.courseMeetings), false, Modifier.padding(start = 44.dp, end = (under * 8).dp).fillMaxWidth().offset(y = y(event.start) + 1.dp).height(maxOf(40.dp, y(event.end) - y(event.start) - 2.dp)), true,
                     event.exam?.let { Exams.wasChanged(record, it) } == true) { onOpen(event) }
             }
             // Free time is between runs of things that overlap, not between any two of them.

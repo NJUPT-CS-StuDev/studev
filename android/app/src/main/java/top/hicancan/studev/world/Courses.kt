@@ -1,17 +1,15 @@
-package top.hicancan.studev.timetable
+package top.hicancan.studev.world
 
 import kotlinx.serialization.Serializable
 import top.hicancan.studev.data.Course
-import top.hicancan.studev.data.Exam
-import top.hicancan.studev.data.ExamCourse
 import top.hicancan.studev.data.Lab
 import top.hicancan.studev.data.TeachingGroup
 import top.hicancan.studev.data.TeachingMeeting
 import top.hicancan.studev.data.Teacher
-import top.hicancan.studev.world.CampusLine
+import java.util.Locale
 
 /**
- * A course of one's own, the same as src/campus/timetable/model/courses.ts: an elective, a lab the sheets miss, a
+ * A course of one's own, the same as src/campus/world/courses.ts: an elective, a lab the sheets miss, a
  * practical that takes the week. It becomes ordinary meetings, so everything a timetable does works on it unchanged.
  */
 @Serializable data class CustomCourse(
@@ -26,6 +24,24 @@ import top.hicancan.studev.world.CampusLine
 )
 
 object Courses {
+    // Exactly ECMAScript \s, rather than the JVM's different whitespace set.
+    private const val whitespaceClass = "[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+    private val whitespace = Regex("$whitespaceClass+")
+    private val trimWhitespace = Regex("^$whitespaceClass+|$whitespaceClass+$")
+    fun identity(code: String?, name: String): String = code?.replace(trimWhitespace, "")?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: name.replace(whitespace, " ").trim(' ')
+    fun identity(meeting: TeachingMeeting): String = identity(meeting.course.code, meeting.course.name)
+    fun identity(lab: Lab): String = identity(lab.course.code, lab.course.name)
+    /**
+     * A lab belongs to a lesson's course when the two carry the same course code, or the same name: the lab sheet often
+     * gives a lab its own code (Linux 编程 labs are B0301371S, its lessons JS113701S), never a different name.
+     */
+    fun sameCourse(lab: Lab, meeting: TeachingMeeting) = sameCourse(lab.course.code, lab.course.name, meeting)
+    fun sameCourse(code: String?, name: String, meeting: TeachingMeeting) = identity(code, name) == identity(meeting) ||
+        Names.course(name).lowercase(Locale.ROOT) == Names.course(meeting.course.name).lowercase(Locale.ROOT)
+    /** The course a lab's (or an exam's) colour, links and name follow: that of the lesson it belongs to, or its own. */
+    fun linked(lab: Lab, meetings: List<TeachingMeeting>) = linked(lab.course.code, lab.course.name, meetings)
+    fun linked(code: String?, name: String, meetings: List<TeachingMeeting>) = meetings.firstOrNull { sameCourse(code, name, it) }?.let(::identity) ?: identity(code, name)
+
     /** A course of one's own as the meetings a timetable draws, one for each of its days. */
     fun meetings(course: CustomCourse): List<TeachingMeeting> = course.days.map { day ->
         TeachingMeeting(
@@ -41,10 +57,10 @@ object Courses {
 
     /** Personal labels never rewrite public course facts or pass through bracket stripping. */
     fun personalName(code: String?, name: String, meetings: List<TeachingMeeting>, names: Map<String, String>): String? =
-        names[TimetablePresentation.linked(code, name, meetings)]
+        names[linked(code, name, meetings)]
 
     /** A timeline as its person names things: every lesson, lab and exam under the name they gave its course. */
-    fun named(line: CampusLine, names: Map<String, String>, preferences: Map<String, top.hicancan.studev.world.EventPreference> = line.preferences): CampusLine = CampusLine(
+    fun named(line: CampusLine, names: Map<String, String>, preferences: Map<String, EventPreference> = line.preferences): CampusLine = CampusLine(
         line.term, line.periods, line.meetings, line.labs, line.exams, line.holidays, line.run, line.tasks, preferences, names, line.courseMeetings,
     )
 

@@ -24,11 +24,11 @@ public sealed partial class MeScreen
         {
             list.Children.Clear();
             var groups = Choices.ManagedCourses(campus.BaseMeetings, campus.Line?.CourseMeetings ?? [], edits).Where(c => showHidden || !c.Hidden).Where(c => c.Meetings.Any(m =>
-                $"{m.Course.Name} {m.Course.Code} {edits.Names?.GetValueOrDefault(CourseTones.Identity(m.Course.Code, m.Course.Name))} {string.Join(' ', m.Teachers.Select(t => t.Name))}".Contains(courseQuery, StringComparison.OrdinalIgnoreCase))).ToList();
+                $"{m.Course.Name} {m.Course.Code} {edits.Names?.GetValueOrDefault(CourseIdentity.Key(m.Course.Code, m.Course.Name))} {string.Join(' ', m.Teachers.Select(t => t.Name))}".Contains(courseQuery, StringComparison.OrdinalIgnoreCase))).ToList();
             foreach (var course in groups)
             {
                 var first = course.Meetings[0];
-                var name = course.Source == "custom" ? first.Course.Name : edits.Names?.GetValueOrDefault(CourseTones.Identity(first.Course.Code, first.Course.Name)) ?? Names.Course(first.Course.Name);
+                var name = course.Source == "custom" ? first.Course.Name : edits.Names?.GetValueOrDefault(CourseIdentity.Key(first.Course.Code, first.Course.Name)) ?? Names.Course(first.Course.Name);
                 var source = course.Source switch { "class" => "班级课程", "custom" => "自定义课程", _ => "从全校课程添加" };
                 var said = $"{(course.Hidden ? "已隐藏 · " : "")}{source} · {string.Join('、', course.Meetings.Select(m => Clock.Weekdays[m.Weekday]).Distinct())}";
                 list.Children.Add(Kit.Row("", Value(name, said), () => CourseDetails(course)));
@@ -43,7 +43,7 @@ public sealed partial class MeScreen
         if (campus.Term is not { } term) return;
         var edits = Choices.Edits(campus.Preferences, term.Term);
         var first = course.Meetings[0];
-        var identity = CourseTones.Identity(first.Course.Code, first.Course.Name);
+        var identity = CourseIdentity.Key(first.Course.Code, first.Course.Name);
         var name = course.Source == "custom" ? first.Course.Name : edits.Names?.GetValueOrDefault(identity) ?? Names.Course(first.Course.Name);
         var custom = edits.Custom?.FirstOrDefault(c => $"custom:{c.Id}" == course.Id);
         var body = new StackPanel { Padding = new Thickness(20, 18, 20, 22), Spacing = 6 };
@@ -84,7 +84,7 @@ public sealed partial class MeScreen
             }
             NameEditor(false);
         }
-        var related = LabFacts().Where(l => CourseTones.Same(l.Course.Code, l.Course.Name, first.Course.Code, first.Course.Name)).ToList();
+        var related = LabFacts().Where(l => CourseIdentity.Same(l.Course.Code, l.Course.Name, first.Course.Code, first.Course.Name)).ToList();
         if (related.Count > 0)
         {
             body.Children.Add(Pages.Section("相关实验"));

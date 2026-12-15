@@ -153,11 +153,11 @@ private fun courseLine(course: top.hicancan.studev.data.Course?, assessment: Boo
     val record = recordState.record
     // The sheet is the tile it opened from, enlarged: the same colour. Things on at the same time sit in a strip above
     // it, in the order they are stacked, and switch in place.
-    val tones = remember(line) { top.hicancan.studev.timetable.TimetablePresentation.tones(line) }
+    val tones = remember(line) { CourseTones.of(line) }
     @Composable fun colours(item: LineEvent): Pair<Color, Color> = when (item.kind) {
         "exam" -> mark.exam to mark.onExam
         "run", "task" -> Ink.sunken to Ink.text
-        else -> top.hicancan.studev.timetable.TimetablePresentation.toneOf(item, tones, line.courseMeetings)?.let { tone(it) }?.let { it.bg to it.fg } ?: (Ink.sunken to Ink.text)
+        else -> CourseTones.toneOf(item, tones, line.courseMeetings)?.let { tone(it) }?.let { it.bg to it.fg } ?: (Ink.sunken to Ink.text)
     }
     val order = if (isMe && route.scale !in listOf("exam", "list")) settings.layers - settings.hiddenLayers.toSet() else settings.layers
     val together = top.hicancan.studev.world.DayLayout(line.on(date), order, event).peers
@@ -199,8 +199,8 @@ private fun courseLine(course: top.hicancan.studev.data.Course?, assessment: Boo
     }
     val exam = event.exam
     val lab = event.lab
-    val currentCourseName = if (isMe && event.meeting != null && !top.hicancan.studev.timetable.Courses.isCustom(event.meeting.teaching_class.id))
-        settings.timetableEdits(line.term.term).names[top.hicancan.studev.timetable.TimetablePresentation.identity(event.meeting)] ?: Names.course(event.meeting.course.name) else event.name
+    val currentCourseName = if (isMe && event.meeting != null && !top.hicancan.studev.world.Courses.isCustom(event.meeting.teaching_class.id))
+        settings.timetableEdits(line.term.term).names[Courses.identity(event.meeting)] ?: Names.course(event.meeting.course.name) else event.name
     val kinds = mapOf("class" to "课", "lab" to "实验", "exam" to "考试")
     PlainSheet(if (exam != null) "考试 · ${event.name}" else if (lab != null) "实验 · ${event.name}" else currentCourseName, onClose, strip, head) {
         val placed = Names.placed(event.room)
@@ -259,12 +259,12 @@ private fun courseLine(course: top.hicancan.studev.data.Course?, assessment: Boo
             }
         }
         // A name of one's own for the course: 板块课 becomes the sport actually taken. One's own course is named where it was added.
-        if (isMe && meeting != null && !top.hicancan.studev.timetable.Courses.isCustom(meeting.teaching_class.id)) {
+        if (isMe && meeting != null && !top.hicancan.studev.world.Courses.isCustom(meeting.teaching_class.id)) {
             var naming by remember(event.id) { mutableStateOf<String?>(null) }
             val typed = naming
             if (typed == null) KeyRow("名称", currentCourseName, trailing = { TextAction("编辑名称", { naming = currentCourseName }) })
             else Column {
-                val id = top.hicancan.studev.timetable.TimetablePresentation.identity(meeting)
+                val id = Courses.identity(meeting)
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }
                 fun save() { if (typed.isNotBlank() && typed.trim() != currentCourseName) { model.renameCourse(id, typed.trim()); naming = null } }
@@ -298,7 +298,7 @@ private fun courseLine(course: top.hicancan.studev.data.Course?, assessment: Boo
                 }
             })
         }
-        if (isMe && meeting != null) KeyRow(null, if (top.hicancan.studev.timetable.Courses.isCustom(meeting.teaching_class.id)) "删除这门课" else "从我的课表移除", color = mark.danger, onClick = { model.removeCourse(meeting.teaching_class.id); onClose() })
+        if (isMe && meeting != null) KeyRow(null, if (top.hicancan.studev.world.Courses.isCustom(meeting.teaching_class.id)) "删除这门课" else "从我的课表移除", color = mark.danger, onClick = { model.removeCourse(meeting.teaching_class.id); onClose() })
         if (isMe && lab != null) {
             KeyRow(null, "不上这次实验", color = mark.danger, onClick = { model.settings.update { it.copy(labs = it.labs.copy(skip = (it.labs.skip + lab.id).distinct())) }; onClose() })
             KeyRow(null, "不上这门实验", "共 ${line.labs.count { top.hicancan.studev.timetable.CourseCatalog.labCourseKey(it) == top.hicancan.studev.timetable.CourseCatalog.labCourseKey(lab) }} 次，可在“我 · 实验”里恢复", color = mark.danger,

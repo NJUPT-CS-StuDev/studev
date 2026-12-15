@@ -98,3 +98,4 @@ query!(studev_hours, crate::hours::evaluate);
 query!(studev_room_info, crate::rooms::describe);
 query!(studev_week_frame, crate::week::frame);
 query!(studev_week_axis, crate::week::axis);
+query!(studev_tones, crate::tones::assign);

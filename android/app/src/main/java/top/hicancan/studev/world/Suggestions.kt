@@ -1,6 +1,5 @@
 package top.hicancan.studev.world
 
-import top.hicancan.studev.timetable.TimetablePresentation
 import java.time.LocalDate
 
 /**
@@ -18,13 +17,13 @@ object Suggestions {
     fun suggest(line: CampusLine, now: Moment, setAside: Collection<String>): List<Suggestion> {
         val titles = line.tasks.filter { it.deleted != true }.mapTo(HashSet()) { it.title }
         val exams = line.upcomingExams(now.date.plusDays(1)).map { exam ->
-            Suggestion("exam:${exam.id}", Task("", "复习${Names.courseShort(exam.course.name)}", course = TimetablePresentation.linked(exam.course.code, exam.course.name, line.meetings),
+            Suggestion("exam:${exam.id}", Task("", "复习${Names.courseShort(exam.course.name)}", course = Courses.linked(exam.course.code, exam.course.name, line.meetings),
                 due = TaskDeadline(LocalDate.parse(exam.date).minusDays(1).toString()), modified = ""))
         }
         val seen = HashSet<String>()
         val labs = line.labs.filter { it.date >= now.date.toString() }.sortedWith(compareBy({ it.date }, { it.start }))
-            .filter { seen.add(TimetablePresentation.linked(it, line.meetings)) }
-            .map { lab -> Suggestion("lab:${lab.id}", Task("", reportTitle(lab.project), course = TimetablePresentation.linked(lab, line.meetings), due = TaskDeadline(LocalDate.parse(lab.date).plusDays(7).toString()), modified = "")) }
+            .filter { seen.add(Courses.linked(it, line.meetings)) }
+            .map { lab -> Suggestion("lab:${lab.id}", Task("", reportTitle(lab.project), course = Courses.linked(lab, line.meetings), due = TaskDeadline(LocalDate.parse(lab.date).plusDays(7).toString()), modified = "")) }
         return (exams + labs).sortedWith(compareBy({ it.task.due!!.date }, { it.key }))
             .filter { it.key !in setAside && it.task.title !in titles }.take(OFFERED)
     }

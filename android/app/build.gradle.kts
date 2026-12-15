@@ -64,6 +64,15 @@ abstract class DesignTokensTask : DefaultTask() {
             parentFile.mkdirs(); writeText(source)
         }
         val copy = JsonSlurper().parse(stringsFile.get().asFile) as Map<*, *>
+        kotlinDir.file("top/hicancan/studev/CourseNames.kt").get().asFile.writeText(buildString {
+            appendLine("package top.hicancan.studev")
+            appendLine("internal val shortCourses = mapOf(")
+            fun quote(value: Any?) = groovy.json.JsonOutput.toJson(value).replace("$", "\$")
+            for ((name, label) in copy["shortCourses"] as Map<*, *>) {
+                appendLine(quote(name) + " to " + quote(label) + ",")
+            }
+            appendLine(")")
+        })
         kotlinDir.file("top/hicancan/studev/app/Copy.kt").get().asFile.writeText(buildString {
             appendLine("package top.hicancan.studev.app")
             for (section in listOf("world", "schedule", "importRows", "layers")) {

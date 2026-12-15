@@ -2,7 +2,20 @@
 // becomes 男生足球), and courses of their own (an elective, a lab the sheets miss, a practical that takes the week).
 // A course of one's own becomes ordinary meetings, so everything a timetable does works on it unchanged.
 import type { TeachingMeeting } from '@/world/facts';
-import { courseIdentity, linkedCourse } from './courseColors';
+import { courseName } from './names';
+
+export type CourseIdentityInput = { course: Pick<TeachingMeeting['course'], 'code' | 'name'> };
+export const courseIdentity = (meeting: CourseIdentityInput): string => (
+    meeting.course.code?.trim().toUpperCase() || meeting.course.name.trim().replace(/\s+/g, ' ')
+);
+/**
+ * A lab belongs to a lesson's course when the two carry the same course code, or the same name: the lab sheet
+ * often gives a lab its own code (Linux 编程 labs are B0301371S, its lessons JS113701S), never a different name.
+ */
+export const sameCourse = (left: CourseIdentityInput, right: CourseIdentityInput) =>
+    courseIdentity(left) === courseIdentity(right) || courseName(left.course.name).toLowerCase() === courseName(right.course.name).toLowerCase();
+/** The course a lab's colour and links follow: that of the lesson it belongs to, or its own. */
+export const linkedCourse = (lab: CourseIdentityInput, meetings: CourseIdentityInput[]) => meetings.find(meeting => sameCourse(lab, meeting)) ?? lab;
 
 export interface CustomCourse {
     id: string; name: string;

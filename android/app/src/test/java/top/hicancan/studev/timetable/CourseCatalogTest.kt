@@ -1,5 +1,6 @@
 package top.hicancan.studev.timetable
 
+import top.hicancan.studev.world.CustomCourse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -96,8 +97,8 @@ class CourseCatalogTest {
         assertEquals("第1–15周（单周）", CourseCatalog.formatWeekNumbers(listOf(1, 3, 5, 7, 9, 11, 13, 15)))
         assertEquals("第1–4、6–8周", CourseCatalog.formatWeekNumbers(listOf(1, 2, 3, 4, 6, 7, 8)))
         val m = meeting("m1", "tc-1", "线性代数", weeks = listOf(1, 2, 3, 4, 6, 7, 8))
-        assertEquals(listOf("m1"), TimetablePresentation.offWeekLessons(listOf(m), 5).map { it.id })
-        assertEquals(emptyList<String>(), TimetablePresentation.offWeekLessons(listOf(m), 6).map { it.id })
-        assertEquals(emptyList<String>(), TimetablePresentation.offWeekLessons(listOf(m), 9).map { it.id })
+        assertEquals(listOf("m1"), WeekPattern.offWeekLessons(listOf(m), 5).map { it.id })
+        assertEquals(emptyList<String>(), WeekPattern.offWeekLessons(listOf(m), 6).map { it.id })
+        assertEquals(emptyList<String>(), WeekPattern.offWeekLessons(listOf(m), 9).map { it.id })
     }
 }

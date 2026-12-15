@@ -128,7 +128,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
     // Steps are read from the store, so a step added here shows at once.
     val all by store.all.collectAsStateWithLifecycle()
     val steps = TaskStore.live(all).filter { it.parent == task.id }
-    val courses = line.meetings.associate { TimetablePresentation.identity(it) to (line.names[TimetablePresentation.identity(it)] ?: Names.course(it.course.name)) }
+    val courses = line.meetings.associate { Courses.identity(it) to (line.names[Courses.identity(it)] ?: Names.course(it.course.name)) }
     val at = CampusDay.now()
     val now = Moment(at.toLocalDate(), at.hour * 60 + at.minute)
     fun day(value: String): String { val date = LocalDate.parse(value); val days = CampusLine.daysBetween(now.date, date); return when { days == 0 -> "今天"; days == 1 -> "明天"; days == -1 -> "昨天"; days in 2..6 -> WEEKDAYS[date.dayOfWeek.value]; else -> dateLabel(date) } }
@@ -258,11 +258,11 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
     var showDone by remember { mutableStateOf(false) }
     // Groups folded away, as a list keeps them closed while one works on another.
     var folded by remember { mutableStateOf(emptySet<String>()) }
-    val tones = remember(line) { TimetablePresentation.tones(line) }
-    val courses = line.meetings.associate { TimetablePresentation.identity(it) to (line.names[TimetablePresentation.identity(it)] ?: Names.course(it.course.name)) }
+    val tones = remember(line) { CourseTones.of(line) }
+    val courses = line.meetings.associate { Courses.identity(it) to (line.names[Courses.identity(it)] ?: Names.course(it.course.name)) }
     // One course at a time, by its name: its tasks and its exams, the rest set aside.
     var only by remember { mutableStateOf<String?>(null) }
-    val official = line.meetings.associate { TimetablePresentation.identity(it) to Names.course(it.course.name) }
+    val official = line.meetings.associate { Courses.identity(it) to Names.course(it.course.name) }
     fun nameOf(task: Task) = task.course?.let { official[it] }
     val allTop = line.tasks.filter { it.parent == null }
     val allExams = line.upcomingExams(now.date)
@@ -273,7 +273,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
     val open = top.filter { it.done == null }.sortedWith(Tasks.order)
     val done = top.filter { it.done != null }.sortedByDescending { it.done }
     val exams = if (picked == null) allExams else allExams.filter { Names.course(it.course.name) == picked }
-    val quickCourses = remember(line.meetings) { line.meetings.distinctBy { TimetablePresentation.identity(it) }.map { Tasks.QuickCourse(TimetablePresentation.identity(it), listOf(Names.course(it.course.name), Names.courseShort(it.course.name))) } }
+    val quickCourses = remember(line.meetings) { line.meetings.distinctBy { Courses.identity(it) }.map { Tasks.QuickCourse(Courses.identity(it), listOf(Names.course(it.course.name), Names.courseShort(it.course.name))) } }
     val quick = if (draft.isNotBlank()) Tasks.parse(draft, now, quickCourses) else null
     // What the list was told to stop offering, kept in one's settings and going with one, as readHints in src/campus/world/suggestions.ts.
     val hints = settings.state.collectAsState().value.hints

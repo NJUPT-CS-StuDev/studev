@@ -31,11 +31,13 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
     public Dictionary<string, Me.EventChoice>? Preferences { get; init; }
     public IReadOnlyList<string> Order { get; init; } = LayerOrder;
     public List<string> HiddenLayers { get; init; } = [];
+    private CampusLine? Source { get; init; }
+    public CampusLine Full => Source ?? this;
     public CampusLine Visible() => HiddenLayers.Count == 0 ? this : new(Term, Periods,
         HiddenLayers.Contains("class") ? [] : Meetings, HiddenLayers.Contains("lab") ? [] : Labs,
         HiddenLayers.Contains("exam") ? [] : Exams, Holidays)
     {
-        CourseMeetings = CourseMeetings, CourseNames = CourseNames, Order = Order, Preferences = Preferences,
+        Source = Full, CourseMeetings = CourseMeetings, CourseNames = CourseNames, Order = Order, Preferences = Preferences,
         Tasks = HiddenLayers.Contains("task") ? [] : Tasks,
         Run = HiddenLayers.Contains("run") ? null : Run, RunDays = RunDays, RunAdjust = RunAdjust,
     };
@@ -74,8 +76,7 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
             var choice = Me.Choices.Preference(e, Term.Term, Preferences);
             var code = e.Meeting?.Course.Code ?? e.Lab?.Course.Code ?? e.Exam?.Course.Code;
             var sourceName = e.Meeting?.Course.Name ?? e.Lab?.Course.Name ?? e.Exam?.Course.Name;
-            var linked = sourceName is null ? null : CourseMeetings.FirstOrDefault(m => CourseTones.Same(m.Course.Code, m.Course.Name, code, sourceName));
-            var identity = sourceName is null ? null : CourseTones.Identity(linked?.Course.Code ?? code, linked?.Course.Name ?? sourceName);
+            var identity = sourceName is null ? null : CourseIdentity.Linked(code, sourceName, CourseMeetings);
             var name = e.Meeting?.TeachingClass.Id.StartsWith("custom:") == true ? e.Meeting.Course.Name : identity is null ? null : CourseNames?.GetValueOrDefault(identity);
             var warning = e.Exam?.Warning;
             return e with { Name = warning + (name ?? e.Name), Short = warning + (name ?? e.Short), Avoid = choice.Avoid!, Layer = choice.Layer ?? 0 };
@@ -95,7 +96,7 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
     {
         for (var i = 0; i < horizon; i++)
             foreach (var e in On(now.Date.AddDays(i)))
-                if (e.Kind == "class" && e.Meeting is { } m && CourseTones.Identity(m.Course.Code, m.Course.Name) == course && (i > 0 || e.Start > now.Min)) return e;
+                if (e.Kind == "class" && e.Meeting is { } m && CourseIdentity.Key(m.Course.Code, m.Course.Name) == course && (i > 0 || e.Start > now.Min)) return e;
         return null;
     }
     /** The next teaching event to start, including a selected lab. */

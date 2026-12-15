@@ -3,7 +3,7 @@ package top.hicancan.studev.data
 import top.hicancan.studev.me.PersonalSettings
 import top.hicancan.studev.timetable.personal.*
 import top.hicancan.studev.timetable.CatalogCourse
-import top.hicancan.studev.timetable.Courses
+import top.hicancan.studev.world.Courses
 import top.hicancan.studev.timetable.CourseCatalog
 import top.hicancan.studev.world.CampusLine
 

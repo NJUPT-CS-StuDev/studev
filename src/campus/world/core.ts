@@ -1,6 +1,7 @@
 import binary from '../../../core/target/runtime.mjs';
 
 interface Runtime {
+    studev_tones(ptr: number, length: number): number;
     studev_week_frame(ptr: number, length: number): number;
     studev_week_axis(ptr: number, length: number): number;
     studev_room_info(ptr: number, length: number): number;
@@ -28,7 +29,7 @@ function instance(): Runtime {
 }
 
 /** In-place numeric queries. The document parser is loaded separately in a worker. */
-export function query(name: 'studev_week_frame' | 'studev_week_axis' | 'studev_room_info' | 'studev_hours' | 'studev_run_scope' | 'studev_mornings' | 'studev_visits' | 'studev_reminders' | 'studev_layers' | 'studev_rooms' | 'studev_calendar' | 'studev_lessons', values: number[]) {
+export function query(name: 'studev_tones' | 'studev_week_frame' | 'studev_week_axis' | 'studev_room_info' | 'studev_hours' | 'studev_run_scope' | 'studev_mornings' | 'studev_visits' | 'studev_reminders' | 'studev_layers' | 'studev_rooms' | 'studev_calendar' | 'studev_lessons', values: number[]) {
     const kernel = instance();
     const ptr = kernel.studev_words(values.length);
     if (!ptr) throw new RangeError('校园数据超出可读取的范围。');

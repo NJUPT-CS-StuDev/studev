@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import tokens from '../../../../design/tokens.json';
 import golden from '@/world/parity/golden.json';
-import { courseIdentity, courseTones } from './courseColors';
+import { courseIdentity } from '@/world/courses';
+import { courseTones } from './courseColors';
 const luminance = (hex: string) => hex.slice(1).match(/../g)!.map(v => parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i]!,0);
 describe('shared course palette', () => {
     const hue = (tone: number) => { const [r, g, b] = Object.values(tokens.course.light)[tone]!.border.slice(1).match(/../g)!.map(v => parseInt(v, 16) / 255) as [number, number, number]; const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min; const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };

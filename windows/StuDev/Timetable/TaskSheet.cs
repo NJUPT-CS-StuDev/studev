@@ -18,10 +18,10 @@ public static class TaskSheet
     private static readonly int[] Durations = [15, 30, 60, 90, 120];
 
     public static List<QuickCourse> QuickCourses(CampusLine line) => line.Meetings
-        .GroupBy(m => CourseTones.Identity(m.Course.Code, m.Course.Name))
+        .GroupBy(m => CourseIdentity.Key(m.Course.Code, m.Course.Name))
         .Select(g => new QuickCourse(g.Key, [Names.Course(g.First().Course.Name), Names.CourseShort(g.First().Course.Name)])).ToList();
     public static Dictionary<string, string> CourseNames(CampusLine line) => line.Meetings
-        .GroupBy(m => CourseTones.Identity(m.Course.Code, m.Course.Name))
+        .GroupBy(m => CourseIdentity.Key(m.Course.Code, m.Course.Name))
         .ToDictionary(g => g.Key, g => line.CourseNames?.GetValueOrDefault(g.Key) ?? Names.Course(g.First().Course.Name));
 
     /** What one typed line was read as, said back before it is added. */

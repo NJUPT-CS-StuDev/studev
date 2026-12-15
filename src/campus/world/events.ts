@@ -8,7 +8,7 @@ import { courseName, courseShort } from './names';
 import type { CalendarTerm, MorningRun } from './data';
 import type { Task } from './tasks';
 import { eventPreference, type Avoidance, type EventPreferences } from './schedule';
-import { personalCourseName } from '@/timetable/model/courses';
+import { personalCourseName } from '@/world/courses';
 import { addDays, daysBetween, minutesOf, startOfWeek, weekdayOf, type Moment } from './time';
 
 export interface CampusEvent {
