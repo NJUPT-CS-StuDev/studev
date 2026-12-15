@@ -26,10 +26,10 @@ export default function MeApp({ placement = 'site', campus = false }: { placemen
     if (placement === 'page' ? wide : campus && !wide) return null;
     if (!ready) return <PendingAccount />;
     return <>
-        <button className="avatar" type="button" data-me aria-label={`${name}，打开我`} onClick={() => setOpen(true)}>
+        <button className="avatar" type="button" data-me aria-expanded={open} aria-haspopup="dialog" aria-label={`${name}，打开个人中心`} onClick={() => setOpen(true)}>
             <AccountFace account={account} /><span className="avatar-name" data-me-name>{name}</span>
         </button>
-        {open && createPortal(<MePanel account={account} onClose={() => setOpen(false)} />, document.body)}
+        {open && createPortal(<MePanel account={account} face={<AccountFace account={account} />} onClose={() => setOpen(false)} />, document.body)}
     </>;
 }
 

@@ -12,7 +12,6 @@ internal static class ExamNotice
 
     internal static void AppendReviews(StackPanel body, Projection rows)
     {
-        if (rows.Checked is { } at) body.Children.Add(Note("公开考表最近核对于 " + PersonalSheet.When(at)));
         foreach (var exam in rows.Exams)
         {
             if (exam.Review is not { } review) continue;
@@ -23,36 +22,80 @@ internal static class ExamNotice
         }
     }
 
-    public static StackPanel Make(Selection selected, string term, bool showClass, Action change)
+    private static void Explain(bool updated)
     {
-        var body = Kit.Column(6);
-        body.Margin = new Thickness(0, 0, 0, 16);
-        var notice = $"exams-{term}.seen";
-        if (term == Copy.Schedule("noticeTerm") && Storage.Read(notice) == null)
+        var body = Kit.Column(10, Pages.SheetHead(Pages.SheetTitle("怎样核对自己的考试？"), () => App.Window?.Close()));
+        body.Padding = new Thickness(24);
+        if (updated)
         {
-            var note = Kit.Column(6, Kit.Text(Copy.Schedule("noticeTitle"), Role.Body, bold: true, wrap: true),
-                Note(Copy.Schedule("notice")));
-            note.Children.Add(Kit.Line(16,
-                Kit.TextAction("查看学校通知 ↗", () => App.OpenLink(Copy.Schedule("noticeUrl"))),
-                Kit.TextAction("我知道了", () => { note.Visibility = Visibility.Collapsed; Storage.Write(Storage.PathFor(notice), "1"); }, colour: "muted")));
-            body.Children.Add(note);
+            body.Children.Add(Kit.Text(Copy.Schedule("noticeTitle"), Role.Body, bold: true, wrap: true));
+            foreach (var key in new[] { "notice", "change", "school", "college" }) body.Children.Add(Note(Copy.Schedule(key)));
+            body.Children.Add(Kit.Text("班级参考从哪里来？", Role.Body, bold: true));
+            body.Children.Add(Note(Copy.Schedule("why")));
         }
+        body.Children.Add(Kit.Text("到教务系统逐场核对", Role.Body, bold: true));
+        body.Children.Add(Note(Copy.Schedule("path"), "ink"));
+        body.Children.Add(Note(Copy.Schedule("official")));
+        if (updated) body.Children.Add(Kit.TextAction("查看 12 月 14 日教务处通知 ↗", () => App.OpenLink(Copy.Schedule("noticeUrl"))));
+        App.Window?.Sheet(body, 520);
+    }
+
+    public static Border Announcement(string term, bool mine)
+    {
+        var updated = term == Copy.Schedule("noticeTerm");
+        var key = $"exams-{term}.seen";
+        var expanded = updated && !mine && Storage.Read(key) != "1";
+        var body = Kit.Column(6);
+        void Draw()
+        {
+            body.Children.Clear();
+            if (expanded)
+            {
+                body.Children.Add(Kit.Text(Copy.Schedule("noticeTitle"), Role.Body, bold: true, wrap: true));
+                body.Children.Add(Note(Copy.Schedule("notice") + Copy.Schedule("temporary"), "ink"));
+            }
+            if (mine) body.Children.Add(Note(Copy.Schedule("personal"), "ink"));
+            else
+            {
+                body.Children.Add(Kit.Text(Copy.Schedule("reference"), Role.Label, bold: true, wrap: true));
+                body.Children.Add(Note(Copy.Schedule("check"), "ink"));
+            }
+            var links = Kit.Line(12, Kit.TextAction(updated ? "具体改了什么？怎么核对？" : "怎样核对个人考试？", () => Explain(updated)));
+            if (updated && !mine) links.Children.Add(Kit.TextAction(expanded ? "收起" : "展开公告", () =>
+            {
+                expanded = !expanded;
+                Storage.Write(Storage.PathFor(key), expanded ? "0" : "1");
+                Draw();
+            }, colour: "muted"));
+            body.Children.Add(links);
+        }
+        Draw();
+        return new Border { Background = mine ? Paint.Brush("surfaceSunken") : Paint.Faded("exam", .1),
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 8), Child = body };
+    }
+
+    public static StackPanel Make(Selection selected, string term, bool showClass, string? klass, int count, int hidden, Action change)
+    {
+        var body = Kit.Column(7);
+        body.Margin = new Thickness(0, 0, 0, 16);
         var rows = selected.Rows;
         var imported = selected.Plan.Exams;
-        var actions = Kit.Line(14, Kit.Text(imported != null && !showClass ? "我的考试" : "班级参考", Role.Body, bold: true));
+        var mine = imported != null && !showClass;
+        body.Children.Add(Kit.Text(mine ? $"我的考试 · {count} 场待考" : $"班级参考 · 显示 {count} 场", Role.Heading, wrap: true));
+        var source = mine ? $"{PersonalSheet.When(imported!.At)} 导入" : klass ?? "尚未选择班级";
+        body.Children.Add(Note(source + (hidden > 0 ? $" · 另有 {hidden} 场已隐藏" : "") + (showClass ? " · 个人提醒不变" : "")));
+        var actions = Kit.Line(14);
         if (imported != null && selected.Reference.Count > 0)
-            actions.Children.Add(Kit.TextAction(showClass ? "查看我的考试" : "查看班级参考", change));
-        actions.Children.Add(Kit.TextAction(imported == null ? "导入个人考表" : "管理个人考表", PersonalSheet.Open));
+            actions.Children.Add(Kit.TextAction(showClass ? "回到我的考试" : "查看班级参考", change));
+        actions.Children.Add(Kit.Button(imported == null ? "导入个人考表" : "管理个人考表", PersonalSheet.OpenExams));
         body.Children.Add(actions);
-        body.Children.Add(Note(imported == null ? Copy.Schedule("reference")
-            : $"个人考表于 {PersonalSheet.When(imported.At)} 导入，{rows.Matched.Count} 场与公开表吻合。切换视图不改变提醒。"));
-        body.Children.Add(Note(Copy.Schedule("official")));
         AppendReviews(body, rows);
+        body.Children.Add(Announcement(term, mine));
         var extra = selected.Reference.Where(e => !rows.Matched.Contains(e.Id)).ToList();
         if (imported != null && extra.Count > 0)
         {
             var list = new StackPanel { Visibility = Visibility.Collapsed };
-            body.Children.Add(Kit.TextAction($"班级另有 {extra.Count} 场未列入个人考表", () =>
+            body.Children.Add(Kit.TextAction($"班级考表里还有 {extra.Count} 场", () =>
                 list.Visibility = list.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible));
             foreach (var e in extra)
             {

@@ -30,9 +30,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import top.hicancan.studev.BuildConfig
-import top.hicancan.studev.account.Accounts
-import top.hicancan.studev.account.AccountPresence
-import top.hicancan.studev.account.PLATFORM_ORIGIN
+import top.hicancan.studev.me.ProfileMenu
+import top.hicancan.studev.me.About
 import top.hicancan.studev.app.AcademicState
 import top.hicancan.studev.app.CampusModel
 import top.hicancan.studev.data.Practice
@@ -352,7 +351,6 @@ private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to 
 }
 
 @Composable fun MeSheet(state: AcademicState, settings: PersonalSettings, model: CampusModel, now: Moment, route: Route, onPickClass: () -> Unit, onAccount: () -> Unit, onClose: () -> Unit) {
-    val browser = LocalUriHandler.current
     var section by remember { mutableStateOf("home") }
     var layering by remember { mutableStateOf(false) }
     var labsOpen by remember { mutableStateOf(false) }
@@ -371,34 +369,17 @@ private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to 
     val edits = term?.let { settings.timetableEdits(it.term) }
     val grade = if (term != null) CampusLine.grade(info?.grade, term) else null
     val runOn = settings.runShown ?: (grade != null && grade <= 2)
-    val presence by Accounts.get(context).presence.collectAsStateWithLifecycle()
+    if (section == "schedule") {
+        PersonalSheet(state, model, route, backHome = { section = "home" }, close = onClose)
+        return
+    }
     var background by remember { mutableStateOf(top.hicancan.studev.device.BackgroundSettings.status(context)) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { background = top.hicancan.studev.device.BackgroundSettings.status(context) }
-    val title = when (section) { "timetable" -> "课表设置"; "widgets" -> "桌面小组件"; "appearance" -> "外观"; "permissions" -> "提醒与权限"; "about" -> "帮助与关于"; else -> "我" }
+    val title = when (section) { "timetable" -> "课表设置"; "widgets" -> "桌面小组件"; "appearance" -> "外观"; "permissions" -> "提醒与权限"; "about" -> "关于 StuDev"; else -> "个人中心" }
     key(section) {
     PlainSheet(title, { if (section == "home") onClose() else section = "home" }, back = if (section == "home") null else ({ section = "home" })) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (section == "home") {
-                val (name, note) = when (val shown = presence) {
-                    AccountPresence.Loading -> "正在读取账号…" to null
-                    AccountPresence.Unavailable -> "账号暂不可用" to "打开账号页，再试一次"
-                    AccountPresence.SignedOut -> "未登录" to "登录后同步任务和课表设置"
-                    is AccountPresence.SignedIn -> shown.user.nickname to "管理账号 · 任务和课表设置自动同步"
-                }
-                KeyRow(null, name, note, chevron = true, onClick = { onClose(); onAccount() })
-                Spacer(Modifier.height(12.dp))
-                KeyRow(null, "收集", "在浏览器打开收集页面", chevron = true, onClick = { browser.openUri("$PLATFORM_ORIGIN/forms/") })
-                KeyRow(null, "成员", "在浏览器查看成员", chevron = true, onClick = { browser.openUri("$PLATFORM_ORIGIN/members/") })
-                KeyRow(null, "课表设置", listOfNotNull(settings.klass, info?.major).joinToString(" · ").ifEmpty { "选择班级、调整课程与实验" }, chevron = true, onClick = { section = "timetable" })
-                KeyRow(null, "外观", "跟随系统、浅色或深色", chevron = true, onClick = { section = "appearance" })
-                KeyRow(null, "桌面小组件", "把课表和任务放到桌面", chevron = true, onClick = { section = "widgets" })
-                KeyRow(null, "提醒与权限", "课前提醒、通知和后台导航", chevron = true, onClick = { section = "permissions" })
-                KeyRow(null, "检查更新", (if (state.appBehind) "有新版本 ${state.app!!.versionName} · " else "") + "App ${top.hicancan.studev.BuildConfig.VERSION_NAME} · 数据 ${state.repository?.release?.data_version.orEmpty()}", chevron = true, onClick = { model.refresh() })
-                KeyRow(null, "分享 StuDev", trailing = { CampusGlyph("share", 18.dp, Ink.muted) }, onClick = {
-                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$PLATFORM_ORIGIN/"), "分享 StuDev"))
-                })
-                KeyRow(null, "帮助与关于", "反馈、资料提交、协议与备案", chevron = true, onClick = { section = "about" })
-            }
+            if (section == "home") ProfileMenu(state, settings, model, { section = it }) { onClose(); onAccount() }
             if (section == "timetable") {
             KeyRow("班级", listOfNotNull(settings.klass, info?.major).joinToString(" · ").ifEmpty { "还没有选" }, chevron = true, onClick = onPickClass)
             if (edits != null) {
@@ -461,19 +442,7 @@ private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to 
                 if (!top.hicancan.studev.widget.CampusWidget.pin(context, "list")) model.tell("长按桌面空白处，打开窗口小工具，找到 StuDev 任务")
             })
             }
-            if (section == "about") {
-            KeyRow(null, "意见反馈", "在浏览器报告问题或提出建议", chevron = true, onClick = {
-                browser.openUri(collectionLink(BuildConfig.FORM_FEEDBACK, listOf("where" to "App ${BuildConfig.VERSION_NAME} · 我")))
-            })
-            KeyRow(null, "提供校园资料", "在浏览器提交实验课表、讲座、校车或营业时间", chevron = true, onClick = { browser.openUri(collectionLink(BuildConfig.FORM_DATA)) })
-            KeyRow(null, "学生发展中心", "南邮计软网安", chevron = true, onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$PLATFORM_ORIGIN/club/"))) })
-            KeyRow(null, "用户协议", "服务条款与免责声明", chevron = true, onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$PLATFORM_ORIGIN/terms/"))) })
-            KeyRow(null, "隐私政策", "个人信息保护与权限说明", chevron = true, onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$PLATFORM_ORIGIN/privacy/"))) })
-            // The app's ICP filing number, which the rules want in plain sight inside the app.
-            Box(Modifier.fillMaxWidth().clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://beian.miit.gov.cn/"))) }.padding(top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-                Plain("App 备案号：${top.hicancan.studev.BuildConfig.APP_FILING}", 12.sp, Ink.faint)
-            }
-            }
+            if (section == "about") About(state)
             Spacer(Modifier.height(8.dp))
         }
     }

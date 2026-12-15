@@ -1,4 +1,3 @@
-// The first thing a new visitor sees: their class is all the timetable needs. ClassPicker.tsx, the same matching.
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using StuDev.Data;
@@ -21,9 +20,9 @@ public static class ClassPicker
         if (heading)
         {
             column.Children.Add(Kit.Text("你在哪个班？", Role.Title));
-            var lead = Kit.Text("输入班号或专业查看班级安排，或直接导入个人日程。", Role.Body, "muted", wrap: true); lead.Margin = new Thickness(0, 6, 0, 18);
+            var lead = Kit.Text(Copy.Schedule("classHint"), Role.Body, "muted", wrap: true); lead.Margin = new Thickness(0, 6, 0, 18);
             column.Children.Add(lead);
-            column.Children.Add(Kit.TextAction("从本机导入个人课表或考表", Timetable.Personal.PersonalSheet.Open));
+            column.Children.Add(Kit.TextAction(Copy.Schedule("importPlan"), Timetable.Personal.PersonalSheet.Open));
         }
         var box = Kit.Field("", "例如 B240402", "班号或专业");
         column.Children.Add(Kit.SearchField(box));
@@ -35,7 +34,7 @@ public static class ClassPicker
             var needle = Fold(box.Text);
             if (needle.Length == 0) return;
             var matches = classes().Where(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)).Take(30).ToList();
-            if (matches.Count == 0) { var none = Kit.Text("没有找到匹配的班级", Role.Body, "muted"); none.Margin = new Thickness(0, 16, 0, 0); results.Children.Add(none); return; }
+            if (matches.Count == 0) { var none = Kit.Text(Copy.Schedule("noClass"), Role.Body, "muted"); none.Margin = new Thickness(0, 16, 0, 0); results.Children.Add(none); return; }
             foreach (var item in matches)
             {
                 var said = string.Join(" · ", new[] { item.Major, item.Campus, item.Students is { } n ? $"{n} 人" : null }.Where(s => !string.IsNullOrEmpty(s)));

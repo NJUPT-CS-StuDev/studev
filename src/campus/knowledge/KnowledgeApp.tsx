@@ -87,7 +87,7 @@ export default function KnowledgeApp({ catalog: initialCatalog }: { catalog: Kno
     if (!knowledge || !course || document.status !== 'ready') {
         const name = catalog.courses.find(item => item.id === courseId)?.name ?? '课程资料';
         const error = failed || (document.status === 'failed' ? '内容没能打开，请稍后重试。' : '')
-            || (knowledge && !course ? '没有找到这个课程或资料。' : '');
+            || (knowledge && !course ? '找不到这门课或这份资料，试试搜索课程名。' : '');
         return <div className="sd page campus-entry knowledge"><div className="wrap">
             <CampusHeader className="kn-bar"><button className="back" onClick={() => open({})}><Back />知识</button></CampusHeader>
             <h1>{name}</h1>

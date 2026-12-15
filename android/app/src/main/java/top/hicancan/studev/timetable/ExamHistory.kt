@@ -54,7 +54,7 @@ import top.hicancan.studev.world.Names
 /** The selected class's public history never disappears when a lesson is hidden. */
 @Composable fun ExamRecordView(record: ExamRecord) {
     val versions = Exams.history(record)
-    var chosen by remember(record) { mutableStateOf(versions.firstOrNull()?.id) }
+    var chosen by remember(record) { mutableStateOf<String?>(null) }
     val mark = marks()
     Column(Modifier.padding(top = 24.dp, bottom = 24.dp)) {
         record.checked?.let { Plain("最近核对 ${Exams.time(it)}", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 6.dp)) }
@@ -77,7 +77,7 @@ import top.hicancan.studev.world.Names
                     }
                 }
                 Column(Modifier.weight(1f).padding(bottom = 14.dp).clip(shape).background(if (current && open) lerp(colors.surfaceContainerHigh, Ink.brand, .07f) else if (open) colors.surfaceContainerHigh else colors.surfaceContainer).border(1.dp, if (current) Ink.brand.copy(alpha = .4f) else Ink.line, shape)) {
-                    Row(Modifier.fillMaxWidth().semantics { stateDescription = if (open) "已展开" else "已收起" }.clickable(role = Role.Button) { chosen = version.id }.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth().semantics { stateDescription = if (open) "已展开" else "已收起" }.clickable(role = Role.Button) { chosen = if (open) null else version.id }.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Plain(Exams.versionTime(version), 15.sp, weight = FontWeight.SemiBold)
                             if (current) SmallTag("当前版本", colors.primaryContainer, colors.onPrimaryContainer)
@@ -99,7 +99,7 @@ import top.hicancan.studev.world.Names
                             }
                         }
                         Column(Modifier.fillMaxWidth().topHairline(Ink.line).padding(top = 12.dp)) {
-                            Plain("本版采用的文件 · ${version.files.size} 份", 13.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+                            Plain("学校发布的文件 · ${version.files.size} 份", 13.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
                             Sources(version.files)
                         }
                     }

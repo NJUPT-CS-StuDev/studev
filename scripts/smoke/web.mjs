@@ -52,7 +52,7 @@ async function closeSheet(page) { await page.getByRole('dialog').getByRole('butt
 async function heading(page, name) { await page.getByRole('heading', { name, exact: true, level: 2 }).waitFor({ state: 'visible' }); }
 async function openCourses(page) {
     await page.locator('[data-me]').click();
-    await heading(page, '我');
+    await page.locator('[role="dialog"] .profile-menu .account-link').waitFor({ state: 'visible' });
     await page.getByRole('dialog').getByRole('button', { name: /^课表设置/ }).click();
     await heading(page, '课表设置');
     await page.getByRole('dialog').getByRole('button', { name: /^我的课程/ }).click();
@@ -91,9 +91,20 @@ async function examsHistory(page, name) {
     const before = await prefs(page);
     try {
         await goto(page, '/?scale=exam');
+        const guide = page.locator('.exam-advice .text-action').first();
+        await guide.click();
+        const explanation = page.getByRole('dialog');
+        await explanation.getByText(/考试信息查询/).first().waitFor();
+        if (await explanation.locator('a[target="_blank"]').count()) {
+            assert.match(await explanation.innerText(), /教学班组成/);
+            assert.match(await explanation.innerText(), /班级名称/);
+        }
+        await closeSheet(page);
         const current = page.locator('.xversion.current');
         await current.locator('.xversion-head small').filter({ hasText: examImpact }).waitFor({ state: 'visible' });
-        assert.equal(await current.locator('.xversion-head').getAttribute('aria-expanded'), 'true', 'the current version opens without another disclosure');
+        assert.equal(await current.locator('.xversion-head').getAttribute('aria-expanded'), 'false', 'history starts compact');
+        await current.locator('.xversion-head').click();
+        assert.equal(await current.locator('.xversion-head').getAttribute('aria-expanded'), 'true', 'the latest sources open on demand');
         const baseline = page.locator(`[data-exam-version="${examIndex.history.find(version => version.baseline).id}"]`);
         await baseline.locator('.xversion-head').click();
         assert((await baseline.innerText()).includes('首次记录'));
@@ -362,9 +373,29 @@ async function coldAvatar(viewport, name) {
         const after = await avatar.boundingBox();
         for (const dimension of ['x', 'y', 'width', 'height']) assert(Math.abs(before[dimension] - after[dimension]) <= 1, `avatar loading preserves its ${dimension}`);
         await avatar.click();
-        await heading(page, '我');
+        await page.locator('[role="dialog"] .profile-menu .account-link').waitFor({ state: 'visible' });
         assert.equal(await page.getByRole('dialog').evaluate(element => element.parentElement === document.body), true, 'the menu portal escapes the header stacking context');
+        const menu = page.getByRole('dialog');
+        await menu.getByRole('link', { name: '意见反馈' }).waitFor();
+        assert.equal(await menu.getByRole('link', { name: '成员' }).count(), 0);
         await screenshot(page, `${name}-cold-avatar-menu`);
+        let finishSettings;
+        const settings = new Promise(resolve => { finishSettings = resolve; });
+        const bundle = '**/TimetableSettings.*.js';
+        await page.route(bundle, async route => { await settings; await route.continue(); });
+        const loaded = page.waitForResponse(bundle);
+        await menu.getByRole('button', { name: /^课表设置/ }).click();
+        await menu.getByRole('button', { name: '返回', exact: true }).click();
+        await menu.getByRole('button', { name: /^我的日程/ }).click();
+        const exams = menu.getByRole('button', { name: /^个人考表/ });
+        await exams.waitFor();
+        finishSettings();
+        await (await loaded).finished();
+        await page.waitForLoadState('networkidle');
+        assert(await exams.isVisible(), 'a late settings import cannot replace the chosen schedule');
+        await exams.click();
+        await menu.getByText(/考试信息查询/).first().waitFor();
+        assert.equal(await menu.locator('input[type=file]').getAttribute('accept'), '.xlsx');
         await closeSheet(page);
         await page.getByRole('dialog').waitFor({ state: 'detached' });
         await page.waitForFunction(() => !history.state?.sheet);
@@ -409,9 +440,9 @@ async function sheetHistory(page, name) {
         observer.observe(document.body, { subtree: true, childList: true });
         document.querySelector('[role="dialog"] .x').click();
     }));
-    await heading(page, '我');
+    await page.locator('[role="dialog"] .profile-menu .account-link').waitFor({ state: 'visible' });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await heading(page, '我');
+    await page.locator('[role="dialog"] .profile-menu .account-link').waitFor({ state: 'visible' });
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.waitForFunction(() => !history.state?.sheet);

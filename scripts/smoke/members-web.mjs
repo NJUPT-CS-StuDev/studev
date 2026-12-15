@@ -42,7 +42,7 @@ try {
         assert.equal(calls.filter(call=>call.path==='/api/platform/members').length,1);
         assert(!calls.some(call=>call.path==='/api/platform/auth/session'));
         await page.locator('[data-me]').click();
-        await page.getByRole('link', { name: /^成员\s/ }).filter({ hasText: '昵称与签名' }).waitFor();
+        await page.getByRole('dialog').getByRole('link', { name: '成员', exact: true }).waitFor();
         await page.keyboard.press('Escape');
         await page.getByRole('button',{name:'加载更多',exact:true}).click();
         await page.waitForFunction(()=>document.querySelectorAll('.p-member-row').length===51);

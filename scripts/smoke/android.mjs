@@ -291,7 +291,7 @@ async function examHistory() {
     await scrollFind(node => node.text.includes(affectedExam.course.name), 'the affected course is named');
     const sitting = affectedExam.after?.[0] ?? affectedExam.before?.[0];
     await scrollFind(node => node.text.includes(sitting.date) && node.text.includes(sitting.start), 'the actual added or previous sitting is explained');
-    await scrollFind(`本版采用的文件 · ${version.files.length} 份`, 'the selected version shows its files directly');
+    await scrollFind(`学校发布的文件 · ${version.files.length} 份`, 'the selected version shows its files directly');
     await scrollFind(node => node.text.includes(version.files[0].file.replace(/^\d{4}-\d{2}-\d{2}-/, '')), 'the original official filename is visible');
     await scrollFind(node => node.words.includes('官方公告：'), 'the announcement remains directly accessible');
     await scrollFind(node => node.words.includes('官方附件：'), 'the official workbook remains directly accessible');
@@ -453,7 +453,7 @@ async function managedCourses() {
     adb('shell', 'input', 'keyevent', '4');
     await find('我的课程', 'back from experiments to timetable settings');
     adb('shell', 'input', 'keyevent', '4');
-    await find('帮助与关于', 'back from timetable settings to the personal home');
+    await find('我的日程', 'back from timetable settings to the personal home');
     adb('shell', 'input', 'keyevent', '4');
     await find('世界', 'back from the personal home to the campus entries');
 }
@@ -583,9 +583,10 @@ async function conversationWelcome() {
 async function shareAcceptance() {
     await tap('未登录', 'open the first-level personal menu');
     await scrollFind('分享 StuDev', 'sharing is available in the first-level menu', 8, 1, .28);
-    await scrollTap('帮助与关于', 'open about from the first-level menu');
-    await find('在浏览器报告问题或提出建议', 'the feedback row describes its browser action');
-    if ((await screen()).some(node => node.text === '分享 StuDev')) throw new Error('the Help page still contains the moved share action');
+    await scrollTap('关于 StuDev', 'open about from the first-level menu');
+    await find('产品介绍', 'the product introduction');
+    await find('隐私政策', 'privacy is available in About');
+    if ((await screen()).some(node => ['分享 StuDev', '意见反馈'].includes(node.text))) throw new Error('About duplicates first-level actions');
     await capture('help-back');
     await tap('返回', 'return beside the Help page title');
     await scrollFind('分享 StuDev', 'the back arrow restores the personal menu', 8, 1, .28);
@@ -599,23 +600,27 @@ async function personalViews() {
     await tap('课表设置', 'the timetable settings');
     await find(node => node.text.includes('B240402'), 'the selected class is retained');
     await tap('返回', 'back from timetable settings');
-    // 检查更新 stands on the first page of 我, with the installed app and the data it reads.
-    const currentRelease = JSON.parse(adb('exec-out', 'cat', `/data/user/0/${app}/files/campus/release.json`));
-    await scrollFind(node => node.text.includes(`App ${product.android.versionName} · 数据 ${currentRelease.data_version}`), 'the installed app and current cached campus data versions');
-    // The check answers in a dialog over the page it was asked from.
-    await tap('检查更新', 'check for updates');
+    await tap('我的日程', 'open schedule from profile');
+    await tap('个人考表', 'open exam import');
+    await find(node => node.text.includes('考试信息查询'), 'exam import explains where to get the file');
+    await tap('返回', 'back to the schedule');
+    await find('个人课表', 'the timetable is in the same menu');
+    await tap('返回', 'back to profile');
+    await scrollTap('检查更新', 'check for updates');
     const answers = ['已是最新', '校园数据已更新', '暂时连不上', '新数据暂时无法读取'];
     await find(node => answers.includes(node.text) || node.text.startsWith('发现新版本'), 'the update check answers over 我');
     await tap(node => node.text === '好' || node.text === '稍后', 'close the update answer');
-    await find('帮助与关于', 'the update answer closes back to 我');
-    await tap('帮助与关于', 'the about settings');
-    await find('意见反馈', 'feedback in the about settings');
+    await scrollTap('关于 StuDev', 'open About from the profile');
+    const currentRelease = JSON.parse(adb('exec-out', 'cat', `/data/user/0/${app}/files/campus/release.json`));
+    await find(node => node.text.includes(`App ${product.android.versionName} · 数据 ${currentRelease.data_version}`), 'the installed app and current cached campus data versions');
     await healthy('personal settings show the selected class, account and released version');
     await capture('personal-settings');
     adb('shell', 'input', 'keyevent', '4');
     await find('课表设置', 'back from about to the personal home');
-    await scrollFind('在浏览器打开收集页面', 'collections have a visible browser entry');
-    await scrollFind('在浏览器查看成员', 'members have a visible browser entry');
+    await scrollFind('意见反馈', 'feedback is a top-level action');
+    await scrollFind('收集', 'collections have a visible browser entry');
+    await scrollFind('学生发展中心', 'the club is available to guests');
+    if ((await screen()).some(node => node.text === '成员')) throw new Error('members must be hidden for guests');
     await capture('collaboration-browser-entries');
     adb('shell', 'input', 'keyevent', '4');
     await find('课表', 'return from personal settings');

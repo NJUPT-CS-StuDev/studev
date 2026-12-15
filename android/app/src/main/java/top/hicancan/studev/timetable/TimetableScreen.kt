@@ -56,10 +56,10 @@ import java.time.LocalDate
     val term = state.term
     if (term == null) { Box(Modifier.fillMaxSize()); return }
     val isMe = route.whoType == "me"
-    var managing by remember(term.term, isMe) { mutableStateOf(false) }
-    if (managing) PersonalSheet(state, model) { managing = false }
+    var managing by remember(term.term, isMe) { mutableStateOf<String?>(null) }
+    managing?.let { PersonalSheet(state, model, route, start = it) { managing = null } }
     if (isMe && settings.klass == null && !state.selected.plan.imported) {
-        ClassPicker(state, { managing = true }) { model.chooseClass(it) }
+        ClassPicker(state, { managing = "schedule" }) { model.chooseClass(it) }
         return
     }
     var reference by remember(route.scale, state.selected.local, settings.klass, isMe) { mutableStateOf(false) }
@@ -117,7 +117,7 @@ import java.time.LocalDate
     val sub = when (scale) {
         "list" -> if (pending > 0) "$pending 件要做" else "没有要做的事"
         // Two lines, so the narrow header never breaks inside a date.
-        "exam" -> line.exams.count { it.date >= now.date.toString() }.let { if (it > 0) "$it 场待考" else "暂无待考" }
+        "exam" -> if (isMe) "${term.year}–${term.year + 1} 学年 · ${termName(term.number)}" else "公开考表 · 显示 ${line.exams.count { it.date >= now.date.toString() }} 场"
         "term" -> "本学期 · " + (line.weekOf(now.date)?.let { "第 $it / ${term.weeks.size} 周" } ?: "${term.weeks.size} 周") + (lastDay?.let { " · 课上到 ${dateLabel(it)}" } ?: "")
         "week" -> (if (ahead == 1) "下周 · " else if (ahead > 1) "$ahead 周后 · " else "") + "${dateLabel(monday)} – ${dateLabel(monday.plusDays(6))}"
         else -> if (week != null) "第 $week 周" else "假期"
@@ -127,10 +127,10 @@ import java.time.LocalDate
     var addingCourse by remember { mutableStateOf(false) }
     var customCourseOpen by remember { mutableStateOf(false) }
     if (addingCourse) PlainSheet("添加课程", { addingCourse = false }) {
-        KeyRow(null, "从全校课表里挑一门", "查看其他班或老师的时间，点击可预览冲突后加入", chevron = true) {
+        KeyRow(null, "搜索全校课程", "先查看上课时间和冲突，再加入课表", chevron = true) {
             addingCourse = false; route.search(scope = "academic", source = "courses", focus = true)
         }
-        KeyRow(null, "手动记一门自己的课", "教务课表里没有的任选课、实习或固定活动", chevron = true) {
+        KeyRow(null, "手动添加课程", "适合记录选修课、实习或每周的固定活动", chevron = true) {
             addingCourse = false; customCourseOpen = true
         }
     }
@@ -164,7 +164,7 @@ import java.time.LocalDate
             }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Plain(sub, 13.5.sp, Ink.muted, modifier = Modifier.weight(1f))
-                if (isMe) TextAction("我的日程", { managing = true }, modifier = Modifier.heightIn(min = 32.dp))
+                if (isMe) TextAction("我的日程", { managing = "schedule" }, modifier = Modifier.heightIn(min = 32.dp))
                 if (isMe && scale != "exam" && scale != "list") TextAction("添加课程", { addingCourse = true }, modifier = Modifier.heightIn(min = 32.dp))
             }
         }
@@ -185,7 +185,7 @@ import java.time.LocalDate
                     "list" -> TaskList(line, now, model.tasks, model.settings) { onEvent(it, line) }
                     "week" -> WeekView(line, day, now, record, previewRows, settings.layers) { onEvent(it, line) }
                     "term", "exam" -> TermView(line, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
-                        { reference = !reference }, { managing = true }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
+                        { reference = !reference }, { managing = "exams" }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
                     else -> DayView(line, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
                 }
             }
@@ -218,10 +218,11 @@ data class ExamRecordState(val record: ExamRecord?, val failed: Boolean, val ret
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 38.dp)) {
         Plain("你在哪个班？", 26.sp, weight = FontWeight.SemiBold)
-        Plain("输入班号或专业查看班级安排，或直接导入个人日程。", 14.sp, Ink.muted, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
-        TextAction("从本机导入个人课表或考表", onImport)
+        Plain(ScheduleCopy.classHint, 14.sp, Ink.muted, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
+        TextAction(ScheduleCopy.importPlan, onImport)
         SearchField(query, "比如 B240402", Modifier.testTag("class-query")) { query = it }
         LazyColumn(Modifier.padding(top = 8.dp)) {
+            if (query.isNotBlank() && state.classes.isNotEmpty() && hits.isEmpty()) item { Plain(ScheduleCopy.noClass, 14.sp, Ink.muted) }
             items(hits, key = { it.id }) { item ->
                 Column(Modifier.fillMaxWidth().topHairline(Ink.line).clickable { onPick(item.id) }.padding(vertical = 10.dp)) {
                     Plain(item.name, 15.sp, weight = FontWeight.Medium)
@@ -605,11 +606,14 @@ private fun goneSummary(events: List<LineEvent>): String {
             return@LazyColumn
         }
         if (examPage) {
-            if (isMe) item { ExamNotice(state, model, line.reference, onSwitch, onManage) }
+            item {
+                if (isMe) ExamNotice(state, model, line.reference, settings.klass, ahead.sumOf { it.third.size }, skipped.size, onSwitch, onManage)
+                else top.hicancan.studev.timetable.personal.Announcement(line.term.term, false)
+            }
             item {
                 Column(Modifier.padding(top = 4.dp, bottom = 14.dp)) {
                     val first = ahead.firstOrNull()
-                    Plain(if (first != null) "${lead(first.second)}考试" else "暂未查到待考安排", 22.sp, weight = FontWeight.SemiBold)
+                    Plain(if (first != null) "${lead(first.second)}考试" else ScheduleCopy.empty, if (first == null) 16.sp else 22.sp, weight = FontWeight.SemiBold)
                     if (first != null) Plain(first.third.joinToString("、") { Names.courseShort(it.course.name) }, 14.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
                 }
             }
@@ -631,7 +635,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                                     Column(Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Plain(exam.warning + Names.course(exam.course.name), 16.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
-                                            if (Exams.wasChanged(record, exam)) Plain("改过", 11.5.sp, mark.warning, FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+                                            if (Exams.wasChanged(record, exam)) Plain("有调整", 11.5.sp, mark.warning, FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
                                         }
                                         Plain("${exam.start}–${exam.end} · ${placeOf(exam)}", 13.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
                                     }
@@ -642,13 +646,14 @@ private fun goneSummary(events: List<LineEvent>): String {
                     }
                 }
             }
+            item { Plain(ScheduleCopy.official, 13.sp, Ink.muted, modifier = Modifier.padding(vertical = 12.dp)) }
             if (taken.isNotEmpty()) item {
                 Column(Modifier.fillMaxWidth().topHairline(hairline).clickable { takenOpen = !takenOpen }.padding(vertical = 11.dp)) { Plain("已考 ${taken.size} 场", 13.5.sp, Ink.muted) }
                 if (takenOpen) taken.forEach { examRow(it, dateLabel(LocalDate.parse(it.date))) }
             }
             // Taken away: out of the way, folded at the bottom, each one a tap from coming back.
             if (skipped.isNotEmpty()) item {
-                Column(Modifier.fillMaxWidth().topHairline(hairline).clickable { skippedOpen = !skippedOpen }.padding(vertical = 11.dp)) { Plain("已去掉 ${skipped.size} 场 · 不提醒", 13.5.sp, Ink.muted) }
+                Column(Modifier.fillMaxWidth().topHairline(hairline).clickable { skippedOpen = !skippedOpen }.padding(vertical = 11.dp)) { Plain("已隐藏 ${skipped.size} 场 · 不提醒", 13.5.sp, Ink.muted) }
                 if (skippedOpen) {
                     Box(Modifier.padding(bottom = 6.dp)) { ActionButton("全部恢复") { model.examChoices(skipped.associate { it.id to true }) } }
                     skipped.forEach { exam ->
@@ -722,11 +727,11 @@ private fun goneSummary(events: List<LineEvent>): String {
             }
             if (hasExams) Column(Modifier.fillMaxWidth().topHairline(hairline).clickable { route.scale = "exam" }.padding(vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Plain(if (courses > 0) "考试 · 已发现 $courses 门" else "考试 · 最新安排与更新记录", 17.sp, weight = FontWeight.SemiBold)
+                    Plain(if (courses > 0) "考试 · 共 $courses 门" else "考试 · 最新安排与更新记录", 17.sp, weight = FontWeight.SemiBold)
                     if (fresh) Box(Modifier.padding(start = 6.dp).size(6.dp).clip(RoundedCornerShape(3.dp)).background(mark.warning))
                 }
                 val first = ahead.firstOrNull()
-                if (first == null) Plain(if (courses > 0) "都考完了" else "暂无待考安排", 14.sp, weight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
+                if (first == null) Plain("查看考试安排", 14.sp, weight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
                 else {
                     Plain("${dayHead(first.first)} · ${lead(first.second)}", 14.sp, weight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
                     first.third.forEach { exam ->

@@ -1,64 +1,73 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { CalendarDays, Download, FilePlus2, GraduationCap, Info, MessageCircle, ScrollText, ShieldCheck, SlidersHorizontal, SunMoon, Users } from 'lucide-react';
 import type { CachedAccount } from '../../platform/client/auth-status';
 import { APPEARANCES, readAppearance, setAppearance, type Appearance } from '@/world/appearance';
 import { DATA_RELEASE } from '@/world/config';
 import { formLink, PRODUCT_CONFIG } from '@/world/product';
-import { Chevron, Sheet, TextAction } from '@/world/ui';
+import { Sheet, TextAction } from '@/world/ui';
 import { usePreferences } from '@/world/usePreferences';
+import { Menu } from './Menu';
 import '../campus.css';
 
-type Timetable = typeof import('./TimetableSettings').default;
-let timetableRequest: Promise<Timetable> | undefined;
-function loadTimetable() {
-    timetableRequest ??= import('./TimetableSettings').then(module => module.default).catch(error => {
-        timetableRequest = undefined;
-        throw error;
-    });
-    return timetableRequest;
+const panels = {
+    timetable: { title: '课表设置', load: () => import('./TimetableSettings').then(m => m.default) },
+    schedule: { title: '我的日程', load: () => import('../timetable/personal/PersonalSheet').then(m => m.ScheduleFromMenu) },
+};
+type Panel = keyof typeof panels;
+type Content = Awaited<ReturnType<typeof panels[Panel]['load']>>;
+const imports = new Map<Panel, Promise<Content>>();
+function load(key: Panel) {
+    if (!imports.has(key)) imports.set(key, panels[key].load().catch(e => { imports.delete(key); throw e; }));
+    return imports.get(key)!;
 }
 
-const warmTimetable = () => { void loadTimetable().catch(() => {}); };
-export default function MePanel({ account, onClose }: { account: CachedAccount | null; onClose: () => void }) {
-    const [section, setSection] = useState<'home' | 'timetable' | 'about'>('home');
-    const [Timetable, setTimetable] = useState<Timetable>();
-    const [failed, setFailed] = useState(false);
+export default function MePanel({ account, face, onClose }: { account: CachedAccount | null; face: ReactNode; onClose: () => void }) {
+    const [{ section, Content, failed }, show] = useState<{
+        section: 'home' | 'about' | Panel; Content?: Content; failed?: boolean;
+    }>({ section: 'home' });
     const { prefs } = usePreferences(true);
-    const [appearance, setLook] = useState<Appearance>(() => typeof document === 'undefined' ? 'auto' : readAppearance());
-    const back = () => setSection('home');
-
-    function openTimetable() {
-        setSection('timetable');
-        if (Timetable) return;
-        setFailed(false);
-        void loadTimetable().then(
-            component => setTimetable(() => component),
-            () => setFailed(true),
-        );
+    const [appearance, setLook] = useState<Appearance>(readAppearance);
+    const back = () => show({ section: 'home' });
+    function open(section: Panel) {
+        const request = { section };
+        show(request);
+        // The visitor can go back and open another item before this import finishes.
+        const finish = (result: { Content: Content } | { failed: true }) =>
+            show(current => current === request ? { section, ...result } : current);
+        void load(section).then(Content => finish({ Content }), () => finish({ failed: true }));
     }
-    if (section === 'timetable') {
-        if (Timetable) return <Timetable prefs={prefs} onBack={back} onClose={onClose} />;
-        return <Sheet title="课表设置" onBack={back} onClose={onClose}>
-            {failed ? <div className="empty"><p>课表设置暂时无法加载。</p><TextAction refresh onClick={openTimetable}>重试</TextAction></div>
-                : <p className="empty" role="status">正在加载课表设置…</p>}
+    function panel(key: Panel) {
+        return { open: () => open(key), warm: () => { void load(key).catch(() => {}); } };
+    }
+    if (section === 'timetable' || section === 'schedule') {
+        if (Content) return <Content prefs={prefs} onBack={back} onClose={onClose} />;
+        return <Sheet title={panels[section].title} onBack={back} onClose={onClose}>
+            {failed ? <div className="empty"><p>暂时打不开，请检查网络。</p><TextAction refresh onClick={() => open(section)}>重试</TextAction></div>
+                : <p className="empty" role="status">正在加载…</p>}
         </Sheet>;
     }
-    if (section === 'about') {
-        return <Sheet title="帮助与关于" onBack={back} onClose={onClose}>
-            <a className="kv" href={formLink('feedback', { where: '网页 · 我' })}><span className="v">意见反馈<small>报告问题或提出建议</small></span><Chevron /></a>
-            <a className="kv" href={formLink('data')}><span className="v">提供校园资料<small>实验课表、讲座、校车、营业时间等</small></span><Chevron /></a>
-            <a className="kv" href={PRODUCT_CONFIG.ANDROID_APP.DOWNLOAD_URL}><span className="v">下载 App<small>提醒和桌面小组件</small></span><Chevron /></a>
-            <a className="kv" href="/about/"><span className="v">关于 StuDev</span><Chevron /></a>
-            <a className="kv club-row" href="/club/"><span className="k">学生发展中心</span><span className="v">南邮计软网安</span><Chevron /></a>
-            <p className="fine">数据版本 {DATA_RELEASE.data_version} · <a href="/terms/">用户协议</a> · <a href="/privacy/">隐私政策</a></p>
-        </Sheet>;
-    }
-    return <Sheet title="我" onClose={onClose}>
-        <a className="kv me-account" href="/account/"><span className="v"><strong>{account?.nickname || '未登录'}</strong><small>{account ? '管理账号 · 任务和课表设置自动同步' : '登录后同步任务和课表设置'}</small></span><Chevron /></a>
-        {account && <a className="kv" href="/members/"><span className="v">成员<small>{account.role === 'admin' || account.role === 'owner' ? '查看成员，管理身份与角色' : '查看大家的头像、昵称与签名'}</small></span><Chevron /></a>}
-        <button className="kv" onPointerEnter={warmTimetable} onFocus={warmTimetable} onClick={openTimetable}>
-            <span className="v">课表设置<small>{prefs.class || '选择班级、管理课程与实验'}</small></span><Chevron />
-        </button>
-        <div className="kv"><span className="v">外观</span><div className="choice">{APPEARANCES.map(([value, label]) => <button key={value} className={value === appearance ? 'on' : ''} onClick={() => { setLook(value); setAppearance(value); }}>{value === 'auto' ? '跟随系统' : label}</button>)}</div></div>
-        <button className="kv" onClick={() => setSection('about')}><span className="v">帮助与关于</span><Chevron /></button>
+    if (section === 'about') return <Sheet title="关于 StuDev" onBack={back} onClose={onClose}>
+        <p className="menu-version">StuDev {PRODUCT_CONFIG.ANDROID_APP.VERSION} · 校园数据 {DATA_RELEASE.data_version}</p>
+        <Menu page="about" actions={{
+            intro: { icon: Info, href: '/about/' },
+            terms: { icon: ScrollText, href: '/terms/' },
+            privacy: { icon: ShieldCheck, href: '/privacy/' },
+        }} />
+    </Sheet>;
+    return <Sheet className="profile-menu" onClose={onClose} title={<a className="account-link" href="/account/">
+        {face}<span>{account?.nickname || (account ? '我的账号' : '未登录')}<small>{account ? '账号与安全' : '登录或注册'}</small></span>
+    </a>}>
+        <Menu page="profile" actions={{
+            schedule: { icon: CalendarDays, ...panel('schedule') },
+            timetable: { icon: SlidersHorizontal, detail: prefs.class || '选择班级', ...panel('timetable') },
+            appearance: { icon: SunMoon, control: <div className="choice">{APPEARANCES.map(([value, label]) =>
+                <button key={value} aria-pressed={value === appearance} className={value === appearance ? 'on' : ''} onClick={() => { setLook(value); setAppearance(value); }}>{value === 'auto' ? '跟随系统' : label}</button>)}</div> },
+            feedback: { icon: MessageCircle, href: formLink('feedback', { where: '网页 · 个人中心' }) },
+            contribute: { icon: FilePlus2, href: formLink('data') },
+            members: account ? { icon: Users, href: '/members/' } : undefined,
+            club: { icon: GraduationCap, href: '/club/' },
+            download: { icon: Download, href: PRODUCT_CONFIG.ANDROID_APP.DOWNLOAD_URL },
+            about: { icon: Info, detail: PRODUCT_CONFIG.ANDROID_APP.VERSION, open: () => show({ section: 'about' }) },
+        }} />
     </Sheet>;
 }

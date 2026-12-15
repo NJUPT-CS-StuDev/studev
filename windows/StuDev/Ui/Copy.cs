@@ -4,10 +4,10 @@ namespace StuDev.Ui;
 
 internal static class Copy
 {
-    private static readonly JsonElement Words = Load();
-    private static JsonElement Load()
+    private static readonly JsonElement Words = Load("strings");
+    internal static JsonElement Load(string name)
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "design", "strings.json")));
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "design", $"{name}.json")));
         return document.RootElement.Clone();
     }
 

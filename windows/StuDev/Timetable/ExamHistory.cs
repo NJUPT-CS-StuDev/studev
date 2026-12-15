@@ -10,7 +10,7 @@ namespace StuDev.Timetable;
 
 public static class ExamHistory
 {
-    public static FrameworkElement Make(ExamRecord record, string? selectedVersion = null, Action<string>? selected = null)
+    public static FrameworkElement Make(ExamRecord record, string? selectedVersion = null, Action<string?>? selected = null)
     {
         var root = new StackPanel { Margin = new Thickness(0, 24, 0, 24) };
         if (record.Checked is { } at) root.Children.Add(Kit.Text($"最近核对 {Exams.Time(at)}", Role.Caption, "muted", wrap: true));
@@ -20,7 +20,7 @@ public static class ExamHistory
         var heading = Kit.Line(10, Kit.Text("更新记录", Role.Heading), Kit.Text($"{versions.Count} 版{(affected > 0 ? $" · {affected} 次影响本班" : "")}", Role.Caption, "muted"));
         heading.Margin = new Thickness(0, 20, 0, 14); root.Children.Add(heading);
         var history = new StackPanel(); root.Children.Add(history);
-        var chosen = versions.Any(version => version.Id == selectedVersion) ? selectedVersion : versions.FirstOrDefault()?.Id;
+        var chosen = selectedVersion;
         void Show(string? selection, bool focus = false)
         {
             chosen = selection; history.Children.Clear();
@@ -47,7 +47,7 @@ public static class ExamHistory
                 AutomationProperties.SetName(tap, $"{Exams.VersionTime(version)} · {Exams.Impact(version.Baseline, version.Changes)}{(current ? " · 当前版本" : "")}");
                 AutomationProperties.SetAutomationId(tap, $"exam-version:{version.Id}");
                 AutomationProperties.SetHelpText(tap, open ? "已展开" : "已收起");
-                tap.Click += (_, _) => { selected?.Invoke(version.Id); Show(version.Id, true); }; content.Children.Add(tap);
+                tap.Click += (_, _) => { var next = open ? null : version.Id; selected?.Invoke(next); Show(next, true); }; content.Children.Add(tap);
                 if (open)
                 {
                     var detail = new StackPanel { Margin = new Thickness(16, 0, 16, 12) };
@@ -65,7 +65,7 @@ public static class ExamHistory
                         }
                         detail.Children.Add(Section(changes));
                     }
-                    var sources = Kit.Column(8, Kit.Text($"本版采用的文件 · {version.Files.Count} 份", Role.Label, bold: true), Sources(version.Files));
+                    var sources = Kit.Column(8, Kit.Text($"学校发布的文件 · {version.Files.Count} 份", Role.Label, bold: true), Sources(version.Files));
                     detail.Children.Add(Section(sources)); content.Children.Add(detail);
                 }
                 var card = new Border { Child = content, Background = current && open ? Paint.Mix("exam.current", dark => Paint.Blend(Paint.Of("brand", dark), Paint.Of("surfaceRaised", dark), .07)) : Paint.Brush(open ? "surfaceRaised" : "surface"), BorderBrush = current ? Paint.Faded("brand", .4) : Paint.Brush("line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Paint.Number("radius", "card")), Margin = new Thickness(0, 0, 0, 14) };
