@@ -140,7 +140,7 @@
   .tsteps{margin:4px 0 8px}.tstep{display:flex;align-items:center;gap:10px;min-height:40px;border-bottom:1px solid var(--line)}.tstep span{flex:1}
   .tadd-step{width:100%;min-height:40px;border:0;background:none;color:var(--fg);font:inherit;font-size:14.5px;outline:none}.tadd-step::placeholder{color:var(--faint)}
   .tnote{width:100%;box-sizing:border-box;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);font:inherit;font-size:14.5px;padding:12px 0;resize:vertical;outline:none}.tnote::placeholder{color:var(--faint)}
-  .tmore{margin:4px 0}.tmore summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}.btn.danger-text{color:var(--danger)}
+  .btn.danger-text{color:var(--danger)}
   .kv.rename{gap:8px}
   .kv.rename .tf{flex:1}
   .course-field{display:flex;flex-direction:column;gap:6px;margin:10px 0 14px;font-size:13px;color:var(--muted)}
@@ -574,7 +574,19 @@
 }
 @media (prefers-reduced-motion:reduce){.sd *{transition-duration:.01ms!important;animation:none!important}}
 
-.event-choices{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}.event-choices summary{cursor:pointer;padding:6px 0;color:var(--muted)}.event-choices .picks{margin-top:8px}.event-choices label{display:block;margin:6px 0}
+.event-option{min-height:46px}
+.event-option>span:nth-child(2){font-size:13.5px;color:var(--muted)}
+.event-option[aria-pressed]>span:nth-child(2){color:var(--brand)}
+.event-option[aria-expanded] svg{transform:rotate(90deg)}
+.event-option[aria-expanded=true] svg{transform:rotate(-90deg)}
+.kv .exam-links{display:flex;flex-wrap:wrap;column-gap:16px;color:var(--brand)}
+.kv .exam-links a{display:inline-flex;align-items:center;min-height:36px}
+.event-plan:not([hidden]){scroll-margin-block:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:0 0 12px}
+.event-plan .linen-choice{width:100%}
+.event-plan .linen-choice button{flex:1 1 0;padding-inline:4px;white-space:normal;min-height:36px}
+.event-explain{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;color:var(--muted);font-size:13px;line-height:1.55}
+.event-explain>span{flex:1 1 190px}
+.event-explain .linen-button{padding:0;min-height:32px;font-size:13px}
 /* AI: the conversation, read like a page: one column of 16/26 text, questions in a soft bubble, quiet icon actions,
    a floating box to write in. */
 .sd.ai{height:100%;display:flex;position:relative}

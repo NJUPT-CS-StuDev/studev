@@ -2,7 +2,6 @@ package cn.studev.timetable
 
 import cn.studev.world.Courses
 import cn.studev.data.CoursePlan
-import cn.studev.data.Lab
 import cn.studev.data.TeachingMeeting
 import cn.studev.me.TimetableEdits
 import cn.studev.world.Names
@@ -136,24 +135,6 @@ object CourseCatalog {
         // One's own courses join as meetings; their names are a matter of display, given on the timeline.
         return own + addedMeetings.filter { it.id !in ownIds } + edits.custom.flatMap(Courses::meetings)
     }
-
-    /**
-     * A person's lab sources: their own class plus
-     * explicitly selected extra classes. Lecture attendance never changes these sources.
-     */
-    fun effectiveLabs(classLabs: List<Lab>, extraClasses: List<String>, allLabs: List<Lab>): List<Lab> {
-        val brought = allLabs.filter { lab -> lab.classes.any { it in extraClasses } }
-        return (classLabs + brought).distinctBy { it.id }.sortedWith(compareBy({ it.date }, { it.start }, { it.id }))
-    }
-    /** A lab sheet's name across its versions: the file name without the date it was sent. */
-    fun labSheet(lab: Lab) = cn.studev.world.Exams.sheetName(lab.source)
-    fun labCourseKey(lab: Lab) = labSheet(lab) + ":" + Normalizer.normalize(lab.course.name, Normalizer.Form.NFKC).trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
-    /**
-     * What a person chose about labs: a lab sheet comes from outside the
-     * teaching office, so each is theirs to take or leave whole; then a lab course or a single sitting.
-     */
-    fun attendingLabs(labs: List<Lab>, choices: cn.studev.me.LabChoices) =
-        labs.filter { labSheet(it) !in choices.off && labCourseKey(it) !in choices.drop && it.id !in choices.skip }
 
     private fun groupCourses(meetings: List<TeachingMeeting>, source: String, hidden: Set<String>): List<TimetableCourse> {
         val groups = LinkedHashMap<String, MutableList<TeachingMeeting>>()

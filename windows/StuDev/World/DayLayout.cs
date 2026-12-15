@@ -35,6 +35,7 @@ internal sealed class DayLayout
 
     private int Value(int index, int field) => words[offset + Width * index + field];
     private LineEvent Item(int index, int field) => events[Value(index, field)];
+    public IEnumerable<LineEvent> Overlaps => Enumerable.Range(0, words[0]).Where(i => Value(i, 6) != 0).Select(i => Item(i, 0));
     public List<LineEvent> Peers => Enumerable.Range(0, words[1]).Select(i => Item(i, 9)).ToList();
     public List<LineEvent> Time => Enumerable.Range(0, words[0]).Select(i => Item(i, 0)).ToList();
     public List<Layered> Layers => Enumerable.Range(0, words[0]).Select(i => new Layered(Item(i, 1), Value(i, 2), Value(i, 7), Value(i, 8))).ToList();

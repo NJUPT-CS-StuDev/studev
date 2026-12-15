@@ -229,9 +229,12 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
             }
             Field(step, "+ 添加步骤", Modifier.padding(top = 6.dp), onDone = { if (step.isNotBlank()) { store.save(Task(store.newId(), step.trim(), parent = task.id, modified = "")); step = "" } }) { step = it }
             Field(note, "备注", Modifier.padding(top = 10.dp).heightIn(min = 72.dp), single = false) { note = it; save { current -> current.copy(note = it.trim().ifEmpty { null }) } }
-            var more by remember(task.id) { mutableStateOf(false) }
-            Plain(if (more) "更多 ⌃" else "更多 ⌄", 13.sp, Ink.muted, modifier = Modifier.padding(top = 12.dp).clickable { more = !more })
-            if (more) EventChoices(taskEvent(task, now.date), line, settings)
+            if (task.date != null && task.start != null) {
+                val day = remember(line, task.date) { line.on(LocalDate.parse(task.date)) }
+                day.firstOrNull { it.task?.id == task.id }?.let { planned ->
+                    EventChoices(planned, line, settings, DayLayout(day, selected = planned).overlaps)
+                }
+            }
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton("删除", modifier = Modifier.weight(1f)) { store.delete(task.id); onClose() }
                 ActionButton(if (task.done != null) "标为未完成" else "完成", go = true, modifier = Modifier.weight(1f)) { store.toggleDone(task); if (task.done == null) onClose() }

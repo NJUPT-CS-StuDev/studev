@@ -228,7 +228,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val labs = if (klass != null) repo.personalLabs(klass, settings.state.value.labs) else emptyList()
         _state.update { now -> if (now.repository === repo && settings.state.value.klass == klass && now.selected === effective) now.copy(labs = labs) else now }
     }
-    fun setLabs(change: (cn.studev.me.LabChoices) -> cn.studev.me.LabChoices) {
+    fun setLabs(change: (LabChoices) -> LabChoices) {
         settings.update { it.copy(labs = change(it.labs)) }
         viewModelScope.launch { state.value.repository?.let { loadLabs(it, settings.state.value.klass) }; syncPhone() }
     }
@@ -323,7 +323,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val term = state.term ?: return null
         val repo = state.repository ?: return null
         val grade = CampusLine.grade(state.classes.find { it.id == settings.klass }?.grade, term)
-        return Courses.named(CampusLine(term, state.periods, state.selected.meetings, CourseCatalog.attendingLabs(state.labs, settings.labs), state.selected.attending(settings, repo.release.exams), state.holidays,
+        return Courses.named(CampusLine(term, state.periods, state.selected.meetings, Labs.attending(state.labs, settings.labs), state.selected.attending(settings, repo.release.exams), state.holidays,
             settings.runPlan(term.term, state.run, grade), tasks,
             courseMeetings = (state.selected.base + state.selected.uncut).distinctBy { it.id }), settings.timetableEdits(term.term).names, settings.events)
     }

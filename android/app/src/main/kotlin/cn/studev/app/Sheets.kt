@@ -1,6 +1,7 @@
 package cn.studev.app
 
 import cn.studev.design.LayersCopy
+import cn.studev.design.ScheduleCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Chip
 import dev.linen.ui.Choice
@@ -158,7 +159,8 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
         else -> CourseTones.toneOf(item, tones, line.courseMeetings)?.let { tone(it) }?.let { it.bg to it.fg } ?: (Ink.sunken to Ink.text)
     }
     val order = if (isMe && route.scale !in listOf("exam", "list")) settings.layers - settings.hiddenLayers.toSet() else settings.layers
-    val together = cn.studev.world.DayLayout(line.on(date), order, event).peers
+    val layout = remember(line, date, order, event.id) { DayLayout(line.on(date), order, event) }
+    val together = layout.peers
     val kindNames = mapOf("class" to "课", "lab" to "实验", "exam" to "考试", "run" to "早锻炼", "task" to "任务")
     val strip: (@Composable () -> Unit)? = if (together.size < 2) null else ({
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -190,7 +192,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
                 KeyRow("刷脸", "起点 ${place.start_scan_end} 前，终点 ${place.end_scan_end} 前", if (place.male_minutes == place.female_minutes) "${place.male_minutes} 分钟内跑完" else "男生 ${place.male_minutes} 分钟、女生 ${place.female_minutes} 分钟内跑完")
             }
             KeyRow("次数", "${CampusLine.tally(plan, now).count} / ${plan.rule.required}", "编排整个学期", chevron = true, onClick = { onClose(); route.scale = "term"; route.termMode = "run"; route.tab = "timetable" })
-            if (isMe) cn.studev.timetable.EventChoices(event, line, model.settings)
+            if (isMe) cn.studev.timetable.EventChoices(event, line, model.settings, layout.overlaps)
             KeyRow(null, "这天没跑", color = mark.danger, onClick = { model.setRun { it.copy(runDays = CampusLine.toggleRun(it.runDays, date)) }; onClose() })
         }
         return
@@ -245,9 +247,11 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
         if (exam != null) {
             KeyRow("考试", "全部考试 · ${line.exams.map { it.course.code ?: it.course.name }.distinct().size} 门", chevron = true, onClick = { onClose(); route.tab = "timetable"; route.scale = "exam" })
             record?.sources?.firstOrNull { it.file == exam.source }?.let { sheet ->
-                KeyRow("来源", Exams.fileName(sheet.file), sheet.published?.let { "${Exams.time(it.take(10))} 官方发布" })
-                KeyRow(null, "查看官方公告", chevron = true, onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(sheet.notice))) })
-                KeyRow(null, "查看官方附件", chevron = true, onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(sheet.url))) })
+                val links = LocalUriHandler.current
+                KeyRow("来源", ScheduleCopy.noticeLink, sheet.published?.let { Exams.time(it.take(10)) },
+                    color = Ink.brand, onClick = { links.openUri(sheet.notice) }, trailing = {
+                        if (sheet.url.isNotBlank() && sheet.url != sheet.notice) TextAction(ScheduleCopy.fileLink, { links.openUri(sheet.url) })
+                    })
             }
             if (recordState.failed) KeyRow("来源", "暂时无法加载 · 重试", onClick = recordState.retry)
         } else if (meeting != null) {
@@ -276,7 +280,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
                 }
             }
         }
-        if (isMe) cn.studev.timetable.EventChoices(event, line, model.settings)
+        if (isMe) cn.studev.timetable.EventChoices(event, line, model.settings, layout.overlaps)
         if (isMe && exam != null) KeyRow(null, "不参加这场考试", color = mark.danger, onClick = {
             decision = Decision("确认不参加这场考试？", "${exam.label()}\n将从我的日程和提醒中移除，可在考试页恢复。") {
                 model.examAttendance(exam.id, false)
@@ -299,8 +303,8 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
         if (isMe && meeting != null) KeyRow(null, if (cn.studev.world.Courses.isCustom(meeting.teaching_class.id)) "删除这门课" else "从我的课表移除", color = mark.danger, onClick = { model.removeCourse(meeting.teaching_class.id); onClose() })
         if (isMe && lab != null) {
             KeyRow(null, "不上这次实验", color = mark.danger, onClick = { model.settings.update { it.copy(labs = it.labs.copy(skip = (it.labs.skip + lab.id).distinct())) }; onClose() })
-            KeyRow(null, "不上这门实验", "共 ${line.labs.count { cn.studev.timetable.CourseCatalog.labCourseKey(it) == cn.studev.timetable.CourseCatalog.labCourseKey(lab) }} 次，可在“我 · 实验”里恢复", color = mark.danger,
-                onClick = { model.settings.update { it.copy(labs = it.labs.copy(drop = (it.labs.drop + cn.studev.timetable.CourseCatalog.labCourseKey(lab)).distinct())) }; onClose() })
+            KeyRow(null, "不上这门实验", "共 ${line.labs.count { Labs.courseKey(it) == Labs.courseKey(lab) }} 次，可在“我 · 实验”里恢复", color = mark.danger,
+                onClick = { model.settings.update { it.copy(labs = it.labs.copy(drop = (it.labs.drop + Labs.courseKey(lab)).distinct())) }; onClose() })
         }
     }
 }
@@ -313,9 +317,8 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
     val browser = LocalUriHandler.current
     var extraClass by remember { mutableStateOf("") }
     val choices = settings.labs
-    val catalog = cn.studev.timetable.CourseCatalog
-    val sheets = state.labs.distinctBy(catalog::labSheet)
-    fun update(change: (cn.studev.me.LabChoices) -> cn.studev.me.LabChoices) = model.setLabs(change)
+    val sheets = state.labs.distinctBy(Labs::sheet)
+    fun update(change: (LabChoices) -> LabChoices) = model.setLabs(change)
     PlainSheet("实验安排", onClose) {
         Plain("实验单独选。增删理论课，这里的实验安排照旧。", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
         settings.labs.classes.forEach { name -> KeyRow("其他班", name, trailing = { Chip("移除", { update { it.copy(classes = it.classes - name) } }) }) }
@@ -324,16 +327,16 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             Chip("添加", { val name = extraClass.trim(); if (Regex("^[A-Z]\\d{6}(\\([A-Z]{2}\\))?$").matches(name)) { update { it.copy(classes = (it.classes + name).distinct()) }; extraClass = "" } else model.tell("请填写完整班级号") })
         }
         sheets.forEach { lab ->
-            val name = catalog.labSheet(lab)
+            val name = Labs.sheet(lab)
             val on = name !in choices.off
-            KeyRow(null, name, "${dateLabel(java.time.LocalDate.parse(Exams.publishedOn(lab.source)))} 的版本 · 你的班有 ${state.labs.count { catalog.labSheet(it) == name }} 次",
+            KeyRow(null, name, "${dateLabel(java.time.LocalDate.parse(Exams.publishedOn(lab.source)))} 的版本 · 你的班有 ${state.labs.count { Labs.sheet(it) == name }} 次",
                 trailing = { Toggle(on) { next -> update { if (next) it.copy(off = it.off - name) else it.copy(off = (it.off + name).distinct()) } } })
         }
         if (sheets.isEmpty()) Plain("暂时没在实验表里找到你的班级。", 13.sp, Ink.faint)
         KeyRow(null, "有新版实验表，或你的班不在里面", "在浏览器提交，审核后更新课表", chevron = true, onClick = { browser.openUri(collectionLink(BuildConfig.FORM_DATA)) })
-        val dropped = state.labs.filter { catalog.labCourseKey(it) in choices.drop }.distinctBy(catalog::labCourseKey)
+        val dropped = state.labs.filter { Labs.courseKey(it) in choices.drop }.distinctBy(Labs::courseKey)
         if (dropped.isNotEmpty()) Plain("去掉的实验", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-        dropped.forEach { lab -> val key = catalog.labCourseKey(lab)
+        dropped.forEach { lab -> val key = Labs.courseKey(lab)
             KeyRow(null, Names.course(lab.course.name), "整门实验", trailing = { TextAction("恢复", { update { it.copy(drop = it.drop - key) } }) }) }
         val skipped = state.labs.filter { it.id in choices.skip }
         if (skipped.isNotEmpty()) Plain("已隐藏的实验安排", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
@@ -377,7 +380,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
                 KeyRow(null, "我的课程", "查看课程详情，添加、隐藏或修改个人安排", chevron = true, onClick = { coursesOpen = true })
             }
             if (settings.klass != null) {
-                val on = state.labs.any { cn.studev.timetable.CourseCatalog.labSheet(it) !in settings.labs.off }
+                val on = state.labs.any { Labs.sheet(it) !in settings.labs.off }
                 KeyRow(null, "实验安排", if (on) "已显示在课表" else "选择要显示的实验", chevron = true, onClick = { labsOpen = true })
             }
             KeyRow(null, LayersCopy.title, settings.layers.filterNot { it in settings.hiddenLayers }.joinToString(" › ") { LayersCopy.labels.getValue(it) }.ifEmpty { LayersCopy.hidden }, chevron = true, onClick = { layering = true })

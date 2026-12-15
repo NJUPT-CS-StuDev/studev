@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { schedule as copy } from '../../../design/strings.json';
 import { loadMaterials } from '@/world/data';
 import { loadKnowledge, type KnowledgeCourse } from '@/world/knowledge';
 import { kindCounts, MATERIAL_KINDS, materialsOf, type CourseMaterials, type Material } from '@/world/materials';
@@ -18,7 +19,7 @@ import { EventChoices } from './EventChoices';
 import { labCourseKey } from '@/world/labs';
 
 const KIND = { class: '课', lab: '实验', exam: '考试', run: '早锻炼', task: '任务' } as const;
-const whoLink = (type: string, id: string) => `/?who=${type}:${encodeURI(id)}&scale=week`;
+const whoLink = (type: string, id: string) => `/?who=${type}:${encodeURIComponent(id)}&scale=week`;
 const courseLine = (course: { credits: number | null; nature: string | null; assessment?: string | null } | null) =>
     course ? [course.credits !== null ? `${course.credits} 学分` : null, course.nature, course.assessment ? `考核：${course.assessment}` : null].filter(Boolean).join(' · ') : '';
 
@@ -114,7 +115,8 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
     // above it, in the order they are stacked, and switch in place, by a tap or a sideways swipe.
     const tones = timelineTones(line);
     const toneOf = (item: CampusEvent) => { const tone = eventTone(tones, item, line.courseMeetings ?? line.meetings); return tone !== undefined ? courseToneStyle(tone) : undefined; };
-    const together = arrange(eventsOn(line, event.date), order, event).peers;
+    const layout = arrange(eventsOn(line, event.date), order, event);
+    const together = layout.peers;
     const dayExams = together.filter(item => item.kind === 'exam');
     const at = together.findIndex(item => item.id === event.id);
     const swipe = useRef<number | null>(null);
@@ -128,7 +130,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
             </button>)}
         </div>
     );
-    const choices = isMe ? <EventChoices key={event.id} event={event} line={line} /> : null;
+    const choices = isMe ? <EventChoices key={event.id} event={event} line={line} overlaps={layout.overlaps} /> : null;
     const dress = { top: strip || undefined, className: `toned ${event.kind}`, style: toneOf(event) };
     if (event.task) { const task = line.tasks.find(item => item.id === event.task!.id) ?? event.task; return <TaskSheet key={task.id} task={task} line={line} top={strip || undefined} onClose={onClose} />; }
     const when = `${WEEKDAYS[weekdayOf(event.date)]} ${dateLabel(event.date)} · ${hm(event.start)}–${hm(event.end)}`;
@@ -138,7 +140,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
         return (
             <Sheet title="早锻炼" {...dress} onClose={onClose}>
                 <div className="meta">{when}</div>
-                {place && <div className="btns"><a className="btn go" href={`/map/?nav=${encodeURI(`仙林/${place.route[0]}`)}`}>去起点</a></div>}
+                {place && <div className="btns"><a className="btn go" href={`/map/?nav=${encodeURIComponent(`仙林/${place.route[0]}`)}`}>去起点</a></div>}
                 {place && <div className="kv"><span className="k">路线</span><span className="v">{place.route.join(' ↔ ')}，约 {place.metres} 米</span></div>}
                 {place && <div className="kv"><span className="k">刷脸</span><span className="v">起点 {place.start_scan_end} 前，终点 {place.end_scan_end} 前<small>{place.male_minutes === place.female_minutes ? `${place.male_minutes} 分钟内跑完` : `男生 ${place.male_minutes} 分钟、女生 ${place.female_minutes} 分钟内跑完`}</small></span></div>}
                 <button className="kv" onClick={onPlan}><span className="k">次数</span><span className="v">{runTally(run, now).count} / {run.rule.required}<small>编排整个学期</small></span><Chevron /></button>
@@ -150,8 +152,8 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
     const placed = !unplaced(event.room);
     const name = event.room ? roomLabel(event.room) : null;
     const go = placed ? <div className="btns">
-        <a className="btn" href={`/map/?place=${encodeURI(event.room!)}&t=${momentText({ date: event.date, min: event.start })}`}>在地图上看</a>
-        <a className="btn go" href={`/map/?nav=${encodeURI(event.room!)}`}>去这里</a>
+        <a className="btn" href={`/map/?place=${encodeURIComponent(event.room!)}&t=${momentText({ date: event.date, min: event.start })}`}>在地图上看</a>
+        <a className="btn go" href={`/map/?nav=${encodeURIComponent(event.room!)}`}>去这里</a>
     </div> : <div style={{ height: 12 }} />;
     const teachers = <Teachers names={event.teachers} />;
     const courseTitle = courseName(event.meeting?.course.name ?? event.lab?.course.name ?? event.exam?.course.name ?? event.name);
@@ -200,7 +202,12 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
                 {isRoom(event.room) && <a className="kv" href={whoLink('room', event.room!)}><span className="k">考场</span><span className="v">{name} 的课表</span><Chevron /></a>}
                 {course}
                 <button className="kv" onClick={onExams}><span className="k">考试</span><span className="v">全部考试 · {new Set(line.exams.map(item => item.course.code ?? item.course.name)).size} 门</span><Chevron /></button>
-                {sheet && <div className="kv"><span className="k">来源</span><span className="v">{examFileName(sheet.file)}{sheet.published && <small>{examTime(sheet.published.slice(0, 10))} 官方发布</small>}<small><a href={sheet.notice} target="_blank" rel="noreferrer">官方公告</a> · <a href={sheet.url} target="_blank" rel="noreferrer">官方附件</a></small></span></div>}
+                {sheet && <div className="kv"><span className="k">来源</span>
+                    <span className="v exam-links">
+                        <a href={sheet.notice} target="_blank" rel="noreferrer">{sheet.published && examTime(sheet.published.slice(0, 10))} {copy.noticeLink} ↗</a>
+                        {sheet.url && sheet.url !== sheet.notice && <a href={sheet.url} target="_blank" rel="noreferrer" title={examFileName(sheet.file)}>{copy.fileLink} ↗</a>}
+                    </span>
+                </div>}
                 {choices}
                 {isMe && <button className="kv" onClick={() => { if (window.confirm('不参加这场考试？移除后将不再提醒，可在考试页恢复。')) onSkipExam(event); }}><span className="k" /><span className="v danger">不参加这场考试</span></button>}
             </Sheet>

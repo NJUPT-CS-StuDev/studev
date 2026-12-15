@@ -23,10 +23,15 @@ public static class Events
         App.Window?.Sheet(Make(campus, line, e, now, other is null), 480);
     }
 
-    internal static FrameworkElement? Switcher(CampusLine line, LineEvent e, bool mine, Action<LineEvent> select)
+    internal static DayLayout Details(CampusLine line, LineEvent e, bool mine)
     {
         var order = mine && !line.HiddenLayers.Contains(e.Kind) ? line.Order.Except(line.HiddenLayers).ToList() : line.Order;
-        var together = new DayLayout(line.On(e.Date), order, e).Peers;
+        return new DayLayout(line.On(e.Date), order, e);
+    }
+
+    internal static FrameworkElement? Switcher(CampusLine line, LineEvent e, DayLayout day, Action<LineEvent> select)
+    {
+        var together = day.Peers;
         if (together.Count < 2) return null;
         var tones = CourseTones.Of(line);
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Padding = new Thickness(16, 14, 16, 0) };
@@ -65,7 +70,8 @@ public static class Events
         void See(string type, string id) { Close(); App.Open("timetable", new Who(type, id)); }
 
         var root = new StackPanel();
-        var strip = Switcher(line, e, mine, Again);
+        var day = Details(line, e, mine);
+        var strip = Switcher(line, e, day, Again);
         if (strip is not null) root.Children.Add(strip);
 
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -84,7 +90,7 @@ public static class Events
         root.Children.Add(head);
         var body = new StackPanel { Padding = new Thickness(20, 12, 20, 20) };
         root.Children.Add(body);
-        if (mine) root.Children.Add(EventChoices.Make(campus, line, e));
+        void Planning() { if (mine) body.Children.Add(EventChoices.Make(campus, line, e, day)); }
 
         void Meta(string text, bool strong = false) { var t = Kit.Text(text, Role.Label, strong ? "ink" : "muted", bold: strong, wrap: true); t.FontSize = strong ? 14 : 13.5; t.Margin = new Thickness(0, 0, 0, 4); body.Children.Add(t); }
         void Row(string key, UIElement value, Action? open = null) => body.Children.Add(Kit.Row(key, value, open));
@@ -124,6 +130,8 @@ public static class Events
             Meta(when);
             var tally = line.RunTally(now);
             Row("次数", Value($"{tally.Count} / {run.Required}", tally.Need > 0 ? $"还需安排 {tally.Need} 次" : "已排够本学期所需次数"));
+            Planning();
+            if (!mine) return root;
             Danger("标记为当天未跑", () =>
             {
                 var settings = RunSettings.For(campus.Preferences, campus.Term!.Term, campus.Run);
@@ -149,6 +157,7 @@ public static class Events
             Course(courseName, courseCode);
             Materials(courseName);
             if (!mine) return root;
+            Planning();
             Danger("从课表隐藏本次实验", () => { Choices.LeaveLab(campus.Preferences, "skip", lab.Id); Close(); });
             var count = line.Labs.Count(o => Choices.LabCourse(o) == Choices.LabCourse(lab));
             Danger("从课表隐藏这门实验", () => { Choices.LeaveLab(campus.Preferences, "drop", Choices.LabCourse(lab)); Close(); }, $"共 {count} 次，可在“我 · 实验安排”里恢复");
@@ -171,6 +180,7 @@ public static class Events
             Course(courseName, courseCode);
             Materials(courseName);
             Row("考试", Value($"全部考试 · {line.Exams.Select(o => o.Course.Code ?? o.Course.Name).Distinct().Count()} 门"), mine ? () => { Close(); App.Open("timetable", "exams"); } : null);
+            Planning();
             if (mine) Danger("不参加这场考试", () => Personal.PersonalSheet.Confirm("确认不参加这场考试？",
                 $"{x.Course.Name} · {x.Date} {x.Start}–{x.End} · {x.Location}\n将从我的日程和提醒中移除，可在考试页恢复。",
                 () => Personal.PersonalSheet.Attend([x.Id], false)));
@@ -228,6 +238,7 @@ public static class Events
                     "保留本次课，实验和考试不变。可在我的日程中撤销。\n" + string.Join("\n", later),
                     () => Personal.PersonalSheet.Save(selected, selected.Plan.Until(id, end))));
         }
+        Planning();
         if (meeting is not null)
             Danger(meeting.TeachingClass.Id.StartsWith("custom:") ? "删除这门课" : "从我的课表移除", () => { Choices.Hide(campus.Preferences, term, meeting.TeachingClass.Id); Close(); });
         return root;
@@ -372,7 +383,16 @@ public static class Events
                 if (change.Change == "changed") foreach (var line in Exams.ChangeLines(change)) words.Children.Add(Kit.Text(line, Role.Caption, "muted", wrap: true));
                 words.Margin = new Thickness(0, 0, 0, 12); target.Children.Add(words);
             }
-            if (record.Sources.FirstOrDefault(source => source.File == exam.Source) is { } source) target.Children.Add(ExamHistory.Sources([source]));
+            if (record.Sources.FirstOrDefault(source => source.File == exam.Source) is { } source)
+            {
+                var link = Copy.Schedule("noticeLink");
+                var urls = Kit.Line(14, Kit.TextAction(link, () => ExamHistory.Browse(source.Notice)));
+                if (!string.IsNullOrWhiteSpace(source.Url) && source.Url != source.Notice)
+                    urls.Children.Add(Kit.TextAction(Copy.Schedule("fileLink"), () => ExamHistory.Browse(source.Url)));
+                var origin = Kit.Column(0, urls);
+                if (source.Published is { } day) origin.Children.Add(Kit.Text(Exams.Time(day[..10]), Role.Caption, "muted"));
+                target.Children.Add(Kit.Row("来源", origin));
+            }
         }
         catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException)
         {

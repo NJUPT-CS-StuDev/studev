@@ -16,7 +16,6 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
     private const int ReadLimit = 8000;
     private static readonly List<Channel> Channels = JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "world", "channels.json")), StorageJson.Default.ListChannel)!;
     private static readonly Dictionary<string, string> Kinds = new() { ["class"] = "课", ["lab"] = "实验", ["exam"] = "考试", ["run"] = "早锻炼", ["task"] = "任务" };
-    private static readonly Dictionary<string, string> Avoid = new() { ["must"] = "必须避开", ["prefer"] = "尽量避开", ["allow"] = "可以重叠" };
     private Search.NativeSearch? search;
     private Space? space;
     private Kernels.Wayfind.Router? router;
@@ -182,7 +181,7 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
                     return (JsonNode)new JsonObject
                     {
                         ["date"] = Clock.Text(day), ["day"] = ToolDay(day),
-                        ["events"] = new JsonArray([.. line.On(day).Select(e => { var o = new JsonObject(); if (e.Task is not null) o["task"] = e.Id; o["kind"] = Kinds[e.Kind]; o["name"] = e.Name; o["time"] = $"{Clock.Hm(e.Start)}–{Clock.Hm(e.End)}"; o["room"] = e.Room; o["avoid"] = Avoid[e.Avoid]; return (JsonNode)o; })]),
+                        ["events"] = new JsonArray([.. line.On(day).Select(e => { var o = new JsonObject(); if (e.Task is not null) o["task"] = e.Id; o["kind"] = Kinds[e.Kind]; o["name"] = e.Name; o["time"] = $"{Clock.Hm(e.Start)}–{Clock.Hm(e.End)}"; o["room"] = e.Room; o["avoid"] = Copy.Planning(e.Avoid); return (JsonNode)o; })]),
                         ["due"] = new JsonArray([.. line.DueOn(day).Select(t => (JsonNode)new JsonObject { ["task"] = t.Id, ["title"] = t.Title, ["when"] = $"{ToolDay(Clock.Parse(t.Due!.Date))} {(t.Due.Time is { } m ? Clock.Hm(m) : "当天")}", ["done"] = t.Done is not null })]),
                     };
                 })]);
