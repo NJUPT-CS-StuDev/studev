@@ -81,11 +81,13 @@ pub fn arrange(data: &mut [i32]) -> Option<()> {
             end = end.max(event.end);
             next += 1;
         }
-        for i in at..next {
-            let p = i * WIDTH;
-            rows[p + 3] = events[i].index as i32;
-            rows[p + 4] = front.index as i32;
-            rows[p + 5] = end;
+        for (row, event) in rows[at * WIDTH..next * WIDTH]
+            .chunks_exact_mut(WIDTH)
+            .zip(&events[at..next])
+        {
+            row[3] = event.index as i32;
+            row[4] = front.index as i32;
+            row[5] = end;
         }
         at = next;
     }

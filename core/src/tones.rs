@@ -10,7 +10,7 @@ const ORDER: [usize; 12] = [0, 7, 3, 9, 5, 1, 10, 6, 2, 8, 4, 11];
 /// Courses arrive in ordinal ID order as (weekday bits, spare).
 /// Return (input index, colour) in assignment order, busiest first.
 pub fn assign(data: &mut [i32]) -> Option<()> {
-    if data.len() % 2 != 0 {
+    if !data.len().is_multiple_of(2) {
         return None;
     }
     let mut counts = [0usize; 128];
