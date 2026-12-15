@@ -90,7 +90,7 @@ Enter a class code—or jump directly from search to any instructor, course, or 
 
 - **Collision-Free 12-Tone Palette**: Courses within a timetable are jointly assigned hues spaced 30° apart around the color wheel, guaranteeing adjacent same-day courses never collide and reusing hues only across courses that never meet on the same day.
 - **Odd/Even Split & In-Place Off-Week Lessons**: Odd-week and even-week courses share a 50/50 split cell; courses within their active week span that do not meet in the current week remain in place in muted gray—tapping jumps straight to the next active week.
-- **Personal schedule.** In the timetable, open 我的日程 and choose a personal exam export (.xlsx, .txt or .dbf) or a supported timetable (.pdf or .xlsx). Review the term, rows and changes before saving. Files stay on this device. Mark the last class from a specific meeting to hide later meetings of that teaching section. Undo restores the current public schedule.
+- **Personal schedule.** In the timetable, open 我的日程 and choose a personal exam export (.xlsx, .txt or .dbf) or a timetable exported with 输出PDF (grid or list). Review the term, rows and changes before saving. Files stay on this device. Mark the last class from a specific meeting to hide later meetings of that teaching section. Undo restores the current public schedule.
 - **Exam checks.** Compare your personal exam list with the class reference. Ambiguous or changed public records need review. Check the university portal and current notices before every exam.
 
 ### 3. Digital Twin: 3D Campus Map, Free Classrooms & Walking Navigation (`/map/`)

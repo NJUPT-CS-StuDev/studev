@@ -17,7 +17,7 @@ pub(super) fn read(bytes: &[u8], rows: &mut Rows) -> Result<()> {
     let count = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
     let start = u16::from_le_bytes([header[8], header[9]]) as usize;
     let width = u16::from_le_bytes([header[10], header[11]]) as usize;
-    if count > rows.limit {
+    if count > super::MAX_EXAMS {
         return Err(LARGE.into());
     }
     if !(65..=33 + 120 * 32).contains(&start)

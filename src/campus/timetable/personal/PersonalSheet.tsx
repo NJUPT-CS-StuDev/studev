@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Sheet } from '@/world/ui';
 import { dateLabel, WEEKDAYS } from '@/world/time';
 import { type Plan, type Projection, type Seat, type Lesson, hasPlan, when } from './model';
-import { ExamReviews } from './ExamNotice';
+import { ExamReviews, Registrar } from './ExamNotice';
 import { parse, project, type Kind, type ImportChange } from './reader';
 import { usePersonal, type Personal } from './usePersonal';
 
@@ -58,12 +58,12 @@ export function ScheduleFromMenu({ onClose, onBack }: { onClose: () => void; onB
 function Guide({ kind }: { kind: Kind }) {
     const exam = kind === 'exams';
     return <>
+        <Registrar />
         <ol className="import-guide">
             <li>{exam ? words.examStart : words.courseStart}</li>
             <li>{words[kind]}</li>
             <li>{exam ? words.examFile : words.courseFile}</li>
         </ol>
-        {!exam && <details><summary>自备 Excel 课表格式</summary><p>{words.sheet}</p></details>}
         <p className="local-tip"><LockKeyhole size={16} aria-hidden />{words.local}</p>
     </>;
 }
@@ -119,7 +119,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
             <Guide kind={page} />
             <div className="personal-actions">
                 <label className="ib primary">{imported ? '重新导入' : '选择'}{title[page]}
-                    <input type="file" disabled={busy} accept={page === 'exams' ? '.xlsx,.txt,.dbf' : '.pdf,.xlsx'} onChange={e => {
+                    <input type="file" disabled={busy} accept={page === 'exams' ? '.xlsx,.txt,.dbf' : '.pdf'} onChange={e => {
                         const file = e.target.files?.[0]; e.target.value = ''; if (file) void choose(page, file);
                     }} /></label>
                 {imported && <button className="text-action danger" disabled={busy} onClick={() => {

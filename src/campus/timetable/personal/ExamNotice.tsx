@@ -10,6 +10,13 @@ import type { Personal } from './usePersonal';
 const announcement = `studev:exam-notice:${words.noticeTerm}`;
 const label = (e: Exam) => `${e.course.name} · ${e.date} ${e.start}–${e.end} · ${e.campus ?? ''} ${e.location}`;
 
+export function Registrar() {
+    return <div className="personal-actions">
+        <a className="text-action" href={words.registrarUrl} target="_blank" rel="noreferrer">{words.registrar} ↗</a>
+        <a className="text-action" href={words.portalUrl} target="_blank" rel="noreferrer">{words.portal} ↗</a>
+    </div>;
+}
+
 export function ExamReviews({ rows }: { rows: Projection }) {
     return <>
         {rows.exams.map(exam => {
@@ -37,6 +44,7 @@ export function ExamAnnouncement({ term, individual = false }: { term: string; i
         <div>
             {full && <><h3>{words.noticeTitle}</h3><p>{words.notice}{words.temporary}</p></>}
             <p>{individual ? words.personal : <><strong>{words.reference}</strong>{words.check}</>}</p>
+            <Registrar />
             <div className="personal-actions">
                 <button className="text-action" onClick={() => setMore(true)}>{updated ? '具体改了什么？怎么核对？' : '怎样核对个人考试？'}<Chevron /></button>
                 {updated && !individual && <button className="text-action" aria-expanded={full} onClick={fold}>{full ? '收起' : '展开公告'}</button>}
@@ -48,7 +56,7 @@ export function ExamAnnouncement({ term, individual = false }: { term: string; i
                 <div className="local-tip"><p>{words.school}</p><p>{words.college}</p></div>
                 <h3>班级参考从哪里来？</h3><p>{words.why}</p>
             </>}
-            <h3>到教务系统逐场核对</h3><p>{words.path}</p>
+            <h3>到教务系统逐场核对</h3><p>{words.path}</p><Registrar />
             <p>{words.official}</p>
             {updated && <a className="text-action" href={words.noticeUrl} target="_blank" rel="noreferrer">查看 12 月 14 日教务处通知 ↗</a>}
         </Sheet>}

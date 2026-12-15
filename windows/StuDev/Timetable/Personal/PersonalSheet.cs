@@ -107,15 +107,9 @@ internal static class PersonalSheet
         else if (page is "courses" or "exams")
         {
             if (stamp != null) body.Children.Add(Note($"上次导入于 {When(stamp)}"));
+            body.Children.Add(ExamNotice.Registrar());
             string[] steps = exams ? ["examStart", "exams", "examFile"] : ["courseStart", "courses", "courseFile"];
             for (int i = 0; i < steps.Length; i++) body.Children.Add(Note($"{i + 1}　{Copy.Schedule(steps[i])}", "ink"));
-            if (!exams)
-            {
-                var format = Note(Copy.Schedule("sheet"));
-                format.Visibility = Visibility.Collapsed;
-                body.Children.Add(Kit.TextAction("自备 Excel 课表格式", () => format.Visibility = format.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible));
-                body.Children.Add(format);
-            }
             body.Children.Add(Note(Copy.Schedule("local")));
             body.Children.Add(Kit.Action((stamp == null ? "选择" : "重新导入") + kind, () => Pick(exams), true));
             if (stamp != null) body.Children.Add(Kit.TextAction("清除" + kind, () =>
@@ -146,9 +140,9 @@ internal static class PersonalSheet
             try
             {
                 var picker = new FileOpenPicker(window.AppWindow.Id) { Title = exams ? "选择个人考表" : "选择个人课表" };
-                picker.FileTypeFilter.Add(".xlsx");
                 if (exams)
                 {
+                    picker.FileTypeFilter.Add(".xlsx");
                     picker.FileTypeFilter.Add(".txt");
                     picker.FileTypeFilter.Add(".dbf");
                 }
