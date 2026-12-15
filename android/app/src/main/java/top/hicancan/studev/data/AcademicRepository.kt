@@ -271,10 +271,12 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
     suspend fun line(settings: PersonalSettings, tasks: List<top.hicancan.studev.world.Task> = emptyList()): CampusLine {
         val term = term()
         val edits = settings.timetableEdits(term.term)
-        val own = selection(settings, term, if (edits.added.isEmpty()) emptyList() else catalog(), classes())
+        val classes = classes()
+        val grade = CampusLine.grade(classes.find { it.id == settings.klass }?.grade, term)
+        val own = selection(settings, term, if (edits.added.isEmpty()) emptyList() else catalog(), classes)
         val labs = settings.klass?.let { personalLabs(it, settings.labs) }.orEmpty()
         return Courses.named(CampusLine(term, periods(), own.meetings, CourseCatalog.attendingLabs(labs, settings.labs),
-            own.attending(settings, release.exams), CampusLine.holidays(calendar()), null, tasks,
+            own.attending(settings, release.exams), CampusLine.holidays(calendar()), settings.runPlan(term.term, runs()[term.term], grade), tasks,
             courseMeetings = (own.base + own.uncut).distinctBy { it.id }), edits.names, settings.events)
     }
     private val lenient = dataJson

@@ -75,8 +75,8 @@ function RunPanel({ plan, line, now }: { plan: RunPlan; line: Timeline; now: Mom
             <div className="runhead"><b>{tally.count}</b><span>/ {rule.required} 次</span></div>
             <div className="meta">已跑 {tally.done}{adjust ? ` · 奖惩 ${adjust > 0 ? '+' : ''}${adjust}` : ''} · 排上 {tally.planned} · {tally.need ? `还差 ${tally.need}` : '够了'}{tally.nextBonus ? ` · 跑到 ${tally.nextBonus[0]} 次加 ${tally.nextBonus[1]} 分` : ''}</div>
             <p className="meta">排上的日子过了就算跑过；哪天没跑，点一下去掉。</p>
-            <div className="btns"><button className="btn go" disabled={!tally.need && !tally.planned} onClick={() => updateRun({ days: planRuns(plan, line, now) })}>自动排好剩下的</button></div>
-            <div className="kv"><span className="v">奖惩次数<small>对照南邮小程序的奖惩记录</small></span><span className="stepper"><button className="ib" aria-label="减一次" onClick={() => updateRun({ adjust: adjust - 1 })}>−</button>{adjust > 0 ? `+${adjust}` : adjust}<button className="ib" aria-label="加一次" onClick={() => updateRun({ adjust: adjust + 1 })}>+</button></span></div>
+            <div className="btns"><button className="btn go" disabled={!tally.need && !tally.planned} onClick={() => updateRun(line.term.term, plan.rule, { days: planRuns(plan, line, now) })}>自动排好剩下的</button></div>
+            <div className="kv"><span className="v">奖惩次数<small>对照南邮小程序的奖惩记录</small></span><span className="stepper"><button className="ib" aria-label="减一次" onClick={() => updateRun(line.term.term, plan.rule, { adjust: adjust - 1 })}>−</button>{adjust > 0 ? `+${adjust}` : adjust}<button className="ib" aria-label="加一次" onClick={() => updateRun(line.term.term, plan.rule, { adjust: adjust + 1 })}>+</button></span></div>
         </div>
     );
 }
@@ -160,7 +160,7 @@ export function TermView({ examScope, line, now, isMe, record, recordFailed, onR
             const planned = plan.days.includes(date);
             const state = planned ? (runGone(plan.rule, date, now) ? 'rdone' : 'rplan') : past ? 'rgone' : 'ropen';
             present.add(state);
-            return <button key={date} className={`dc ${state} ${today}`} aria-label={`${dateLabel(date)} ${state === 'rdone' ? '已跑，点一下去掉' : state === 'rplan' ? '排上了，点一下去掉' : '点一下排上'}`} onClick={() => updateRun({ days: toggleRun(plan.days, date) })}>{label}</button>;
+            return <button key={date} className={`dc ${state} ${today}`} aria-label={`${dateLabel(date)} ${state === 'rdone' ? '已跑，点一下去掉' : state === 'rplan' ? '排上了，点一下去掉' : '点一下排上'}`} onClick={() => updateRun(line.term.term, plan.rule, { days: toggleRun(plan.days, date) })}>{label}</button>;
         }
         const events = eventsOn(line, date);
         const exam = events.some(event => event.kind === 'exam');

@@ -30,6 +30,16 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
     public Dictionary<string, string>? CourseNames { get; init; }
     public Dictionary<string, Me.EventChoice>? Preferences { get; init; }
     public IReadOnlyList<string> Order { get; init; } = LayerOrder;
+    public List<string> HiddenLayers { get; init; } = [];
+    public CampusLine Visible() => HiddenLayers.Count == 0 ? this : new(Term, Periods,
+        HiddenLayers.Contains("class") ? [] : Meetings, HiddenLayers.Contains("lab") ? [] : Labs,
+        HiddenLayers.Contains("exam") ? [] : Exams, Holidays)
+    {
+        CourseMeetings = CourseMeetings, CourseNames = CourseNames, Order = Order, Preferences = Preferences,
+        Tasks = HiddenLayers.Contains("task") ? [] : Tasks,
+        Run = HiddenLayers.Contains("run") ? null : Run, RunDays = RunDays, RunAdjust = RunAdjust,
+    };
+
     public MorningRun? Run { get; init; }
     public List<string> RunDays { get; init; } = [];
     public int RunAdjust { get; init; }
@@ -59,7 +69,7 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
         foreach (var task in Tasks.Where(t => t.Parent is null && t.Deleted != true && t.Date == text && t.Start is not null))
             events.Add(new("task", task.Id, date, task.Title, task.Title, task.Start!.Value, task.End ?? Math.Min(1440, task.Start.Value + 30), null, [], Task: task));
         if (Run is { } rule && RunDays.Contains(text)) events.Add(new("run", $"run@{text}", date, "早锻炼", "早锻炼", Clock.Minutes(rule.Time[0]), Clock.Minutes(rule.Time[1]), null, []));
-        return events.Select(e =>
+        return new DayLayout(events.Select(e =>
         {
             var choice = Me.Choices.Preference(e, Term.Term, Preferences);
             var code = e.Meeting?.Course.Code ?? e.Lab?.Course.Code ?? e.Exam?.Course.Code;
@@ -69,7 +79,7 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
             var name = e.Meeting?.TeachingClass.Id.StartsWith("custom:") == true ? e.Meeting.Course.Name : identity is null ? null : CourseNames?.GetValueOrDefault(identity);
             var warning = e.Exam?.Warning;
             return e with { Name = warning + (name ?? e.Name), Short = warning + (name ?? e.Short), Avoid = choice.Avoid!, Layer = choice.Layer ?? 0 };
-        }).OrderBy(e => e.Start).ThenBy(e => e, FrontFirst(Order)).ToList();
+        }).ToList()).Time;
     }
 
     public List<PersonalTask> DueOn(DateOnly date) => Tasks.Where(t => t.Deleted != true && t.Parent is null && t.Due?.Date == Clock.Text(date)).ToList();
@@ -128,68 +138,13 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
             if (On(date).FirstOrDefault(e => e.Meeting?.Id == meeting) is { } e) return e;
         return null;
     }
-    public List<DateOnly> Runnable()
-    {
-        var dates = new List<DateOnly>(); if (Run is not { } rule) return dates;
-        for (var date = Clock.Parse(rule.Start); date <= Clock.Parse(rule.End); date = date.AddDays(1))
-            if (Clock.Weekday(date) <= 5 && !Holidays.ContainsKey(date)) dates.Add(date);
-        return dates;
-    }
-    public (int Done, int Planned, int Count, int Need) RunTally(Moment now)
-    {
-        var done = Run is { } rule ? RunDays.Count(day => string.CompareOrdinal(day, Clock.Text(now.Date)) < 0 || day == Clock.Text(now.Date) && now.Min >= Clock.Minutes(rule.Time[1])) : 0;
-        var planned = RunDays.Count - done; var count = done + RunAdjust;
-        return (done, planned, count, Math.Max(0, (Run?.Required ?? 0) - count - planned));
-    }
-    public List<string> PlanRuns(Moment now)
-    {
-        if (Run is not { } rule) return [];
-        var from = now.Min < Clock.Minutes(rule.Time[0]) ? now.Date : now.Date.AddDays(1);
-        var days = RunDays.Where(day => string.CompareOrdinal(day, Clock.Text(from)) < 0).ToList();
-        var open = Runnable().Where(date => date >= from).ToList();
-        var done = days.Count; var need = Math.Min(open.Count, Math.Max(0, rule.Required - done - RunAdjust));
-        DateOnly? last = null;
-        for (var part = 0; part < need; part++)
-        {
-            var start = part * open.Count / need; var stretch = open.Skip(start).Take((part + 1) * open.Count / need - start).ToList();
-            var middle = (stretch.Count - 1) / 2.0;
-            double Score(DateOnly date, int position) => (On(date).Any(e => e.Kind is "class" or "lab" && e.Start <= 480) ? 4 : 0)
-                + (last is { } prior && date.DayNumber - prior.DayNumber < 2 ? -3 : 0) - Math.Abs(position - middle) / Math.Max(1, stretch.Count);
-            var best = 0;
-            for (var at = 0; at < stretch.Count; at++) if (Score(stretch[at], at) > Score(stretch[best], best)) best = at;
-            last = stretch[best]; days.Add(Clock.Text(last.Value));
-        }
-        return days.Order(StringComparer.Ordinal).ToList();
-    }
+    public List<DateOnly> Runnable() => Run is { } rule ? new Mornings(this, rule).Available : [];
+    public (int Done, int Planned, int Count, int Need) RunTally(Moment now) =>
+        Run is { } rule ? new Mornings(this, rule, now).Tally : default;
+    public List<string> PlanRuns(Moment now) => Run is { } rule ? new Mornings(this, rule, now, true).Proposal : [];
 
-    private static bool Clash(LineEvent left, LineEvent right) => !ReferenceEquals(left, right) && left.Date == right.Date && left.Start < right.End && right.Start < left.End;
-    private static IComparer<LineEvent> FrontFirst(IReadOnlyList<string> order) => Comparer<LineEvent>.Create((a, b) =>
-    {
-        var c = b.Layer.CompareTo(a.Layer); if (c != 0) return c;
-        c = IndexOf(order, a.Kind).CompareTo(IndexOf(order, b.Kind)); if (c != 0) return c;
-        c = a.Start.CompareTo(b.Start); if (c != 0) return c;
-        return string.CompareOrdinal(a.Id, b.Id);
-    });
-    private static int IndexOf(IReadOnlyList<string> order, string kind) { for (var i = 0; i < order.Count; i++) if (order[i] == kind) return i; return -1; }
-
-    /** A day's events as layers, back to front, the order they are drawn in. */
-    public static List<Layered> Layers(List<LineEvent> events, IReadOnlyList<string>? order = null)
-    {
-        var front = events.OrderBy(e => e, FrontFirst(order ?? LayerOrder)).ToList();
-        var layers = front.Select((e, rank) => new Layered(e, front.Skip(rank + 1).Count(o => Clash(o, e)))).ToList();
-        layers.Reverse();
-        return layers;
-    }
-    public static List<EventCluster> Clusters(List<LineEvent> events, IReadOnlyList<string>? order = null)
-    {
-        var groups = new List<List<LineEvent>>();
-        foreach (var e in events.OrderBy(e => e.Start).ThenBy(e => e.End))
-        {
-            if (groups.LastOrDefault() is { } last && e.Start < last.Max(o => o.End)) last.Add(e);
-            else groups.Add([e]);
-        }
-        return groups.Select(g => new EventCluster(g.Order(FrontFirst(order ?? LayerOrder)).First(), g, g[0].Start, g.Max(e => e.End))).ToList();
-    }
+    public static List<Layered> Layers(List<LineEvent> events, IReadOnlyList<string>? order = null) => new DayLayout(events, order).Layers;
+    public static List<EventCluster> Clusters(List<LineEvent> events, IReadOnlyList<string>? order = null) => new DayLayout(events, order).Clusters;
 
     /** The days without lessons: public holidays, and the school events that stop lessons by custom. */
     public static Dictionary<DateOnly, string> HolidaysOf(List<CalendarTerm> terms)

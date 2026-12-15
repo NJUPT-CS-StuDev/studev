@@ -2,7 +2,8 @@ import { usePersonal } from '@/timetable/personal/usePersonal';
 import { DATA_RELEASE } from '@/world/config';
 import { useEffect, useMemo, useState } from 'react';
 import { formLink } from '@/world/product';
-import { writePreferences, type Preferences } from '@/world/preferences';
+import { scopedRun } from '@/world/mornings';
+import { writePreferences, updateRun, type Preferences } from '@/world/preferences';
 import { ClassPicker } from '@/timetable/ClassPicker';
 import { CourseManager } from '@/timetable/CourseManager';
 import { CalendarSheet } from '@/timetable/CalendarSheet';
@@ -13,7 +14,8 @@ import { labCourseKey, labSheet, personalLabs } from '@/timetable/model/labs';
 import { publishedOn } from '@/world/exams';
 import { courseName } from '@/world/names';
 import { dateLabel, hm, minutesOf } from '@/world/time';
-import { gradeOf, LAYER_ORDER, type EventKind } from '@/world/events';
+import { LAYER_ORDER } from '@/world/layers';
+import { gradeOf, type EventKind } from '@/world/events';
 import { Chevron, Sheet, Toggle, TextAction } from '@/world/ui';
 import type { Lab, TeachingClass, TeachingPeriod, TeachingTerm } from '@/world/facts';
 
@@ -84,18 +86,24 @@ export default function TimetableSettings({ prefs, onBack, onClose }: { prefs: P
         );
     }
     if (layering) return (
-        <Sheet title="冲突时的显示顺序" onClose={() => setLayering(false)}>
-            <p className="fine lead">同时段的安排按此顺序显示，点开可查看全部。</p>
-            {order.map((kind, at) => <div key={kind} className="kv"><span className="k">第 {at + 1} 层</span><span className="v">{KIND_NAMES[kind]}</span>{at > 0 && <button className="ib" onClick={() => raise(kind)}>上移</button>}</div>)}
-            {prefs.layers && <button className="btn wide" onClick={() => writePreferences(current => { const { layers: _, ...rest } = current; return rest; })}>恢复默认</button>}
+        <Sheet title="课表显示" onClose={() => setLayering(false)}>
+            <p className="fine lead">勾选要在日课表和周课表里看到的安排。时间重叠时，排在前面的优先显示。隐藏后仍会按原设置提醒。</p>
+            {order.map((kind, at) => <div key={kind} className="kv">
+                <label className="v"><input type="checkbox" checked={!prefs.hiddenLayers?.includes(kind)} onChange={() => writePreferences(current => {
+                    const hidden = new Set(current.hiddenLayers);
+                    if (hidden.has(kind)) hidden.delete(kind); else hidden.add(kind);
+                    return { ...current, hiddenLayers: LAYER_ORDER.filter(item => hidden.has(item)) };
+                })} /> {KIND_NAMES[kind]}</label>
+                {at > 0 && <button className="ib" aria-label={KIND_NAMES[kind] + '上移'} onClick={() => raise(kind)}>上移</button>}
+            </div>)}
+            {prefs.layers && <button className="btn wide" onClick={() => writePreferences(current => { const { layers: _, ...rest } = current; return rest; })}>恢复默认顺序</button>}
         </Sheet>
     );
     if (picking) return <Sheet title="选择班级" onClose={() => setPicking(false)}><ClassPicker onPicked={() => setPicking(false)} /></Sheet>;
 
     const grade = facts ? gradeOf(info?.grade, facts.term) : null;
-    const run = prefs.run ?? { days: [] as string[], adjust: 0 };
-    const runOn = run.on ?? (grade !== null && grade <= 2);
-    const setRun = (patch: Partial<typeof run>) => writePreferences(current => ({ ...current, run: { days: [], adjust: 0, ...current.run, ...patch } }));
+    const run = facts?.run ? scopedRun(prefs.run, facts.term.term, facts.run) : null;
+    const runOn = run?.on ?? (grade === 1 || grade === 2);
     return (
         <Sheet title="课表设置" onBack={onBack} onClose={onClose}>
             <button className="kv" onClick={() => setPicking(true)}><span className="k">班级</span><span className="v">{prefs.class || '选择班级'}{info?.major ? ` · ${info.major}` : ''}</span><Chevron /></button>
@@ -105,9 +113,9 @@ export default function TimetableSettings({ prefs, onBack, onClose }: { prefs: P
             {prefs.class && <button className="kv" onClick={() => setCalendarOpen(true)}><span className="v">导出到日历<small>下载 .ics 文件到系统日历</small></span><Chevron /></button>}
             {facts?.run && <>
                 <h3 className="sh gap">早锻炼</h3>
-                <button className="kv" onClick={() => setRun({ on: !runOn })}><span className="v">显示早锻炼<small>{grade !== null && grade <= 2 ? `本学期需完成 ${facts.run.required} 次` : '需要补跑时开启'}</small></span><Toggle on={runOn} /></button>
+                <button className="kv" onClick={() => updateRun(facts.term.term, facts.run!, { on: !runOn })}><span className="v">启用早锻炼计划<small>{grade !== null && grade <= 2 ? `本学期需完成 ${facts.run.required} 次` : '需要补跑时开启'}</small></span><Toggle on={runOn} /></button>
             </>}
-            <button className="kv" onClick={() => setLayering(true)}><span className="v">冲突时的显示顺序</span><Chevron /></button>
+            <button className="kv" onClick={() => setLayering(true)}><span className="v">课表显示</span><Chevron /></button>
         </Sheet>
     );
 }

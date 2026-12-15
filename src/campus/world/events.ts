@@ -1,3 +1,5 @@
+import { mornings } from './mornings';
+import { arrange } from './layers';
 import { lessonsOn, weekOfDate } from './teaching';
 import { examWarning } from './exams';
 // A person or room unfolded along time: lessons, labs, exams, the school calendar, 早锻炼 and one's own tasks on one line.
@@ -18,42 +20,10 @@ export interface CampusEvent {
 }
 export type EventKind = CampusEvent['kind'];
 
-/**
- * Things on the line may share a time: a lab during a lecture, two labs at once, later one's own task during a
- * lesson. Sharing a time says only that they clash; neither is called off. Which one shows in front is a choice
- * of the person looking, front first. By default an exam; then one's own task, a plan made for that time; then a
- * lab, a lesson, 早锻炼.
- */
-export const LAYER_ORDER: readonly EventKind[] = ['exam', 'task', 'lab', 'class', 'run'];
-/** A task given a time but no end takes this long on the line. */
+/** A task given a time but no end occupies half an hour. */
 export const TASK_MINUTES = 30;
-const clash = (left: CampusEvent, right: CampusEvent) => left !== right && left.date === right.date && left.start < right.end && right.start < left.end;
-const frontFirst = (order: readonly EventKind[]) => (left: CampusEvent, right: CampusEvent) =>
-    (right.layer ?? 0) - (left.layer ?? 0) || order.indexOf(left.kind) - order.indexOf(right.kind) || left.start - right.start || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
-/**
- * A day's events as layers, back to front, the order they are drawn in. `under` is how many it overlaps lie
- * behind it; those behind show their edges beside it and whatever part of them it does not reach.
- */
-export function layers(events: CampusEvent[], order: readonly EventKind[] = LAYER_ORDER) {
-    const front = [...events].sort(frontFirst(order));
-    return front.map((event, rank) => ({
-        event,
-        under: front.slice(rank + 1).filter(other => clash(other, event)).length,
-    })).reverse();
-}
-/**
- * Where there is no room to stack them, a day's events in runs that overlap one another: each run is one tile
- * from its first start to its last end, named by the one in front.
- */
-export function clusters(events: CampusEvent[], order: readonly EventKind[] = LAYER_ORDER) {
-    const runs: CampusEvent[][] = [];
-    for (const event of [...events].sort((left, right) => left.start - right.start || left.end - right.end)) {
-        const last = runs.at(-1);
-        if (last && event.start < Math.max(...last.map(item => item.end))) last.push(event);
-        else runs.push([event]);
-    }
-    return runs.map(run => ({ front: [...run].sort(frontFirst(order))[0]!, events: run, start: run[0]!.start, end: Math.max(...run.map(item => item.end)) }));
-}
+export const layers = (events: CampusEvent[], order?: readonly EventKind[]) => arrange(events, order).layers;
+export const clusters = (events: CampusEvent[], order?: readonly EventKind[]) => arrange(events, order).clusters;
 /**
  * The mornings someone put down for 早锻炼, and the bonus or penalty the sports office recorded.
  * A morning put down and gone by counts as run: people mostly go, so only a missed one is touched
@@ -88,8 +58,6 @@ export function holidayMap(terms: CalendarTerm[]) {
     }
     return days;
 }
-const isRunDay = (rule: MorningRun, holidays: Map<string, string>, date: string) =>
-    date >= rule.start && date <= rule.end && weekdayOf(date) <= 5 && !holidays.has(date);
 
 export function eventsOn(line: Timeline, date: string): CampusEvent[] {
     const out: CampusEvent[] = lessonsOn(line, date).map(({ meeting, start, end }) => ({
@@ -120,12 +88,12 @@ export function eventsOn(line: Timeline, date: string): CampusEvent[] {
     if (line.run?.days.includes(date)) {
         out.push({ kind: 'run', id: `run@${date}`, date, name: '早锻炼', short: '早锻炼', start: minutesOf(line.run.rule.time[0]), end: minutesOf(line.run.rule.time[1]), room: null, teachers: [] });
     }
-    return out.map(event => {
+    return arrange(out.map(event => {
         const item = event.meeting ?? event.lab ?? event.exam;
         const name = item ? personalCourseName(item, line.courseMeetings ?? line.meetings, line.names) : undefined;
         const prefix = examWarning(event.exam);
         return { ...event, name: prefix + (name ?? event.name), short: prefix + (name ?? event.short), ...eventPreference(event, line.term.term, line.preferences) };
-    }).sort((left, right) => left.start - right.start || frontFirst(LAYER_ORDER)(left, right));
+    })).time;
 }
 
 /** The tasks due by the end of a day, with no time of their own. */
@@ -137,7 +105,7 @@ export const timeBounds = (events: CampusEvent[]): [number, number] => [
 ];
 
 /** What else is on at the same time as an event. */
-export const overlapping = (line: Timeline, event: CampusEvent) => eventsOn(line, event.date).filter(other => other.id !== event.id && clash(other, event));
+export const overlapping = (line: Timeline, event: CampusEvent) => arrange(eventsOn(line, event.date), undefined, event).overlaps;
 
 /** Other lessons at this lesson's weekday and periods that do not meet this week: the week view shows one block per slot, these are hidden behind it. */
 export function sharingSlot(line: Timeline, event: CampusEvent): TeachingMeeting[] {
@@ -185,49 +153,19 @@ export function upcomingExams(line: Timeline, today: string) {
 /** A morning put down counts as run once its time is over. */
 export const runGone = (rule: MorningRun, date: string, now: Moment) => date < now.date || (date === now.date && now.min >= minutesOf(rule.time[1]));
 
-export function runTally({ rule, days, adjust }: RunPlan, now: Moment) {
-    const done = days.filter(date => runGone(rule, date, now)).length;
-    const planned = days.length - done;
-    const count = done + adjust;
-    return { done, planned, count, need: Math.max(0, rule.required - count - planned), nextBonus: rule.bonus.find(([at]) => at > count + planned) ?? null };
-}
+export const runTally = ({rule, days, adjust}: RunPlan, now: Moment) => mornings(rule, days, adjust, now).tally;
 
 /** One tap puts a morning down or takes it off, past or ahead. */
 export const toggleRun = (days: string[], date: string): string[] =>
     days.includes(date) ? days.filter(day => day !== date) : [...days, date].sort();
 
 /** Every morning in the term one can run, in order. */
-export function runDates(rule: MorningRun, holidays: Map<string, string>) {
-    const dates: string[] = [];
-    for (let date = rule.start; date <= rule.end; date = addDays(date, 1)) if (isRunDay(rule, holidays, date)) dates.push(date);
-    return dates;
-}
+export const runDates = (rule: MorningRun, holidays: Map<string, string>) =>
+    mornings(rule, [], 0, { date: rule.start, min: 0 }, holidays).available;
 
-/**
- * Lays out what is still needed: evenly over the mornings left, so rain costs little, and within
- * each stretch on a day with an early class, when one is up anyway. Mornings already begun stay;
- * earlier plans for mornings still ahead are replaced.
- */
-export function planRuns(plan: RunPlan, line: Timeline, now: Moment): string[] {
-    const from = now.min < minutesOf(plan.rule.time[0]) ? now.date : addDays(now.date, 1);
-    const days = plan.days.filter(date => date < from);
-    const open = runDates(plan.rule, line.holidays).filter(date => date >= from);
-    const need = Math.min(open.length, Math.max(0, runTally({ ...plan, days }, now).need));
-    let last = '';
-    for (let part = 0; part < need; part++) {
-        const start = Math.floor(part * open.length / need);
-        const stretch = open.slice(start, Math.floor((part + 1) * open.length / need));
-        const middle = (stretch.length - 1) / 2;
-        const score = (date: string, position: number) =>
-            (eventsOn(line, date).some(event => (event.kind === 'class' || event.kind === 'lab') && event.start <= 8 * 60) ? 4 : 0)
-            + (last && daysBetween(last, date) < 2 ? -3 : 0) - Math.abs(position - middle) / Math.max(1, stretch.length);
-        let best = 0;
-        stretch.forEach((date, position) => { if (score(date, position) > score(stretch[best]!, best)) best = position; });
-        last = stretch[best]!;
-        days.push(last);
-    }
-    return days.sort();
-}
+export const planRuns = ({ rule, days, adjust }: RunPlan, line: Timeline, now: Moment) =>
+    mornings(rule, days, adjust, now, line.holidays, date =>
+        eventsOn(line, date).some(event => (event.kind === 'class' || event.kind === 'lab') && event.start <= 480)).proposal;
 
 /** The grade a class is in during the given academic year's term: 1 for 大一. */
 export const gradeOf = (classGrade: string | null | undefined, term: TeachingTerm) => classGrade ? term.year - Number(classGrade) + 1 : null;

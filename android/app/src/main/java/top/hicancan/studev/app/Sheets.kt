@@ -148,11 +148,11 @@ private fun courseLine(course: top.hicancan.studev.data.Course?, assessment: Boo
         "run", "task" -> Ink.sunken to Ink.text
         else -> top.hicancan.studev.timetable.TimetablePresentation.toneOf(item, tones, line.courseMeetings)?.let { tone(it) }?.let { it.bg to it.fg } ?: (Ink.sunken to Ink.text)
     }
-    val group = CampusLine.clusters(line.on(date), settings.layers).firstOrNull { run -> run.events.any { it.id == event.id } }
-    val stacked = group?.events?.takeIf { it.size > 1 }?.sortedWith(compareByDescending<LineEvent> { it.layer }.thenBy { settings.layers.indexOf(it.kind) }.thenBy { it.start }.thenBy { it.id }).orEmpty()
+    val group = CampusLine.clusters(line.on(date), settings.layers - settings.hiddenLayers.toSet()).firstOrNull { run -> run.events.any { it.id == event.id } }
+    val stacked = group?.events?.takeIf { it.size > 1 }?.let { CampusLine.layers(it, settings.layers).asReversed().map { row -> row.event } }.orEmpty()
     // An exam also switches among the day's other exams, wherever it was tapped: two exams on one day are seen together.
     val dayExams = if (event.kind == "exam") line.on(date).filter { it.kind == "exam" } else emptyList()
-    val together = if (dayExams.size > 1) (stacked + dayExams).distinctBy { it.id }.sortedWith(compareBy<LineEvent> { it.start }.thenBy { settings.layers.indexOf(it.kind) }.thenBy { it.id }) else stacked
+    val together = if (dayExams.size > 1) top.hicancan.studev.world.DayLayout((stacked + dayExams).distinctBy { it.id }).time else stacked
     val kindNames = mapOf("class" to "课", "lab" to "实验", "exam" to "考试", "run" to "早锻炼", "task" to "任务")
     val strip: (@Composable () -> Unit)? = if (together.isEmpty()) null else ({
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -303,14 +303,20 @@ private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to 
 
 /** Which kind shows in front when things overlap. Moving one up a step swaps it with the one before. */
 @Composable fun LayerSheet(settings: PersonalSettings, model: CampusModel, onClose: () -> Unit) {
-    PlainSheet("时间冲突时的显示顺序", onClose) {
-        Plain("同时有多项安排时，优先显示排在前面的类型。点击安排可查看同时段的其他事项。", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
+    PlainSheet("课表显示", onClose) {
+        Plain("勾选要在日课表和周课表里看到的安排。时间重叠时，排在前面的优先显示。隐藏后仍会按原设置提醒。", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
         settings.layers.forEachIndexed { at, kind ->
-            KeyRow("${at + 1}", KIND_NAMES.getValue(kind), trailing = if (at > 0) ({ Chip("上移", { model.settings.update { current ->
+            KeyRow("${at + 1}", KIND_NAMES.getValue(kind), leading = {
+                androidx.compose.material3.Checkbox(kind !in settings.hiddenLayers, { selected ->
+                    model.settings.update { current -> current.copy(hiddenLayers = CampusLine.LAYER_ORDER.filter {
+                        if (it == kind) !selected else it in current.hiddenLayers
+                    }) }
+                }, modifier = Modifier.semantics { contentDescription = KIND_NAMES.getValue(kind) })
+            }, trailing = if (at > 0) ({ Chip("上移", { model.settings.update { current ->
                 val next = current.layers.toMutableList(); next[at] = next[at - 1].also { next[at - 1] = next[at] }; current.copy(layers = next)
             } }) }) else null)
         }
-        if (settings.layers != CampusLine.LAYER_ORDER) KeyRow(null, "恢复默认", onClick = { model.settings.update { it.copy(layers = CampusLine.LAYER_ORDER) } })
+        if (settings.layers != CampusLine.LAYER_ORDER) KeyRow(null, "恢复默认顺序", onClick = { model.settings.update { it.copy(layers = CampusLine.LAYER_ORDER) } })
     }
 }
 
@@ -368,7 +374,7 @@ private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to 
     val info = state.classes.find { it.id == settings.klass }
     val edits = term?.let { settings.timetableEdits(it.term) }
     val grade = if (term != null) CampusLine.grade(info?.grade, term) else null
-    val runOn = settings.runShown ?: (grade != null && grade <= 2)
+    val runOn = term != null && settings.runPlan(term.term, state.run, grade) != null
     if (section == "schedule") {
         PersonalSheet(state, model, route, backHome = { section = "home" }, close = onClose)
         return
@@ -389,10 +395,10 @@ private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to 
                 val on = state.labs.any { top.hicancan.studev.timetable.CourseCatalog.labSheet(it) !in settings.labs.off }
                 KeyRow(null, "实验安排", if (on) "已显示在课表" else "选择要显示的实验", chevron = true, onClick = { labsOpen = true })
             }
-            KeyRow(null, "时间冲突时的显示顺序", settings.layers.joinToString(" › ") { KIND_NAMES.getValue(it) }, chevron = true, onClick = { layering = true })
+            KeyRow(null, "课表显示", settings.layers.joinToString(" › ") { KIND_NAMES.getValue(it) }, chevron = true, onClick = { layering = true })
             state.run?.let { rule ->
                 Plain("早锻炼", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-                KeyRow(null, "显示早锻炼", if (grade != null && grade <= 2) "本学期需完成 ${rule.required} 次" else "需要补跑时开启", trailing = { Toggle(runOn) { on -> model.setRun { it.copy(runShown = on) } } })
+                KeyRow(null, "启用早锻炼计划", if (grade != null && grade <= 2) "本学期需完成 ${rule.required} 次" else "需要补跑时开启", trailing = { Toggle(runOn) { on -> model.setRun { it.copy(runShown = on) } } })
             }
             KeyRow(null, "写入手机日历", "选择同步到系统日历的课程、考试和任务", chevron = true, onClick = { calendarOpen = true })
             if (edits != null && edits.added.size + edits.hidden.size + edits.names.size > 0) {
@@ -411,12 +417,12 @@ private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to 
             }
             if (section == "permissions") {
             KeyRow(null, "课前提醒", "课程、实验和考试开始前提醒", trailing = { Toggle(settings.reminders) { on ->
-                model.setRun { it.copy(reminders = on) }
+                model.updatePhone { it.copy(reminders = on) }
                 if (on && !background.notificationsEnabled) top.hicancan.studev.device.BackgroundSettings.openNotifications(context)
             } })
             if (settings.reminders) {
                 Plain("提前时间", 13.sp, Ink.muted, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
-                Choice(listOf("5" to "5 分钟", "10" to "10 分钟", "15" to "15 分钟", "30" to "30 分钟"), settings.leadMinutes.toString()) { value -> model.setRun { it.copy(leadMinutes = value.toInt()) } }
+                Choice(listOf("5" to "5 分钟", "10" to "10 分钟", "15" to "15 分钟", "30" to "30 分钟"), settings.leadMinutes.toString()) { value -> model.updatePhone { it.copy(leadMinutes = value.toInt()) } }
             }
             KeyRow(null, "通知权限", if (background.notificationsEnabled) "已允许" else "未允许，提醒无法显示", chevron = true, onClick = { top.hicancan.studev.device.BackgroundSettings.openNotifications(context) })
             KeyRow(null, "后台导航", if (background.batteryExempt) "已允许在息屏后继续导航" else "允许在息屏后继续导航", chevron = true, onClick = {

@@ -1,3 +1,4 @@
+import { scopedRun } from '@/world/mornings';
 import { finish } from './personal/model';
 import type { Personal } from './personal/usePersonal';
 import { useEffect, useMemo, useState } from 'react';
@@ -96,9 +97,10 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
             : classId ? prefs.examAttendance?.[examAttendanceScope(base.term.term, classId)] ?? {} : {};
         const exams = who.type === 'me' ? attendingExams(candidates, choices) : source.exams;
         const grade = gradeOf(classInfo?.grade, base.term);
-        const runOn = who.type === 'me' && base.run && (prefs.run?.on ?? (grade !== null && grade <= 2));
+        const planRun = base.run && scopedRun(prefs.run, base.term.term, base.run);
+        const runOn = who.type === 'me' && planRun && (planRun.on ?? (grade === 1 || grade === 2));
         const labs = who.type === 'me' ? attendingLabs(personalLabs(source.labs, prefs.labs?.classes ?? [], catalogLabs), prefs.labs) : source.labs;
-        const line: Timeline = { term: base.term, periods: base.periods, meetings, labs, exams, holidays: base.holidays, run: runOn && base.run ? { rule: base.run, days: prefs.run?.days ?? [], adjust: prefs.run?.adjust ?? 0 } : null, tasks: who.type === 'me' ? tasks : [], names: edits.names };
+        const line: Timeline = { term: base.term, periods: base.periods, meetings, labs, exams, holidays: base.holidays, run: runOn && base.run ? { rule: base.run, days: planRun!.days, adjust: planRun!.adjust } : null, tasks: who.type === 'me' ? tasks : [], names: edits.names };
         line.preferences = who.type === 'me' ? prefs.events : undefined;
         line.skippedExams = who.type === 'me' ? skippedExams(candidates, choices) : [];
         line.courseMeetings = distinct([...baseRows, ...plain]);

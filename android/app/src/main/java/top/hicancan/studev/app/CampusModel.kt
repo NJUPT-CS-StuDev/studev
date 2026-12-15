@@ -305,9 +305,8 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val term = state.term ?: return null
         val repo = state.repository ?: return null
         val grade = CampusLine.grade(state.classes.find { it.id == settings.klass }?.grade, term)
-        val runShown = settings.runShown ?: (grade != null && grade <= 2)
         return Courses.named(CampusLine(term, state.periods, state.selected.meetings, CourseCatalog.attendingLabs(state.labs, settings.labs), state.selected.attending(settings, repo.release.exams), state.holidays,
-            state.run?.takeIf { runShown }?.let { RunPlan(it, settings.runDays, settings.runAdjust) }, tasks,
+            settings.runPlan(term.term, state.run, grade), tasks,
             courseMeetings = (state.selected.base + state.selected.uncut).distinctBy { it.id }), settings.timetableEdits(term.term).names, settings.events)
     }
     private var allMeetings: Deferred<List<TeachingMeeting>>? = null
@@ -317,7 +316,12 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val loading = allMeetings ?: viewModelScope.async { repo.meetings() }.also { allMeetings = it }
         return try { loading.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { allMeetings = null; throw e }
     }
-    fun setRun(change: (PersonalSettings) -> PersonalSettings) { settings.update(change); syncPhone() }
+    fun setRun(change: (PersonalSettings) -> PersonalSettings) {
+        val term = state.value.term?.term ?: return
+        val rule = state.value.run ?: return
+        updatePhone { change(it.scopedRun(term, rule)) }
+    }
+    fun updatePhone(change: (PersonalSettings) -> PersonalSettings) { settings.update(change); syncPhone() }
     /** Takes what a check found: the newer app, and the newer data when this app can read it. */
     private suspend fun take(found: Discovery): Boolean {
         _state.update { it.copy(app = found.app, appRequired = found.unreadable && found.appBehind) }
@@ -358,7 +362,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         phone = viewModelScope.launch {
             val expectedSettings = settings.state.value
             try {
-                DeviceSchedule.update(getApplication(), myLine(state.value, expectedSettings)?.lessonsAndExams().orEmpty(), expectedSettings.klass, expectedSettings, PhoneFacts(state.value.calendar, state.value.run))?.let { tell("已同步到手机日历") }
+                DeviceSchedule.update(getApplication(), myLine(state.value, expectedSettings)?.lessonsAndExams().orEmpty(), expectedSettings.klass, expectedSettings, PhoneFacts(state.value.calendar, state.value.run, state.value.term?.term))?.let { tell("已同步到手机日历") }
                 CampusWidget.refreshAll(getApplication())
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { tell("同步未完成，请检查权限后重试") }

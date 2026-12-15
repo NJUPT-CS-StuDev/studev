@@ -1,3 +1,4 @@
+import { visibleLine } from './layers';
 import { describe, expect, it } from 'vitest';
 import golden from './parity/golden.json';
 import type { Lab, TeachingMeeting, TeachingPeriod, TeachingTerm } from './facts';
@@ -34,6 +35,10 @@ describe('independent attendance, deadlines and planning', () => {
         expect(eventsOn(personal, '2026-11-13').some(event => event.task)).toBe(false);
         expect(dueOn(personal, '2026-11-13').map(task => task.id)).toEqual(['report']);
         expect(reminderAt(moved, 60, 'due')).toEqual({ date: '2026-11-13', min: 1379 });
+        const visible = visibleLine(personal, ['task']);
+        expect(dueOn(visible, '2026-11-13')).toEqual([]);
+        expect(eventsOn(visible, '2026-11-12').some(e => e.task)).toBe(false);
+        expect(visibleLine(personal, [])).toBe(personal);
         const file = calendarFile('任务', taskEntries(personal), new Date('2026-11-12T00:00:00Z'));
         expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(2);
         expect(file).toContain('TRANSP:TRANSPARENT');

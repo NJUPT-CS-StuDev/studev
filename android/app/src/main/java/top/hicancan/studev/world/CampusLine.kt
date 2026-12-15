@@ -77,6 +77,11 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
                  /** One's own tasks, steps included; only someone's own line has any. */
                  val tasks: List<Task> = emptyList(), val preferences: Map<String, EventPreference> = emptyMap(), val names: Map<String, String> = emptyMap(),
                  val courseMeetings: List<TeachingMeeting> = meetings, val reference: Boolean = false) {
+    fun visible(hidden: List<String>): CampusLine = if (hidden.isEmpty()) this else CampusLine(term, periods,
+        if ("class" in hidden) emptyList() else meetings, if ("lab" in hidden) emptyList() else labs,
+        if ("exam" in hidden) emptyList() else exams, holidays, if ("run" in hidden) null else run,
+        if ("task" in hidden) emptyList() else tasks, preferences, names, courseMeetings, reference)
+
     private val calendar by lazy { TeachingCalendar(term.weeks) }
     private val classes by lazy {
         val days = mutableMapOf<LocalDate, MutableList<Lesson>>()
@@ -113,11 +118,11 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
         val warning = event.exam?.warning.orEmpty()
         event.copy(name = warning + (name ?: event.name), short = warning + (name ?: event.short), avoid = preference.avoid, layer = preference.layer ?: 0L)
     }
-        .sortedWith(compareBy<LineEvent> { it.start }.then(frontFirst(LAYER_ORDER)))
+        .let { DayLayout(it).time }
     /** The tasks due by the end of a day, with no time of their own. */
     fun dueOn(date: LocalDate) = tasks.filter { it.parent == null && it.due?.date == date.toString() }
     /** What else is on at the same time as an event. */
-    fun overlapping(event: LineEvent) = on(event.date).filter { it.id != event.id && clash(it, event) }
+    fun overlapping(event: LineEvent) = DayLayout(on(event.date), selected = event).overlaps
     /** Every lesson, lab and exam one goes to, in order, for what lives outside the app: the calendar and reminders. */
     fun lessonsAndExams(): List<LineEvent> {
         val first = LocalDate.parse(term.weeks.first().start)
@@ -177,22 +182,8 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
          * lab, a lesson, 早锻炼.
          */
         val LAYER_ORDER = listOf("exam", "task", "lab", "class", "run")
-        private fun clash(left: LineEvent, right: LineEvent) = left !== right && left.date == right.date && left.start < right.end && right.start < left.end
-        private fun frontFirst(order: List<String>) = compareByDescending<LineEvent> { it.layer }.thenBy { order.indexOf(it.kind) }.thenBy { it.start }.thenBy { it.id }
-        /** A day's events as layers, back to front, the order they are drawn in; the same answer as src/campus/world/events.ts. */
-        fun layers(events: List<LineEvent>, order: List<String> = LAYER_ORDER): List<Layer> {
-            val front = events.sortedWith(frontFirst(order))
-            return front.mapIndexed { rank, event -> Layer(event, front.drop(rank + 1).count { clash(it, event) }) }.reversed()
-        }
-        /** A day's events in runs that overlap one another, each one tile from its first start to its last end. */
-        fun clusters(events: List<LineEvent>, order: List<String> = LAYER_ORDER): List<Cluster> {
-            val runs = mutableListOf<MutableList<LineEvent>>()
-            for (event in events.sortedWith(compareBy<LineEvent> { it.start }.thenBy { it.end })) {
-                val last = runs.lastOrNull()
-                if (last != null && event.start < last.maxOf { it.end }) last += event else runs += mutableListOf(event)
-            }
-            return runs.map { run -> Cluster(run.sortedWith(frontFirst(order)).first(), run, run.first().start, run.maxOf { it.end }) }
-        }
+        fun layers(events: List<LineEvent>, order: List<String> = LAYER_ORDER) = DayLayout(events, order).layers
+        fun clusters(events: List<LineEvent>, order: List<String> = LAYER_ORDER) = DayLayout(events, order).clusters
         /** The days without lessons: public holidays, and the school events (运动会, 校庆日) that stop lessons by custom. */
         fun holidays(terms: List<CalendarTerm>): Map<LocalDate, String> = buildMap {
             for (term in terms) for (item in term.holidays + term.events) {
@@ -200,41 +191,18 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
                 while (date <= LocalDate.parse(item.end)) { put(date, get(date)?.let { "$it、${item.name}" } ?: item.name); date = date.plusDays(1) }
             }
         }
-        fun isRunDay(rule: MorningRun, holidays: Map<LocalDate, String>, date: LocalDate) =
-            date.toString() >= rule.start && date.toString() <= rule.end && date.dayOfWeek.value <= 5 && date !in holidays
         /** A morning put down counts as run once its time is over. */
         fun runGone(rule: MorningRun, date: LocalDate, now: Moment) = date < now.date || (date == now.date && now.min >= clock(rule.time[1]))
-        fun tally(plan: RunPlan, now: Moment): RunTally {
-            val done = plan.days.count { runGone(plan.rule, LocalDate.parse(it), now) }
-            val planned = plan.days.size - done
-            val count = done + plan.adjust
-            return RunTally(done, planned, count, maxOf(0, plan.rule.required - count - planned), plan.rule.bonus.firstOrNull { it[0] > count + planned })
-        }
+        fun tally(plan: RunPlan, now: Moment) = Mornings(plan.rule, plan.days, plan.adjust, now).tally
         /** One tap puts a morning down or takes it off, past or ahead. */
         fun toggleRun(days: List<String>, date: LocalDate): List<String> = date.toString().let { key -> if (key in days) days - key else (days + key).sorted() }
         /** Every morning in the term one can run, in order. */
         fun runDates(rule: MorningRun, holidays: Map<LocalDate, String>) =
-            generateSequence(LocalDate.parse(rule.start)) { it.plusDays(1) }.takeWhile { it.toString() <= rule.end }.filter { isRunDay(rule, holidays, it) }.toList()
-        /** Lays out what is still needed: evenly over the mornings left, and within each stretch on a day
-         *  with an early class. Mornings already begun stay; earlier plans for mornings still ahead are replaced. */
-        fun planRuns(plan: RunPlan, line: CampusLine, now: Moment): List<String> {
-            val from = if (now.min < clock(plan.rule.time[0])) now.date else now.date.plusDays(1)
-            val days = plan.days.filter { it < from.toString() }.toMutableList()
-            val open = runDates(plan.rule, line.holidays).filter { it >= from }
-            val need = minOf(open.size, tally(plan.copy(days = days), now).need)
-            var last: LocalDate? = null
-            for (part in 0 until need) {
-                val stretch = open.subList(part * open.size / need, (part + 1) * open.size / need)
-                val middle = (stretch.size - 1) / 2.0
-                fun score(date: LocalDate, position: Int) = (if (line.on(date).any { (it.kind == "class" || it.kind == "lab") && it.start <= 8 * 60 }) 4.0 else 0.0) +
-                    (if (last != null && daysBetween(last!!, date) < 2) -3.0 else 0.0) - Math.abs(position - middle) / maxOf(1, stretch.size)
-                var best = 0
-                stretch.forEachIndexed { position, date -> if (score(date, position) > score(stretch[best], best)) best = position }
-                last = stretch[best]
-                days += stretch[best].toString()
-            }
-            return days.sorted()
-        }
+            Mornings(rule, emptyList(), 0, Moment(LocalDate.parse(rule.start), 0), holidays).available
+        fun planRuns(plan: RunPlan, line: CampusLine, now: Moment) =
+            Mornings(plan.rule, plan.days, plan.adjust, now, line.holidays) { date ->
+                line.on(date).any { (it.kind == "class" || it.kind == "lab") && it.start <= 480 }
+            }.proposal
         fun grade(classGrade: String?, term: TeachingTerm) = classGrade?.toIntOrNull()?.let { term.year - it + 1 }
         fun daysBetween(from: LocalDate, to: LocalDate) = ChronoUnit.DAYS.between(from, to).toInt()
     }

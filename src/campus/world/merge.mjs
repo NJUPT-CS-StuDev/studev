@@ -13,7 +13,7 @@ export function mergeTasks(mine, theirs) {
 }
 
 /** Only account settings travel between devices. Local preferences have no sync timestamp. */
-export const SECTIONS = ['class', 'campus', 'timetable', 'examAttendance', 'examReminders', 'labs', 'layers', 'events', 'run', 'hints'];
+export const SECTIONS = ['class', 'campus', 'timetable', 'examAttendance', 'examReminders', 'labs', 'layers', 'hiddenLayers', 'events', 'run', 'hints'];
 
 // A part with no time it was changed counts as changed at the start of time: it travels, and any part changed at a
 // known time wins over it.

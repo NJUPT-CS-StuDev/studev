@@ -28,7 +28,7 @@ import top.hicancan.studev.world.Exams
         pending = null
     }
     fun set(change: (PersonalSettings) -> PersonalSettings) {
-        val action = { model.setRun(change) }
+        val action = { model.updatePhone(change) }
         if (TimetableCalendar.permitted(context)) action()
         else { pending = action; access.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)) }
     }

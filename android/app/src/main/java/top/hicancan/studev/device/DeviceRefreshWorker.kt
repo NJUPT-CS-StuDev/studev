@@ -15,7 +15,7 @@ class DeviceRefreshWorker(context: Context, parameters: WorkerParameters) : Coro
         val settings = CampusSettings(applicationContext).state.value
         AcademicRepository.discover(applicationContext, settings.klass)
         val repo = AcademicRepository.open(applicationContext)
-        val facts = PhoneFacts(repo.calendar(), repo.runs()[repo.term().term])
+        val facts = PhoneFacts(repo.calendar(), repo.runs()[repo.release.teaching], repo.release.teaching)
         DeviceSchedule.update(applicationContext, repo.line(settings).lessonsAndExams(), settings.klass, settings, facts)
         CampusWidget.refreshAll(applicationContext)
         Result.success()

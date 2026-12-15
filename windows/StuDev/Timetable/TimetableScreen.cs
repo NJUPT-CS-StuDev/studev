@@ -308,8 +308,8 @@ public sealed partial class TimetableScreen : Screen
         var record = recordClass is not null ? examRecord : null;
         page.Children.Add(scale switch
         {
-            "week" => WeekView.Make(line, day, now, wide, Open, OpenTask),
-            "day" => DayView.Make(line, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
+            "week" => WeekView.Make(line.Visible(), day, now, wide, Open, OpenTask),
+            "day" => DayView.Make(line.Visible(), day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
             "term" or "exam" => TermView.Make(line, recordClass, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
             _ => ListView.Make(campus, line, now, OpenTask, Open, roomy),
         });
