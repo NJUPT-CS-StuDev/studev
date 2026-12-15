@@ -16,7 +16,7 @@ height, or dependency on GLB material names and transparency.
 Reproduce with Node 24 and the usual cloud browser prerequisites:
 
 ```sh
-node scripts/world/preview-012/collision-probe.mjs public/world/next/assets --boundary
+node scripts/world/preview-012/collision-probe.mjs web/public/world/next/assets --boundary
 WORLD_NEXT_BACKEND=webgpu WORLD_NEXT_EVIDENCE=/path/to/output \
   node scripts/smoke/world-next-pool.mjs
 # Repeat with webgl2. WORLD_NEXT_SCENARIO=gate or P4 exercises the

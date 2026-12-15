@@ -119,7 +119,7 @@ export function v5ResourcePaths(snapshot: CampusRelease): string[] {
 }
 
 export function releaseAt<T extends CampusPointer>(release: T, origin: string, local = false): T {
-    const at = (path: string) => new URL(local ? new URL(path, origin).pathname : path, origin).href.replace(/\/$/, '');
+    const at = (path: string) => new URL(local ? '/public' + new URL(path, origin).pathname : path, origin).href.replace(/\/$/, '');
     return { ...release, base: at(release.base), map_base: at(release.map_base), knowledge_base: at(release.knowledge_base), search_base: at(release.search_base),
         ...(release.search_stable_base ? { search_stable_base: at(release.search_stable_base) } : {}), texts_base: at(release.texts_base),
         twin: {

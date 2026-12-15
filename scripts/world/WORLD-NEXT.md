@@ -250,7 +250,7 @@ without re-requesting any resident asset. Screenshots go to
 Use the pinned P14 compiler (`aa73326de5a28c2ab458b54b401a08a2bb67fd22`)
 and its matching checkpoint. The previous fan-shaped checkpoint is a capture
 input, not a runtime bundle. Stage a clean directory then copy its contents
-under the gitignored `public/world/next/assets/`:
+under the gitignored `web/public/world/next/assets/`:
 
 ```sh
 python scripts/world/stage-next-ground.py --source /path/to/njupt-map \

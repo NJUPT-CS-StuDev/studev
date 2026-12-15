@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import strings from '../../../design/strings.json';
 const launchMode = execFileSync(process.platform === 'win32' ? 'python' : 'python3',
-  [resolve('scripts/world/launch-mode.py'), resolve('public/world')], { encoding: 'utf8' }).trim();
+  [resolve('scripts/world/launch-mode.py'), resolve('web/public/world')], { encoding: 'utf8' }).trim();
 ---
 <!doctype html>
 <html lang="zh-CN">

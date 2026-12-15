@@ -13,6 +13,7 @@ await mkdir(output, { recursive: true });
 const release = JSON.parse(await readFile(join(root, '.data/campus-release.json'), 'utf8'));
 const product = JSON.parse(await readFile(join(root, 'product.json'), 'utf8'));
 const dataOrigin = new URL(product.campusOrigin);
+const { schedule: scheduleCopy } = JSON.parse(await readFile(join(root, 'design/strings.json'), 'utf8'));
 const knowledge = JSON.parse(await readFile(join(root, `public${release.base}/knowledge/knowledge.json`), 'utf8'));
 const teaching = JSON.parse(await readFile(join(root, `public${release.base}/teaching/${release.teaching}/classes.json`), 'utf8'));
 const person = teaching.find(item => item.id === 'B240402');
@@ -111,11 +112,15 @@ async function examsHistory(page, name) {
     const before = await prefs(page);
     try {
         await goto(page, '/?scale=exam');
-        const guide = page.locator('.exam-advice .text-action').first();
+        const guide = page.getByRole('button', { name: /核对.*[？?]/ });
+        const registrar = page.getByRole('link', { name: /打开本科教务系统/ }).first();
+        assert.equal(await registrar.getAttribute('href'), scheduleCopy.registrarUrl);
         await guide.click();
         const explanation = page.getByRole('dialog');
         await explanation.getByText(/考试信息查询/).first().waitFor();
-        if (await explanation.locator('a[target="_blank"]').count()) {
+        assert.equal(await explanation.getByRole('link', { name: /打开本科教务系统/ }).getAttribute('href'), scheduleCopy.registrarUrl);
+        if (release.exams === scheduleCopy.noticeTerm) {
+            assert.match(await explanation.innerText(), /历史性/);
             assert.match(await explanation.innerText(), /教学班组成/);
             assert.match(await explanation.innerText(), /班级名称/);
         }
