@@ -6,6 +6,19 @@ mod platform;
 mod snapshot;
 mod storage;
 mod transfers;
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Product {
+    version: String,
+    campus_origin: String,
+    storage: storage::Storage,
+}
+
+static PRODUCT: std::sync::LazyLock<Product> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../product.json")).expect("invalid product.json")
+});
+
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     match run().await {

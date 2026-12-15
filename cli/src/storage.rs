@@ -5,10 +5,6 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::{env, sync::Arc};
 #[derive(Deserialize)]
-struct Product {
-    storage: Storage,
-}
-#[derive(Deserialize)]
 pub struct Storage {
     pub store: String,
     pub stores: BTreeMap<String, StoreDef>,
@@ -20,9 +16,6 @@ pub struct StoreDef {
     pub region: String,
 }
 
-pub fn storage() -> Result<Storage> {
-    Ok(serde_json::from_str::<Product>(include_str!("../../product.json"))?.storage)
-}
 pub(crate) fn r2_origin(s: &str) -> Result<reqwest::Url> {
     let u = reqwest::Url::parse(s)?;
     let account = u

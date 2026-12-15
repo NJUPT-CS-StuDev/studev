@@ -149,7 +149,7 @@ fn build(path: &[&str]) -> Command {
 }
 pub fn cli() -> Command {
     build(&[])
-        .version(env!("CARGO_PKG_VERSION"))
+        .version(crate::PRODUCT.version.as_str())
         .about("StuDev campus and platform client")
         .subcommand(
             Command::new("mcp")

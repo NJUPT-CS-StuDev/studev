@@ -13,7 +13,6 @@ const INVALID: &str = "invalid campus resource";
 const UNAVAILABLE: &str = "campus resource unavailable";
 const ARGUMENT: &str = "invalid campus query";
 const UNKNOWN: &str = "outside-coverage";
-const ORIGIN: &str = include_str!("../../product.json");
 
 #[derive(Deserialize)]
 struct Release {
@@ -62,11 +61,7 @@ async fn fetch<T: DeserializeOwned>(client: &reqwest::Client, url: &str) -> Resu
 }
 impl Snapshot {
     async fn open() -> Result<Self> {
-        let product: Value = serde_json::from_str(ORIGIN)?;
-        let origin = product["campusOrigin"]
-            .as_str()
-            .context(INVALID)?
-            .to_owned();
+        let origin = crate::PRODUCT.campus_origin.clone();
         let client = http::client()?;
         let release: Release = fetch(&client, &format!("{origin}{POINTER}")).await?;
         ensure!(release.valid(), "unsupported campus release");

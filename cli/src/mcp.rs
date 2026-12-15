@@ -50,8 +50,9 @@ impl Studev {
 }
 impl ServerHandler for Studev {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("studev", env!("CARGO_PKG_VERSION")))
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
+            Implementation::new("studev", crate::PRODUCT.version.as_str()),
+        )
     }
     async fn list_tools(
         &self,
