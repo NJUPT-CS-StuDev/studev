@@ -10,6 +10,7 @@ export const effective = (row: Seat): Seat => row.confirmation ? { ...row, ...ro
 export interface Lesson {
     name: string; campus: string; location: string; teacher: string;
     weekday: number; periods: [number, number]; weeks: number[];
+    binding?: { id: string; group: string; code?: string };
 }
 export interface End { date: string; period: number; name: string }
 export type Ends = Record<string, End>;
@@ -22,8 +23,8 @@ export interface Plan {
 export const when = (at: string) => new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
 }).format(new Date(at));
-export interface Projection { meetings: TeachingMeeting[]; local: number; exams: Exam[]; matched: string[]; retained: Exam[]; pending: number; unavailable: boolean; checked?: string | null; coursesPending?: boolean }
-export const empty: Projection = { meetings: [], local: 0, exams: [], matched: [], retained: [], pending: 0, unavailable: false };
+export interface Projection { resolved: Lesson[]; meetings: TeachingMeeting[]; local: number; exams: Exam[]; matched: string[]; retained: Exam[]; pending: number; unavailable: boolean; checked?: string | null; coursesPending?: boolean }
+export const empty: Projection = { resolved: [], meetings: [], local: 0, exams: [], matched: [], retained: [], pending: 0, unavailable: false };
 export const hasPlan = (plan: Plan) => Boolean(plan.courses || plan.exams || Object.keys(plan.last ?? {}).length);
 
 export type LinkBasis = 'code' | 'name' | 'campus';

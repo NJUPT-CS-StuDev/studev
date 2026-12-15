@@ -143,6 +143,7 @@ fn lesson(name: &str, day: usize, periods: &str, details: &str) -> Result<Lesson
         return Err(BAD.into());
     }
     Ok(Lesson {
+        binding: None,
         name,
         weekday: day as u8 + 1,
         periods,

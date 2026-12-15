@@ -59,6 +59,10 @@ class TimetableSourcesTest {
         val stamp = "2026-12-15T10:00:00Z"
         try {
             val id = m.teaching_class.id
+            val resolved = installed.project(Plan(courses = CoursesFile(stamp,listOf(lesson)))).resolved
+            assertEquals(id, resolved.single().binding?.group)
+            val start = java.time.LocalDate.parse(clock.weeks.single { it.week == m.weeks.first() }.start)
+            val end = End(start.plusDays(m.weekday - 1L).toString(), m.periods.last(), m.course.name)
             val selected = courses.filter { it.teaching_class.id == id }
             val chosen = settings.copy(klass = null, timetable = mapOf(term to TimetableEdits(added = listOf(id))))
             val owner = requireNotNull(settings.owner)
@@ -111,7 +115,7 @@ class TimetableSourcesTest {
                 val repo = if (offline) online.stored else online
                 for (personal in 0..3) {
                     val plan = Plan(
-                        courses = if (personal and 1 != 0) CoursesFile(stamp, listOf(lesson)) else null,
+                        courses = if (personal and 1 != 0) CoursesFile(stamp, resolved) else null,
                         exams = if (personal and 2 != 0) ExamPlan(stamp, listOf(exam.seat()!!)) else null)
                     store.save(store.read(), plan)
                     val result = repo.timetable(settings)
@@ -131,6 +135,20 @@ class TimetableSourcesTest {
                     assertEquals(where, if (plan.courses != null) 2 else 1, withoutClass.meetings.size)
                     assertEquals(where, students.exams.map { it.id }, repo.stored.timetable(settings).line.exams.map { it.id })
 
+                    if (plan.courses != null) {
+                        val owned = withoutClass.meetings.single { it.id == m.id }
+                        assertEquals(where, id, owned.teaching_class.id)
+                        assertEquals(where, m.course.code, owned.course.code)
+                        val edits = TimetableEdits(hidden = listOf(id))
+                        assertTrue(where, repo.timetable(settings.copy(timetable = mapOf(term to edits))).line.meetings.isEmpty())
+                        store.save(store.read(), plan.copy(last = mapOf(id to end)))
+                        val ended = repo.stored.timetable(settings.copy(klass = null)).line
+                        assertEquals(where, listOf(m.weeks.first()), ended.meetings.single { it.id == m.id }.weeks)
+                        assertEquals(where, withoutClass.exams, ended.exams)
+                        if (plan.exams != null) assertTrue(where,
+                            related(ended.meetings, ended.exams).links.any { it.group == id && it.basis == "code" })
+                        store.save(store.read(),plan)
+                    }
                     val added = Seat("", "自行安排", "", "", "2026-12-18", "08:00", "10:00")
                     val combined = manual(term, plan, seat = added)
                     store.save(store.read(), combined)

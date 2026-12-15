@@ -13,15 +13,24 @@ pub struct Lesson {
     pub location: String,
     pub weeks: Vec<u8>,
     pub teacher: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<Binding>,
 }
 
-fn slot(
-    name: &str,
-    campus: &str,
-    location: &str,
-    weekday: u8,
-    periods: [u8; 2],
-) -> (String, String, String, u8, [u8; 2]) {
+/// A meeting and its teaching group as established at import. This is not
+/// a copy of the public timetable or a fresh claim about its availability.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(deny_unknown_fields)]
+pub struct Binding {
+    id: String,
+    group: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
+}
+
+type Slot = (String, String, String, u8, [u8; 2]);
+
+fn slot(name: &str, campus: &str, location: &str, weekday: u8, periods: [u8; 2]) -> Slot {
     (
         normalize(name),
         normalize(campus),
@@ -32,6 +41,23 @@ fn slot(
 }
 
 impl Lesson {
+    fn slot(&self) -> Slot {
+        slot(
+            &self.name,
+            &self.campus,
+            &self.location,
+            self.weekday,
+            self.periods,
+        )
+    }
+
+    pub fn evidence(&self) -> Self {
+        Self {
+            binding: None,
+            ..self.clone()
+        }
+    }
+
     fn teachers(&self) -> impl Iterator<Item = &str> {
         self.teacher
             .split(['、', ',', '，'])
@@ -42,7 +68,7 @@ impl Lesson {
     fn meeting(&self) -> Value {
         // With no verified teaching group, a cutoff must not hide another
         // occurrence of a similarly named course in a different slot.
-        let identity = serde_json::to_string(self).unwrap();
+        let identity = serde_json::to_string(&self.evidence()).unwrap();
         let group = key("group", &[&identity]);
         let id = key("lesson", &[&identity]);
         let teachers: Vec<_> = self.teachers().map(|name| {
@@ -83,14 +109,73 @@ fn candidates<'a>(rows: &[&Lesson], catalog: &[&'a Value]) -> Vec<&'a Value> {
         .collect()
 }
 
+/// Keep the original assignment only for a whole unchanged printed slot.
+/// A changed teacher rotation must not inherit a previous merged meeting.
+pub fn retain_bindings(previous: &[Lesson], next: &mut [Lesson]) {
+    fn by_slot(rows: &[Lesson]) -> BTreeMap<Slot, Vec<usize>> {
+        let mut slots = BTreeMap::new();
+        for (i, row) in rows.iter().enumerate() {
+            slots.entry(row.slot()).or_insert_with(Vec::new).push(i);
+        }
+        for group in slots.values_mut() {
+            group.sort_by_cached_key(|&i| rows[i].evidence());
+        }
+        slots
+    }
+    let old = by_slot(previous);
+    for (slot, group) in by_slot(next) {
+        let Some(prior) = old.get(&slot) else {
+            continue;
+        };
+        if group.len() == prior.len()
+            && prior
+                .iter()
+                .zip(&group)
+                .all(|(&i, &j)| previous[i].evidence() == next[j].evidence())
+        {
+            for (&i, j) in prior.iter().zip(group) {
+                next[j].binding = previous[i].binding.clone();
+            }
+        }
+    }
+}
+
+fn personal(rows: &[&Lesson]) -> Value {
+    let mut weeks = BTreeMap::<&str, BTreeSet<u8>>::new();
+    for row in rows {
+        for teacher in row.teachers() {
+            weeks.entry(teacher).or_default().extend(&row.weeks);
+        }
+    }
+    let mut lesson = rows[0].evidence();
+    lesson.teacher = weeks.keys().copied().collect::<Vec<_>>().join("、");
+    lesson.weeks = rows
+        .iter()
+        .flat_map(|row| row.weeks.iter().copied())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut meeting = lesson.meeting();
+    for teacher in meeting["teachers"].as_array_mut().unwrap() {
+        teacher["weeks"] = json!(weeks[teacher["name"].as_str().unwrap()]);
+    }
+    meeting
+}
+
 /// A co-taught meeting can have a separate printed row for each teacher.
 /// Combine different week ranges only with evidence of that exact meeting.
 pub fn project(rows: &[Lesson], catalog: &[Value]) -> Value {
     if rows.is_empty() {
-        return json!({"meetings":[], "local":0});
+        return json!({"meetings":[], "local":0,"resolved":[]});
     }
     let mut slots = BTreeMap::new();
     for entry in catalog {
+        if ![&entry["id"], &entry["teaching_class"]["id"]]
+            .iter()
+            .all(|id| id.as_str().is_some_and(|value| !value.is_empty()))
+        {
+            continue;
+        }
         let s = |k: &str| entry[k].as_str().unwrap_or_default();
         let index = slot(
             entry["course"]["name"].as_str().unwrap_or_default(),
@@ -105,64 +190,81 @@ pub fn project(rows: &[Lesson], catalog: &[Value]) -> Value {
         slots.entry(index).or_insert_with(Vec::new).push(entry);
     }
     let mut groups = BTreeMap::new();
-    for row in rows {
+    for (i, row) in rows.iter().enumerate() {
         groups
-            .entry(slot(
-                &row.name,
-                &row.campus,
-                &row.location,
-                row.weekday,
-                row.periods,
-            ))
+            .entry((row.slot(), row.binding.as_ref()))
             .or_insert_with(Vec::new)
-            .push(row);
+            .push(i);
     }
     let mut local = 0;
     let mut meetings = Vec::new();
-    for (index, group) in groups {
+    let mut resolved = rows.to_vec();
+    for ((index, saved), group) in groups {
         let entries = slots.get(&index).map(Vec::as_slice).unwrap_or_default();
-        if group.iter().any(|row| row.weeks != group[0].weeks) {
-            if let [one] = candidates(&group, entries).as_slice() {
-                meetings.push((*one).clone());
-                continue;
-            }
-        }
-        let mut by_weeks = BTreeMap::new();
-        for row in group {
-            by_weeks
-                .entry(&row.weeks)
-                .or_insert_with(Vec::new)
-                .push(row);
-        }
-        for rows in by_weeks.values() {
-            let hits = candidates(rows, entries);
-            if let [one] = hits.as_slice() {
-                meetings.push((*one).clone());
-            } else {
-                let mut lesson = rows[0].clone();
-                lesson.teacher = rows
-                    .iter()
-                    .flat_map(|r| r.teachers())
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .collect::<Vec<_>>()
-                    .join("、");
-                // An identical timetable can belong to different teaching groups.
-                // Keep the student's own identity and only use a unanimous subject.
-                let mut row = lesson.meeting();
-                if let Some(code) = consensus(hits.iter().map(|e| {
-                    e["course"]["code"]
-                        .as_str()
-                        .filter(|c| !c.trim().is_empty())
-                })) {
-                    row["course"]["code"] = json!(code);
+        let group_rows = |indices: &[usize]| indices.iter().map(|&i| &rows[i]).collect::<Vec<_>>();
+        let mut emit = |indices: &[usize], hits: &[&Value]| {
+            let mut meeting = match hits {
+                [one]
+                    if saved.is_none_or(|held| {
+                        one["id"] == held.id
+                            && one["teaching_class"]["id"] == held.group
+                            && held
+                                .code
+                                .as_ref()
+                                .is_none_or(|code| one["course"]["code"] == *code)
+                    }) =>
+                {
+                    (*one).clone()
                 }
-                meetings.push(row);
-                local += 1;
+                _ => {
+                    local += 1;
+                    let mut m = personal(&group_rows(indices));
+                    // Unanimous subject evidence is useful even when the group is unknown.
+                    let code = saved.and_then(|held| held.code.as_deref()).or_else(|| {
+                        consensus(hits.iter().map(|e| {
+                            e["course"]["code"]
+                                .as_str()
+                                .filter(|c| !c.trim().is_empty())
+                        }))
+                    });
+                    m["course"]["code"] = json!(code);
+                    m
+                }
+            };
+            if let Some(held) = saved {
+                meeting["id"] = json!(held.id);
+                meeting["teaching_class"]["id"] = json!(held.group);
+            }
+            let binding = Binding {
+                id: meeting["id"].as_str().unwrap().to_owned(),
+                group: meeting["teaching_class"]["id"].as_str().unwrap().to_owned(),
+                code: meeting["course"]["code"].as_str().map(str::to_owned),
+            };
+            for &i in indices {
+                resolved[i].binding = Some(binding.clone());
+            }
+            meetings.push(meeting);
+        };
+        let all = candidates(&group_rows(&group), entries);
+        if saved.is_some()
+            || all.len() == 1
+            || group.iter().all(|&i| rows[i].weeks == rows[group[0]].weeks)
+        {
+            emit(&group, &all);
+        } else {
+            let mut by_weeks = BTreeMap::new();
+            for i in group {
+                by_weeks
+                    .entry(&rows[i].weeks)
+                    .or_insert_with(Vec::new)
+                    .push(i);
+            }
+            for part in by_weeks.values() {
+                emit(part, &candidates(&group_rows(part), entries));
             }
         }
     }
-    json!({"meetings":meetings,"local":local})
+    json!({"meetings":meetings,"local":local,"resolved":resolved})
 }
 
 #[cfg(test)]
@@ -177,8 +279,61 @@ mod tests {
             campus: "仙林".into(),
             location: "教1-101".into(),
             teacher: teacher.into(),
+            binding: None,
             weeks,
         }
+    }
+
+    #[test]
+    fn the_saved_teaching_group_survives_a_catalogue_outage_or_replacement() {
+        let rows = vec![lesson("甲", vec![1, 2]), lesson("乙", vec![3, 4])];
+        let mut taught = personal(&rows.iter().collect::<Vec<_>>());
+        taught["id"] = json!("meeting");
+        taught["teaching_class"]["id"] = json!("group");
+        taught["course"]["code"] = json!("AB-1");
+        let preview = project(&rows, std::slice::from_ref(&taught));
+        let confirmed: Vec<Lesson> = serde_json::from_value(preview["resolved"].clone()).unwrap();
+        assert_eq!(preview["meetings"], json!([taught]));
+        assert_eq!(project(&confirmed, &[])["meetings"], preview["meetings"]);
+        assert_eq!(project(&confirmed, std::slice::from_ref(&taught)), preview);
+        let mut replacement = taught.clone();
+        replacement["teaching_class"]["id"] = json!("replacement");
+        replacement["course"]["code"] = json!("other");
+        assert_eq!(
+            project(&confirmed, &[replacement])["meetings"],
+            preview["meetings"]
+        );
+        let mut again = rows.clone();
+        again.reverse();
+        retain_bindings(&confirmed, &mut again);
+        assert_eq!(project(&again, &[])["meetings"], preview["meetings"]);
+        let mut changed = rows;
+        changed[0].weeks.push(5);
+        retain_bindings(&confirmed, &mut changed);
+        assert!(changed.iter().all(|r| r.binding.is_none()));
+        assert_eq!(
+            project(&changed, &[])["meetings"].as_array().unwrap().len(),
+            2
+        );
+    }
+
+    #[test]
+    fn new_catalogue_evidence_does_not_reassign_a_personal_cutoff() {
+        let item = lesson("甲", vec![1, 2, 3, 4]);
+        let mut taught = item.meeting();
+        taught["course"]["code"] = json!("AB-1");
+        taught["id"] = json!("public-meeting");
+        taught["teaching_class"]["id"] = json!("public-group");
+        let first = project(&[item], &[]);
+        let confirmed: Vec<Lesson> = serde_json::from_value(first["resolved"].clone()).unwrap();
+        let seen = project(&confirmed, &[taught]);
+        let after = &seen["meetings"][0];
+        assert_eq!(after["id"], first["meetings"][0]["id"]);
+        assert_eq!(
+            after["teaching_class"],
+            first["meetings"][0]["teaching_class"]
+        );
+        assert_eq!(after["course"]["code"], "AB-1");
     }
 
     #[test]
@@ -196,6 +351,7 @@ mod tests {
             let projected = project(rows, &catalog);
             let mut expected = local.clone();
             expected["meetings"][0]["course"]["code"] = json!("0012");
+            expected["resolved"][0]["binding"]["code"] = json!("0012");
             assert_eq!(projected, expected);
         }
         for other in [json!("12"), json!(""), Value::Null] {
