@@ -12,12 +12,8 @@ export function mergeTasks(mine, theirs) {
     return [...merged.values()].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
 }
 
-/**
- * The parts of oneself that go with one, each merged whole by when it last changed: the timetable's settings, the
- * appearance chosen, what the AI keeps in mind, and the suggestions put aside. What stays on a device is not here: one's
- * own model key, AI conversations, where the desktop widgets sit.
- */
-export const SECTIONS = ['class', 'campus', 'timetable', 'examAttendance', 'examReminders', 'labs', 'layers', 'events', 'run', 'appearance', 'memory', 'hints'];
+/** Only account settings travel between devices. Local preferences have no sync timestamp. */
+export const SECTIONS = ['class', 'campus', 'timetable', 'examAttendance', 'examReminders', 'labs', 'layers', 'events', 'run', 'hints'];
 
 // A part with no time it was changed counts as changed at the start of time: it travels, and any part changed at a
 // known time wins over it.

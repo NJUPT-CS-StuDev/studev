@@ -58,12 +58,13 @@ export default function TimetableApp() {
     // A task is opened by its id, so the sheet always shows it as it now is.
     const [taskId, setTaskId] = useState<string | null>(null);
     const classId = who.type === 'me' ? prefs.class ?? null : who.type === 'class' ? who.id : null;
-    const [record, setRecord] = useState<ExamRecord | null>(null);
+    const [log, setLog] = useState<{ id: string; record: ExamRecord }>();
+    const record = log && log.id === classId ? log.record : null;
     const [recordFailed, setRecordFailed] = useState(false);
     const [recordAttempt, setRecordAttempt] = useState(0);
     useEffect(() => {
-        let live = true; setRecord(null); setRecordFailed(false);
-        if (classId) void loadExamRecord(classId).then(next => { if (live) setRecord(next); }).catch(() => { if (live) setRecordFailed(true); });
+        let live = true; setLog(undefined); setRecordFailed(false);
+        if (classId) void loadExamRecord(classId).then(next => { if (live) setLog({ id: classId, record: next }); }).catch(() => { if (live) setRecordFailed(true); });
         return () => { live = false; };
     }, [classId, recordAttempt]);
 
@@ -224,7 +225,7 @@ export default function TimetableApp() {
                 {scale === 'day' && <DayView line={line} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'week' && <WeekView line={line} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} onOpen={openEvent} />}
-                {(scale === 'term' || scale === 'exam') && <TermView key={scale} line={line} now={now} isMe={isMe && !showClass} record={record} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
+                {(scale === 'term' || scale === 'exam') && <TermView key={scale} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={record} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
                 {preview && previewRows.length > 0 && <PreviewDock rows={previewRows} mine={line.meetings} week={week} added={prefs.timetable?.[term.term]?.added.includes(preview) ?? false}
                     onCancel={() => set({ preview: null })}
                     onAdd={() => { updateTimetableEdits(term.term, edits => ({ ...edits, added: [...new Set([...edits.added, preview])] })); set({ preview: null }); }} />}

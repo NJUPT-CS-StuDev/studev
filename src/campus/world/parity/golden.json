@@ -1318,7 +1318,7 @@
        "published": "2026-12-14"
       }
      ],
-     "checked": "2026-12-14T15:59:49.602868+00:00",
+     "checked": "2026-12-14T22:53:12.776483+00:00",
      "history": [
       {
        "id": "published-2026-11-04",
@@ -3009,7 +3009,7 @@
        "published": "2026-12-14"
       }
      ],
-     "checked": "2026-12-14T15:59:49.602868+00:00",
+     "checked": "2026-12-14T22:53:12.776483+00:00",
      "history": [
       {
        "id": "published-2026-11-04",
@@ -62710,17 +62710,6 @@
     },
     "modified": "1970-01-01T00:00:00.000Z"
    },
-   "appearance": {
-    "value": "dark",
-    "modified": "1970-01-01T00:00:00.000Z"
-   },
-   "memory": {
-    "value": {
-     "on": true,
-     "text": "- 在准备考研"
-    },
-    "modified": "1970-01-01T00:00:00.000Z"
-   },
    "hints": {
     "value": {
      "setAside": [
@@ -62834,17 +62823,6 @@
     },
     "modified": "1970-01-01T00:00:00.000Z"
    },
-   "appearance": {
-    "value": "dark",
-    "modified": "1970-01-01T00:00:00.000Z"
-   },
-   "memory": {
-    "value": {
-     "on": true,
-     "text": "- 在准备考研\n- 喜欢早上自习"
-    },
-    "modified": "2026-11-13T03:00:00.000Z"
-   },
    "hints": {
     "value": {
      "setAside": [
@@ -62916,7 +62894,7 @@
    "appearance": "dark",
    "memory": {
     "on": true,
-    "text": "- 在准备考研\n- 喜欢早上自习"
+    "text": "- 在准备考研"
    },
    "hints": {
     "setAside": [
@@ -62934,8 +62912,6 @@
     "layers": "1970-01-01T00:00:00.000Z",
     "events": "1970-01-01T00:00:00.000Z",
     "run": "1970-01-01T00:00:00.000Z",
-    "appearance": "1970-01-01T00:00:00.000Z",
-    "memory": "2026-11-13T03:00:00.000Z",
     "hints": "1970-01-01T00:00:00.000Z"
    }
   }
@@ -103637,7 +103613,7 @@
   }
  ],
  "source": {
-  "release": "v5-r20261214164706764",
+  "release": "v5-r20261214231437508",
   "teaching": "2026-2027-1"
  },
  "term": {
@@ -103746,7 +103722,7 @@
     "end": "2027-01-15"
    }
   ],
-  "observed_at": "2026-12-14T16:04:05Z"
+  "observed_at": "2026-12-14T23:06:36Z"
  },
  "periods": [
   {
@@ -112821,9 +112797,7 @@
        "teachers": [
         "张传东"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -112836,9 +112810,7 @@
        "teachers": [
         "张传东"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -112853,9 +112825,7 @@
        "teachers": [
         "朱莉"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -112868,9 +112838,7 @@
        "teachers": [
         "朱莉"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -113541,6 +113509,77 @@
        ]
       }
      ],
+     "仙林/教2-103": [
+      {
+       "kind": "class",
+       "id": "d3716619b4994672",
+       "course": "大学英语II",
+       "teachers": [
+        "陈薇"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "c5911dccc22b0ad6",
+       "course": "大学英语II",
+       "teachers": [
+        "胡倩"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "c47a9da49e641de3",
+       "course": "大学英语II",
+       "teachers": [
+        "胡倩"
+       ],
+       "classes": [],
+       "periods": [
+        8,
+        9
+       ]
+      }
+     ],
+     "仙林/教2-104": [
+      {
+       "kind": "class",
+       "id": "5412dccab9c5221b",
+       "course": "大学英语II",
+       "teachers": [
+        "朱赟"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      }
+     ],
+     "仙林/教2-105": [
+      {
+       "kind": "class",
+       "id": "a0c1759c1a290f02",
+       "course": "大学英语II",
+       "teachers": [
+        "金鑫"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      }
+     ],
      "仙林/教2-106": [
       {
        "kind": "class",
@@ -113570,6 +113609,211 @@
         "B230701",
         "B230702"
        ],
+       "periods": [
+        8,
+        9
+       ]
+      }
+     ],
+     "仙林/教2-113": [
+      {
+       "kind": "class",
+       "id": "76c5c22a12272eb7",
+       "course": "大学英语I",
+       "teachers": [
+        "冯辉"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "af78ffaab2de5590",
+       "course": "大学英语I",
+       "teachers": [
+        "冯辉"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "5418959c4d209c3f",
+       "course": "大学英语I",
+       "teachers": [
+        "冯辉"
+       ],
+       "classes": [],
+       "periods": [
+        8,
+        9
+       ]
+      }
+     ],
+     "仙林/教2-114": [
+      {
+       "kind": "class",
+       "id": "db439199746788c7",
+       "course": "大学英语I",
+       "teachers": [
+        "李智红"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "35ec2c2019fe428e",
+       "course": "大学英语I",
+       "teachers": [
+        "李智红"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "1711d37df7a7c6c8",
+       "course": "大学英语I",
+       "teachers": [
+        "李智红"
+       ],
+       "classes": [],
+       "periods": [
+        8,
+        9
+       ]
+      }
+     ],
+     "仙林/教2-115": [
+      {
+       "kind": "class",
+       "id": "84ce755489c51ed6",
+       "course": "大学英语I",
+       "teachers": [
+        "吕云霞"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "d6803091e1fad743",
+       "course": "大学英语I",
+       "teachers": [
+        "吕云霞"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "d09e056647a03fd5",
+       "course": "大学英语I",
+       "teachers": [
+        "吕云霞"
+       ],
+       "classes": [],
+       "periods": [
+        8,
+        9
+       ]
+      }
+     ],
+     "仙林/教2-116": [
+      {
+       "kind": "class",
+       "id": "165df950687473d8",
+       "course": "大学英语I",
+       "teachers": [
+        "徐丽丽"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "63592658740952c0",
+       "course": "大学英语I",
+       "teachers": [
+        "徐丽丽"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "624d8e079581b0c4",
+       "course": "大学英语I",
+       "teachers": [
+        "徐丽丽"
+       ],
+       "classes": [],
+       "periods": [
+        8,
+        9
+       ]
+      }
+     ],
+     "仙林/教2-117": [
+      {
+       "kind": "class",
+       "id": "461daa3edbd3b25b",
+       "course": "大学英语I",
+       "teachers": [
+        "罗奕"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "c8d58c80340a8708",
+       "course": "大学英语I",
+       "teachers": [
+        "罗奕"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "0433afa5102add14",
+       "course": "大学英语I",
+       "teachers": [
+        "罗奕"
+       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -116307,9 +116551,7 @@
        "teachers": [
         "杨艳"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -116322,9 +116564,7 @@
        "teachers": [
         "康艳"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -116337,9 +116577,7 @@
        "teachers": [
         "冯喆"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -116352,9 +116590,7 @@
        "teachers": [
         "冯喆"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -116369,9 +116605,7 @@
        "teachers": [
         "康艳"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -116384,9 +116618,7 @@
        "teachers": [
         "杨艳"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -116399,9 +116631,7 @@
        "teachers": [
         "唐睿"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -116414,9 +116644,7 @@
        "teachers": [
         "沈星辰"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -116431,9 +116659,7 @@
        "teachers": [
         "刘煜"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -116446,9 +116672,7 @@
        "teachers": [
         "刘煜"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -116461,9 +116685,7 @@
        "teachers": [
         "李笑薇"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -116476,9 +116698,7 @@
        "teachers": [
         "唐睿"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -116508,9 +116728,7 @@
        "teachers": [
         "龙翔"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -116523,9 +116741,7 @@
        "teachers": [
         "李笑薇"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -116555,9 +116771,7 @@
        "teachers": [
         "卞树荣"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -116570,9 +116784,7 @@
        "teachers": [
         "卞树荣"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -118887,9 +119099,7 @@
        "teachers": [
         "王为毅"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -118902,9 +119112,7 @@
        "teachers": [
         "王为毅"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -119434,6 +119642,19 @@
       },
       {
        "kind": "class",
+       "id": "728d6f0b239a5f7c",
+       "course": "大学英语II",
+       "teachers": [
+        "霍丹"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
        "id": "fea203fd8a2e97c4",
        "course": "综合英语I-B（托福上）",
        "teachers": [
@@ -119520,9 +119741,7 @@
        "teachers": [
         "王越"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -119535,9 +119754,7 @@
        "teachers": [
         "王越"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -119567,9 +119784,7 @@
        "teachers": [
         "王苗苗"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -119582,9 +119797,7 @@
        "teachers": [
         "杨子"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -119597,9 +119810,7 @@
        "teachers": [
         "毛启洪"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -119612,9 +119823,35 @@
        "teachers": [
         "毛启洪"
        ],
-       "classes": [
-        "wbj"
+       "classes": [],
+       "periods": [
+        8,
+        9
+       ]
+      }
+     ],
+     "仙林/教3-601": [
+      {
+       "kind": "class",
+       "id": "d367fe033fe44963",
+       "course": "大学英语II",
+       "teachers": [
+        "陈薇"
        ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "17b9a4fefb8e9130",
+       "course": "大学英语II",
+       "teachers": [
+        "陈薇"
+       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -119629,9 +119866,7 @@
        "teachers": [
         "朱彦"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -119644,12 +119879,36 @@
        "teachers": [
         "朱彦"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "5e33e56467ffbc03",
+       "course": "大学英语II",
+       "teachers": [
+        "金鑫"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "8eb88a8574d5fb9f",
+       "course": "大学英语II",
+       "teachers": [
+        "金鑫"
+       ],
+       "classes": [],
+       "periods": [
+        8,
+        9
        ]
       }
      ],
@@ -119661,9 +119920,7 @@
        "teachers": [
         "王晶"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -119676,12 +119933,36 @@
        "teachers": [
         "王晶"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "0d6cd938a0070911",
+       "course": "大学英语II",
+       "teachers": [
+        "霍丹"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "c3cc33bc62e4054a",
+       "course": "大学英语II",
+       "teachers": [
+        "霍丹"
+       ],
+       "classes": [],
+       "periods": [
+        8,
+        9
        ]
       }
      ],
@@ -119693,9 +119974,7 @@
        "teachers": [
         "张志芳"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -119708,16 +119987,53 @@
        "teachers": [
         "张志芳"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
        ]
+      },
+      {
+       "kind": "class",
+       "id": "6bba440450c7b57f",
+       "course": "大学英语II",
+       "teachers": [
+        "朱赟"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "8f4b2cbe7e32cbaf",
+       "course": "大学英语II",
+       "teachers": [
+        "朱赟"
+       ],
+       "classes": [],
+       "periods": [
+        8,
+        9
+       ]
       }
      ],
      "仙林/教3-606": [
+      {
+       "kind": "class",
+       "id": "2cb15e43db9c8d36",
+       "course": "大学英语II",
+       "teachers": [
+        "胡倩"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
       {
        "kind": "class",
        "id": "f5358f1a47f3f8fc",
@@ -126086,6 +126402,34 @@
        ]
       }
      ],
+     "三牌楼:教西-102": [
+      {
+       "kind": "class",
+       "id": "09d9f437c2bdcc3b",
+       "course": "大学英语II",
+       "teachers": [
+        "许艺军"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "f7046bd91b96744b",
+       "course": "大学英语II",
+       "teachers": [
+        "许艺军"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      }
+     ],
      "三牌楼:教西-201": [
       {
        "kind": "class",
@@ -126391,6 +126735,34 @@
        ]
       }
      ],
+     "三牌楼:语音14室(有线楼302)": [
+      {
+       "kind": "class",
+       "id": "70f9e3c811d7828f",
+       "course": "大学英语I",
+       "teachers": [
+        "尤蕾"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "6647eb1b966745c2",
+       "course": "大学英语I",
+       "teachers": [
+        "尤蕾"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      }
+     ],
      "三牌楼:语音15室(有线楼304)": [
       {
        "kind": "class",
@@ -126405,6 +126777,19 @@
        "periods": [
         1,
         2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "37799ed672d23c17",
+       "course": "大学英语II",
+       "teachers": [
+        "朱莉"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
        ]
       }
      ],
@@ -127320,6 +127705,129 @@
        ]
       }
      ],
+     "仙林/教2-103": [
+      {
+       "kind": "class",
+       "id": "c5ef0f35d150782d",
+       "course": "大学英语II",
+       "teachers": [
+        "陈薇"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "e7526bcbceba125f",
+       "course": "大学英语II",
+       "teachers": [
+        "陈薇"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "359b47243d7ad7e8",
+       "course": "大学英语II",
+       "teachers": [
+        "陈薇"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      }
+     ],
+     "仙林/教2-104": [
+      {
+       "kind": "class",
+       "id": "6dc955896599e1aa",
+       "course": "大学英语II",
+       "teachers": [
+        "朱赟"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "8eb6db749ccc37ac",
+       "course": "大学英语II",
+       "teachers": [
+        "朱赟"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "3f8e73bf96652d87",
+       "course": "大学英语II",
+       "teachers": [
+        "朱赟"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      }
+     ],
+     "仙林/教2-105": [
+      {
+       "kind": "class",
+       "id": "f31d4c9be01119f6",
+       "course": "大学英语II",
+       "teachers": [
+        "李亚利"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "a2ca8d6104fc89bd",
+       "course": "大学英语II",
+       "teachers": [
+        "丁晓钟"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "baf8eb007158952d",
+       "course": "大学英语II",
+       "teachers": [
+        "丁晓钟"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      }
+     ],
      "仙林/教2-106": [
       {
        "kind": "class",
@@ -127358,6 +127866,45 @@
      "仙林/教2-113": [
       {
        "kind": "class",
+       "id": "9665f67472fc6654",
+       "course": "大学英语I",
+       "teachers": [
+        "冯辉"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "cebb1c6101c4e60b",
+       "course": "大学英语I",
+       "teachers": [
+        "冯辉"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "2b4c8c902666ec30",
+       "course": "大学英语I",
+       "teachers": [
+        "冯辉"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
        "id": "b7647c4e3e3e1c09",
        "course": "政治经济学",
        "teachers": [
@@ -127373,6 +127920,45 @@
       }
      ],
      "仙林/教2-114": [
+      {
+       "kind": "class",
+       "id": "5748c29917d7312b",
+       "course": "大学英语I",
+       "teachers": [
+        "李智红"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "7f53f4a960827bfd",
+       "course": "大学英语I",
+       "teachers": [
+        "李智红"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "2d1839407d0c969e",
+       "course": "大学英语I",
+       "teachers": [
+        "李智红"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
       {
        "kind": "class",
        "id": "119e2c715c0b8d9f",
@@ -127392,6 +127978,45 @@
      "仙林/教2-115": [
       {
        "kind": "class",
+       "id": "67e5c3907e4ff4ab",
+       "course": "大学英语I",
+       "teachers": [
+        "吕云霞"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "113f3d265543885a",
+       "course": "大学英语I",
+       "teachers": [
+        "吕云霞"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "7d8e05ee90d0456e",
+       "course": "大学英语I",
+       "teachers": [
+        "吕云霞"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
        "id": "ba09541adcd6f2a4",
        "course": "现代统计方法",
        "teachers": [
@@ -127404,6 +128029,88 @@
        "periods": [
         8,
         9
+       ]
+      }
+     ],
+     "仙林/教2-116": [
+      {
+       "kind": "class",
+       "id": "ff5eda2f17618594",
+       "course": "大学英语I",
+       "teachers": [
+        "徐丽丽"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "3d97b85ffb21f826",
+       "course": "大学英语I",
+       "teachers": [
+        "徐丽丽"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "40a8391101a1ea92",
+       "course": "大学英语I",
+       "teachers": [
+        "徐丽丽"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      }
+     ],
+     "仙林/教2-117": [
+      {
+       "kind": "class",
+       "id": "eb24e7d53f3003ef",
+       "course": "大学英语I",
+       "teachers": [
+        "罗奕"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "5633b9945192a6de",
+       "course": "大学英语I",
+       "teachers": [
+        "罗奕"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "d4926bc173afd02b",
+       "course": "大学英语I",
+       "teachers": [
+        "罗奕"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
        ]
       }
      ],
@@ -130404,9 +131111,7 @@
        "teachers": [
         "毛启洪"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -130419,9 +131124,7 @@
        "teachers": [
         "毛启洪"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -130434,9 +131137,7 @@
        "teachers": [
         "颜文洁"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -130449,9 +131150,7 @@
        "teachers": [
         "杨丽"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -130466,9 +131165,7 @@
        "teachers": [
         "卞树荣"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -130481,9 +131178,7 @@
        "teachers": [
         "卞树荣"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -130496,9 +131191,7 @@
        "teachers": [
         "吴远征"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -130511,9 +131204,7 @@
        "teachers": [
         "吴远征"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -130528,9 +131219,7 @@
        "teachers": [
         "王为毅"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -130543,9 +131232,7 @@
        "teachers": [
         "王为毅"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -130558,9 +131245,7 @@
        "teachers": [
         "殷健"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -130573,9 +131258,7 @@
        "teachers": [
         "殷健"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -130605,9 +131288,7 @@
        "teachers": [
         "江颖"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -130620,9 +131301,7 @@
        "teachers": [
         "江颖"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -133891,9 +134570,7 @@
        "teachers": [
         "冯喆"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -133906,9 +134583,7 @@
        "teachers": [
         "冯喆"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -133923,9 +134598,7 @@
        "teachers": [
         "唐睿"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -133938,9 +134611,7 @@
        "teachers": [
         "唐睿"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -133980,6 +134651,19 @@
       },
       {
        "kind": "class",
+       "id": "ad2f7c3b1813869a",
+       "course": "大学英语II",
+       "teachers": [
+        "霍丹"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
+       ]
+      },
+      {
+       "kind": "class",
        "id": "71ccbbdc4931be83",
        "course": "英语语音",
        "teachers": [
@@ -134002,9 +134686,7 @@
        "teachers": [
         "龙翔"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -134017,12 +134699,23 @@
        "teachers": [
         "龙翔"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "afc11bc0eea9afca",
+       "course": "大学英语II",
+       "teachers": [
+        "胡倩"
+       ],
+       "classes": [],
+       "periods": [
+        6,
+        7
        ]
       }
      ],
@@ -134034,9 +134727,7 @@
        "teachers": [
         "李笑薇"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         1,
         2
@@ -134049,9 +134740,7 @@
        "teachers": [
         "李笑薇"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         3,
         4
@@ -134076,14 +134765,38 @@
      "仙林/教3-604": [
       {
        "kind": "class",
+       "id": "b9f52b7a2c900dea",
+       "course": "大学英语II",
+       "teachers": [
+        "霍丹"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "dcefac4288d4aefa",
+       "course": "大学英语II",
+       "teachers": [
+        "霍丹"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
+      {
+       "kind": "class",
        "id": "d07d3e203c35d79f",
        "course": "大学英语III",
        "teachers": [
         "刘长城"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         6,
         7
@@ -134096,9 +134809,7 @@
        "teachers": [
         "刘长城"
        ],
-       "classes": [
-        "wbj"
-       ],
+       "classes": [],
        "periods": [
         8,
         9
@@ -134106,6 +134817,32 @@
       }
      ],
      "仙林/教3-606": [
+      {
+       "kind": "class",
+       "id": "467efea5b50454e0",
+       "course": "大学英语II",
+       "teachers": [
+        "胡倩"
+       ],
+       "classes": [],
+       "periods": [
+        1,
+        2
+       ]
+      },
+      {
+       "kind": "class",
+       "id": "13a1913eb51a8a5a",
+       "course": "大学英语II",
+       "teachers": [
+        "胡倩"
+       ],
+       "classes": [],
+       "periods": [
+        3,
+        4
+       ]
+      },
       {
        "kind": "class",
        "id": "4225f2a26b538706",

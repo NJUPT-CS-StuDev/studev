@@ -79,6 +79,8 @@ open class CampusWidget : GlanceAppWidget() {
             val placed = all.flatMap { widget -> manager.getGlanceIds(widget.javaClass).map { widget to it } }
             if (placed.isEmpty()) return@withContext null
             WidgetRefreshWorker.enable(context)
+            val account = top.hicancan.studev.account.Accounts.get(context)
+            account.current()
             val settings = CampusSettings(context).state.value
             val now = clock.instant()
             val moment = now.atZone(CampusDay.zone).let { Moment(it.toLocalDate(), it.hour * 60 + it.minute) }
@@ -92,6 +94,7 @@ open class CampusWidget : GlanceAppWidget() {
                 line == null || unavailable -> placeholder("课表还没下载", "联网打开一次就有了")
                 else -> published(line, moment, settings.widgetView, settings.theme, settings.layers)
             }.toString()
+            if (account.presence.value.owner != settings.owner) return@withContext null
             for ((widget, id) in placed) {
                 updateAppWidgetState(context, id) { it[KEY] = json }
                 widget.update(context, id)
@@ -115,6 +118,7 @@ private val TASK = ActionParameters.Key<String>("task")
 class ToggleTask : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[TASK] ?: return
+        top.hicancan.studev.account.Accounts.get(context).current()
         val store = top.hicancan.studev.me.TaskStore(context)
         store.all.value.firstOrNull { it.id == id }?.let(store::toggleDone)
         CampusWidget.refreshAll(context)

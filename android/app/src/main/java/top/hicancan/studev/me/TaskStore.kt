@@ -12,18 +12,31 @@ import java.util.UUID
 /** One's own tasks, kept on this device, deleted ones marked rather than lost: a later sync needs to know of them. */
 class TaskStore(context: Context) {
     private val context = context.applicationContext
-    private val store = this.context.getSharedPreferences("tasks", Context.MODE_PRIVATE)
+    private val account = top.hicancan.studev.account.Accounts.get(context)
+    var owner: String? = account.presence.value.owner
+        private set
+    private var store = owner?.let { this.context.localSettings("tasks", it) }
     private val json = Json { ignoreUnknownKeys = true }
-    private fun load() = store.getString("tasks", null)?.let { runCatching { json.decodeFromString<List<Task>>(it) }.getOrNull() }.orEmpty().map(top.hicancan.studev.world.Tasks::sanitize)
+    private fun load() = store?.getString("tasks", null)?.let { runCatching { json.decodeFromString<List<Task>>(it) }.getOrNull() }.orEmpty().map(top.hicancan.studev.world.Tasks::sanitize)
     private val _all = MutableStateFlow(load())
     /** A task ticked off on the home screen is written by another store; every store reads it back at once. */
     private val reread = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "tasks") _all.value = load() }
-    init { store.registerOnSharedPreferenceChangeListener(reread) }
+    init { store?.registerOnSharedPreferenceChangeListener(reread) }
+    fun select(next: String?) {
+        if (next == owner) return
+        store?.unregisterOnSharedPreferenceChangeListener(reread)
+        owner = next
+        store = next?.let { context.localSettings("tasks", it) }
+        _all.value = load()
+        store?.registerOnSharedPreferenceChangeListener(reread)
+    }
     /** Every task kept here, deleted ones included. */
     val all = _all.asStateFlow()
     /** A change reaches the home-screen widget and the phone's reminders as a settings change does. */
     private fun write(next: List<Task>) {
-        store.edit().putString("tasks", json.encodeToString(next)).apply()
+        if (owner != account.presence.value.owner) return
+        val current = store ?: return
+        current.edit().putString("tasks", json.encodeToString(next)).apply()
         _all.value = next
         top.hicancan.studev.widget.WidgetRefreshWorker.refresh(context)
         top.hicancan.studev.device.DeviceRefreshWorker.enqueue(context)

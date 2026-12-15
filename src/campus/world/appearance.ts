@@ -16,7 +16,7 @@ export function setAppearance(appearance: Appearance) {
     show(appearance);
 }
 
-/** Shows an appearance without keeping it: as chosen here, or as taken from another device. */
+/** Shows an appearance without keeping it: for the active local profile. */
 export function show(appearance: Appearance) {
     const root = document.documentElement;
     root.dataset.appearance = appearance;

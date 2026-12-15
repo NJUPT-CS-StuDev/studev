@@ -29,6 +29,12 @@ fun avatarLetter(nickname: String): String = if (nickname.isEmpty()) "我" else 
     setText(nickname); first(); nickname.substring(0, next())
 }
 sealed interface AccountPresence {
+    /** A pending restore has no storage namespace, including the signed-out one. */
+    val owner: String? get() = when (this) {
+        is SignedIn -> user.id
+        SignedOut -> ""
+        Loading, Unavailable -> null
+    }
     val user: AccountUser? get() = null
 
     data object Loading : AccountPresence

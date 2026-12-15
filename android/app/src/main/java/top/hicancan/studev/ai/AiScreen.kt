@@ -638,7 +638,7 @@ private fun resourceLinks(name: String, result: JsonElement): List<ResourceLink>
                     Plain("记忆已关闭，AI 看不到这些内容，也不再记新的。" + if (count > 0) "记着的 $count 件事还在，打开就接着用。" else "", 13.5.sp, Ink.muted, lineHeight = 21.sp)
                 }
             }
-            Plain(if (project == null) "未登录时保存在本机；登录后记忆随账号同步。开启记忆后，提问时会发送给所选模型。"
+            Plain(if (project == null) "记忆仅保存在这台设备上。开启后，提问时会随问题发送给你选择的模型。"
                 else "保存在这台设备上，只在这个项目里使用。开关对所有对话生效。", 12.sp, Ink.faint)
         } },
         confirmButton = { TextButton({ onSave(Memory(on, text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n") { "- $it" }.take(Memory.LIMIT))) }) { Text("保存") } },

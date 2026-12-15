@@ -1,3 +1,4 @@
+import { accountId } from './owner';
 // This device's copy of the platform reads it has seen, kept per account. A page shows the copy at once and the
 // server's answer when it arrives, so a read costs no round trip on the screen. The server stays the authority:
 // every write, sign-in and sign-out drops the whole copy, and a copy is never used to authorize anything.
@@ -35,10 +36,7 @@ async function transact<T>(mode: IDBTransactionMode, work: (store: IDBObjectStor
 }
 
 /** Whose copy a read belongs to: the account this device last confirmed, or nobody. */
-export function owner(): string {
-    try { return (JSON.parse(localStorage.getItem('studev_auth_user') || 'null') as { id?: string } | null)?.id || '-'; }
-    catch { return '-'; }
-}
+export const owner = () => accountId() || '-';
 
 export const stamp = () => epoch;
 

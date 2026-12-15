@@ -6,6 +6,17 @@ import { addDays, weekdayOf, type Moment } from './time';
 
 export const examWarning = (exam?: Exam) => exam?.review ? '待核对 · ' : '';
 
+/** Version ids are opaque. Only the publication history establishes order, including same-day edits. */
+export function examVisit(record: ExamRecord | null, visit?: { baseline: string; opened?: string }) {
+    const history = record?.history ?? [];
+    const last = history.at(-1)?.id;
+    const read = visit?.opened ?? visit?.baseline;
+    const index = history.findIndex(version => version.id === read);
+    const fresh = Boolean(read && history.slice(index + 1).some(version =>
+        record?.changes.some(change => change.version === version.id)));
+    return { last, fresh, truncated: Boolean(read && last && index < 0) };
+}
+
 /** Public versions with the selected class's complete impact, independent of personal attendance. */
 export const examHistory = (record: ExamRecord) => record.history.map(version => ({
     ...version,

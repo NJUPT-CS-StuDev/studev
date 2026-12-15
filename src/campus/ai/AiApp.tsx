@@ -1359,7 +1359,7 @@ function MemorySettings({ memory, isProject, onClose, onSave }: { memory: Memory
                     <div className="ai-mind-foot"><span>{count ? `记着 ${count} 件事` : '聊天时说“记住……”，AI 也会写进来'}</span>{value.text.length > MEMORY_LIMIT * 0.8 && <span>{value.text.length} / {MEMORY_LIMIT}</span>}</div>
                 </div>
                 : <div className="ai-mind-off">记忆已关闭，AI 看不到这些内容，也不再记新的。{count > 0 && `记着的 ${count} 件事还在，打开就接着用。`}</div>}
-            <p className="ai-mind-note">{isProject ? '保存在当前项目。开启记忆后，提问时会发送给所选模型。' : '未登录时保存在本机，登录后记忆随账号同步。开启记忆后，提问时会发送给所选模型。'}</p>
+            <p className="ai-mind-note">{isProject ? '保存在当前项目。开启记忆后，提问时会发送给所选模型。' : '记忆仅保存在这台设备上。开启后，提问时会随问题发送给你选择的模型。'}</p>
             <div className="ai-modal-btns">
                 {value.on && value.text && <button type="button" className="ai-link danger" onClick={() => setValue(current => ({ ...current, text: '' }))}>全部清空</button>}
                 <span />

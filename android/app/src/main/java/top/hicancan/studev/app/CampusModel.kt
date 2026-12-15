@@ -83,8 +83,13 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            Accounts.get(application).presence.map { it.user?.id }.distinctUntilChanged().drop(1).collect {
+            Accounts.get(application).presence.map { it.owner }.distinctUntilChanged().collect { owner ->
+                if (settings.state.value.owner == owner && tasks.owner == owner) return@collect
                 transfer?.cancel()
+                settings.select(owner)
+                tasks.select(owner)
+                top.hicancan.studev.widget.WidgetRefreshWorker.refresh(application)
+                DeviceRefreshWorker.enqueue(application)
                 reloadPersonal()
             }
         }
@@ -138,6 +143,8 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val accounts = Accounts.get(getApplication())
         while (true) {
             val owner = accounts.current()?.id.orEmpty()
+            settings.select(owner)
+            tasks.select(owner)
             val prefs = settings.state.value
             val edits = prefs.timetableEdits(term.term)
             val catalog = if (edits.added.isNotEmpty() && base.catalog.isEmpty()) repo.catalog() else base.catalog

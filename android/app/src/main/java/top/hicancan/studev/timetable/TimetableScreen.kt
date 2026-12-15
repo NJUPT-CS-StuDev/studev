@@ -540,8 +540,12 @@ private fun goneSummary(events: List<LineEvent>): String {
     val plan = line.run.takeIf { isMe }
     val runnable = remember(plan, line) { plan?.let { CampusLine.runDates(it.rule, line.holidays).toSet() }.orEmpty() }
     val changes = record?.changes.orEmpty()
-    val latest = record?.history?.lastOrNull { version -> changes.any { it.version == version.id } }?.id
-    val seenIndex = record?.history?.indexOfFirst { it.id == settings.examsSeen } ?: -1
+    val latestVersion = record?.history?.lastOrNull()?.id
+    val source = if (state.selected.plan.exams != null && !line.reference) "personal" else "class"
+    val scope = settings.klass?.takeIf { isMe }?.let { "${line.term.term}:$source:$it" }
+    val visit = settings.examVisits[scope]
+    val seen = visit?.opened ?: visit?.baseline
+    val seenIndex = record?.history?.indexOfFirst { it.id == seen } ?: -1
     val ahead = remember(line, now.date) { line.examDays(now.date) }
     val taken = line.exams.filter { it.date < now.date.toString() }.sortedWith(compareByDescending<Exam> { it.date }.thenByDescending { it.start })
     val hasExams = line.exams.isNotEmpty() || record?.history?.isNotEmpty() == true || recordState.failed
@@ -553,11 +557,19 @@ private fun goneSummary(events: List<LineEvent>): String {
     val holidays = (calendar?.holidays.orEmpty() + otherTerm?.holidays.orEmpty() + (nextTerm?.takeIf { it != otherTerm }?.holidays.orEmpty())).distinct()
     val mode = when { route.termMode == "run" && plan != null -> "run"; route.termMode == "other" && otherTerm != null -> "other"; else -> "course" }
     val run = plan.takeIf { mode == "run" }
-    LaunchedEffect(latest, examPage, settings.examsSeen, isMe) {
-        // Someone arriving for the first time has nothing new to be told about.
-        if (isMe && latest != null && settings.examsSeen != latest && (examPage || seenIndex < 0)) model.settings.update { it.copy(examsSeen = latest) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(scope, latestVersion, examPage) {
+        if (scope != null && latestVersion != null && (visit == null || (examPage && visit.opened != latestVersion))) {
+            model.settings.update { current ->
+                val entry = current.examVisits[scope] ?: top.hicancan.studev.me.ExamVisit(latestVersion)
+                val next = if (examPage) entry.copy(opened = latestVersion) else entry
+                current.copy(examVisits = current.examVisits + (scope to next))
+            }
+        }
+        onPauseOrDispose { }
     }
-    val fresh = isMe && latest != null && seenIndex >= 0 && latest != settings.examsSeen && !examPage
+    val fresh = seen != null && !examPage && record?.history?.drop(seenIndex + 1)?.any { version ->
+        changes.any { it.version == version.id }
+    } == true
     val termStart = LocalDate.parse(line.term.weeks.first().start)
     val termEnd = LocalDate.parse(calendar?.end ?: line.term.weeks.last().end)
     val last = remember(line) { line.lastLesson() }

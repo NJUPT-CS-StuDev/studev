@@ -7,13 +7,22 @@ namespace StuDev.Me;
 
 public sealed class Preferences
 {
-    private static readonly string File = Data.Storage.PathFor("preferences.json");
-    private JsonObject value;
-    private Preferences(JsonObject value) => this.value = value;
+    public string Owner { get; private set; } = "";
+    private string File => Data.Storage.AccountFile("preferences.json", Owner);
+    private JsonObject value = [];
+    private Preferences() { }
     public static Preferences Load()
     {
-        try { return new((JsonNode.Parse(System.IO.File.ReadAllText(File)) as JsonObject) ?? []); }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return new([]); }
+        var preferences = new Preferences();
+        preferences.Select(Account.Shared.User?.Id ?? "");
+        return preferences;
+    }
+    public void Select(string owner)
+    {
+        Owner = owner;
+        value = [];
+        try { value = (JsonNode.Parse(System.IO.File.ReadAllText(File)) as JsonObject) ?? []; }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { }
     }
     public string? Class => value["class"]?.GetValue<string>();
     public string Campus => value["campus"]?.GetValue<string>() ?? StuDev.Product.Campus;
@@ -30,9 +39,12 @@ public sealed class Preferences
         if (JsonNode.DeepEquals(value[section], next)) return;
         var changed = (JsonObject)value.DeepClone();
         if (next is null) changed.Remove(section); else changed[section] = next.DeepClone();
-        var modified = changed["modified"] as JsonObject ?? [];
-        modified[section] = Stamp();
-        changed["modified"] = modified;
+        if (SettingsSync.Sections.Contains(section))
+        {
+            var modified = changed["modified"] as JsonObject ?? [];
+            modified[section] = Stamp();
+            changed["modified"] = modified;
+        }
         Save(changed);
     }
     public static string Stamp() => DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
@@ -58,7 +70,7 @@ public sealed class Preferences
 /** How settings travel between devices, as settingsOf, mergeSettings and settingsTaken on the web: part by part, the later change wins. */
 public static class SettingsSync
 {
-    public static readonly string[] Sections = ["class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "events", "run", "appearance", "memory", "hints"];
+    public static readonly string[] Sections = ["class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "events", "run", "hints"];
     /** The parts the campus line is drawn from: a change to one of them draws the line again. */
     public static readonly string[] Line = ["class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "events", "run"];
     private const string Never = "1970-01-01T00:00:00.000Z";

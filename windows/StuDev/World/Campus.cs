@@ -16,7 +16,7 @@ public sealed class Campus
 {
     public static Campus Shared { get; } = new();
     public Preferences Preferences { get; } = Preferences.Load();
-    public Tasks Tasks { get; } = new();
+    public Tasks Tasks { get; } = new(Account.Shared.User?.Id ?? "");
     public Repository? Repository { get; private set; }
     public CampusLine? Line { get; private set; }
     public Selection? Selected { get; private set; }
@@ -48,7 +48,12 @@ public sealed class Campus
             if (Repository?.Release == release) _ = Refresh();
         });
         Account.Shared.Changed += () => dispatcher.TryEnqueue(() => {
-            if (Selected?.Local.Owner == (Account.Shared.User?.Id ?? "")) return;
+            var owner = Account.Shared.User?.Id ?? "";
+            if (Preferences.Owner == owner && Tasks.Owner == owner) return;
+            generation++;
+            Preferences.Select(owner);
+            Tasks.Select(owner);
+            ClassLabs = []; PersonalLabs = [];
             Line = null; Selected = null; BaseMeetings = [];
             App.Window?.Close();
             Changed?.Invoke();

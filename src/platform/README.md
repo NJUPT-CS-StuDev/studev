@@ -130,14 +130,15 @@ sign-in and password changes run there with native scrypt. `edge-budget.test.mjs
 keeps the edge requests within their budget. Deploy the static output and both
 functions together.
 
-`POST /sync` takes `{ tasks, settings }` and returns both merged. Tasks are merged
+`POST /sync` takes `{ account, tasks, settings }` and returns both merged. Tasks are merged
 by id and modification time, including deletion markers. Settings contain only
 the sections named in `src/campus/world/merge.mjs`, each `{ value, modified }`;
 `null` clears a section. The later modification wins for each section. Existing
 local preferences without timestamps migrate with an epoch timestamp so that
 they can be uploaded without replacing a newer explicit choice. These records
-are private to the authenticated account. AI conversations and provider keys
-are never part of this contract.
+are private to the authenticated account. The account must match the session.
+Data with no known owner stays in the guest profile. Device appearance, memory,
+conversations and provider keys never enter the account settings.
 
 `POST /ai` streams the shared assistant contract without persisting message
 bodies. Free inference is bounded per account, including continuation requests

@@ -1,5 +1,6 @@
+import { accountId, localKey, subscribeRecord } from '../../platform/client/owner';
 // A person's own tasks. A deadline and planned execution are independent; only the latter occupies time.
-// An unplanned task may have a deadline or wait for one. Nothing here leaves the device.
+// An unplanned task may have a deadline or wait for one. Signed-in tasks belong to one account.
 import { addDays, daysBetween, type Moment } from './time';
 
 export interface Task {
@@ -69,8 +70,8 @@ export function sanitizeTask(raw: unknown): Task | null {
 const storage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 
 /** Every task kept here, deleted ones included: a later sync needs to know what was deleted. */
-export function readTasks(): Task[] {
-    const raw = storage()?.getItem(KEY);
+export function readTasks(account = accountId()): Task[] {
+    const raw = storage()?.getItem(localKey(KEY, account));
     if (!raw) return [];
     try {
         const list = JSON.parse(raw);
@@ -78,18 +79,13 @@ export function readTasks(): Task[] {
         return list.map(sanitizeTask).filter((task): task is Task => task !== null);
     } catch { return []; }
 }
-export function writeTasks(change: (tasks: Task[]) => Task[]): Task[] {
-    const next = change(readTasks());
-    try { storage()?.setItem(KEY, JSON.stringify(next)); } catch { /* Full or blocked storage: the change lasts for this page only. */ }
+export function writeTasks(change: (tasks: Task[]) => Task[], account = accountId()): Task[] {
+    const next = change(readTasks(account));
+    try { storage()?.setItem(localKey(KEY, account), JSON.stringify(next)); } catch { /* Full or blocked storage: the change lasts for this page only. */ }
     window.dispatchEvent(new CustomEvent(EVENT));
     return next;
 }
-export function subscribeTasks(listener: () => void): () => void {
-    const onStorage = (event: StorageEvent) => { if (event.key === KEY || event.key === null) listener(); };
-    window.addEventListener(EVENT, listener);
-    window.addEventListener('storage', onStorage);
-    return () => { window.removeEventListener(EVENT, listener); window.removeEventListener('storage', onStorage); };
-}
+export const subscribeTasks = (listener: () => void) => subscribeRecord(KEY, EVENT, listener);
 const stamp = () => new Date().toISOString();
 export const newTaskId = () => (crypto.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
 /** Adds a task, or changes one: the change is stamped so that the newer side wins a merge. */
