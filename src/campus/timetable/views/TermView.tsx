@@ -5,7 +5,7 @@ import { updateRun, writePreferences } from '@/world/preferences';
 import { usePreferences } from '@/world/usePreferences';
 import { loadCalendar, type CalendarTerm, type ExamRecord } from '@/world/data';
 import type { Exam, Practice } from '@/world/facts';
-import { examWarning, wasChanged, weeksText } from '@/world/exams';
+import { examVisit, examWarning, wasChanged, weeksText } from '@/world/exams';
 import { practiceName, practiceProgress } from '@/world/practice';
 import { PracticeSheet } from '../PracticeSheet';
 import { ExamHistory } from '../ExamHistory';
@@ -81,8 +81,8 @@ function RunPanel({ plan, line, now }: { plan: RunPlan; line: Timeline; now: Mom
     );
 }
 
-export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onMode, onExams, onPick, onOpen, onExamChoices }: {
-    line: Timeline; now: Moment; isMe: boolean; record: ExamRecord | null; practice: Practice[]; examPage: boolean; mode: TermMode;
+export function TermView({ examScope, line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onMode, onExams, onPick, onOpen, onExamChoices }: {
+    examScope?: string; line: Timeline; now: Moment; isMe: boolean; record: ExamRecord | null; practice: Practice[]; examPage: boolean; mode: TermMode;
     recordFailed: boolean; onRecordRetry: () => void;
     onMode: (mode: TermMode) => void; onExams: () => void; onPick: (date: string) => void; onOpen: (event: CampusEvent) => void;
     /** Takes exams away from one's own line (false) or brings them back (true). */
@@ -90,16 +90,23 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
 }) {
     const [terms, setTerms] = useState<CalendarTerm[]>([]);
     const { prefs } = usePreferences();
-    const seen = prefs.examsSeen;
+    const visit = examScope ? prefs.examVisits?.[examScope] : undefined;
+    const { last: latestVersion, fresh } = examVisit(record, visit);
     useEffect(() => { void loadCalendar().then(setTerms); }, []);
-    const changes = record?.changes ?? [];
-    const latest = record?.history.filter(version => changes.some(change => change.version === version.id)).at(-1)?.id ?? null;
-    const seenIndex = record?.history.findIndex(version => version.id === seen) ?? -1;
     useEffect(() => {
-        // Someone arriving for the first time has nothing new to be told about.
-        if (isMe && latest && seen !== latest && (examPage || seenIndex < 0)) writePreferences(current => ({ ...current, examsSeen: latest }));
-    }, [isMe, latest, examPage, seen, seenIndex]);
-    const fresh = Boolean(isMe && latest && seenIndex >= 0 && latest !== seen && !examPage);
+        if (!examScope || !latestVersion || (visit && (!examPage || visit.opened === latestVersion))) return;
+        const mark = () => {
+            if (document.visibilityState !== 'visible') return;
+            writePreferences(current => {
+                const prior = current.examVisits?.[examScope];
+                const next = { ...prior, baseline: prior?.baseline ?? latestVersion, ...(examPage ? { opened: latestVersion } : {}) };
+                return { ...current, examVisits: { ...current.examVisits, [examScope]: next } };
+            });
+        };
+        mark();
+        document.addEventListener('visibilitychange', mark);
+        return () => document.removeEventListener('visibilitychange', mark);
+    }, [examScope, latestVersion, examPage, visit]);
     const plan = isMe ? line.run : null;
     const ahead = examDays(line, now.date);
     const taken = useMemo(() => line.exams.filter(exam => exam.date < now.date).sort((left, right) => right.date.localeCompare(left.date) || right.start.localeCompare(left.start)), [line.exams, now.date]);

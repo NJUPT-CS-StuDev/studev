@@ -26,6 +26,8 @@ export function syncedSettings(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || JSON.stringify(input).length > MAX_SETTINGS_BYTES) fail(400, 'SYNC_INVALID', '设置数据无效。');
   const kept = {};
   for (const [section, part] of Object.entries(input)) {
+    // Discard device-only fields before validation, including from already installed clients.
+    if (section === 'memory' || section === 'appearance') continue;
     if (!SECTIONS.includes(section) || !part || typeof part !== 'object' || typeof part.modified !== 'string' || !part.modified || part.modified.length > 40 || !('value' in part)) fail(400, 'SYNC_INVALID', '设置数据无效。');
     kept[section] = { value: part.value, modified: part.modified };
   }
@@ -52,6 +54,7 @@ export function createSyncService({ identity, repo }) {
     const session = await identity.authenticate(context.request, { required: true, csrf: true });
     if (personal) return personalSchedule(repo, session.user.id, await readJson(context.request, 128 * 1024));
     const body = await readJson(context.request, 4 * 1024 * 1024);
+    if (body.account !== undefined && body.account !== session.user.id) fail(409, 'SYNC_ACCOUNT', '账号已切换，请重新打开日程。');
     const incoming = syncedTasks(body.tasks), settings = syncedSettings(body.settings), known = syncedKnown(body.known);
     // Only a write is rate limited; a device that brings nothing new costs reads alone.
     let limited;

@@ -1,3 +1,4 @@
+import { accountId, localKey, subscribeRecord } from '../../platform/client/owner';
 // A visitor's own settings, kept in this browser: their class, their usual campus,
 // and the changes they made to their class timetable. One record, so the account
 // page and every campus tool read and write the same thing. Signed in, its parts
@@ -8,7 +9,7 @@ import type { EventPreferences } from './schedule';
 import { initialModified, SECTIONS } from './merge.mjs';
 
 /** A part of the settings that goes with one to one's other devices. */
-export type Section = 'class' | 'campus' | 'timetable' | 'examAttendance' | 'examReminders' | 'labs' | 'layers' | 'events' | 'run' | 'appearance' | 'memory' | 'hints';
+export type Section = 'class' | 'campus' | 'timetable' | 'examAttendance' | 'examReminders' | 'labs' | 'layers' | 'events' | 'run' | 'hints';
 
 export interface TimetableEdits {
     /** Teaching classes of the class timetable this person does not attend. */
@@ -30,8 +31,8 @@ export interface Preferences {
     examAttendance?: Record<string, Record<string, boolean>>;
     /** 早锻炼: the count is copied by hand from the school's mini program. */
     run?: RunSettings;
-    /** The latest exam change this person has been shown. */
-    examsSeen?: string;
+    /** Distinguish first seeing a term from actually opening its exams. */
+    examVisits?: Record<string, { baseline: string; opened?: string }>;
     /** When exams in a downloaded calendar remind; absent means the default. */
     examReminders?: string[];
     /** Which kind shows in front when things overlap, front first; absent means the default. */
@@ -108,7 +109,15 @@ const sanitize = (raw: unknown): Preferences => {
         const kept = Object.fromEntries((['off', 'drop', 'skip', 'classes'] as const).map(key => [key, ids(labs[key])] as const).filter(([, value]) => value.length > 0));
         if (Object.keys(kept).length) result.labs = kept;
     }
-    if (typeof record.examsSeen === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(record.examsSeen)) result.examsSeen = record.examsSeen;
+    if (record.examVisits && typeof record.examVisits === 'object') {
+        const visits: NonNullable<Preferences['examVisits']> = {};
+        const version = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200;
+        for (const [key, visit] of Object.entries(record.examVisits)) {
+            if (!/^\d{4}-\d{4}-\d:(?:class|personal):[A-Z]\d{6}(?:\([A-Z]{2}\))?$/.test(key) || !version(visit?.baseline)) continue;
+            visits[key] = { baseline: visit.baseline, ...(version(visit.opened) ? { opened: visit.opened } : {}) };
+        }
+        if (Object.keys(visits).length) result.examVisits = visits;
+    }
     if (record.events && typeof record.events === 'object' && !Array.isArray(record.events)) {
         const events: EventPreferences = {};
         for (const [key, raw] of Object.entries(record.events)) {
@@ -153,17 +162,17 @@ const sanitize = (raw: unknown): Preferences => {
     return result;
 };
 
-export const readPreferences = (): Preferences => {
+export const readPreferences = (account = accountId()): Preferences => {
     const store = storage();
     if (!store) return {};
-    const raw = store.getItem(KEY);
+    const raw = store.getItem(localKey(KEY, account));
     if (raw === null) return {};
     try {
         const prefs = sanitize(JSON.parse(raw));
         const modified = initialModified(prefs);
         if (Object.keys(modified).length && JSON.stringify(modified) !== JSON.stringify(prefs.modified)) {
             prefs.modified = modified;
-            try { store.setItem(KEY, JSON.stringify(prefs)); } catch { /* Readable even when storage is full. */ }
+            try { store.setItem(localKey(KEY, account), JSON.stringify(prefs)); } catch { /* Readable even when storage is full. */ }
         }
         return prefs;
     } catch {
@@ -175,8 +184,8 @@ export const readPreferences = (): Preferences => {
  * Settings changed here: each part that changed notes now as when. `adopt` writes parts taken from another device as
  * they came, their own times kept, so that taking them is not a change made here.
  */
-export const writePreferences = (update: (current: Preferences) => Preferences, adopt = false): Preferences => {
-    const before = readPreferences();
+export const writePreferences = (update: (current: Preferences) => Preferences, adopt = false, account = accountId()): Preferences => {
+    const before = readPreferences(account);
     const next = sanitize(update(before));
     if (!adopt) {
         const now = new Date().toISOString();
@@ -185,7 +194,7 @@ export const writePreferences = (update: (current: Preferences) => Preferences, 
     const store = storage();
     if (store) {
         try {
-            store.setItem(KEY, JSON.stringify(next));
+            store.setItem(localKey(KEY, account), JSON.stringify(next));
         } catch {
             // Full or blocked storage: the change lasts for this page only.
         }
@@ -194,15 +203,7 @@ export const writePreferences = (update: (current: Preferences) => Preferences, 
     return next;
 };
 
-export const subscribePreferences = (listener: () => void): (() => void) => {
-    const onStorage = (event: StorageEvent) => { if (event.key === KEY || event.key === null) listener(); };
-    window.addEventListener(EVENT, listener);
-    window.addEventListener('storage', onStorage);
-    return () => {
-        window.removeEventListener(EVENT, listener);
-        window.removeEventListener('storage', onStorage);
-    };
-};
+export const subscribePreferences = (listener: () => void) => subscribeRecord(KEY, EVENT, listener);
 
 export const timetableEdits = (prefs: Preferences, term: string): TimetableEdits =>
     prefs.timetable?.[term] ?? { hidden: [], added: [] };

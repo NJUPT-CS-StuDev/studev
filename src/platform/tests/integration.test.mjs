@@ -252,6 +252,16 @@ test('settings sync per account, preserve independent choices and clears, and re
   assert.deepEqual(laptop.body.settings, { class: part('B240402', 1), labs: part(null, 2), examReminders: part([], 1), events: part({ 'lab-1': { avoid: 'allow', layer: 10 } }, 2) });
   assert.deepEqual((await a.client.call('/sync', { method: 'POST', body: { tasks: [], settings: phone.body.settings } })).body.settings, laptop.body.settings);
   assert.deepEqual((await b.client.call('/sync', { method: 'POST', body: { tasks: [], settings: {} } })).body.settings, {});
+  const sent = { tasks: [{ id: 'one', modified: '2026-12-15', title: '完成报告' }], settings: {
+    memory: part({ on: false, text: 'never-store-this' }, 3), appearance: part('dark', 3),
+  } };
+  const previous = await a.client.call('/sync', { method: 'POST', body: sent });
+  assert.deepEqual(previous.body.settings, laptop.body.settings);
+  assert.deepEqual(previous.body.tasks, sent.tasks);
+  assert.equal(JSON.stringify([...f.store.values.values()]).includes('never-store-this'), false);
+  const stale = await b.client.call('/sync', { method: 'POST', body: { ...sent, account: a.user.id } });
+  assert.equal(stale.status, 409);
+  assert.deepEqual((await b.client.call('/sync', { method: 'POST', body: { account: b.user.id, tasks: [] } })).body.tasks, []);
   for (const section of ['ai', 'chats', 'key', 'theme']) assert.equal((await a.client.call('/sync', { method: 'POST', body: { tasks: [], settings: { [section]: part('private', 3) } } })).status, 400);
 });
 

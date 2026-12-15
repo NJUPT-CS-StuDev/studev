@@ -53,10 +53,11 @@ public sealed class Sync
                 catch (Exception error) when (error is PlatformFailure or InvalidOperationException or IOException or HttpRequestException or TaskCanceledException or JsonException)
                 { /* Keep the local edits pending. The schedule sheet compares both records before replacing either. */ }
             }
+            if (campus.Preferences.Owner != user.Id || campus.Tasks.Owner != user.Id || Account.Shared.User?.Id != user.Id) return;
             var sent = campus.Tasks.All.ToList();
             var mine = campus.Preferences.Snapshot();
-            var result = await Account.Shared.Request("/sync", new JsonObject { ["tasks"] = JsonSerializer.SerializeToNode(sent, StorageJson.Default.ListPersonalTask), ["settings"] = SettingsSync.PartsOf(mine), ["known"] = known is { } k && k.User == user.Id ? k.Revisions.DeepClone() : null }, foreground: false);
-            if (Account.Shared.User?.Id != user.Id) return;
+            var result = await Account.Shared.Request("/sync", new JsonObject { ["account"] = user.Id, ["tasks"] = JsonSerializer.SerializeToNode(sent, StorageJson.Default.ListPersonalTask), ["settings"] = SettingsSync.PartsOf(mine), ["known"] = known is { } k && k.User == user.Id ? k.Revisions.DeepClone() : null }, foreground: false);
+            if (Account.Shared.User?.Id != user.Id || campus.Tasks.Owner != user.Id || campus.Preferences.Owner != user.Id) return;
             known = result["known"] is { } revisions ? (user.Id, revisions.DeepClone()) : null;
             campus.Tasks.Adopt(result["tasks"].Deserialize(StorageJson.Default.ListPersonalTask) ?? []);
             if (SettingsSync.Taken(campus.Preferences.Snapshot(), result["settings"] as JsonObject ?? []) is { } taken) campus.Preferences.Adopt(taken);

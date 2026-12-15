@@ -1,3 +1,4 @@
+import { accountId as owner } from '../../../platform/client/owner';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { empty, hasPlan, type Plan, type Projection } from './model';
 import { project } from './reader';
@@ -10,10 +11,6 @@ const changes = (plan: Plan, fields: readonly Part[] = parts) =>
     Object.fromEntries(fields.map(field => [field, plan[field] ?? null]));
 const changed = 'studev:personal';
 const blank: Local = { plan: {} };
-const owner = (): string => {
-    try { return JSON.parse(localStorage.getItem('studev_auth_user') ?? 'null')?.id ?? ''; }
-    catch { return ''; }
-};
 const storageKey = (account: string, term: string) => `studev_personal:${account || 'guest'}:${term}`;
 function read(key: string): Local {
     const stored = localStorage.getItem(key);

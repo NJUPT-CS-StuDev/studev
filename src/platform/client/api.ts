@@ -304,16 +304,20 @@ return data as T; }
  */
 export async function read<T>(path: string, apply: (data: T, at: number) => void, signal?: AbortSignal): Promise<void> {
     const since = stamp();
-    const kept = await recall(`${owner()}\n${path}`);
+    const account = owner();
+    const key = account + '\n' + path;
+    const kept = await recall(key);
+    if (account !== owner()) return;
     const fresh = api<T>(path, undefined, { signal }).then(data => {
+        if (account !== owner()) return;
         const text = JSON.stringify(data);
-        const at = keep(`${owner()}\n${path}`, text, since)?.at ?? Date.now();
+        const at = keep(key, text, since)?.at ?? Date.now();
         if (!signal?.aborted && text !== kept?.text) apply(data, at);
     });
     if (!kept) return fresh;
     if (!signal?.aborted) apply(JSON.parse(kept.text) as T, kept.at);
     fresh.catch(error => {
-        if (signal?.aborted || !(error instanceof PlatformError) || ![401, 403, 404].includes(error.status)) return;
+        if (account !== owner() || signal?.aborted || !(error instanceof PlatformError) || ![401, 403, 404].includes(error.status)) return;
         forget();
         location.reload();
     });
@@ -343,15 +347,23 @@ const access = (value: Session | null) => JSON.stringify(value && [value.user.id
 /** Asks the server. Reading the session also renews it when its short-lived pass has run out. */
 export function confirmedSession(): Promise<Session | null> {
     // Share the in-flight session lookup across components on the same page.
+    const account = owner();
     sessionRequest ||= api<Session>('/auth/session').then(value => value, error => {
         if (error instanceof PlatformError && error.status === 401) return null;
         throw error;
-    }).then(value => { rememberSession(value); return value; }).finally(() => { sessionRequest = null; });
+    }).then(value => {
+        if (account !== owner()) return null;
+        rememberSession(value);
+        return value;
+    }).finally(() => { sessionRequest = null; });
     return sessionRequest;
 }
 /** The session this device knows, at once when it has one; the server's answer follows in the background. */
 async function loadSession(): Promise<Session | null> {
-    const kept = currentSession ? undefined : await recall(sessionKey());
+    const key = sessionKey();
+    if (currentSession && currentSession.user.id !== owner()) currentSession = null;
+    const kept = currentSession ? undefined : await recall(key);
+    if (key !== sessionKey()) return null;
     const shown = currentSession ?? (kept ? JSON.parse(kept.text) as Session : undefined);
     const confirmed = confirmedSession();
     if (!shown) return confirmed;

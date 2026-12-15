@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
 /** Looks for new campus data, then rebuilds what lives outside the app from the person's line. */
 class DeviceRefreshWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = try {
+        top.hicancan.studev.account.Accounts.get(applicationContext).current()
         val settings = CampusSettings(applicationContext).state.value
         AcademicRepository.discover(applicationContext, settings.klass)
         val repo = AcademicRepository.open(applicationContext)

@@ -26,13 +26,20 @@ public sealed record PersonalTask
 /** The list and the timeline read the same tasks. Deletions stay until a later sync has seen them. */
 public sealed class Tasks
 {
-    private static string File => Storage.PathFor("tasks.json");
-    public List<PersonalTask> All { get; private set; }
+    public string Owner { get; private set; } = "";
+    private string File => Storage.AccountFile("tasks.json", Owner);
+    public List<PersonalTask> All { get; private set; } = [];
     public IEnumerable<PersonalTask> Live => All.Where(t => t.Deleted != true);
     public event Action? Changed;
     public event Action<bool>? Saved;
-    public Tasks() => All = System.IO.File.Exists(File)
+    public Tasks(string owner = "") => Select(owner);
+    public void Select(string owner)
+    {
+        Owner = owner;
+        All = [];
+        All = System.IO.File.Exists(File)
         ? JsonSerializer.Deserialize(System.IO.File.ReadAllText(File), StorageJson.Default.ListPersonalTask) ?? throw new InvalidDataException("tasks") : [];
+    }
 
     public void Put(PersonalTask item)
     {

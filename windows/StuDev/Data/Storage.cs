@@ -17,6 +17,10 @@ public static class Storage
     public static JsonSerializerOptions Json => StorageJson.Default.Options;
 
     public static string PathFor(string name) => Path.Combine(Root, name);
+    /** Local records with no known owner remain available to the guest only. */
+    public static string AccountFile(string name, string owner) => owner.Length == 0 ? PathFor(name) :
+        PathFor(Path.Combine("accounts", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(owner))), name));
+
     /** A record kept under its name, or null when there is none yet. */
     public static string? Read(string name) => File.Exists(PathFor(name)) ? File.ReadAllText(PathFor(name)) : null;
 

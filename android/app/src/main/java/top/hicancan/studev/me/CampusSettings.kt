@@ -30,6 +30,8 @@ data class LabChoices(val off: List<String> = emptyList(), val drop: List<String
 @Serializable
 data class TaskHints(val setAside: List<String> = emptyList(), val dragTold: Boolean = false)
 
+@Serializable data class ExamVisit(val baseline: String, val opened: String? = null)
+
 data class PersonalSettings(
     val klass: String? = null,
     val campus: String = top.hicancan.studev.BuildConfig.DEFAULT_CAMPUS,
@@ -55,8 +57,7 @@ data class PersonalSettings(
     val calendarRun: Boolean = false,
     /** What the home-screen widget shows: "auto" follows its size. */
     val widgetView: String = "auto",
-    /** The latest exam change this person has been shown. */
-    val examsSeen: String? = null,
+    val examVisits: Map<String, ExamVisit> = emptyMap(),
     /** When exams written to the phone's calendar remind, as keys of Exams.REMINDERS. */
     val examReminders: List<String> = top.hicancan.studev.world.Exams.DEFAULT_REMINDERS,
     /** Which kind shows in front when things overlap, front first. */
@@ -68,6 +69,7 @@ data class PersonalSettings(
     val hints: TaskHints = TaskHints(),
     /** When each part that goes with one to one's other devices last changed (CampusSettings.SECTIONS). */
     val modified: Map<String, String> = emptyMap(),
+    val owner: String? = null,
 ) {
     fun timetableEdits(term: String): TimetableEdits = timetable[term] ?: TimetableEdits()
     fun examChoices(term: String?, klass: String?): Map<String, Boolean> =
@@ -99,13 +101,22 @@ private fun sanitizeAttendance(raw: Map<String, Map<String, Boolean>>) = raw.fil
     Regex("^\\d{4}-\\d{4}-\\d:[A-Z]\\d{6}(\\([A-Z]{2}\\))?$").matches(it)
 }.mapValues { (_, choices) -> choices.filterKeys { it.isNotBlank() && it.length < 200 } }
 
+internal fun Context.localSettings(name: String, owner: String) =
+    getSharedPreferences(if (owner.isEmpty()) name else "$name-${android.net.Uri.encode(owner)}", Context.MODE_PRIVATE)
+
 class CampusSettings(context: Context) {
     private val context = context.applicationContext
-    private val store = context.applicationContext.getSharedPreferences("campus-settings", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(PersonalSettings(
+    private val account = top.hicancan.studev.account.Accounts.get(context)
+    private val device = context.localSettings("campus-settings", "")
+    private fun load(owner: String?): PersonalSettings {
+        val theme = device.getString("theme", "system")!!
+        if (owner == null) return PersonalSettings(theme = theme)
+        val store = context.localSettings("campus-settings", owner)
+        return PersonalSettings(
+        owner = owner,
         klass = store.getString("class", null),
         campus = store.getString("campus", "仙林")!!,
-        theme = store.getString("theme", "system")!!,
+        theme = theme,
         calendar = store.getBoolean("calendar", false),
         reminders = store.getBoolean("reminders", false),
         leadMinutes = store.getInt("lead", 15),
@@ -126,7 +137,7 @@ class CampusSettings(context: Context) {
         runAdjust = store.getInt("run-adjust", 0),
         calendarRun = store.getBoolean("calendar-run", false),
         widgetView = store.getString("widget-view", "auto")!!,
-        examsSeen = store.getString("exams-seen", null),
+        examVisits = store.getString("exam-visits", null)?.let { Json.decodeFromString<Map<String, ExamVisit>>(it) }.orEmpty(),
         examReminders = store.getString("exam-reminders", null)?.let { Json.decodeFromString<List<String>>(it) } ?: top.hicancan.studev.world.Exams.DEFAULT_REMINDERS,
         // Only a whole ordering of every kind is kept: a partial one would leave some kind nowhere.
         layers = store.getString("layers", null)?.let { Json.decodeFromString<List<String>>(it) }?.takeIf { it.sorted() == top.hicancan.studev.world.CampusLine.LAYER_ORDER.sorted() } ?: top.hicancan.studev.world.CampusLine.LAYER_ORDER,
@@ -135,10 +146,12 @@ class CampusSettings(context: Context) {
         memory = top.hicancan.studev.ai.Memory(store.getBoolean("memory-on", true), store.getString("memory", null).orEmpty()),
         hints = store.getString("hints", null)?.let { Json.decodeFromString<TaskHints>(it) } ?: TaskHints(),
         modified = store.getString("modified", null)?.let { runCatching { Json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty().filterKeys { it in SECTIONS },
-    ).let(::initial))
+        ).let(::initial)
+    }
+    private val _state = MutableStateFlow(load(account.presence.value.owner))
     val state = _state.asStateFlow()
-    init {
-        if (_state.value.modified.isNotEmpty()) store.edit().putString("modified", Json.encodeToString(_state.value.modified)).apply()
+    fun select(owner: String?) {
+        if (_state.value.owner != owner) _state.value = load(owner)
     }
     /**
      * Settings changed here: each part that changed notes now as when, as writePreferences on the web. [adopt] writes
@@ -146,13 +159,18 @@ class CampusSettings(context: Context) {
      */
     fun update(adopt: Boolean = false, change: (PersonalSettings) -> PersonalSettings) {
         val before = _state.value
+        val owner = before.owner ?: return
+        if (account.presence.value.owner != owner) return
+        val store = context.localSettings("campus-settings", owner)
         val raw = change(before)
+        if (raw.owner != owner) return
+        if (raw.theme != before.theme) device.edit().putString("theme", raw.theme).apply()
         var next = raw.copy(timetable = sanitizeTimetable(raw.timetable), examAttendance = sanitizeAttendance(raw.examAttendance))
         if (!adopt) {
             val was = sections(before); val now = sections(next); val at = top.hicancan.studev.world.Tasks.stamp(java.time.Instant.now())
             next = next.copy(modified = next.modified + SECTIONS.filter { was[it] != now[it] }.associateWith { at })
         }
-        store.edit().putString("class", next.klass).putString("campus", next.campus).putString("theme", next.theme)
+        store.edit().putString("class", next.klass).putString("campus", next.campus)
             .putBoolean("calendar", next.calendar).putBoolean("reminders", next.reminders).putInt("lead", next.leadMinutes)
             .putBoolean("navigation-guidance", next.navigationGuidanceShown)
             .putBoolean("navigation-guidance-pending", next.navigationGuidancePending)
@@ -161,7 +179,7 @@ class CampusSettings(context: Context) {
             .putString("timetable", if (next.timetable.isEmpty()) null else Json.encodeToString(next.timetable))
             .putString("exam-attendance", if (next.examAttendance.isEmpty()) null else Json.encodeToString(next.examAttendance))
             .putBoolean("calendar-exams", next.calendarExams).putBoolean("calendar-tasks", next.calendarTasks).putString("events", Json.encodeToString(next.events))
-            .putString("run-days", Json.encodeToString(next.runDays)).putInt("run-adjust", next.runAdjust).putBoolean("calendar-run", next.calendarRun).putString("widget-view", next.widgetView).putString("exams-seen", next.examsSeen).putString("exam-reminders", Json.encodeToString(next.examReminders)).putString("layers", Json.encodeToString(next.layers)).putString("labs", Json.encodeToString(next.labs)).putBoolean("memory-on", next.memory.on).putString("memory", next.memory.text).putString("hints", Json.encodeToString(next.hints)).putString("modified", Json.encodeToString(next.modified))
+            .putString("run-days", Json.encodeToString(next.runDays)).putInt("run-adjust", next.runAdjust).putBoolean("calendar-run", next.calendarRun).putString("widget-view", next.widgetView).putString("exam-visits", Json.encodeToString(next.examVisits)).putString("exam-reminders", Json.encodeToString(next.examReminders)).putString("layers", Json.encodeToString(next.layers)).putString("labs", Json.encodeToString(next.labs)).putBoolean("memory-on", next.memory.on).putString("memory", next.memory.text).putString("hints", Json.encodeToString(next.hints)).putString("modified", Json.encodeToString(next.modified))
             .apply { if (next.runShown == null) remove("run-shown") else putBoolean("run-shown", next.runShown) }.apply()
         _state.value = next
         top.hicancan.studev.widget.WidgetRefreshWorker.refresh(context)
@@ -173,7 +191,7 @@ class CampusSettings(context: Context) {
 
     companion object {
         /** The parts of one's settings that go with one, as SECTIONS in src/campus/world/merge.mjs. */
-        val SECTIONS = listOf("class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "events", "run", "appearance", "memory", "hints")
+        val SECTIONS = listOf("class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "events", "run", "hints")
         private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
         /** Choices made before sync existed travel too, without replacing a later explicit choice on another device. */
@@ -193,9 +211,6 @@ class CampusSettings(context: Context) {
             "layers" to json.encodeToJsonElement(s.layers),
             "events" to json.encodeToJsonElement(s.events),
             "run" to kotlinx.serialization.json.buildJsonObject { s.runShown?.let { put("on", JsonPrimitive(it)) }; put("days", json.encodeToJsonElement(s.runDays)); put("adjust", JsonPrimitive(s.runAdjust)) },
-            // As the web leaves them out until chosen: following the system, the memory as it starts, nothing put aside.
-            "appearance" to (if (s.theme == "system") kotlinx.serialization.json.JsonNull else JsonPrimitive(s.theme)),
-            "memory" to (if (s.memory == top.hicancan.studev.ai.Memory()) kotlinx.serialization.json.JsonNull else kotlinx.serialization.json.buildJsonObject { put("on", JsonPrimitive(s.memory.on)); put("text", JsonPrimitive(s.memory.text)) }),
             "hints" to (if (s.hints == TaskHints()) kotlinx.serialization.json.JsonNull else kotlinx.serialization.json.buildJsonObject { put("setAside", json.encodeToJsonElement(s.hints.setAside)); if (s.hints.dragTold) put("dragTold", JsonPrimitive(true)) }),
         )
 
@@ -214,10 +229,6 @@ class CampusSettings(context: Context) {
                 "run" -> if (none) s.copy(runShown = null, runDays = emptyList(), runAdjust = 0) else (value as kotlinx.serialization.json.JsonObject).let { run ->
                     s.copy(runShown = (run["on"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull(), runDays = run["days"]?.let { json.decodeFromJsonElement<List<String>>(it) }.orEmpty(), runAdjust = (run["adjust"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0)
                 }
-                "appearance" -> s.copy(theme = if (none) "system" else (value as JsonPrimitive).content.takeIf { it == "light" || it == "dark" } ?: "system")
-                "memory" -> s.copy(memory = if (none) top.hicancan.studev.ai.Memory() else (value as kotlinx.serialization.json.JsonObject).let { m ->
-                    top.hicancan.studev.ai.Memory((m["on"] as JsonPrimitive).content.toBooleanStrict(), (m["text"] as JsonPrimitive).content)
-                })
                 "hints" -> s.copy(hints = if (none) TaskHints() else json.decodeFromJsonElement(value))
                 else -> s
             }

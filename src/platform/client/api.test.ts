@@ -225,6 +225,22 @@ describe('reads shown from this device copy', () => {
         expect(location.reload).not.toHaveBeenCalled();
     });
 
+    it('drops account responses that arrive after a different sign-in', async () => {
+        const { read } = await load();
+        const pending = later();
+        const shown: unknown[] = [];
+        const fetch = vi.fn(() => pending.promise);
+        vi.stubGlobal('fetch', fetch);
+        const request = read('/collections/mine', value => shown.push(value));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+        values.set('studev_auth_user', JSON.stringify({ id: 'u2' }));
+        pending.release({ items: ['u1'] });
+        await request;
+        vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: ['u2'] })));
+        await read('/collections/mine', value => shown.push(value));
+        expect(shown).toEqual([{ items: ['u2'] }]);
+    });
+
     it('keeps copies of different accounts apart', async () => {
         const { read } = await load();
         vi.stubGlobal('fetch', vi.fn(async () => Response.json({ items: ['u1'] })));

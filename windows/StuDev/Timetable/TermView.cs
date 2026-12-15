@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 // A term calendar or the exam list, reached from their respective timetable tabs.
 // src/campus/timetable/views/TermView.tsx, natively.
 using Microsoft.UI.Text;
@@ -22,12 +23,26 @@ public static class TermView
     {
         var campus = Campus.Shared;
         var hasExams = line.Exams.Count > 0 || record?.History.Count > 0;
-        var latest = record?.History.LastOrDefault(version => record.Changes.Any(change => change.Version == version.Id))?.Id;
-        var seen = campus.Preferences.Get("examsSeen", StorageJson.Default.String);
-        var knownSeen = record?.History.Any(version => version.Id == seen) == true;
-        if (mine && latest is not null && latest != seen && (examPage || !knownSeen)) campus.Preferences.Set("examsSeen", latest, StorageJson.Default.String);
-        var fresh = mine && knownSeen && latest is not null && latest != seen && !examPage;
+        var source = !reference && campus.Selected?.Plan.Exams != null ? "personal" : "class";
+        var scope = $"{line.Term.Term}:{source}:{klass}";
+        var owner = campus.Preferences.Owner;
+        var visits = campus.Preferences.Part("examVisits") as JsonObject ?? [];
+        var visit = visits[scope] as JsonObject;
+        var seen = (string?)visit?["opened"] ?? (string?)visit?["baseline"];
+        var since = record?.History.FindIndex(version => version.Id == seen) ?? -1;
+        var fresh = mine && seen != null && record?.History.Skip(since + 1).Any(version => record.Changes.Any(change => change.Version == version.Id)) == true;
+        void Mark(object sender, RoutedEventArgs args)
+        {
+            ((FrameworkElement)sender).Loaded -= Mark;
+            if (!mine || klass == null || owner != campus.Preferences.Owner || record?.History.LastOrDefault()?.Id is not { } last) return;
+            if (visit != null && (!examPage || (string?)visit["opened"] == last)) return;
+            visit ??= new JsonObject { ["baseline"] = last };
+            if (examPage) visit["opened"] = last;
+            if (!visits.ContainsKey(scope)) visits[scope] = visit;
+            campus.Preferences.Change("examVisits", visits);
+        }
         var page = new StackPanel();
+        page.Loaded += Mark;
         var upcoming = line.Exams.Where(x => string.CompareOrdinal(x.Date, Clock.Text(now.Date)) >= 0).OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal).ToList();
         var ahead = upcoming.GroupBy(x => x.Date).Select(g => (Date: Clock.Parse(g.Key), Days: Clock.Parse(g.Key).DayNumber - now.Date.DayNumber, Exams: g.ToList())).ToList();
         LineEvent? EventOf(Exam exam) => line.On(Clock.Parse(exam.Date)).FirstOrDefault(e => e.Exam?.Id == exam.Id);
@@ -38,6 +53,7 @@ public static class TermView
                 : Kit.Column(0, Kit.Text(Copy.Schedule("empty"), Role.Label, wrap: true));
             if (ahead.Count > 0) ((TextBlock)head.Children[0]).FontSize = 22; head.Padding = new Thickness(0, 4, 0, 14);
             var list = new StackPanel();
+            list.Loaded += Mark;
             if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, reference, klass, upcoming.Count, line.SkippedExams.Count, onSwitch));
             else list.Children.Add(Personal.ExamNotice.Announcement(line.Term.Term, false));
             list.Children.Add(head);

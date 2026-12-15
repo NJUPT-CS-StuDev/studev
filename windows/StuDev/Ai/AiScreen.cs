@@ -1455,7 +1455,7 @@ public sealed partial class AiScreen : Screen
         text.TextChanged += (_, _) => { if (body.Children.FirstOrDefault() is Border b && b.Child is StackPanel s && s.Children[1] is TextBlock foot) { var n = text.Text.Split('\n').Count(l => l.Trim().Length > 0); foot.Text = n > 0 ? $"记着 {n} 件事" : "聊天时说“记住……”，AI 也会写进来"; } };
         column.Children.Add(Kit.Text(project
             ? "项目记忆从本机编辑，绑定文件夹后随项目文件保存。开启记忆后，提问时会发送给所选模型。"
-            : "未登录时保存在本机；登录后记忆随账号同步。开启记忆后，提问时会发送给所选模型。", Role.Caption, "muted", wrap: true));
+            : "记忆仅保存在这台设备上。开启后，提问时会随问题发送给你选择的模型。", Role.Caption, "muted", wrap: true));
         var status = Kit.Text("", Role.Caption, "danger", wrap: true);
         column.Children.Add(status);
         var buttons = new Grid { ColumnSpacing = 8 };

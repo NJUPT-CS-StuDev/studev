@@ -42,10 +42,12 @@ class Sync(private val store: TaskStore, private val settings: CampusSettings, p
     }
     private suspend fun run(user: String, resume: Long) {
         try {
+            fun current() = client.presence.value.owner == user && store.owner == user && settings.state.value.owner == user
+            if (!current()) return
             val sent = store.all.value
             val mine = settings.state.value
-            val result = client.request("/sync", buildJsonObject { put("tasks", json.encodeToJsonElement(sent)); put("settings", partsOf(mine)); known?.takeIf { it.first == user }?.let { put("known", it.second) } }, authenticated = true, foreground = foreground)
-            if (client.presence.value.user?.id != user) return
+            val result = client.request("/sync", buildJsonObject { put("account", user); put("tasks", json.encodeToJsonElement(sent)); put("settings", partsOf(mine)); known?.takeIf { it.first == user }?.let { put("known", it.second) } }, authenticated = true, foreground = foreground)
+            if (!current()) return
             known = result["known"]?.let { user to it }
             val theirs = json.decodeFromJsonElement<List<Task>>(result.getValue("tasks")).map(Tasks::sanitize)
             val now = store.all.value
