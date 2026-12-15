@@ -1,6 +1,6 @@
 import { schedule as words } from '../../../design/strings.json';
 import { scopedRun } from '@/world/mornings';
-import { finish } from './personal/model';
+import { finish } from '@/world/plan';
 import type { Personal } from './personal/usePersonal';
 import { useMemo, useEffect } from 'react';
 import { selected, remember } from './personal/selected';

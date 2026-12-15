@@ -16,17 +16,7 @@ internal static class PersonalSheet
         exams.Added is { Count: > 0 } extra ? $"手动添加 {extra.Count} 场" : null
     }.Where(x => x != null));
 
-    private static string Describe(Plan? plan)
-    {
-        if (plan == null || plan.Empty) return "暂无个人日程";
-        List<string> parts = [];
-        if (plan.Exams is { } exams) parts.Add("考表 " + ExamCount(exams));
-        if (plan.Courses is { } courses) parts.Add($"课表 {courses.Rows.Count} 行 · {When(courses.At)} 导入");
-        if (plan.Last is { Count: > 0 } last) parts.Add($"{last.Count} 门提前结课");
-        return string.Join("\n", parts);
-    }
-
-    private static IEnumerable<string> Labels(Plan plan, bool exams) => exams
+    internal static IEnumerable<string> Labels(Plan plan, bool exams) => exams
         ? (plan.Exams?.Seats ?? []).Select(x => x.Describe())
         : (plan.Courses?.Rows ?? []).Select(x => $"{x.Name} · {Clock.Weekdays[x.Weekday]} {string.Join("–", x.Periods)} 节 · {x.Location} · 第 {string.Join("、", x.Weeks)} 周 · {x.Teacher}");
 
@@ -93,7 +83,6 @@ internal static class PersonalSheet
             campus.Term is not { } term || campus.Repository is not { } repo) return;
         var local = selection.Local;
         var plan = local.Plan;
-        var store = new PlanStore(term.Term);
         var exams = page == "exams";
         var stamp = exams ? plan.Exams?.At : plan.Courses?.At;
         var kind = exams ? "个人考表" : "个人课表";
@@ -105,10 +94,10 @@ internal static class PersonalSheet
         var body = Card(title);
         if (page != "schedule" && !direct)
             body.Children.Insert(0, Kit.TextAction("返回日程管理", Open, Icons.Back));
-        body.Children.Add(Note($"{term.Year}–{term.Year + 1} 学年 · 第{"一二三"[term.Number - 1]}学期"));
+        if (page != "sync") body.Children.Add(Note($"{term.Year}–{term.Year + 1} 学年 · 第{"一二三"[term.Number - 1]}学期"));
         if (page == "schedule")
         {
-            var status = local.Revision == null ? "仅本机" : local.Dirty ? "等待同步" : "已开启";
+            var status = local.Owner.Length == 0 ? "未登录" : Copy.Sync(App.Syncing?.Status ?? "off");
             PersonalMenu.Append(body, "schedule", new()
             {
                 ["exams"] = new(() => Show("exams"), plan.Exams is { } test ? ExamCount(test) : Copy.Schedule("examHint"), plan.Exams == null ? "导入" : "管理"),
@@ -117,7 +106,6 @@ internal static class PersonalSheet
                 ["last"] = new(() => Show("last"), Detail: plan.Last is { Count: > 0 } ends ? $"{ends.Count} 门" : "未设置"),
                 ["sync"] = new(() => Show("sync"), Detail: status),
             });
-            body.Children.Add(Note("原文件只在这台设备上读取。"));
         }
         else if (page == "add")
         {
@@ -151,17 +139,7 @@ internal static class PersonalSheet
             foreach (var (id, end) in plan.Last ?? [])
                 body.Children.Add(Kit.Row("", Note($"{end.Name} · {end.Date} 第 {end.Period} 节止 · 撤销结课", "brand"), () => Save(selection, plan.Until(id, null))));
         }
-        else if (page == "sync")
-        {
-            body.Children.Add(Note(Copy.Schedule("privacy")));
-            body.Children.Add(Note("本机 · " + Describe(plan), "ink"));
-            if (local.Owner.Length == 0) body.Children.Add(Note(Copy.Schedule("guest")));
-            else
-            {
-                body.Children.Add(Kit.TextAction(local.Revision == null ? "比较本机和云端日程" : "查看云端日程", Compare));
-                if (local.Revision != null) body.Children.Add(Kit.TextAction("停止同步", () => { try { store.Stop(local); Done(); } catch (Exception e) { Error(e); } }));
-            }
-        }
+        else if (page == "sync") SyncDetails.Append(body, local);
         window.Sheet(body, 442, side: true);
 
         async void Pick(bool exams)
@@ -231,38 +209,6 @@ internal static class PersonalSheet
                         Kit.Action(exams ? "确认导入个人考表" : "确认导入个人课表", () => { if (content.IsHitTestVisible) Save(selection, next); }, true)));
                 }
             }
-            catch (Exception e) { Error(e); }
-        }
-
-        async void Compare()
-        {
-            try
-            {
-                var remote = await store.Exchange(local);
-                if (!body.IsLoaded || campus.Selected != selection) return;
-                var compare = Card("管理同步");
-                compare.Children.Add(Note("本机 · " + Describe(plan), "ink"));
-                compare.Children.Add(Note("云端 · " + Describe(remote.Plan), "ink"));
-                if (local.Revision == null && plan.Empty && remote.Plan == null)
-                    compare.Children.Add(Kit.Action("开启本学期同步", () => Apply(() => { store.Adopt(local, remote); return Task.CompletedTask; })));
-                if (!plan.Empty) compare.Children.Add(Kit.Action("以本机为准并同步", () =>
-                    Confirm("使用本机日程？", "覆盖云端当前学期的日程，并开启同步。", () => Apply(() => store.Upload(local, remote.Revision)))));
-                if (remote.Plan != null)
-                {
-                    compare.Children.Add(Kit.Action("以云端为准并同步", () =>
-                        Confirm("使用云端日程？", "替换本机当前学期的日程，并开启同步。", () => Apply(() => { store.Adopt(local, remote); return Task.CompletedTask; }))));
-                    compare.Children.Add(Kit.TextAction("清空云端", () =>
-                        Confirm("清空云端并停止同步？", "保留本机记录。其他已同步设备会在下次联网后收到清空操作。", () => Apply(() => store.Clear(local, remote.Revision))), colour: "danger"));
-                }
-                compare.Children.Add(Kit.TextAction("返回", () => Show("sync")));
-                window.Sheet(compare, 520);
-            }
-            catch (Exception e) { Error(e); }
-        }
-
-        async void Apply(Func<Task> change)
-        {
-            try { await change(); Done(); }
             catch (Exception e) { Error(e); }
         }
     }

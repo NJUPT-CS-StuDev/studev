@@ -1,7 +1,7 @@
-import { personalSchedule } from './personal.mjs';
+import { mergeSchedule } from './personal.mjs';
 import { fail, readJson, response } from './common.mjs';
 import { isConflict } from './store.mjs';
-import { mergeSettings, mergeTasks, SECTIONS } from './contract/merge.mjs';
+import { mergeSettings, mergeTasks, INITIAL_MODIFIED, SECTIONS } from './contract/merge.mjs';
 
 export { mergeTasks, mergeSettings };
 
@@ -48,36 +48,58 @@ export function syncedKnown(input) {
  */
 export function createSyncService({ identity, repo }) {
   return async function handle(context, path) {
-    const personal = path === '/api/platform/sync/schedule';
-    if (!personal && path !== '/api/platform/sync') return null;
+    if (path !== '/api/platform/sync') return null;
     if (context.request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED', '不支持此请求方式。');
     const session = await identity.authenticate(context.request, { required: true, csrf: true });
-    if (personal) return personalSchedule(repo, session.user.id, await readJson(context.request, 128 * 1024));
     const body = await readJson(context.request, 4 * 1024 * 1024);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'SYNC_INVALID', '日程数据无效。');
     if (body.account !== undefined && body.account !== session.user.id) fail(409, 'SYNC_ACCOUNT', '账号已切换，请重新打开日程。');
+    if (!['web', 'android', 'windows'].includes(body.client)) fail(400, 'SYNC_INVALID', '请使用最新版应用同步。');
+    const source = { at: new Date(repo.now()).toISOString(), client: body.client };
     const incoming = syncedTasks(body.tasks), settings = syncedSettings(body.settings), known = syncedKnown(body.known);
     // Only a write is rate limited; a device that brings nothing new costs reads alone.
     let limited;
     const writing = () => (limited ||= repo.throttle('sync', session.user.id, 60));
+    // Resolve the term first. An invalid plan cannot write settings or tasks.
+    const term = body.schedule === undefined ? undefined
+      : await mergeSchedule(repo, session.user.id, body.schedule, writing, source);
     const [tasks, kept] = await Promise.all([
-      merged(`sync/tasks/${session.user.id}`, 'tasks', stored => mergeTasks(stored ?? [], incoming), known.tasks, writing),
-      merged(`sync/settings/${session.user.id}`, 'settings', stored => mergeSettings(stored ?? {}, settings), known.settings, writing),
+      merged(`sync/tasks/${session.user.id}`, 'tasks', stored => mergeTasks(stored ?? [], incoming), known.tasks, writing, source),
+      merged(`sync/settings/${session.user.id}`, 'settings', stored => mergeSettings(stored ?? {}, settings), known.settings, writing, source),
     ]);
-    return response({ tasks: tasks.value, settings: kept.value, known: { tasks: tasks.revision, settings: kept.revision } });
+    const activity = latestActivity(tasks.activity, kept.activity, term?.activity);
+    const schedule = term && { revision: term.revision, plan: term.plan, conflicts: term.conflicts };
+    return response({ activity, schedule, tasks: tasks.value, settings: kept.value, known: { tasks: tasks.revision, settings: kept.revision } });
   };
   /**
    * What is kept under a key, merged with what came: two devices may send at once, and the second merges again. The
    * revision the device last received proves itself still the latest in one round of simple reads.
    */
-  async function merged(prefix, field, merge, known, writing) {
+  async function merged(prefix, field, merge, known, writing, source) {
     for (let attempt = 0; attempt < 4; attempt++) {
       const current = await repo.latest(prefix, 8, attempt ? undefined : known);
       const value = merge(current?.[field]);
-      if (current && JSON.stringify(value) === JSON.stringify(current[field])) return { value, revision: current.revision };
+      if (!current && !Object.keys(value).length) return { value, revision: 0 };
+      if (current && JSON.stringify(value) === JSON.stringify(current[field]))
+        return { value, revision: current.revision, activity: current.activity };
+      // A sync check or an initial set of untouched defaults is not a user edit.
+      const actions = field === 'tasks' ? (value.length ? ['tasks'] : [])
+        : SECTIONS.filter(key => value[key] && value[key].modified !== INITIAL_MODIFIED &&
+            JSON.stringify(value[key].value) !== JSON.stringify(current?.settings[key]?.value));
+      const activity = actions.length ? { ...source, actions } : current?.activity;
       await writing();
-      try { return { value, revision: (await repo.append(prefix, { [field]: value }, current?.revision ?? 0)).revision }; }
+      try { return { value, activity, revision: (await repo.append(prefix, { [field]: value, activity }, current?.revision ?? 0)).revision }; }
       catch (error) { if (!isConflict(error)) throw error; }
     }
     fail(409, 'SYNC_BUSY', '另一台设备正在同步，请稍后再试。');
   }
+}
+
+// A single visible change across the account, regardless of which records it touched.
+function latestActivity(...receipts) {
+  const sorted = receipts.filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
+  const latest = sorted[0];
+  if (!latest) return undefined;
+  const together = sorted.filter(entry => entry.at === latest.at && entry.client === latest.client);
+  return { ...latest, actions: together.flatMap(entry => entry.actions) };
 }

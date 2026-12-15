@@ -7,7 +7,7 @@ import { offWeekLessons } from '@/timetable/model/weekPattern';
 import { parseQuickTask, reminderAt, taskGroup, taskOrder, type Task } from '@/world/tasks';
 import { dueOn } from '@/world/events';
 import { glanceDay, glanceDue, glanceExams, glanceNextChange, glanceTerm, glanceWeek } from '@/world/glance';
-import { affected, finish } from '@/timetable/personal/model';
+import { affected, finish } from '@/world/plan';
 import { examAttendance } from '@/world/examAttendance';
 import { clusters, eventsOn, holidayMap, lastLesson, layers, nextEvent, overlapping, planRuns, runTally, weekShown, type EventKind, type Timeline } from '@/world/events';
 import { courseName, courseShort, roomLabel } from '@/world/names';

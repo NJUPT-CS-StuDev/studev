@@ -132,5 +132,5 @@ export function createRepository(store, { now = Date.now, secret, revisions } = 
     const id = `${String(9999999999999 - now()).padStart(13, '0')}-${randomUUID()}`;
     return putNew(`audit/${id}.json`, { id, actorId: typeof actor === 'string' ? actor.slice(0, 80) : actor?.id || 'system', action: String(action).slice(0, 80), target: String(target).slice(0, 160), details: safe, createdAt: new Date(now()).toISOString() });
   }
-  return { get, put, putNew, remove, list, latest, heads, readRevision, append, throttle, audit };
+  return { now, get, put, putNew, remove, list, latest, heads, readRevision, append, throttle, audit };
 }

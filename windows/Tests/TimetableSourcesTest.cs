@@ -36,6 +36,18 @@ internal static class TimetableSourcesTest
         Choices.SaveCustom(prefs, key, new("own", "自行安排", [1], [1, 2], [1, 2]));
         var store = new PlanStore(key);
         const string stamp = "2026-12-15T10:00:00Z";
+        var firstPlan = new LocalPlan(new(Courses: new(stamp, [lesson])), "a");
+        var firstPatch = store.Edits(firstPlan);
+        equal("fresh device reads without clearing", store.Edits(new(new(), "a")), new JsonObject { ["term"] = key });
+        equal("only imported fields travel", firstPatch["changes"]!.AsObject().Select(x => x.Key).Single(), JsonValue.Create("courses"));
+        var changedPlan = firstPlan with { Revision = 2, Pending = ["last", "courses"] };
+        equal("explicit removal travels", store.Edits(changedPlan)["changes"]!.AsObject().ContainsKey("last"), JsonValue.Create(true));
+        var reviewed = new Remote(3, null, ["courses"]);
+        equal("accept other course while retaining local deletion", store.Edits(changedPlan, reviewed, false),
+            new JsonObject { ["term"] = key, ["revision"] = 3, ["changes"] = new JsonObject { ["last"] = null } });
+        equal("confirm local course against seen revision", store.Edits(changedPlan, reviewed)["revision"]!.GetValue<int>(), JsonValue.Create(3));
+        equal("clear covers only the selected term", store.Edits(changedPlan, clear: true),
+            new JsonObject { ["term"] = key, ["revision"] = 2, ["changes"] = null });
         var paths = new[] { coursePath, examPath, $"teaching/{key}/meetings.json", $"exams/{key}/index.json", $"exams/{key}/exams.json", "morning-run.json", "calendar.json", $"teaching/{key}/term.json" };
         var groupId = m.TeachingClass.Id;
         var resolved = Reader.Project(new Plan(new(stamp, [lesson])), null,

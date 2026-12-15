@@ -12,7 +12,7 @@ public sealed record LocalPlan(Plan Plan, string Owner, int? Revision = null, Li
 {
     [JsonIgnore] public bool Dirty => Pending is { Count: > 0 };
 }
-public sealed record Remote(int Revision, Plan? Plan);
+public sealed record Remote(int Revision, Plan? Plan, List<string>? Conflicts = null);
 
 public sealed class PlanStore(string term)
 {
@@ -49,38 +49,33 @@ public sealed class PlanStore(string term)
         if (before.Plan.Last != next.Last) pending.Add("last");
         return Replace(before, before with { Plan = next, Pending = [.. pending] });
     }
-    public LocalPlan Stop(LocalPlan before) => Replace(before, new(before.Plan, before.Owner));
-    public LocalPlan Adopt(LocalPlan before, Remote remote) => Replace(before, new(remote.Plan ?? new(), before.Owner, remote.Revision));
-
-    public async Task<Remote> Exchange(LocalPlan local, Remote? write = null, IEnumerable<string>? parts = null)
+    public LocalPlan Accept(LocalPlan before, Remote remote)
     {
-        if (local.Owner.Length == 0 || Owner != local.Owner) throw new InvalidOperationException("请先登录当前账号。");
-        var body = new JsonObject { ["account"] = local.Owner, ["term"] = term };
-        if (write != null)
+        if (remote.Conflicts is { Count: > 0 }) throw new InvalidOperationException("请先核对有改动的日程。");
+        if (!before.Dirty && remote.Revision == before.Revision) return before;
+        return Replace(before, new(remote.Plan ?? new(), before.Owner, remote.Revision));
+    }
+
+    public LocalPlan Detach(LocalPlan before) => Replace(before, new(before.Plan, before.Owner));
+
+    public JsonObject Edits(LocalPlan local, Remote? reviewed = null, bool mine = true, bool clear = false)
+    {
+        var body = new JsonObject { ["term"] = term };
+        var pending = local.Pending ?? [];
+        if (!clear && local.Revision != null && pending.Count == 0) return body;
+        var plan = JsonSerializer.SerializeToNode(local.Plan, StorageJson.Default.Plan)!.AsObject();
+        var edits = new JsonObject();
+        foreach (var key in Fields)
         {
-            body["revision"] = write.Revision;
-            var plan = write.Plan == null ? null : JsonSerializer.SerializeToNode(write.Plan, StorageJson.Default.Plan);
-            body["changes"] = plan == null ? null : new JsonObject((parts ?? Fields)
-                .Select(key => KeyValuePair.Create(key, plan[key]?.DeepClone())));
+            if (local.Revision == null ? !plan.ContainsKey(key) : !pending.Contains(key)) continue;
+            if (!mine && reviewed?.Conflicts?.Contains(key) == true) continue;
+            edits[key] = plan[key]?.DeepClone();
         }
-        var reply = await Account.Shared.Request("/sync/schedule", body, foreground: false);
-        return reply.Deserialize(StorageJson.Default.Remote) ?? throw new InvalidDataException("未能核对云端日程。");
-    }
-
-    public async Task<LocalPlan> Upload(LocalPlan local, int revision) =>
-        Adopt(local, await Exchange(local, new(revision, local.Plan.Empty ? null : local.Plan)));
-
-    public async Task Clear(LocalPlan local, int revision)
-    {
-        await Exchange(local, new(revision, null));
-        Stop(local);
-    }
-
-    public async Task<LocalPlan> Refresh(LocalPlan local)
-    {
-        if (local.Revision is not { } revision) return local;
-        if (local.Dirty) return Adopt(local, await Exchange(local, new(revision, local.Plan), local.Pending));
-        var remote = await Exchange(local);
-        return remote.Revision == revision ? local : Adopt(local, remote);
+        if (clear || edits.Count > 0)
+        {
+            body["revision"] = reviewed?.Revision ?? local.Revision ?? 0;
+            body["changes"] = clear ? null : edits;
+        }
+        return body;
     }
 }

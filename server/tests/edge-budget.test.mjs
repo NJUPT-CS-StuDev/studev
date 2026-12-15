@@ -23,7 +23,7 @@ test('every edge request stays within its subrequest budget on a well-used accou
   assert.equal((await client.call('/auth/register', { method: 'POST', body: { qq: '100002', studentId: 'TEST100002', realName: '测试成员', nickname: '测试', password: config.password } })).status, 201);
   assert.equal((await client.call('/auth/login', { method: 'POST', body: { studentId: 'TEST100002', password: config.password } })).status, 200);
   // A long history: many task and settings revisions, many devices' worth of audit and other people's records.
-  for (let i = 0; i < 40; i++) await client.call('/sync', { method: 'POST', body: { tasks: [{ id: `t${i}`, title: `任务 ${i}`, modified: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString() }] } });
+  for (let i = 0; i < 40; i++) await client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [{ id: `t${i}`, title: `任务 ${i}`, modified: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString() }] } });
   for (let i = 0; i < 300; i++) store.values.set(`platform-v1/audit/${String(i).padStart(13, '0')}.json`, { id: i });
   let operations = 0;
   for (const name of ['get', 'setJSON', 'delete', 'list']) {
@@ -31,7 +31,7 @@ test('every edge request stays within its subrequest budget on a well-used accou
     store[name] = (...args) => { operations++; return original(...args); };
   }
   const measured = async (path, init) => { operations = 0; const result = await client.call(path, init); return { status: result.status, operations }; };
-  for (const [path, init] of [['/auth/config'], ['/auth/session'], ['/sync', { method: 'POST', body: { tasks: [] } }], ['/auth/refresh', { method: 'POST', body: {} }], ['/auth/session']]) {
+  for (const [path, init] of [['/auth/config'], ['/auth/session'], ['/sync', { method: 'POST', body: { client: 'web', tasks: [], schedule: { term: '2026-2027-1' } } }], ['/auth/refresh', { method: 'POST', body: {} }], ['/auth/session']]) {
     const { status, operations: used } = await measured(path, init);
     assert.equal(status, 200, path);
     assert.ok(used <= BUDGET, `${path} used ${used} Blob operations`);

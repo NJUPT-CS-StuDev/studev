@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { schedule as words } from '../../../../design/strings.json';
 import { examTime, writtenPlace } from '@/world/exams';
 import type { Exam, ExamPlaceTime, ExamTime } from '@/world/facts';
-import { effective, seats, when, type Plan, type Projection } from './model';
+import { effective, seats, when, type Plan, type Projection } from '@/world/plan';
 import { attend, review } from './reader';
 
 const time = (slot: ExamTime) => `${examTime(slot.date)} ${slot.start}–${slot.end}`;

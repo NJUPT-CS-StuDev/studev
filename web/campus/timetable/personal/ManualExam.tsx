@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { schedule as words } from '../../../../design/strings.json';
 import { manual } from './reader';
-import { effective, type Plan, type Seat } from './model';
+import { effective, type Plan, type Seat } from '@/world/plan';
 
 const fields = [
     ['name', words.examName, 'text'], ['date', words.examDate, 'date'],

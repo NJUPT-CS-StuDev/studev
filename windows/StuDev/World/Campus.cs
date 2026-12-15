@@ -152,7 +152,7 @@ public sealed class Campus
             personal.Line.Tasks = Tasks.Live.ToList();
             var first = Selected == null || Selected.Local.Owner != local.Owner || term.Term != Term?.Term;
             Selected = personal.Selected;
-            if (local.Revision != null && (first || local.Dirty)) App.Syncing?.Soon();
+            if (first || local.Dirty || local.Revision == null) App.Syncing?.Soon();
             repo.Activate();
             Missing = reads.Missing;
             Repository = repo; Classes = classes; Term = term; Periods = periods; Calendar = calendar;

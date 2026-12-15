@@ -8,11 +8,26 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import cn.studev.account.Accounts
 
-private val fields = setOf("courses", "exams", "last")
+private val fields = listOf("courses", "exams", "last")
 @Serializable data class LocalPlan(val plan: Plan = Plan(), val revision: Int? = null, val pending: Set<String> = emptySet(), val owner: String = "") {
     val dirty get() = pending.isNotEmpty()
 }
-@Serializable data class Remote(val revision: Int, val plan: Plan?)
+@Serializable data class Remote(val revision: Int, val plan: Plan?, val conflicts: Set<String> = emptySet())
+
+// An absent field on first contact does not delete a record on another device.
+internal fun LocalPlan.edits(term: String, conflict: Remote? = null, keepMine: Boolean = true, clear: Boolean = false): JsonObject {
+    val encoded = Json.encodeToJsonElement(plan).jsonObject
+    val dirty = if (revision == null) fields.filter(encoded::containsKey).toSet() else pending
+    val send = if (keepMine) dirty else dirty - conflict?.conflicts.orEmpty()
+    return buildJsonObject {
+        put("term", term)
+        if (clear || send.isNotEmpty()) {
+            put("revision", conflict?.revision ?: revision ?: 0)
+            put("changes", if (clear) JsonNull else JsonObject(send.associateWith { encoded[it] ?: JsonNull }))
+        }
+    }
+}
+
 class PlanStore(context: Context, private val term: String) {
     private val prefs = context.applicationContext.getSharedPreferences("personal", Context.MODE_PRIVATE)
     private val client = Accounts.get(context)
@@ -39,33 +54,11 @@ class PlanStore(context: Context, private val term: String) {
         next
     }
 
-    suspend fun exchange(local: LocalPlan, write: Remote? = null, parts: Set<String> = fields): Remote {
-        check(local.owner.isNotEmpty() && client.current()?.id == local.owner) { "请先登录当前账号。" }
-        val input = buildJsonObject {
-            put("account", local.owner); put("term", term)
-            if (write != null) {
-                put("revision", write.revision)
-                put("changes", write.plan?.let {
-                    val encoded = Json.encodeToJsonElement(it).jsonObject
-                    JsonObject(parts.associateWith { key -> encoded[key] ?: JsonNull })
-                } ?: JsonNull)
-            }
-        }
-        return Json.decodeFromJsonElement(client.request("/sync/schedule", input, authenticated = true))
-    }
-    suspend fun adopt(local: LocalPlan, remote: Remote) =
-        replace(local, LocalPlan(remote.plan ?: Plan(), remote.revision, owner = local.owner))
-    suspend fun upload(local: LocalPlan, revision: Int) =
-        adopt(local, exchange(local, Remote(revision, local.plan.takeUnless { it.empty })))
-    suspend fun stop(local: LocalPlan) = replace(local, LocalPlan(local.plan, owner = local.owner))
-    suspend fun clear(local: LocalPlan, revision: Int): LocalPlan {
-        exchange(local, Remote(revision, null))
-        return stop(local)
-    }
-    suspend fun refresh(local: LocalPlan): LocalPlan {
-        val revision = local.revision ?: return local
-        if (local.dirty) return adopt(local, exchange(local, Remote(revision, local.plan), local.pending))
-        val remote = exchange(local)
-        return if (remote.revision == revision) local else adopt(local, remote)
+    suspend fun detach(local: LocalPlan) = replace(local, LocalPlan(local.plan, owner = local.owner))
+
+    suspend fun adopt(local: LocalPlan, remote: Remote): LocalPlan {
+        check(remote.conflicts.isEmpty())
+        if (!local.dirty && local.revision == remote.revision) return local
+        return replace(local, LocalPlan(remote.plan ?: Plan(), remote.revision, owner = local.owner))
     }
 }

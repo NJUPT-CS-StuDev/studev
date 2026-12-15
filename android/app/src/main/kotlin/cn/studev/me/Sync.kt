@@ -12,56 +12,154 @@ import cn.studev.account.AccountClient
 import cn.studev.world.Task
 import cn.studev.world.Tasks
 
-/**
- * One's tasks and timetable settings kept in step with one's other devices while signed in, as startSync in
- * web/campus/world/sync.ts: on opening, on signing in, and shortly after any change here, merged by the same rules
- * (merge.mjs; Sync.mergeSettings here). Signed out, they stay on this device; AI conversations never leave it.
- */
+import android.content.Context
+import cn.studev.timetable.personal.*
+import cn.studev.design.SyncCopy
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+
+@Serializable data class SyncActivity(val at: String, val client: String, val actions: List<String>)
+data class Progress(val owner: String = "", val status: String = "off", val activity: SyncActivity? = null, val conflict: Remote? = null) {
+    val enabled get() = status != "off"
+    val label get() = SyncCopy.labels.getValue(status)
+}
+
+/** One decision and one exchange for this account. Previewing a file never submits it. */
 @OptIn(FlowPreview::class)
-class Sync(private val store: TaskStore, private val settings: CampusSettings, private val client: AccountClient, scope: CoroutineScope, private val onSettingsTaken: () -> Unit = {}) {
+class Sync(private val context: Context, private val store: TaskStore, private val settings: CampusSettings,
+    private val client: AccountClient, scope: CoroutineScope, private val reload: () -> Unit) {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
-    /** What was last taken from a sync: writing it is not a change made here, and is not sent back. */
+    private val updates = MutableStateFlow(Progress())
+    val progress = updates.asStateFlow()
+    private var term = ""
+    private var selected: LocalPlan? = null
     private var adopted: List<Task>? = null
     private var adoptedSettings: PersonalSettings? = null
-    private val resumed = MutableStateFlow(0L)
+    private var known: JsonElement? = null
     private var foreground = false
+    private val resumed = MutableStateFlow(0L)
     private var syncedResume = -1L
-    private var syncedUser: String? = null
-    /** The revisions last received, which let the platform confirm an unchanged account in one round of reads. */
-    private var known: Pair<String, JsonElement>? = null
-    fun resume() { foreground = true; resumed.value++ }
+    private var choice: Boolean? = null
+    private var clear = false
+    private var generation = 0L
+    private fun prefs(owner: String) = context.localSettings("sync", owner)
+
+    fun resume() { foreground = true; retry() }
     fun pause() { foreground = false }
-    init {
-        scope.launch {
-            runCatching { client.current() }.onFailure { if (it is CancellationException) throw it }
-            combine(store.all, settings.state, client.presence, resumed) { tasks, mine, presence, resume -> Triple(tasks, mine, presence.user) to resume }.debounce(1500).collect { (state, resume) ->
-                val (tasks, mine, user) = state
-                if (user != null && (resume != syncedResume || user.id != syncedUser || tasks !== adopted || mine !== adoptedSettings)) run(user.id, resume)
+    fun retry() { resumed.value++ }
+    fun select(term: String, local: LocalPlan) {
+        val owner = local.owner
+        if (owner != updates.value.owner) {
+            generation++
+            known = null
+            val prior = prefs(owner)
+            val on = owner.isNotEmpty() && prior.getBoolean("enabled", false)
+            val last = prior.getString("activity", null)?.let { json.decodeFromString<SyncActivity>(it) }
+            updates.value = Progress(owner, if (on) "pending" else "off", last)
+        }
+        val changed = this.term != term || selected != local
+        this.term = term
+        selected = local
+        if (changed) {
+            choice = null
+            clear = false
+            if (updates.value.enabled) {
+                updates.value = updates.value.copy(status = "pending", conflict = null)
+                retry()
             }
         }
     }
+    fun toggle(user: String, on: Boolean) {
+        if (!current(user)) return
+        generation++
+        prefs(user).edit().putBoolean("enabled", on).apply()
+        updates.value = updates.value.copy(status = if (on) "pending" else "off", conflict = null)
+        choice = null
+        clear = false
+        if (on) retry()
+    }
+    fun resolve(mine: Boolean) {
+        if (updates.value.conflict == null) return
+        choice = mine
+        retry()
+    }
+    fun clearTerm() {
+        if (updates.value.status != "ok") return
+        clear = true
+        retry()
+    }
+    private fun current(user: String) = user.isNotEmpty() && updates.value.owner == user &&
+        client.presence.value.owner == user && store.owner == user && settings.state.value.owner == user
+
+    init {
+        scope.launch {
+            runCatching { client.current() }.onFailure { if (it is CancellationException) throw it }
+            combine(store.all, settings.state, client.presence, resumed) { tasks, mine, presence, resume ->
+                Triple(tasks, mine, presence.user) to resume
+            }.debounce(900).collect { (state, resume) ->
+                val (tasks, mine, user) = state
+                if (user != null && updates.value.enabled && current(user.id) &&
+                    (resume != syncedResume || tasks !== adopted || mine !== adoptedSettings)) run(user.id, resume)
+            }
+        }
+    }
+
     private suspend fun run(user: String, resume: Long) {
+        val epoch = generation
+        val local = selected ?: return
+        val semester = term
+        fun valid() = epoch == generation && current(user) && selected == local && term == semester && updates.value.enabled
+        if (!valid() || local.owner != user) return
+        val decision = choice
+        val removing = clear
+        choice = null
+        clear = false
+        val conflict = updates.value.conflict?.takeIf { decision != null }
+        updates.value = updates.value.copy(status = "busy")
         try {
-            fun current() = client.presence.value.owner == user && store.owner == user && settings.state.value.owner == user
-            if (!current()) return
             val sent = store.all.value
             val mine = settings.state.value
-            val result = client.request("/sync", buildJsonObject { put("account", user); put("tasks", json.encodeToJsonElement(sent)); put("settings", partsOf(mine)); known?.takeIf { it.first == user }?.let { put("known", it.second) } }, authenticated = true, foreground = foreground)
-            if (!current()) return
-            known = result["known"]?.let { user to it }
+            val result = client.request("/sync", buildJsonObject {
+                put("account", user)
+                put("client", "android")
+                put("tasks", json.encodeToJsonElement(sent))
+                put("settings", partsOf(mine))
+                put("schedule", local.edits(semester, conflict, decision != false, removing))
+                known?.let { put("known", it) }
+            }, authenticated = true, foreground = foreground)
+            if (!valid()) return
+            val remote = json.decodeFromJsonElement<Remote>(result.getValue("schedule"))
+            val activity = result["activity"]?.let { json.decodeFromJsonElement<SyncActivity>(it) }
             val theirs = json.decodeFromJsonElement<List<Task>>(result.getValue("tasks")).map(Tasks::sanitize)
+            val plans = PlanStore(context, semester)
+            val next = when {
+                removing -> plans.detach(local)
+                remote.conflicts.isNotEmpty() -> local
+                else -> plans.adopt(local, remote)
+            }
+            if (!valid()) return
+            known = result["known"]
             val now = store.all.value
             val merged = Tasks.merge(now, theirs)
-            if (merged.size != now.size || merged.any { task -> now.none { it.id == task.id && it.modified == task.modified } }) store.adopt(merged)
-            // A local edit made while the request was away still needs its own send, even if it survived the merge.
+            if (merged.size != now.size || merged.any { task -> now.none { it.id == task.id && it.modified == task.modified } })
+                store.adopt(merged)
             adopted = if (now === sent) store.all.value else null
             val current = settings.state.value
             val taken = taken(current, result["settings"] as? JsonObject ?: JsonObject(emptyMap()))
-            if (taken != null) { settings.update(adopt = true) { taken }; onSettingsTaken() }
+            if (taken != null) settings.update(adopt = true) { taken }
             adoptedSettings = if (current === mine) settings.state.value else null
+            prefs(user).edit().putString("activity", result["activity"]?.toString()).apply()
             syncedResume = resume
-            syncedUser = user
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Offline or signed out: they stay here and go next time. */ }
+            selected = next
+            val mismatch = remote.takeIf { it.conflicts.isNotEmpty() }
+            updates.value = Progress(user, if (mismatch == null) "ok" else "conflict", activity, mismatch)
+            if (removing) toggle(user, false)
+            if (taken != null || next != local) reload()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (valid()) updates.value = updates.value.copy(status = "error")
+        }
     }
 
     companion object {

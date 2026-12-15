@@ -33,7 +33,7 @@ import type { CurriculumCourse, Knowledge } from '@/world/knowledge';
 import { createHash } from 'node:crypto';
 import { addressError, endpoint } from '@/ai/model';
 import { append as threadAppend, chain as threadChain, choose as threadChoose, emptyThread, lineage, path as threadPath, siblings, tip, type Thread } from '@/ai/thread';
-import { finish, affected, endOf } from '@/timetable/personal/model';
+import { finish, affected, endOf } from '@/world/plan';
 import { classExam, examAttendance as roster } from '@/world/examAttendance';
 import { EXAM_REMINDERS, examReminderMinutes } from '@/timetable/model/calendar';
 import { practiceName, practiceProgress, practiceResourceName, practiceTeachers } from '@/world/practice';

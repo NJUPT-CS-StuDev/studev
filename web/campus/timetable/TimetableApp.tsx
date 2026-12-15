@@ -4,7 +4,7 @@ import { PersonalSheet, type SchedulePage } from './personal/PersonalSheet';
 import { ExamNotice, ExamAnnouncement } from './personal/ExamNotice';
 import { attend } from './personal/reader';
 import { usePersonal } from './personal/usePersonal';
-import { endOf, affected } from './personal/model';
+import { endOf, affected } from '@/world/plan';
 // The timetable: pick who, unfold along time. Everything on screen is in the address.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { updateExamAttendance, updateRun, updateTimetableEdits, writePreferences } from '@/world/preferences';

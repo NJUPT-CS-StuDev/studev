@@ -46,12 +46,11 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     internal val conversations by lazy { cn.studev.ai.Conversations(application, this, viewModelScope) }
     /** One's own tasks, on this device. */
     val tasks = cn.studev.me.TaskStore(application)
-    private val sync = cn.studev.me.Sync(tasks, settings, Accounts.get(application), viewModelScope) { reloadPersonal() }
+    val sync = cn.studev.me.Sync(application, tasks, settings, Accounts.get(application), viewModelScope) { reloadPersonal() }
     /** Coming back to the app also looks for newer campus data (at most every ten minutes): the site serves only its
      * current release, so a release kept open for hours would otherwise ask for files no longer there. */
     fun resume() {
         sync.resume()
-        refreshPersonal()
         val now = System.currentTimeMillis()
         if (now - checked < 10 * 60_000 || loading?.isActive == true) return
         checked = now
@@ -92,7 +91,6 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             presence.map { it.owner }.distinctUntilChanged().collect { owner ->
                 if (settings.state.value.owner == owner && tasks.owner == owner) return@collect
-                transfer?.cancel()
                 phone?.cancel()
                 val switching = settings.state.value.owner != null
                 settings.select(owner)
@@ -178,7 +176,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
                 allMeetings = null
             }
             syncPhone()
-            refreshPersonal()
+            sync.select(term.term, selected.local)
             if (local && gaps.isNotEmpty()) {
                 val fresh = readCampus(repo, local = false)
                 if (state.value.repository === repo && state.value.selected === selected) loadSchedule(fresh, local = false)
@@ -243,20 +241,6 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     fun saveCustomCourse(course: CustomCourse) = applyTimetableChange { edits -> edits.copy(custom = edits.custom.filter { it.id != course.id } + course) }
     /** Undoes what was changed about the class's timetable; one's own courses stay, since they are deleted one by one. */
     fun resetTimetableEdits() = applyTimetableChange { TimetableEdits(custom = it.custom) }
-    private var transfer: Job? = null
-    private fun refreshPersonal() {
-        val snapshot = state.value
-        val local = snapshot.selected.local
-        if (local.revision == null || transfer?.isActive == true) return
-        val term = snapshot.term?.term ?: return
-        transfer = viewModelScope.launch {
-            try {
-                val next = PlanStore(getApplication(), term).refresh(local)
-                if (next != local && state.value.selected.local == local) reloadPersonal()
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { tell("个人日程未同步，已保留本机版本。请在「日程管理」中核对云端记录。") }
-        }
-    }
     fun reloadPersonal() {
         val before = state.value
         if (before.repository == null) return

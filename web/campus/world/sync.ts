@@ -1,3 +1,4 @@
+import { detachPlan, edited, planKey, readPlan, receivePlan, termEdits, unchanged, type Choice, type LocalPlan, type TermReply } from './planStore';
 import { accountId, localKey } from '../../platform/owner';
 // Tasks and timetable settings follow the account. Personal memory and appearance stay here.
 import type { Task } from './tasks';
@@ -29,49 +30,124 @@ export function settingsTaken(prefs: Preferences, merged: Settings): Preferences
 /** Whether two lists hold the same tasks in the same versions, so that a merge that changes nothing is not written. */
 const same = (left: Task[], right: Task[]) => left.length === right.length && left.every(task => right.some(other => other.id === task.id && other.modified === task.modified));
 
-let started = false;
-/**
- * Keeps this device's tasks and settings in step while one is signed in: once on opening, again on coming back to the
- * page, and shortly after any change here. A device signed out keeps them to itself.
- */
+type Label = keyof typeof import('../../../design/strings.json').sync;
+export interface SyncActivity { at: string; client: 'web' | 'android' | 'windows'; actions: Label[] }
+
+type Status = 'off' | 'busy' | 'pending' | 'ok' | 'error' | 'offline' | 'conflict';
+type Known = { tasks: number; settings: number };
+interface Synced { activity?: SyncActivity; known?: Known }
+interface Session extends Synced {
+    account: string; status: Status;
+    conflict?: { reply: TermReply; local: LocalPlan };
+}
+interface Reply extends Synced { tasks: Task[]; settings: Settings; schedule: TermReply }
+const subscribers = new Set<() => void>();
+let current: Session | undefined, started = false, epoch = 0, timer = 0, running = false, again = false, adopting = false;
+
+const setting = (account: string) => localKey('studev_sync', account);
+const allowed = (account: string) => account && account === accountId() && localStorage.getItem(setting(account)) !== null;
+function display(next: Session) {
+    current = next;
+    subscribers.forEach(listener => listener());
+}
+function active(account: string) {
+    if (account && account !== accountId()) throw new Error('账号已切换，请重新打开日程。');
+    return current?.account === account && current.status !== 'off' && allowed(account);
+}
+function load() {
+    epoch++;
+    window.clearTimeout(timer);
+    const account = accountId();
+    const entry = account && localStorage.getItem(setting(account));
+    const prior: Synced = entry ? JSON.parse(entry) : {};
+    display({ account, ...prior, status: entry ? 'pending' : 'off' });
+    if (entry) void run();
+}
+function toggle(account: string, enabled: boolean) {
+    if (!account || account !== accountId()) throw new Error('请先登录当前账号。');
+    if (enabled) localStorage.setItem(setting(account), '{}');
+    else localStorage.removeItem(setting(account));
+    load();
+}
+function schedule() {
+    if (!current || current.status === 'off' || current.account !== accountId() || adopting) return;
+    display({ ...current, status: navigator.onLine ? 'pending' : 'offline' });
+    if (running) { again = true; return; }
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void run(), 900);
+}
+
+// One exchange owns every source. A pending edit is durable before the timer
+// starts. Closing the management menu cannot interrupt it or start another sync.
+async function run(choice?: Choice, clear = false) {
+    window.clearTimeout(timer);
+    if (!current || current.status === 'off' || current.account !== accountId()) return;
+    if (running) { if (!choice && !clear) again = true; return; }
+    const { account, known } = current;
+    if (!active(account)) return;
+    const attempt = epoch, generation = localStorage.getItem('studev_session_generation');
+    const valid = () => epoch === attempt && account === accountId() && active(account) && generation === localStorage.getItem('studev_session_generation');
+    running = true;
+    display({ ...current, status: 'busy' });
+    try {
+        const [{ api, session }, { readTasks, writeTasks }, { readPreferences, writePreferences }, { DATA_RELEASE }] =
+            await Promise.all([import('../../platform/api'), import('./tasks'), import('./preferences'), import('./config')]);
+        if ((await session())?.user.id !== account) throw new Error('登录已过期。');
+        if (!valid()) return;
+        const term = DATA_RELEASE.teaching, key = planKey(account, term), before = readPlan(key);
+        if (choice && !unchanged(key, choice.local)) { again = true; return; }
+        const schedule = clear ? { term, revision: before.revision, changes: null } : termEdits(term, before, choice);
+        const reply = await api<Reply>('/sync', { client: 'web', account, known, schedule,
+            tasks: readTasks(account), settings: settingsOf(readPreferences(account)) });
+        if (!valid()) return;
+        const now = readTasks(account);
+        const merged = mergeTasks(now, reply.tasks);
+        adopting = true;
+        try {
+            if (!same(merged, now)) writeTasks(() => merged, account);
+            const beforePrefs = readPreferences(account);
+            const taken = settingsTaken(beforePrefs, reply.settings);
+            if (taken) writePreferences(() => taken, true, account);
+            if (clear) { detachPlan(key, before); toggle(account, false); return; }
+            if (!receivePlan(key, before, reply.schedule)) again = true;
+        } finally { adopting = false; }
+        const saved = { known: reply.known, activity: reply.activity };
+        const raw = JSON.stringify(saved);
+        if (localStorage.getItem(setting(account)) !== raw) localStorage.setItem(setting(account), raw);
+        const conflict = reply.schedule.conflicts ? { reply: reply.schedule, local: before } : undefined;
+        display({ account, ...saved, status: again ? 'pending' : conflict ? 'conflict' : 'ok', conflict });
+    } catch {
+        if (valid()) display({ ...current, status: navigator.onLine ? 'error' : 'offline' });
+    } finally {
+        running = false;
+        if (again) { again = false; schedule(); }
+    }
+}
+
+export const accountSync = {
+    subscribe(listener: () => void) { subscribers.add(listener); return () => { subscribers.delete(listener); }; },
+    current: () => current, server: () => undefined,
+    toggle,
+    retry: () => run(),
+    resolve: (keep: Choice['keep']) => current?.conflict && run({ ...current.conflict, keep }),
+    clear: () => run(undefined, true),
+};
 export function startSync() {
     if (started || typeof window === 'undefined') return;
     started = true;
-    let timer = 0, running = false, again = false, writing = false;
-    const run = async () => {
-        if (running) { again = true; return; }
-        const account = accountId();
-        if (!account) return;
-        running = true;
-        const generation = window.localStorage.getItem('studev_session_generation');
-        try {
-            const [{ api, session }, { readTasks, writeTasks }, { readPreferences, writePreferences }] = await Promise.all([import('../../platform/api'), import('./tasks'), import('./preferences')]);
-            const current = () => account === accountId() && generation === window.localStorage.getItem('studev_session_generation');
-            if ((await session())?.user.id !== account || !current()) return;
-            let known: unknown;
-            try { const saved = JSON.parse(window.localStorage.getItem('studev_sync_known') || 'null'); if (saved?.account === account) known = saved.known; } catch { /* Sent without. */ }
-            const reply = await api<{ tasks: Task[]; settings: Settings; known: { tasks: number; settings: number } }>('/sync', { account, tasks: readTasks(account), settings: settingsOf(readPreferences(account)), known });
-            if (!current()) return;
-            try { window.localStorage.setItem('studev_sync_known', JSON.stringify({ account, known: reply.known })); } catch { /* Next time without. */ }
-            const now = readTasks(account);
-            const merged = mergeTasks(now, reply.tasks);
-            // Writing what came is not a change made here, and is not sent back.
-            writing = true;
-            try {
-                if (!same(merged, now)) writeTasks(() => merged, account);
-                const before = readPreferences(account);
-                const taken = settingsTaken(before, reply.settings ?? {});
-                if (taken) writePreferences(() => taken, true, account);
-            } finally { writing = false; }
-        } catch { /* Offline or signed out: they stay here and go next time. */ }
-        finally { running = false; if (again) { again = false; schedule(); } }
-    };
-    const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void run(), 1500); };
-    void run();
-    window.addEventListener('studev:tasks', () => { if (!writing) schedule(); });
-    window.addEventListener('studev:preferences', event => { if (!writing && !(event as CustomEvent<{ adopt?: boolean }>).detail?.adopt) schedule(); });
-    window.addEventListener('storage', event => { if (!event.key || ['studev_auth_user', 'studev_session_generation', localKey('studev_tasks'), localKey('studev_prefs')].includes(event.key)) schedule(); });
-    window.addEventListener('online', () => void run());
-    window.addEventListener('focus', () => void run());
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void run(); });
+    load();
+    const refresh = () => { if (!running) void run(); };
+    window.addEventListener('studev:account', () => { if (accountId() !== current?.account) load(); });
+    for (const event of ['studev:tasks', 'studev:preferences', edited])
+        window.addEventListener(event, schedule);
+    window.addEventListener('storage', e => {
+        if (!e.key || accountId() !== current?.account || e.key === 'studev_session_generation' ||
+            (e.key === setting(accountId()) && (!e.oldValue || !e.newValue))) load();
+        else if ([localKey('studev_tasks'), localKey('studev_prefs')].includes(e.key) ||
+            e.key.startsWith('studev_personal:' + accountId() + ':')) schedule();
+    });
+    window.addEventListener('online', refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('offline', () => { if (current && current.status !== 'off') display({ ...current, status: 'offline' }); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 }
