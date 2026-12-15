@@ -8,6 +8,7 @@ mod import;
 pub mod layers;
 pub mod mornings;
 pub mod public;
+mod related;
 pub mod rooms;
 mod table;
 pub mod teaching;
@@ -58,7 +59,22 @@ enum Request {
         at: String,
         previous: Value,
     },
+    Related {
+        meetings: Vec<Value>,
+        exams: Vec<Value>,
+        catalog: Option<Vec<Value>>,
+    },
+    Manual {
+        term: String,
+        previous: Value,
+        index: Option<usize>,
+        seat: Option<exams::Seat>,
+    },
     Project {
+        #[serde(default)]
+        manual: Vec<exams::Seat>,
+        #[serde(default)]
+        reference: Vec<Value>,
         #[serde(default)]
         seats: Vec<exams::Seat>,
         #[serde(default)]
@@ -79,13 +95,26 @@ pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
         Request::Courses { term, at, previous } => {
             import::courses(previous, at, timetable::parse(file, &term)?)
         }
+        Request::Related {
+            meetings,
+            exams,
+            catalog,
+        } => Ok(related::related(&meetings, &exams, catalog.as_deref())),
+        Request::Manual {
+            term,
+            previous,
+            index,
+            seat,
+        } => import::manual(previous, &term, index, seat),
         Request::Project {
+            manual,
+            reference,
             seats,
             exams,
             lessons,
             meetings,
         } => {
-            let mut out = exams::project(&seats, exams.as_deref())?;
+            let mut out = exams::project(&seats, &manual, exams.as_deref(), &reference)?;
             let courses = courses::project(&lessons, &meetings);
             out.as_object_mut()
                 .unwrap()

@@ -95,6 +95,29 @@ internal static class TimetableSourcesTest
                 Check("no class", own.Meetings.Count == (plan.Courses != null ? 2 : 1) && own.Exams.Count == (plan.Exams != null ? 1 : 0));
                 var reopened = await Read(repo.Stored, group, new());
                 Check("reopen", reopened.Exams.Select(e => e.Id).SequenceEqual(line.Exams.Select(e => e.Id)));
+
+                var added = new Seat("", "自行安排", "", "", "2026-12-18", "08:00", "10:00");
+                var combined = Reader.Manual(key, plan, null, added);
+                store.Save(store.Read(), combined);
+                var mixed = await Read(repo.Stored, group, new());
+                Check("manual exam", mixed.Exams.Count == line.Exams.Count + 1);
+                var sitting = mixed.Exams.Single(e => e.Course.Name == added.Name);
+                Check("only a name link", Reader.Related(mixed.Meetings, mixed.Exams).Links.Single(link => link.Exam == sitting.Id).Basis == "name");
+                Check("manual exam without class", (await Read(repo, null, new())).Exams.Count == own.Exams.Count + 1);
+                string Export(CampusLine current) => Calendar.File("我的日程", Calendar.Entries(current, new HashSet<string> { "exams" }), DateTimeOffset.UnixEpoch).Replace("\r\n ", "");
+                Check("manual exam in calendar", Export(mixed).Contains("UID:" + sitting.Id + "@studev"));
+                var hidden = combined.Attending([sitting.Id], false);
+                store.Save(store.Read(), hidden);
+                var reduced = await Read(repo, group, new());
+                Check("hidden exam", reduced.Exams.Select(e => e.Id).SequenceEqual(line.Exams.Select(e => e.Id)) && !Export(reduced).Contains(sitting.Id));
+                var movedExam = Reader.Manual(key, hidden, 0, added with { Location = "A101" });
+                store.Save(store.Read(), movedExam);
+                var moved = await Read(repo, group, new());
+                var changed = moved.Exams.Single(e => e.Course.Name == added.Name);
+                Check("new room needs review", changed.Id != sitting.Id && changed.Location == "A101" && Export(moved).Contains("LOCATION:A101"));
+                var remaining = Reader.Manual(key, movedExam, 0, null);
+                Check("remove last manual exam", (remaining.Exams == null) == (plan.Exams == null) && remaining.Exams?.Rows.Count == plan.Exams?.Rows.Count);
+                store.Save(store.Read(), remaining);
             }
             var saved = JsonSerializer.Serialize(store.Read(), StorageJson.Default.LocalPlan);
             var before = await Read(repo, group, new());

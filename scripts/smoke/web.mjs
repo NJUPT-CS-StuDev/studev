@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { inspectAiTrace } from './ai-web.mjs';
-import { V5_DATA_CACHE } from '../../web/campus/world/release.ts';
+import { campusPointer, CAMPUS_POINTER_V5_PATH, V5_DATA_CACHE } from '../../web/campus/world/release.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const origin = new URL(process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4322');
@@ -100,6 +100,80 @@ async function localTimetable() {
     await context.close();
     active = null;
     log('offline: install during campus outage, add a lesson without a class, reopen and export a real calendar');
+}
+
+async function manualExamWithUpdate() {
+    const context = await browser.newContext({ viewport: { width: 390, height: 720 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    active = page;
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const pointer = campusPointer(release);
+    const path = new URL(CAMPUS_POINTER_V5_PATH, dataOrigin).href;
+    const term = JSON.parse(await readFile(join(root, 'public', release.base, 'teaching', release.teaching, 'term.json'), 'utf8'));
+    let latest = pointer;
+    await context.route(dataOrigin.origin + '/**', route => {
+        const url = new URL(route.request().url());
+        const headers = { 'access-control-allow-origin': '*' };
+        if (url.href === path) return route.fulfill({ headers, json: latest });
+        const clock = url.pathname.match(/\/(term|periods)\.json$/);
+        if (clock) return route.fulfill({ headers, path: join(root, 'public', release.base, 'teaching', release.teaching, clock[1] + '.json') });
+        return route.fulfill({ status: 503, headers });
+    });
+    await page.goto(new URL('/?scale=exam&t=' + term.weeks[0].start, origin).href, { waitUntil: 'domcontentloaded' });
+    const button = name => page.getByRole('button', { name, exact: true }).first();
+    await button(scheduleCopy.addExam).click();
+    const sheet = page.getByRole('dialog').last();
+    const title = '手动考试验收';
+    const field = (key, value) => sheet.locator('input[name="' + key + '"]').fill(value);
+    await field('name', title);
+    await field('date', term.weeks[0].start);
+    await field('start', '09:00');
+    await field('end', '08:00');
+    const notice = page.locator('[data-pwa-update]');
+    async function check() {
+        const response = page.waitForResponse(path);
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await (await response).finished();
+    }
+    await check();
+    await button(scheduleCopy.examSave).click();
+    await page.getByText(/结束时间需要晚于/).first().waitFor();
+    assert.equal(await notice.getAttribute('hidden') !== null, true, 'the same version with absolute URLs is still the same version');
+    const version = pointer.version + '-next';
+    latest = { ...pointer, version, base: '/data/' + version };
+    await check();
+    await page.locator('[data-pwa-update]:not([hidden])').waitFor({ state: 'attached' });
+    assert(!await notice.isVisible(), 'an update must not cover the editor');
+    await field('end', '10:30');
+    await button(scheduleCopy.examSave).click();
+    await sheet.waitFor({ state: 'detached' });
+    await notice.waitFor();
+    const bar = await page.locator('.phone-tabs').boundingBox();
+    const info = await notice.boundingBox();
+    assert(bar && info && info.y + info.height <= bar.y, 'the notice must leave phone navigation available');
+    await button('稍后更新').click();
+    const past = page.locator('details.xhist:not([open]) > summary').filter({ hasText: '已考' });
+    if (await past.isVisible()) await past.click();
+    await page.locator('.xlist button:visible').filter({ hasText: title }).first().waitFor();
+    await page.locator('.xlist button:visible').filter({ hasText: scheduleCopy.examPlacePending }).first().waitFor();
+    await button('管理个人考表').click();
+    await sheet.getByRole('button', { name: new RegExp(title) }).click();
+    await field('location', 'A101');
+    await button(scheduleCopy.examSave).click();
+    await sheet.waitFor({ state: 'detached' });
+    if (await past.isVisible()) await past.click();
+    await page.locator('.xlist button:visible').filter({ hasText: /09:00–10:30 · A101/ }).first().waitFor();
+    await button('管理个人考表').click();
+    await sheet.getByRole('button', { name: new RegExp(title) }).click();
+    page.once('dialog', dialog => dialog.accept());
+    await button(scheduleCopy.removeExam).click();
+    await sheet.waitFor({ state: 'detached' });
+    await button('导入个人考表').waitFor();
+    assert.deepEqual(errors, []);
+    await context.close();
+    active = null;
+    log('manual exam: correct a time, defer an update, save, edit and remove with neither class nor campus feed');
 }
 
 async function appearanceNavigation(page) {
@@ -647,6 +721,7 @@ async function mapAvailability(name, viewport) {
 
 try {
     await localTimetable();
+    await manualExamWithUpdate();
     for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1440, height: 1000 }]]) {
         await coldAvatar(viewport, name);
         const context = await browser.newContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });

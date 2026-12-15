@@ -53,7 +53,7 @@ import cn.studev.app.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Notes
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.compositeOver
@@ -376,7 +376,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
                 Title(task, Modifier.weight(1f))
                 task.course?.let { id -> courses[id]?.let { CourseTag(Names.courseShort(it), tones[id]) } }
                 if (parts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Checklist, "步骤", Modifier.size(13.dp), tint = Ink.faint); Plain("${parts.count { it.done != null }}/${parts.size}", 12.sp, Ink.faint) }
-                if (task.note != null) Icon(Icons.Outlined.Notes, "有备注", Modifier.size(13.dp), tint = Ink.faint)
+                if (task.note != null) Icon(Icons.AutoMirrored.Outlined.Notes, "有备注", Modifier.size(13.dp), tint = Ink.faint)
                 if (!task.remind.isNullOrEmpty() || !task.due?.remind.isNullOrEmpty()) Icon(Icons.Outlined.NotificationsNone, "有提醒", Modifier.size(13.dp), tint = Ink.faint)
                 val text = whenText(task)
                 if (text.isNotEmpty()) {
@@ -468,7 +468,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
                 Row(Modifier.fillMaxWidth().topHairline(Ink.line).clickable { event?.let(onOpen) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     SmallTag("考试", marks().exam, marks().onExam)
                     Plain(Names.course(exam.course.name), 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                    Plain("${dayWord(exam.date)} ${exam.start} · ${Names.room(exam.room ?: exam.location)}", 12.sp, if (key == "today") brand else Ink.muted, maxLines = 1)
+                    Plain("${dayWord(exam.date)} ${exam.start} · ${Exams.place(exam)}", 12.sp, if (key == "today") brand else Ink.muted, maxLines = 1)
                 }
             }
             var at = 0

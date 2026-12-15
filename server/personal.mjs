@@ -10,9 +10,9 @@ const positive = (x, max) => Number.isInteger(x) && x > 0 && x <= max;
 const list = (v, max) => Array.isArray(v) && v.length <= max;
 const stamped = s => text(s, 30) && date(s.slice(0, 10)) &&
   /^.{10}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/.test(s);
-const seat = x => exact(x, ['name', 'code', 'date', 'start', 'end', 'campus', 'location']) &&
-  text(x.name) && text(x.code, 40) && date(x.date) && time(x.start) && time(x.end) && x.start < x.end &&
-  text(x.campus, 40) && text(x.location);
+const seat = (x, manual) => exact(x, ['name', 'code', 'date', 'start', 'end', 'campus', 'location']) &&
+  text(x.name) && (manual && x.code === '' || text(x.code, 40)) && date(x.date) && time(x.start) && time(x.end) && x.start < x.end &&
+  (manual && x.campus === '' || text(x.campus, 40)) && (manual && x.location === '' || text(x.location));
 const lesson = x => exact(x, ['name', 'teacher', 'campus', 'location', 'weekday', 'periods', 'weeks']) &&
   text(x.name) && (x.teacher === '' || text(x.teacher, 180)) && (x.campus === '' || text(x.campus, 40)) &&
   (x.location === '' || text(x.location)) && positive(x.weekday, 7) &&
@@ -24,14 +24,16 @@ function validatePlan(plan, term) {
   valid(exact(plan, ['courses', 'exams', 'last']));
   const { courses, exams, last } = plan;
   if (exams !== undefined) {
-    valid(exact(exams, ['at', 'rows', 'added', 'skip']) && stamped(exams.at) &&
-      list(exams.rows, 100) && exams.rows.length && exams.rows.every(seat));
-    if (exams.added !== undefined) valid(list(exams.added, 100) && exams.added.every(seat));
+    valid(exact(exams, ['at', 'rows', 'added', 'skip']) && list(exams.rows, 100));
+    if (exams.added !== undefined) valid(list(exams.added, 100) && exams.added.every(x => seat(x, true)));
+    if (exams.rows.length) valid(stamped(exams.at) && exams.rows.every(x => seat(x, false)));
+    else valid(exams.at === undefined && exams.added?.length);
     const sittings = new Set();
     const years = term.split('-').slice(0, 2);
     for (const row of [...exams.rows, ...exams.added ?? []]) {
       valid(years.includes(row.date.slice(0, 4)));
-      const id = [row.code, row.date, row.start, row.end, row.campus, row.location].join('\0');
+      const id = [row.code ? row.code.toUpperCase() : 'name/' + row.name, row.date, row.start, row.end, row.campus, row.location]
+        .map(x => x.replace(/\s/g, '').replace(/[－–—]/g, '-').replace(/（/g, '(').replace(/）/g, ')').replace(/：/g, ':')).join('\0');
       valid(!sittings.has(id));
       sittings.add(id);
     }

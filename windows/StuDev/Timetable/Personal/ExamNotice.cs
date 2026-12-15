@@ -9,7 +9,7 @@ namespace StuDev.Timetable.Personal;
 internal static class ExamNotice
 {
     private static TextBlock Note(string value, string colour = "muted") => Kit.Text(value, Role.Label, colour, wrap: true);
-    private static string Label(Exam e) => $"{e.Course.Name} · {e.Date} {e.Start}–{e.End} · {e.Campus} {e.Location}";
+    private static string Label(Exam e) => $"{e.Course.Name} · {e.Date} {e.Start}–{e.End} · {Exams.WrittenPlace(e.Campus, e.Location)}";
 
     internal static StackPanel Registrar() => Kit.Line(12,
         Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))),
@@ -17,6 +17,7 @@ internal static class ExamNotice
 
     internal static void AppendReviews(StackPanel body, Projection rows)
     {
+        if (rows.Unavailable) body.Children.Add(Note(Copy.Schedule("unavailable")));
         foreach (var exam in rows.Exams)
         {
             if (exam.Review is not { } review) continue;
@@ -90,25 +91,31 @@ internal static class ExamNotice
             CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 8), Child = body };
     }
 
-    public static StackPanel Make(Selection selected, string term, ExamRecord? record, bool showClass, string? klass, int count, int hidden, Action change)
+    public static StackPanel Make(Selection selected, string term, ExamRecord? record, bool showClass, string? klass, List<Exam> upcoming, int hidden, Action change)
     {
         var body = Kit.Column(7);
         body.Margin = new Thickness(0, 0, 0, 16);
         var rows = selected.Rows;
         var imported = selected.Plan.Exams;
         var mine = imported != null && !showClass;
-        body.Children.Add(Kit.Text(mine ? $"我的考试 · {count} 场待考" : $"班级参考 · 显示 {count} 场", Role.Heading, wrap: true));
-        var source = mine ? $"{PersonalSheet.When(imported!.At)} 导入" : klass ?? "尚未选择班级";
+        var mixed = mine && imported!.At == null && klass != null;
+        var count = upcoming.Count;
+        var manual = mixed ? upcoming.Count(e => rows.Exams.Any(x => x.Id == e.Id)) : 0;
+        body.Children.Add(Kit.Text(mixed ? Copy.Schedule("examMixed") : mine ? $"我的考试 · {count} 场待考" : $"班级参考 · 显示 {count} 场", Role.Heading, wrap: true));
+        var source = !mine ? klass ?? "尚未选择班级" : imported!.At is { } stamp ? $"{PersonalSheet.When(stamp)} 导入"
+            : mixed ? $"{Copy.Schedule("examManual")} {manual} 场 · {Copy.Schedule("examClass")} {count - manual} 场" : Copy.Schedule("examManual");
         body.Children.Add(Note(source + (hidden > 0 ? $" · 另有 {hidden} 场已隐藏" : "") + (showClass ? " · 个人提醒不变" : "")));
-        var actions = Kit.Line(14);
+        var actions = new WrapRow();
+        if (!showClass) actions.Children.Add(Kit.TextAction(Copy.Schedule("addExam"), () => ManualExam.Open(term, selected)));
         if (imported != null && selected.Reference.Count > 0)
             actions.Children.Add(Kit.TextAction(showClass ? "回到我的考试" : "查看班级参考", change));
         actions.Children.Add(Kit.Button(imported == null ? "导入个人考表" : "管理个人考表", PersonalSheet.OpenExams));
         body.Children.Add(actions);
         AppendReviews(body, rows);
-        body.Children.Add(Announcement(term, mine, record));
+        body.Children.Add(Announcement(term, mine && imported?.At != null, record));
+        if (!showClass) _ = RelatedExams.Show(body, selected, term);
         var extra = selected.Reference.Where(e => !rows.Matched.Contains(e.Id)).ToList();
-        if (imported != null && extra.Count > 0)
+        if (imported?.At != null && extra.Count > 0)
         {
             var list = new StackPanel { Visibility = Visibility.Collapsed };
             body.Children.Add(Kit.TextAction($"班级考表里还有 {extra.Count} 场", () =>
@@ -121,9 +128,7 @@ internal static class ExamNotice
                     list.Children.Add(Note(Label(e) + " · " + Copy.Schedule("sameCourse")));
                     continue;
                 }
-                list.Children.Add(Kit.Row("加入", Note(Label(e), "ink"), () =>
-                    PersonalSheet.Confirm("已在教务系统确认参加？", Label(e), () => PersonalSheet.Save(selected,
-                        selected.Plan with { Exams = imported with { Added = [.. imported.Added ?? [], row] } }))));
+                list.Children.Add(Kit.Row("加入", Note(Label(e), "ink"), () => RelatedExams.Confirm(term, selected, row)));
             }
             body.Children.Add(list);
         }

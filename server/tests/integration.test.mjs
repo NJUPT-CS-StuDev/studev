@@ -190,6 +190,19 @@ test('student login, owner verification and submission identity preserve a priva
   assert.ok(!JSON.stringify(publicForms.body).includes(member.user.studentId));
 });
 
+test('manual exams sync without a fictitious import or a class', async () => {
+  const f = await fixture();
+  const user = await f.member('100002', '成员甲');
+  const row = { code: '', name: '口试', date: '2027-01-05', start: '08:00', end: '10:00', campus: '', location: '' };
+  const send = exams => user.client.call('/sync/schedule', { method: 'POST', body: {
+    account: user.user.id, term: '2026-2027-1', changes: { exams }, revision: 0,
+  } });
+  for (const added of [[], [row, row], [{ ...row, end: '07:30' }], [{ ...row, studentId: 'x' }]])
+    assert.equal((await send({ rows: [], added })).status, 400);
+  const exams = { rows: [], added: [row, { ...row, name: '面试' }] };
+  assert.deepEqual((await send(exams)).body, { revision: 1, plan: { exams } });
+});
+
 test('personal schedules are explicit, scoped to account and term, and stay cleared on an old device', async () => {
   const f = await fixture();
   const a = await f.member('100002', '成员甲'), b = await f.member('100003', '成员乙');

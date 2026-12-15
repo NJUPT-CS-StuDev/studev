@@ -6,6 +6,9 @@ import java.time.LocalDate
 
 /** What is known about exams beyond the timetable; same answers as web/campus/world/exams.ts. */
 object Exams {
+    fun place(exam: Exam) = (exam.room?.let(Names::room) ?: exam.location).ifBlank { ScheduleCopy.examPlacePending }
+    fun writtenPlace(campus: String?, location: String) =
+        listOfNotNull(campus?.takeIf { it.isNotBlank() }, location.ifBlank { ScheduleCopy.examPlacePending }).joinToString(" ")
     data class Version(val id: String, val observed: String?, val published: String, val baseline: Boolean, val files: List<ExamSource>, val changes: List<ExamChange>)
     fun history(record: ExamRecord) = record.history.map { Version(it.id, it.observed, it.published, it.baseline, it.files, record.changes.filter { change -> change.version == it.id }) }.reversed()
     fun impact(baseline: Boolean, changes: List<ExamChange>) = if (baseline) "首次记录" else if (changes.isEmpty()) ScheduleCopy.classUnchanged else "本班 ${changes.size} 门考试有变动"

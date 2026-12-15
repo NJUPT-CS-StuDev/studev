@@ -18,7 +18,7 @@ enum class ScheduleSource { Classes, Courses, Added, Saved, Exams, Labs, Calenda
 
 fun Set<ScheduleSource>.unread(plan: Plan): String? = buildList {
     if (ScheduleSource.Courses in this@unread && plan.courses == null) add("课表")
-    if (ScheduleSource.Exams in this@unread && plan.exams == null) add("考试")
+    if (ScheduleSource.Exams in this@unread && plan.exams?.at == null) add("考试")
     if (ScheduleSource.Labs in this@unread) add("实验")
 }.let { gaps ->
     when {
@@ -57,7 +57,7 @@ internal suspend fun AcademicRepository.enrollment(settings: PersonalSettings, t
     val reference = async { klass?.let { reads.read(ScheduleSource.Exams) { exams(it) } }.orEmpty() }
     val published = async { klass?.let { reads.read(ScheduleSource.Courses) { schedule(it) } }.orEmpty() }
     val labs = async { personalLabs(klass, settings.labs, reads) }
-    val rows = project(local.plan, reads)
+    val rows = project(local.plan, reads, if (local.plan.exams?.added.isNullOrEmpty()) emptyList() else reference.await())
     val facts = published.await()
     val active = groups.await()
     val picks = selectedCourses(context, local.owner, term.term, settings.timetableEdits(term.term).added, active)

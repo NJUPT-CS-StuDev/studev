@@ -1,5 +1,6 @@
 package cn.studev.timetable.personal
 
+import cn.studev.data.Exam
 import cn.studev.data.ExamRecord
 import cn.studev.design.ScheduleCopy
 import cn.studev.world.Exams
@@ -14,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -89,6 +92,7 @@ import cn.studev.app.*
 }
 
 @Composable fun ExamReviews(rows: Projection) {
+    if (rows.unavailable) Plain(ScheduleCopy.unavailable, 14.sp, Ink.muted)
     rows.exams.forEach { exam ->
         val review = exam.review ?: return@forEach
         val reason = when (review.reason) {
@@ -104,7 +108,7 @@ import cn.studev.app.*
     }
 }
 
-@Composable fun ExamNotice(state: AcademicState, model: CampusModel, record: ExamRecord?, showClass: Boolean, klass: String?, count: Int, hidden: Int, onSwitch: () -> Unit, onManage: () -> Unit) {
+@Composable fun ExamNotice(state: AcademicState, model: CampusModel, record: ExamRecord?, showClass: Boolean, klass: String?, upcoming: List<Exam>, hidden: Int, onSwitch: () -> Unit, onManage: (String) -> Unit) {
     val selection = state.selected
     val plan = selection.plan
     val imported = plan.exams
@@ -112,30 +116,47 @@ import cn.studev.app.*
     val extra = selection.reference.filterNot { it.id in rows.matched }
     var expanded by remember(plan) { mutableStateOf(false) }
     var decision by remember(plan) { mutableStateOf<Decision?>(null) }
+    val scope = rememberCoroutineScope()
+    fun add(row: Seat) {
+        val term = state.term?.term ?: return
+        decision = Decision(ScheduleCopy.relatedConfirm, row.label()) {
+            scope.launch {
+                try { model.savePersonal(manual(term, plan, seat = row), selection.local) }
+                catch (e: CancellationException) { throw e }
+                catch (e: IllegalStateException) { model.tell(e.message ?: "未能保存，请重试。") }
+            }
+        }
+    }
     Confirm(decision) { decision = null }
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         val mine = imported != null && !showClass
-        Plain(if (mine) "我的考试 · $count 场待考" else "班级参考 · 显示 $count 场", 18.sp, weight = FontWeight.SemiBold)
-        val source = if (mine) "${importedAt(imported.at)} 导入" else klass ?: "尚未选择班级"
+        val mixed = mine && imported.at == null && klass != null
+        val count = upcoming.size
+        val manual = if (mixed) upcoming.count { e -> rows.exams.any { it.id == e.id } } else 0
+        Plain(if (mixed) ScheduleCopy.examMixed else if (mine) "我的考试 · $count 场待考" else "班级参考 · 显示 $count 场", 18.sp, weight = FontWeight.SemiBold)
+        val source = when {
+            !mine -> klass ?: "尚未选择班级"
+            imported.at != null -> importedAt(imported.at) + " 导入"
+            mixed -> "${ScheduleCopy.examManual} $manual 场 · ${ScheduleCopy.examClass} ${count - manual} 场"
+            else -> ScheduleCopy.examManual
+        }
         Plain(source + (if (hidden > 0) " · 另有 $hidden 场已隐藏" else "") +
             (if (showClass) " · 个人提醒不变" else ""), 13.sp, Ink.muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (!showClass) TextAction(ScheduleCopy.addExam, { onManage("manual") })
             if (imported != null && selection.reference.isNotEmpty()) TextAction(if (showClass) "回到我的考试" else "查看班级参考", onSwitch)
-            TextAction(if (imported == null) "导入个人考表" else "管理个人考表", onManage)
+            TextAction(if (imported == null) "导入个人考表" else "管理个人考表", { onManage("exams") })
         }
         ExamReviews(rows)
-        Announcement(state.term?.term ?: return@Column, mine, record)
-        if (imported != null && extra.isNotEmpty()) {
+        Announcement(state.term?.term ?: return@Column, mine && imported.at != null, record)
+        if (!showClass) RelatedExams(state, ::add)
+        if (imported?.at != null && extra.isNotEmpty()) {
             TextAction(if (expanded) "收起班级其他考试" else "班级考表里还有 ${extra.size} 场", { expanded = !expanded })
             if (expanded) extra.forEach { exam ->
                 val row = exam.seat()
                 KeyRow(null, exam.label(), trailing = {
                     if (row != null && rows.exams.any { it.course.code == row.code }) Plain(ScheduleCopy.sameCourse, 12.sp, Ink.muted)
-                    else if (row != null) TextAction("加入", {
-                        decision = Decision("已在教务系统确认参加？", exam.label()) {
-                            model.savePersonal(plan.copy(exams = imported.copy(added = imported.added + row)))
-                        }
-                    })
+                    else if (row != null) TextAction("加入", { add(row) })
                 })
             }
         }

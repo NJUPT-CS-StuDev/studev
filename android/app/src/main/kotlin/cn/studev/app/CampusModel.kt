@@ -294,13 +294,13 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     fun examChoices(choices: Map<String, Boolean>) {
         val current = state.value
         val repo = current.repository ?: return
-        if (current.selected.plan.exams != null) {
-            savePersonal(current.selected.plan.attending(choices))
-            return
-        }
+        val mine = choices.filterKeys { id -> current.selected.rows.exams.any { it.id == id } }
+        if (mine.isNotEmpty()) savePersonal(current.selected.plan.attending(mine))
+        val shared = choices.filterKeys { id -> current.selected.reference.any { it.id == id } }
+        if (shared.isEmpty()) return
         val klass = settings.state.value.klass ?: return
         val term = repo.examTerm ?: return
-        settings.updateExamAttendance(term, klass, choices)
+        settings.updateExamAttendance(term, klass, shared)
         syncPhone()
     }
     fun sharedLine(): CampusLine? {
@@ -369,11 +369,11 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             try {
                 val snapshot = state.value
                 val events = if (expectedSettings.reminders || expectedSettings.calendar || expectedSettings.calendarExams) {
-                    val timeline = myLine(snapshot, expectedSettings)
-                    withContext(Dispatchers.Default) { timeline?.lessonsAndExams().orEmpty() }
+                    val timeline = myLine(snapshot, expectedSettings) ?: return@launch
+                    withContext(Dispatchers.Default) { timeline.lessonsAndExams() }
                 } else emptyList()
                 if (snapshot.selected !== state.value.selected || settings.state.value != expectedSettings) return@launch
-                DeviceSchedule.update(getApplication(), events, expectedSettings.klass, expectedSettings,
+                DeviceSchedule.update(getApplication(), events, expectedSettings,
                     PhoneFacts(snapshot.calendar, snapshot.run, requireNotNull(snapshot.term).term, snapshot.selected.plan, snapshot.missing))?.let { tell("已同步到手机日历") }
                 CampusWidget.refreshAll(getApplication())
             } catch (e: CancellationException) { throw e }

@@ -8,11 +8,11 @@ public sealed record Seat(string Code, string Name, string Campus, string Locati
 {
     public static Seat? From(Exam e) => e.Course.Code is { Length: > 0 } code && e.Campus is { Length: > 0 } campus
         ? new(code, e.Course.Name, campus, e.Location, e.Date, e.Start, e.End) : null;
-    public string Describe() => $"{Name} · {Date} {Start}–{End} · {Campus} {Location}";
+    public string Describe() => $"{Name} · {Date} {Start}–{End} · {Exams.WrittenPlace(Campus, Location)}";
 }
 public sealed record Lesson(string Name, string Campus, string Location, string Teacher, int Weekday, List<int> Periods, List<int> Weeks);
 public sealed record CoursesFile(string At, List<Lesson> Rows);
-public sealed record ExamsFile(string At, List<Seat> Rows, List<Seat>? Added = null, List<string>? Skip = null);
+public sealed record ExamPlan(string? At, List<Seat> Rows, List<Seat>? Added = null, List<string>? Skip = null);
 public sealed record ImportChange(string Kind, int? Before, int? After, bool Hidden, bool Recheck);
 public sealed record ImportDraft(Plan Next, List<ImportChange> Changes);
 public sealed record End(string Date, int Period, string Name)
@@ -37,7 +37,7 @@ public sealed record End(string Date, int Period, string Name)
     }
 }
 
-public sealed record Plan(CoursesFile? Courses = null, ExamsFile? Exams = null, Dictionary<string, End>? Last = null)
+public sealed record Plan(CoursesFile? Courses = null, ExamPlan? Exams = null, Dictionary<string, End>? Last = null)
 {
     [JsonIgnore] public bool Imported => Courses != null || Exams != null;
     [JsonIgnore] public bool Empty => !Imported && Last is not { Count: > 0 };
@@ -58,11 +58,21 @@ public sealed record Plan(CoursesFile? Courses = null, ExamsFile? Exams = null, 
     }
 }
 
-public sealed record Projection(List<TeachingMeeting> Meetings, int Local, List<Exam> Exams, List<string> Matched, string? Checked = null)
+public sealed record Projection(List<TeachingMeeting> Meetings, int Local, List<Exam> Exams, List<string> Matched, string? Checked = null, List<string>? Covered = null, bool Unavailable = false)
 {
     public static Projection Empty { get; } = new([], 0, [], []);
 }
+public sealed record ExamLink(string Group, string Exam, string Basis);
+public sealed record Suggestion(string Name, string Campus, string Code, string Basis, int Sessions, List<Seat> Options);
+public sealed record Related(List<ExamLink> Links, List<Suggestion> Suggestions);
+
 public sealed record Selection(LocalPlan Local, Projection Rows, List<TeachingMeeting> Uncut, List<Exam> Reference)
 {
     public Plan Plan => Local.Plan;
+    public List<Exam> Candidates => Plan.Exams switch
+    {
+        null => Reference,
+        { At: not null } => Rows.Exams,
+        _ => [.. Rows.Exams, .. Reference.Where(e => Rows.Covered?.Contains(e.Id) != true && !Rows.Matched.Contains(e.Id))],
+    };
 }

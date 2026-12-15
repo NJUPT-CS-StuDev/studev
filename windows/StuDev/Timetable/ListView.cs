@@ -183,7 +183,7 @@ public static class ListView
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.Children.Add(tag);
                 var title = Kit.Text(Names.Course(exam.Course.Name), Role.Body); title.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(title, 1); row.Children.Add(title);
-                var when = Kit.Text($"{Clock.DayWord(exam.Date, now.Date)} {exam.Start} · {(exam.Room is not null ? Names.Room(exam.Room) : exam.Location)}", Role.Label, key == "today" ? "brand" : "faint"); when.FontSize = 13; when.VerticalAlignment = VerticalAlignment.Center;
+                var when = Kit.Text($"{Clock.DayWord(exam.Date, now.Date)} {exam.Start} · {Exams.Place(exam)}", Role.Label, key == "today" ? "brand" : "faint"); when.FontSize = 13; when.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(when, 2); row.Children.Add(when);
                 var tap = new Tap(Paint.Brush("paper"), Paint.Faded("surfaceSunken", .55)) { Content = row };
                 var x = exam; tap.Click += (_, _) => { if (line.On(Clock.Parse(x.Date)).FirstOrDefault(e => e.Exam?.Id == x.Id) is { } e) open(e); };

@@ -31,8 +31,13 @@ import cn.studev.world.WEEKDAYS
 
 private val time = DateTimeFormatter.ofPattern("M月d日 HH:mm").withZone(ZoneId.of("Asia/Shanghai"))
 internal fun importedAt(at: String) = time.format(Instant.parse(at))
+private fun ExamPlan.describe() = listOfNotNull(
+    at?.let { importedAt(it) + " 导入 " + rows.size + " 场" },
+    added.takeIf { it.isNotEmpty() }?.let { "手动添加 " + it.size + " 场" },
+).joinToString(" · ")
+
 private fun describe(plan: Plan?) = if (plan == null || plan.empty) "暂无个人日程" else listOfNotNull(
-    plan.exams?.let { "考表 ${it.rows.size} 场 · ${importedAt(it.at)} 导入" },
+    plan.exams?.let { "考表 " + it.describe() },
     plan.courses?.let { "课表 ${it.rows.size} 行 · ${importedAt(it.at)} 导入" },
     plan.last.size.takeIf { it > 0 }?.let { "$it 门提前结课" }
 ).joinToString("\n")
@@ -61,6 +66,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     val store = remember(term) { PlanStore(context, term) }
     val local = state.selected.local
     val plan = local.plan
+    var editing by remember(local) { mutableStateOf<Int?>(null) }
     var choosingExams by remember { mutableStateOf(false) }
     var pending by remember(local) { mutableStateOf<Preview?>(null) }
     var remote by remember(local) { mutableStateOf<Remote?>(null) }
@@ -88,11 +94,13 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     val draft = pending
     val goBack: (() -> Unit)? = when {
         draft != null -> ({ pending = null; error = null })
+        page == "manual" && page != start -> ({ page = "exams"; error = null })
         page != start -> ({ page = "schedule"; error = null; remote = null })
         else -> backHome
     }
     val heading = when {
         draft != null -> "核对导入内容"
+        page == "manual" -> if (editing != null) ScheduleCopy.editExam else ScheduleCopy.addExam
         page == "exams" -> if (plan.exams != null) "管理个人考表" else "导入个人考表"
         page == "courses" -> if (plan.courses != null) "管理个人课表" else "导入个人课表"
         page == "last" -> "提前结课"
@@ -110,7 +118,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                 val kinds = if (draft.exams) "个人考表" else "个人课表"
                 val next = labels(draft.next, draft.exams)
                 val old = labels(plan, draft.exams)
-                Plain(if (draft.exams) "共 ${next.size} 场，${draft.rows.matched.size} 场与公开表一致，${draft.rows.exams.size - draft.rows.matched.size} 场待核对。"
+                Plain(if (draft.exams && draft.rows.unavailable) "请逐场核对科目、时间和考场。" else if (draft.exams) "共 ${next.size} 场，${draft.rows.matched.size} 场与公开表一致，${draft.rows.exams.count { it.review != null }} 场待核对。"
                     else "共 ${draft.rows.meetings.size} 条上课安排，${draft.rows.local} 条仅使用个人记录。其他未排时间的课程不生成日程。")
                 if (draft.exams) ExamReviews(draft.rows)
                 if (old.isNotEmpty()) Plain(if (draft.exams) ScheduleCopy.examReplace else ScheduleCopy.courseReplace, 14.sp, Ink.muted)
@@ -127,7 +135,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                 "schedule" -> {
                     val status = if (local.revision == null) "仅本机" else if (local.dirty) "等待同步" else "已开启"
                     MenuRows(Navigation.schedule, mapOf(
-                        "exams" to MenuItem(plan.exams?.let { "${importedAt(it.at)} 导入 · ${it.rows.size} 场" } ?: ScheduleCopy.examHint,
+                        "exams" to MenuItem(plan.exams?.describe() ?: ScheduleCopy.examHint,
                             if (plan.exams != null) "管理" else "导入") { page = "exams" },
                         "courses" to MenuItem(plan.courses?.let { "${importedAt(it.at)} 导入" } ?: ScheduleCopy.courseHint,
                             if (plan.courses != null) "管理" else "导入") { page = "courses" },
@@ -137,10 +145,27 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                     ))
                     Plain("原文件只在本机读取。" + if (local.revision == null) "清除应用数据会丢失仅保存在本机的日程。" else "", 13.sp, Ink.muted)
                 }
+                "manual" -> {
+                    val row = editing?.let { plan.exams?.added?.getOrNull(it) }
+                    fun change(seat: Seat?) = run {
+                        store.save(local, manual(term, plan, editing, seat))
+                        done()
+                    }
+                    ManualExam(row, busy, {
+                        if (row != null) confirm = Decision(ScheduleCopy.removeExam + "？", row.label()) { change(null) }
+                    }) { change(it) }
+                }
                 "exams", "courses" -> {
                     val exams = page == "exams"
                     val kind = if (exams) "个人考表" else "个人课表"
                     val at = if (exams) plan.exams?.at else plan.courses?.at
+                    if (exams) {
+                        plan.exams?.added?.forEachIndexed { i, row ->
+                            KeyRow(ScheduleCopy.examManual, row.name, row.date + " " + row.start + "–" + row.end + " " + row.location,
+                                chevron = true, onClick = { editing = i; page = "manual" })
+                        }
+                        TextAction(ScheduleCopy.addExam, { editing = null; page = "manual" })
+                    }
                     if (at != null) Plain("上次导入于 ${importedAt(at)}", 14.sp)
                     val steps = if (exams) listOf(ScheduleCopy.examStart, ScheduleCopy.exams, ScheduleCopy.examFile)
                         else listOf(ScheduleCopy.courseStart, ScheduleCopy.courses, ScheduleCopy.courseFile)
@@ -160,8 +185,12 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                         ) else arrayOf("application/pdf"))
                     }
                     if (at != null) TextAction("清除$kind", {
-                        confirm = Decision("清除$kind？", "已选班级的同学将恢复查看班级安排，原文件不受影响。") {
-                            save(if (exams) plan.copy(exams = null) else plan.copy(courses = null))
+                        confirm = Decision("清除$kind？", "手动添加的安排和原文件都会保留。") {
+                            val extra = plan.exams?.takeIf { it.added.isNotEmpty() }?.let { file ->
+                                val ids = state.selected.rows.exams.drop(file.rows.size).map { it.id }
+                                file.copy(at = null, rows = emptyList(), skip = file.skip.filter { it in ids })
+                            }
+                            save(if (exams) plan.copy(exams = extra) else plan.copy(courses = null))
                         }
                     })
                 }

@@ -14,20 +14,20 @@ class ReaderTest {
         val exams = repo.allExams().mapNotNull { it.seat() }
         if (repo.release.exams == null) return@runBlocking
         val entry = exams.groupingBy { it }.eachCount().entries.first { it.value == 1 }.key
-        val original = Plan(exams = ExamsFile("2026-12-14T10:00:00Z", listOf(entry)))
+        val original = Plan(exams = ExamPlan("2026-12-14T10:00:00Z", listOf(entry)))
         val result = repo.project(original)
         assertEquals(1, result.matched.size)
         assertEquals(entry, result.exams.single().seat())
         assertTrue(result.exams.single().review == null)
         val changed = entry.copy(location = entry.location + "（教学楼调整）")
-        val conflict = repo.project(Plan(exams = ExamsFile("2026-12-14T11:00:00Z", listOf(changed))))
+        val conflict = repo.project(Plan(exams = ExamPlan("2026-12-14T11:00:00Z", listOf(changed))))
         assertTrue(conflict.matched.isEmpty())
         assertEquals("different", conflict.exams.single().review?.reason)
         assertEquals(changed, conflict.exams.single().seat())
 
         val published = repo.meetings().take(1)
         val privateMeeting = published.single().copy(location = "仅供个人查看")
-        val local = LocalPlan(Plan(exams = ExamsFile("2026-12-14T11:00:00Z", listOf(changed))))
+        val local = LocalPlan(Plan(exams = ExamPlan("2026-12-14T11:00:00Z", listOf(changed))))
         val selection = Selection(local, conflict, published, listOf(privateMeeting), meetings = listOf(privateMeeting))
         val shared = selection.forAssistant(PersonalSettings(), repo.term(), emptyList())
         assertTrue(shared.plan.empty)

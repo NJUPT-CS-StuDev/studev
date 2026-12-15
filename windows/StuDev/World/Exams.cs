@@ -5,6 +5,9 @@ namespace StuDev.World;
 /** Public exam versions and their selected class's impact; the TypeScript implementation owns the answers. */
 public static class Exams
 {
+    public static string Place(Exam exam) => exam.Room is not null ? Names.Room(exam.Room) : WrittenPlace(null, exam.Location);
+    public static string WrittenPlace(string? campus, string location) =>
+        (string.IsNullOrWhiteSpace(campus) ? "" : campus + " ") + (string.IsNullOrWhiteSpace(location) ? Copy.Schedule("examPlacePending") : location);
     public sealed record Version(string Id, string? Observed, string Published, bool Baseline, List<ExamSource> Files, List<ExamChange> Changes);
     public static List<Version> History(ExamRecord record) => record.History.Select(version => new Version(version.Id, version.Observed, version.Published, version.Baseline, version.Files, record.Changes.Where(change => change.Version == version.Id).ToList())).Reverse().ToList();
     public static string Impact(bool baseline, List<ExamChange> changes) => baseline ? "首次记录" : changes.Count > 0 ? $"本班 {changes.Count} 门考试有变动" : Copy.Schedule("classUnchanged");

@@ -68,7 +68,35 @@ public static partial class Reader
         return await Task.Run(() => Parse(bytes, exams, term, before));
     }
 
-    public static async Task<Projection> Project(Repository repo, Plan plan, ScheduleReads reads)
+    public static Plan Manual(string term, Plan previous, int? index, Seat? seat) =>
+        Read(StorageJson.Default.Plan, writer =>
+        {
+            writer.WriteString("kind", "manual");
+            writer.WriteString("term", term);
+            writer.WritePropertyName("previous");
+            JsonSerializer.Serialize(writer, previous, StorageJson.Default.Plan);
+            if (index is int i) writer.WriteNumber("index", i);
+            if (seat != null)
+            {
+                writer.WritePropertyName("seat");
+                JsonSerializer.Serialize(writer, seat, StorageJson.Default.Seat);
+            }
+        });
+
+    public static Related Related(List<TeachingMeeting> meetings, List<Exam> exams, List<Exam>? catalog = null) =>
+        Read(FactsJson.Default.Related, writer =>
+        {
+            writer.WriteString("kind", "related");
+            writer.WritePropertyName("meetings");
+            JsonSerializer.Serialize(writer, meetings, FactsJson.Default.ListTeachingMeeting);
+            writer.WritePropertyName("exams");
+            JsonSerializer.Serialize(writer, exams, FactsJson.Default.ListExam);
+            if (catalog == null) return;
+            writer.WritePropertyName("catalog");
+            JsonSerializer.Serialize(writer, catalog, FactsJson.Default.ListExam);
+        });
+
+    public static async Task<Projection> Project(Repository repo, Plan plan, ScheduleReads reads, List<Exam>? reference = null)
     {
         if (!plan.Imported) return Projection.Empty;
         async Task<byte[]> Rows(string path)
@@ -83,17 +111,24 @@ public static partial class Reader
         var stamp = exams == null ? null : await reads.Read(ScheduleSource.ExamLinks, () => repo.ExamRecord(null));
         var meetings = plan.Courses != null
             ? await reads.Read(ScheduleSource.CourseLinks, () => Rows($"teaching/{repo.Release.Teaching}/meetings.json")) : null;
-        return await Task.Run(() => Project(plan, exams, meetings) with { Checked = stamp?.Checked });
+        return await Task.Run(() => Project(plan, exams, meetings, reference) with { Checked = stamp?.Checked });
     }
 
-    public static Projection Project(Plan plan, byte[]? exams, byte[]? meetings) =>
+    public static Projection Project(Plan plan, byte[]? exams, byte[]? meetings, List<Exam>? reference = null) =>
         Read(FactsJson.Default.Projection, writer =>
         {
             writer.WriteString("kind", "project");
             if (plan.Exams is { } own)
             {
                 writer.WritePropertyName("seats");
-                JsonSerializer.Serialize(writer, [.. own.Rows, .. own.Added ?? []], StorageJson.Default.ListSeat);
+                JsonSerializer.Serialize(writer, own.Rows, StorageJson.Default.ListSeat);
+                writer.WritePropertyName("manual");
+                JsonSerializer.Serialize(writer, own.Added ?? [], StorageJson.Default.ListSeat);
+                if (reference != null)
+                {
+                    writer.WritePropertyName("reference");
+                    JsonSerializer.Serialize(writer, reference, FactsJson.Default.ListExam);
+                }
             }
             if (plan.Courses is { } classes)
             {
