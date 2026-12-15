@@ -15,6 +15,7 @@ After installing dependencies and building the native kernels, run from the root
 with an Android emulator or device attached. Compare `golden.json` against the last verified release. A regenerated value alone cannot prove its own correctness.
 
 ```powershell
+npm run core
 npm run data:pull
 npm run golden
 npm run test:campus

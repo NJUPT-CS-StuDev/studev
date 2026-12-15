@@ -29,6 +29,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - run: npm ci
       - id: inputs
         run: npm run data:inputs
@@ -62,6 +65,7 @@ jobs:
           MAP_VERSION: ${{ steps.inputs.outputs.map }}
           KNOWLEDGE_VERSION: ${{ steps.inputs.outputs.knowledge }}
           DATA_VERSION: ${{ steps.inputs.outputs.data }}
+      - run: npm run core
       - name: Check data producer types
         run: |
           npx --no-install astro sync
