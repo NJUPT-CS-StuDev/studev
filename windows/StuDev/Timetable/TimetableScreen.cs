@@ -11,7 +11,7 @@ namespace StuDev.Timetable;
 
 public sealed partial class TimetableScreen : Screen
 {
-    private static readonly (string Key, string Label)[] Scales = [("day", "天"), ("week", "周"), ("term", "学期"), ("exam", "考试"), ("list", "任务")];
+    private static readonly (string Key, string Label)[] Scales = [("day", "天"), ("week", "周"), ("term", "学期"), ("exam", "考试"), ("list", Copy.Schedule("todo"))];
     private readonly Campus campus = Campus.Shared;
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(30) };
     private string scale = "week";
@@ -215,13 +215,13 @@ public sealed partial class TimetableScreen : Screen
         var yearName = $"{term.Year}–{term.Year + 1} 学年";
         var last = scale == "term" ? display.LastLesson() : null;
         var pending = line.Tasks.Count(t => t.Parent is null && t.Done is null && t.Deleted != true);
-        var title = who is { } named ? named.Title : scale switch { "list" => "任务", "exam" => "考试", "term" => yearName, "week" => week is { } w ? $"第 {w} 周" : "假期", _ => $"{Clock.DateLabel(day)} {Clock.Weekdays[Clock.Weekday(day)]}" };
+        var title = who is { } named ? named.Title : scale switch { "list" => Copy.Schedule("todo"), "exam" => "考试", "term" => yearName, "week" => week is { } w ? $"第 {w} 周" : "假期", _ => $"{Clock.DateLabel(day)} {Clock.Weekdays[Clock.Weekday(day)]}" };
         var agenda = Exams.Agenda(line.Exams, now);
         examBoundary = agenda.Next;
         var examsAhead = agenda.Upcoming.Count;
         var subtitle = scale switch
         {
-            "list" => pending > 0 ? $"{pending} 项待办" : "暂无待办任务",
+            "list" => pending > 0 ? $"{pending} 项待办" : "暂无待办",
             "exam" => mine ? $"{yearName} · 第{"一二三"[term.Number - 1]}学期" : $"公开考表 · 显示 {examsAhead} 场",
             "term" => $"本学期 · {(nowWeek is { } n ? $"第 {n} / {term.Weeks.Count} 周" : $"{term.Weeks.Count} 周")}{(last is { } l ? $" · 上课至 {Clock.DateLabel(l)}" : "")}",
             "week" => $"{(ahead == 1 ? "下周 · " : ahead > 1 ? $"{ahead} 周后 · " : "")}{Clock.DateLabel(monday)} – {Clock.DateLabel(monday.AddDays(6))}",
@@ -231,9 +231,12 @@ public sealed partial class TimetableScreen : Screen
         var start = mine && campus.Preferences.Class == null && campus.Selected is { Plan.Imported: false, Uncut.Count: 0 }
             && preview == null && scale is "week" or "day";
         var actions = new List<UIElement>();
-        if (mine) actions.Add(Kit.Button("我的日程", Personal.PersonalSheet.Open));
-        if (mine && !start && scale is not ("exam" or "list")) actions.Add(Kit.Button("添加课程", () => App.Open("search", "course")));
-        if (mine) actions.Add(Kit.Button("新任务", () => TaskSheet.New(campus, now), Icons.Plus, 20));
+        if (mine)
+        {
+            actions.Add(Kit.Button(Copy.Schedule("manage"), Personal.PersonalSheet.Open));
+            if (!start && scale is "day" or "week") actions.Add(Kit.Button(Copy.Schedule("addLesson"), Personal.PersonalSheet.AddCourse));
+            if (scale == "list") actions.Add(Kit.Button(Copy.Schedule("newTodo"), () => TaskSheet.New(campus, now), Icons.Plus, 20));
+        }
         else actions.Add(Kit.Button("我的课表", Mine));
 
         FrameworkElement? dateNav = null;

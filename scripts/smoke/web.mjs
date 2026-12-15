@@ -300,11 +300,20 @@ async function timetableNavigation(page, name) {
     await page.goBack();
     await dates.first().waitFor();
     await goto(page, '/?scale=term&mode=exam');
-    const views = page.getByRole('tablist', { name: '课表视图' }).getByRole('tab');
+    const views = page.getByRole('tablist', { name: '日程视图' }).getByRole('tab');
     const terms = page.locator('.termmode').getByRole('tab');
     await terms.nth(1).waitFor({ state: 'visible' });
-    assert.deepEqual(await views.allTextContents(), ['天', '周', '学期', '考试', '任务']);
+    assert.deepEqual(await views.allTextContents(), ['天', '周', '学期', '考试', '待办']);
     assert.deepEqual((await terms.allTextContents()).map(text => text.replace('本学期', '')), ['第一学期', '第二学期']);
+    const header = page.locator('.timetable-page .ph');
+    assert.equal(await header.getByRole('button', { name: '管理', exact: true }).count(), 1);
+    assert.equal(await header.getByText('添加课程').count(), 0);
+    await header.getByRole('button', { name: '管理', exact: true }).click();
+    const management = page.getByRole('dialog');
+    await management.getByRole('button', { name: '添加课程' }).click();
+    assert.equal(await management.getByRole('link', { name: '搜索全校课程' }).getAttribute('href'), '/search/?scope=course');
+    await management.getByRole('button', { name: '手动添加课程' }).waitFor();
+    await closeSheet(page);
     assert.equal(await page.locator('.xlist').count(), 0, 'the old term mode does not open exams');
     for (const term of ['第一学期', '第二学期']) {
         const tab = terms.filter({ hasText: term });
@@ -630,7 +639,7 @@ async function coldAvatar(viewport, name) {
         const loaded = page.waitForResponse(bundle);
         await menu.getByRole('button', { name: /^课表设置/ }).click();
         await menu.getByRole('button', { name: '返回', exact: true }).click();
-        await menu.getByRole('button', { name: /^我的日程/ }).click();
+        await menu.getByRole('button', { name: /^日程管理/ }).click();
         const exams = menu.getByRole('button', { name: /^个人考表/ });
         await exams.waitFor();
         finishSettings();

@@ -172,7 +172,7 @@ function ToolPermission({ mode, disabled, change, manage }: { mode: PermissionMo
             {toolPermissionModes.map(item => <button type="button" aria-pressed={item.id === mode} key={item.id} onClick={() => { change(item.id); setOpen(false); }}>
                 <span className="ai-permission-icon">{PERMISSION_ICONS[item.id]}</span><span className="ai-permission-copy"><b>{item.label}</b><small>{item.description}</small></span>{item.id === mode && <Tick />}
             </button>)}
-            <p className="ai-permission-note">读取：查资料、看网页和文件。写入：记下记忆、添加任务、替你操作。</p>
+            <p className="ai-permission-note">读取：查资料、看网页和文件。写入：记下记忆、添加待办、替你操作。</p>
             <button type="button" onClick={() => { setOpen(false); manage(); }}>管理工具</button>
         </div>}
     </div>;
@@ -1101,7 +1101,7 @@ export default function AiApp() {
     function confirm(key: string) {
         const proposal = chat.proposals.find(item => item.key === key); if (!proposal || proposal.saved) return;
         const current = proposal.id ? readTasks().find(task => task.id === proposal.id && !task.deleted) : undefined;
-        if (proposal.id && current?.modified !== proposal.expected) { setError('这个任务已经改过了，请让 AI 重新起草。'); return; }
+        if (proposal.id && current?.modified !== proposal.expected) { setError('这项待办已经改过了，请让 AI 重新起草。'); return; }
         saveTask({ ...proposal.task, id: proposal.id ?? newTaskId(), ...(proposal.task.done === 'awaiting-confirmation' ? { done: new Date().toISOString() } : {}) });
         setChat(all => ({ ...all, proposals: all.proposals.map(item => item.key === key ? { ...item, saved: true } : item) }));
     }
@@ -1386,7 +1386,7 @@ function Drafts({ drafts, today, onAdd, onDrop }: { drafts: Proposal[]; today: s
     useEffect(() => setPicked(current => [...new Set([...current, ...open.filter(item => !current.includes(item.key)).map(item => item.key)])]), [drafts.length]);
     const chosen = open.filter(item => picked.includes(item.key));
     return <div className="ai-drafts">
-        <h3>{open.length ? `起草了 ${drafts.length} 个任务` : `任务已添加 · ${drafts.length} 个任务`}</h3>
+        <h3>{open.length ? `起草了 ${drafts.length} 项待办` : `待办已添加 · ${drafts.length} 项待办`}</h3>
         {drafts.map(item => <label key={item.key} className={`ai-draft ${item.saved ? 'saved' : ''}`}>
             {item.saved ? <span className="tcheck on" /> : <input type="checkbox" checked={picked.includes(item.key)} onChange={event => setPicked(current => event.target.checked ? [...current, item.key] : current.filter(key => key !== item.key))} />}
             <span className="ai-draft-main"><b>{item.id ? '改成 · ' : ''}{item.task.title}</b>
@@ -1394,6 +1394,6 @@ function Drafts({ drafts, today, onAdd, onDrop }: { drafts: Proposal[]; today: s
                     item.task.due ? `${dayWord(item.task.due.date, today)}${item.task.due.time !== undefined ? ` ${hm(item.task.due.time)}` : ''} 截止` : ''].filter(Boolean).join(' · ')}</small></span>
             {!item.saved && <button type="button" className="tskip" aria-label="不要这个" onClick={() => onDrop(item.key)}>×</button>}
         </label>)}
-        {open.length > 0 && <div className="btns"><button className="btn go" disabled={!chosen.length} onClick={() => onAdd(chosen.map(item => item.key))}>{chosen.length === open.length ? '添加全部任务' : `添加 ${chosen.length} 个任务`}</button></div>}
+        {open.length > 0 && <div className="btns"><button className="btn go" disabled={!chosen.length} onClick={() => onAdd(chosen.map(item => item.key))}>{chosen.length === open.length ? '添加全部待办' : `添加 ${chosen.length} 项待办`}</button></div>}
     </div>;
 }

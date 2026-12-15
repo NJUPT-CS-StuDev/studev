@@ -19,7 +19,7 @@ import { TaskSheet } from './TaskSheet';
 import { EventChoices } from './EventChoices';
 import { labCourseKey } from '@/world/labs';
 
-const KIND = { class: '课', lab: '实验', exam: '考试', run: '早锻炼', task: '任务' } as const;
+const KIND = { class: '课', lab: '实验', exam: '考试', run: '早锻炼', task: '待办' } as const;
 const whoLink = (type: string, id: string) => `/?who=${type}:${encodeURIComponent(id)}&scale=week`;
 const courseLine = (course: { credits: number | null; nature: string | null; assessment?: string | null } | null) =>
     course ? [course.credits !== null ? `${course.credits} 学分` : null, course.nature, course.assessment ? `考核：${course.assessment}` : null].filter(Boolean).join(' · ') : '';

@@ -1,5 +1,6 @@
 package cn.studev.timetable
 
+import cn.studev.design.ScheduleCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Chip
 import dev.linen.ui.Ink
@@ -149,7 +150,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TaskCheck(task, store)
-                Field(title, "任务", Modifier.weight(1f), big = true, onDone = { if (title.isNotBlank()) save { it.copy(title = title.trim()) } }) { title = it }
+                Field(title, ScheduleCopy.todo, Modifier.weight(1f), big = true, onDone = { if (title.isNotBlank()) save { it.copy(title = title.trim()) } }) { title = it }
             }
             FlowRow(Modifier.padding(top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TagChip(task.date?.let { "${day(it)} ${task.start?.let(::hm).orEmpty()}${task.end?.let { end -> "–${hm(end)}" }.orEmpty()}" } ?: "安排时间", task.date != null, "plan")
@@ -389,7 +390,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = dragId == null).then(hold)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Field(draft, "添加任务，如：明天下午3点 交毛概作业 #毛概 !!", Modifier.weight(1f), onDone = ::add) { draft = it }
+            Field(draft, ScheduleCopy.todoHint, Modifier.weight(1f), onDone = ::add) { draft = it }
             if (draft.isNotBlank()) Chip("添加", ::add, Modifier.padding(start = 8.dp))
         }
         quick?.let { read ->

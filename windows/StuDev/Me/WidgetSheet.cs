@@ -10,7 +10,7 @@ public static class WidgetSheet
 {
     private static readonly (string Kind, string Name, string Said)[] Kinds =
     [
-        ("list", "任务", "查看待办和考试，勾选已完成的任务"),
+        ("list", "待办", "查看待办和考试，勾选已完成的待办"),
         ("calendar", "课表", "按日、周或学期查看课程、实验和考试"),
     ];
     private static readonly Dictionary<string, string> ViewNames = new() { ["today"] = "今天", ["all"] = "全部", ["day"] = "日", ["week"] = "周", ["term"] = "学期" };

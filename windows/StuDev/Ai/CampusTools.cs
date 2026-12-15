@@ -15,7 +15,7 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
 {
     private const int ReadLimit = 8000;
     private static readonly List<Channel> Channels = JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "world", "channels.json")), StorageJson.Default.ListChannel)!;
-    private static readonly Dictionary<string, string> Kinds = new() { ["class"] = "课", ["lab"] = "实验", ["exam"] = "考试", ["run"] = "早锻炼", ["task"] = "任务" };
+    private static readonly Dictionary<string, string> Kinds = new() { ["class"] = "课", ["lab"] = "实验", ["exam"] = "考试", ["run"] = "早锻炼", ["task"] = "待办" };
     private Search.NativeSearch? search;
     private Space? space;
     private Kernels.Wayfind.Router? router;
@@ -202,7 +202,7 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
                 var from = Date(Text("from")); var to = Date(Text("to"));
                 if (to.DayNumber - from.DayNumber is < 0 or > 13) throw new ArgumentException("一次最多排14天。");
                 var id = (string?)args["task_id"]; var task = id is null ? null : line.Tasks.FirstOrDefault(t => t.Id == id && t.Deleted != true);
-                if (id is not null && task is null) throw new ArgumentException("要移动的任务不存在。");
+                if (id is not null && task is null) throw new ArgumentException("要移动的待办不存在。");
                 return new JsonArray([.. Planning.Available(line, new SlotRequest(Clock.Text(from), Clock.Text(to), (int)args["minutes"]!, Exclude: id, Due: task?.Due), now).Take(12)
                     .Select(s => (JsonNode)new JsonObject { ["date"] = s.Date, ["start"] = s.Start, ["end"] = s.End, ["day"] = ToolDay(Clock.Parse(s.Date)), ["time"] = $"{Clock.Hm(s.Start)}–{Clock.Hm(s.End)}", ["overlaps"] = s.Clashes.Count })]);
             }
@@ -220,7 +220,7 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
     private static TaskProposal Proposal(JsonObject args, CampusLine line, string call)
     {
         var id = (string?)args["id"]; var old = id is null ? null : line.Tasks.FirstOrDefault(t => t.Id == id && t.Deleted != true);
-        if (id is not null && old is null) throw new ArgumentException("要修改的任务不存在。");
+        if (id is not null && old is null) throw new ArgumentException("要修改的待办不存在。");
         var title = ((string)args["title"]!).Trim(); title = title[..Math.Min(200, title.Length)];
         var task = (old ?? new PersonalTask { Id = "proposal", Title = "", Modified = "proposal" }) with { Title = title };
         int? Int(string key) => (int?)args[key];

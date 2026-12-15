@@ -44,7 +44,7 @@ export default function TimetableSettings({ prefs, onBack, onClose }: { prefs: P
     });
     if (calendarOpen || coursesOpen && !labsOpen) {
         const close = () => { setCalendarOpen(false); setCoursesOpen(false); };
-        if (!loaded || personal.fault) return <Sheet title="我的日程" onClose={close}>
+        if (!loaded || personal.fault) return <Sheet title="导出日程" onClose={close}>
             <p role="status">{personal.fault || '正在读取本机日程…'}</p></Sheet>;
         if (calendarOpen) return <CalendarSheet line={loaded.line} className={personal.plan.courses || personal.plan.exams ? '我的日程' : prefs.class ?? '我的日程'}
             calendar={loaded.calendar} unavailable={loaded.unavailable} loading={loaded.loading} prefs={prefs} onClose={close} />;

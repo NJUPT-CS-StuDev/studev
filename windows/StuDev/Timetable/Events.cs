@@ -14,7 +14,7 @@ namespace StuDev.Timetable;
 
 public static class Events
 {
-    private static readonly Dictionary<string, string> Kinds = new() { ["class"] = "课", ["lab"] = "实验", ["exam"] = "考试", ["run"] = "早锻炼", ["task"] = "任务" };
+    private static readonly Dictionary<string, string> Kinds = new() { ["class"] = "课", ["lab"] = "实验", ["exam"] = "考试", ["run"] = "早锻炼", ["task"] = "待办" };
 
     /** Opens a thing from one's own line, or from someone else's when `other` is given: then nothing in it changes one's own. */
     public static void Open(Campus campus, LineEvent e, Moment now, CampusLine? other = null)
@@ -182,7 +182,7 @@ public static class Events
             Row("考试", Value($"全部考试 · {line.Exams.Select(o => o.Course.Code ?? o.Course.Name).Distinct().Count()} 门"), mine ? () => { Close(); App.Open("timetable", "exams"); } : null);
             Planning();
             if (mine) Danger("不参加这场考试", () => Personal.PersonalSheet.Confirm("确认不参加这场考试？",
-                $"{x.Course.Name} · {x.Date} {x.Start}–{x.End} · {Exams.WrittenPlace(x.Campus, x.Location)}\n将从我的日程和提醒中移除，可在考试页恢复。",
+                $"{x.Course.Name} · {x.Date} {x.Start}–{x.End} · {Exams.WrittenPlace(x.Campus, x.Location)}\n将从日程和提醒中移除，可在考试页恢复。",
                 () => Personal.PersonalSheet.Attend([x.Id], false)));
             return root;
         }
@@ -243,7 +243,7 @@ public static class Events
             var later = end.Affected(line, selected.Uncut, id);
             if (later.Count > 0) Row("", Value("设为最后一节课", $"保留本次，只隐藏此教学班后续 {later.Count} 次课", "brand"), () =>
                 Personal.PersonalSheet.Confirm($"{end.Name} 从这节课后结课？",
-                    "保留本次课，实验和考试不变。可在我的日程中撤销。\n" + string.Join("\n", later),
+                    "保留本次课，实验和考试不变。可在「日程管理」中撤销。\n" + string.Join("\n", later),
                     () => Personal.PersonalSheet.Save(selected, selected.Plan.Until(id, end))));
         }
         Planning();

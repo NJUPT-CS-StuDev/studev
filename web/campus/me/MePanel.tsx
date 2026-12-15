@@ -12,7 +12,7 @@ import '../campus.css';
 
 const panels = {
     timetable: { title: '课表设置', load: () => import('./TimetableSettings').then(m => m.default) },
-    schedule: { title: '我的日程', load: () => import('../timetable/personal/PersonalSheet').then(m => m.ScheduleFromMenu) },
+    schedule: { title: '日程管理', load: () => import('../timetable/personal/PersonalSheet').then(m => m.ScheduleFromMenu) },
 };
 type Panel = keyof typeof panels;
 type Content = Awaited<ReturnType<typeof panels[Panel]['load']>>;

@@ -1,5 +1,6 @@
 package cn.studev.app
 
+import cn.studev.design.ScheduleCopy
 import cn.studev.design.WorldCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Chip
@@ -159,7 +160,7 @@ import cn.studev.world.Moment
         snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
         if (!playing && !navigation.active) Column(Modifier.fillMaxWidth().background(Ink.paper)) {
             Row(Modifier.fillMaxWidth().background(Ink.paper).topHairline(Ink.line).navigationBarsPadding().height(50.dp).selectableGroup()) {
-            listOf("timetable" to "课表", "map" to WorldCopy.title, "knowledge" to "知识", "search" to "搜索", "ai" to "AI").forEach { (key, label) ->
+            listOf("timetable" to ScheduleCopy.title, "map" to WorldCopy.title, "knowledge" to "知识", "search" to "搜索", "ai" to "AI").forEach { (key, label) ->
                 val on = if (key == "map") worldSelected else route.tab == key
                 val color = if (on) Ink.brand else Ink.muted
                 Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { route.tab = key }.testTag("tab-$key"),

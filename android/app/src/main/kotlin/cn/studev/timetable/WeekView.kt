@@ -105,7 +105,7 @@ import java.time.LocalDate
                                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(Ink.brand.copy(alpha = .09f))
                                         .clickable { onOpen(taskEvent(task, date)) }.padding(horizontal = 2.dp, vertical = 2.dp))
                                 if (tasks.size > 1) Plain(if (wide) "+${tasks.size - 1}" else "${tasks.size} 项", 10.sp, Ink.brand,
-                                    modifier = Modifier.clickable { onDay(date) }.semantics { contentDescription = "查看当天 ${tasks.size} 个截止任务" }.padding(2.dp))
+                                    modifier = Modifier.clickable { onDay(date) }.semantics { contentDescription = "查看当天 ${tasks.size} 项待办到期" }.padding(2.dp))
                             }
                         }
                     }

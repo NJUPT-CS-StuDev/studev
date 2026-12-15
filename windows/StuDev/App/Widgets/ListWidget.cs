@@ -1,4 +1,4 @@
-// Tasks on the desktop: the app's 任务 as a glance. 今天 is what is late and what falls in the coming week, in the
+// Tasks on the desktop: the app's 待办 as a glance. 今天 is what is late and what falls in the coming week, in the
 // list's own groups, with the exams among them; 全部 is every open task. One line adds a task as the task sheet reads
 // it; from 今天 a task given no day is for today.
 using Microsoft.UI.Xaml;
@@ -18,10 +18,10 @@ public sealed partial class ListWidget(string id) : DeskWidget(id)
 
     protected override FrameworkElement Under()
     {
-        adder = new TextBox { PlaceholderText = "添加任务", BorderThickness = new Thickness(0), Padding = new Thickness(6, 7, 6, 7), FontSize = 14, MinHeight = 0 };
+        adder = new TextBox { PlaceholderText = Copy.Schedule("addTodo"), BorderThickness = new Thickness(0), Padding = new Thickness(6, 7, 6, 7), FontSize = 14, MinHeight = 0 };
         foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" })
             adder.Resources[key] = Paint.Clear;
-        AutomationProperties.SetName(adder, "添加任务");
+        AutomationProperties.SetName(adder, Copy.Schedule("addTodo"));
         adder.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Add(); e.Handled = true; } };
         var plus = Kit.Icon("M10 4v12M4 10h12", 14, "faint", 16); plus.VerticalAlignment = VerticalAlignment.Center;
         var row = new Grid { ColumnSpacing = 4, Padding = new Thickness(10, 0, 6, 0) };
@@ -64,7 +64,7 @@ public sealed partial class ListWidget(string id) : DeskWidget(id)
             foreach (var task in group) TaskRow(campus, task, now);
             shown = true;
         }
-        if (!shown) Empty(all ? "暂无待办任务。可在上方添加任务。" : "本周暂无待办任务");
+        if (!shown) Empty(all ? "暂无待办。在上方输入即可添加。" : "本周暂无待办");
     }
 
     private void TaskRow(Campus campus, PersonalTask task, Moment now)

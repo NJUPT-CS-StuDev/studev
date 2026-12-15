@@ -14,7 +14,7 @@ import { personalCourseName } from '@/world/courses';
 export const CALENDARS = [
     { kind: 'lessons', name: '课程' },
     { kind: 'exams', name: '考试' },
-    { kind: 'tasks', name: '任务' },
+    { kind: 'tasks', name: '待办' },
     { kind: 'run', name: '早锻炼' },
 ] as const;
 export type CalendarKind = typeof CALENDARS[number]['kind'];

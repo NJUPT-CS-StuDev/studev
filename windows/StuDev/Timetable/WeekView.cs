@@ -108,7 +108,7 @@ public static class WeekView
                         list.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                         var more = new Tap { Content = Kit.Text(wide ? $"+{dues[i].Count - 1}" : $"{dues[i].Count} 项", Role.Caption, "brand"), Padding = new Thickness(4, 0, 4, 0) };
                         more.Click += (_, _) => onDay(date);
-                        AutomationProperties.SetName(more, $"查看当天 {dues[i].Count} 个截止任务");
+                        AutomationProperties.SetName(more, $"查看当天 {dues[i].Count} 项待办到期");
                         if (wide) Grid.SetColumn(more, 1);
                         list.Children.Add(more);
                     }

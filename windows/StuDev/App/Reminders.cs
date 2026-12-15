@@ -58,7 +58,7 @@ internal static class Reminders
                     if (TaskRules.ReminderAt(task, remind, anchor) is not { } at) continue;
                     var day = Clock.Parse(anchor == "due" ? task.Due!.Date : task.Date!);
                     var time = anchor == "due" ? task.Due!.Time ?? 1439 : task.Start ?? 0;
-                    plans.Add(($"task:{task.Id}:{anchor}:{remind}", anchor == "due" ? $"截止提醒 · {task.Title}" : remind == 0 ? $"任务开始 · {task.Title}" : $"执行提醒 · {task.Title}", null, At(at.Date, at.Min), At(day, time)));
+                    plans.Add(($"task:{task.Id}:{anchor}:{remind}", anchor == "due" ? $"截止提醒 · {task.Title}" : remind == 0 ? $"待办开始 · {task.Title}" : $"执行提醒 · {task.Title}", null, At(at.Date, at.Min), At(day, time)));
                 }
         var changed = false;
         foreach (var plan in plans.Where(p => p.At <= now && now < p.Start && !Sent.Contains(p.Id)))

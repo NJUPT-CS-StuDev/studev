@@ -39,7 +39,7 @@ object ReminderTimes {
             val day = if (anchor == "due") task.due!!.date else task.date!!
             val time = if (anchor == "due") task.due?.time ?: 1439 else task.start ?: 0
             val start = LocalDate.parse(day).atStartOfDay(cn.studev.world.CampusDay.zone).plusMinutes(time.toLong()).toInstant()
-            val title = if (anchor == "due") "截止提醒 · ${task.title}" else if (remind == 0) "任务开始 · ${task.title}" else "执行提醒 · ${task.title}"
+            val title = if (anchor == "due") "截止提醒 · ${task.title}" else if (remind == 0) "待办开始 · ${task.title}" else "执行提醒 · ${task.title}"
             ReminderPlan("task:${task.id}:$anchor:$remind", title, null, at, start)
         } }
     }.filter { it.at > now }
@@ -108,7 +108,7 @@ object LessonReminders {
         val preferences = prefs(context)
         if (!preferences.getStringSet("ids", emptySet()).orEmpty().contains(id) || preferences.getBoolean("sent:$id", false)) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(TAG, "课程、考试与任务提醒", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(TAG, "课程、考试与待办提醒", NotificationManager.IMPORTANCE_HIGH))
         val uri = Uri.parse("$PLATFORM_ORIGIN/" + if (room == null) "" else "map/?nav=${Uri.encode(room)}")
         val open = PendingIntent.getActivity(context, id.hashCode(), Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

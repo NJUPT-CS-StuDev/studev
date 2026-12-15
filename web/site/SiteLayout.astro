@@ -22,7 +22,7 @@ const campusHeader = ['timetable', 'knowledge', 'search', 'ai'].includes(active)
 // The five app pages swap in place, so an answer the AI is writing goes on while one looks at the timetable or map.
 const appPage = ['timetable', 'map', 'knowledge', 'search', 'ai'].includes(active);
 const tabs = [
-  { href: '/', label: '课表', key: 'timetable', glyph: tokens.glyph.timetable },
+  { href: '/', label: strings.schedule.title, key: 'timetable', glyph: tokens.glyph.timetable },
   { href: '/map/', label: strings.world.title, key: 'world', glyph: tokens.glyph.map },
   { href: '/knowledge/', label: '知识', key: 'knowledge', glyph: tokens.glyph.knowledge },
   { href: '/search/', label: '搜索', key: 'search', glyph: tokens.glyph.search },

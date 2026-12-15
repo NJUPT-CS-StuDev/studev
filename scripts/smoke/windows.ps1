@@ -507,11 +507,11 @@ function PersonalMenuAcceptance {
     Find $window (Both $Pressable (Is $A::NameProperty '提供校园资料')) $null 'contributions have a direct entry' | Out-Null
     if ($window.FindFirst($Tree::Descendants, (Both $Pressable (Is $A::NameProperty '成员')))) { throw 'members must be hidden for guests' }
     Capture 'collaboration-browser-entries'
-    Press $window '我的日程' 'schedule is available from the profile'
+    Press $window '日程管理' 'schedule is available from the profile'
     Press $window '个人考表' 'the exam import guide'
     Find $window (Both $Pressable (Is $A::NameProperty '选择个人考表')) $null 'the exam file picker is available' | Out-Null
     Capture 'personal-exam-guide'
-    Press $window '返回我的日程' 'return to the schedule menu'
+    Press $window '返回日程管理' 'return to the schedule menu'
     Find $window (Both $Pressable (Is $A::NameProperty '个人课表')) $null 'the course import is in the same menu' | Out-Null
     Press $window '关闭' 'close the schedule menu'
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'reopen the personal menu'
@@ -580,7 +580,7 @@ try {
     InWindow (Find $window $Editable $null 'the class input') 'the class picker input fits the compact window'
     Capture 'compact-class-picker'
     Press $window 'B240402' 'choose B240402' 30
-    foreach ($scale in '周', '学期', '任务', '天') {
+    foreach ($scale in '周', '学期', '待办', '天') {
         Press $window $scale "the $scale view" 30
         if ($scale -eq '周') {
             $first = Find $window $Pressable { param($e) $e.Current.Name -like '*查看当天' } 'a weekday opens its agenda'
@@ -598,12 +598,12 @@ try {
             Capture 'compact-term-calendar'
             Alive 'the compact term calendar has room for all seven weekdays'
         }
-        if ($scale -eq '任务') {
-            Fill $window { param($e) $e.Current.Name -eq '添加任务' } 'Smoke task' 'type in the compact task input'
-            InWindow (Find $window $Editable { param($e) $e.Current.Name -eq '添加任务' } 'the task input') 'the compact task input is fully visible'
+        if ($scale -eq '待办') {
+            Fill $window { param($e) $e.Current.Name -eq '添加待办' } 'Smoke task' 'type in the compact task input'
+            InWindow (Find $window $Editable { param($e) $e.Current.Name -eq '添加待办' } 'the task input') 'the compact task input is fully visible'
             InWindow (Find $window (Both $Pressable (Is $A::NameProperty '添加')) $null 'the add-task action') 'the add-task action fits beside the input'
             Capture 'compact-task-input'
-            Fill $window { param($e) $e.Current.Name -eq '添加任务' } '' 'clear the isolated task draft'
+            Fill $window { param($e) $e.Current.Name -eq '添加待办' } '' 'clear the isolated task draft'
         }
     }
     SearchNavigation

@@ -25,7 +25,7 @@ class TimetableCalendar(private val account: String) {
     private val lessons = Book("studev", "StuDev 课程")
     private val exams = Book("studev-exams", "StuDev 考试")
     private val runs = Book("studev-run", "StuDev 早锻炼")
-    private val tasks = Book("studev-tasks", "StuDev 任务")
+    private val tasks = Book("studev-tasks", "StuDev 待办")
     private fun adapter(uri: android.net.Uri) = uri.buildUpon().appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
         .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, account)
         .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build()

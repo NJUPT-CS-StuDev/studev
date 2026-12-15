@@ -20,7 +20,7 @@ public abstract partial class Screen : Grid
 
 public sealed partial class Shell : Window
 {
-    public static readonly (string Key, string Label)[] Entries = [("timetable", "课表"), ("map", Copy.World("title")), ("knowledge", "知识"), ("search", "搜索"), ("ai", "AI")];
+    public static readonly (string Key, string Label)[] Entries = [("timetable", Copy.Schedule("title")), ("map", Copy.World("title")), ("knowledge", "知识"), ("search", "搜索"), ("ai", "AI")];
     private readonly Grid root = new();
     private readonly Grid body = new();
     private readonly Grid header;

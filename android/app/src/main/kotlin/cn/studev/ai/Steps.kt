@@ -14,8 +14,8 @@ object Steps {
     data class Step(val name: String, val label: String, val detail: String, val failed: Boolean, val pending: Boolean)
     data class Call(val id: String, val name: String, val arguments: String)
 
-    private val LABELS = mapOf("search" to "搜索资料", "read" to "读原文", "course" to "看课程", "schedule" to "查上课安排", "curriculum" to "查培养方案", "find_place" to "找地点", "nearby" to "找附近", "route" to "规划路线", "timeline" to "查看安排", "exams" to "查考试", "list_tasks" to "读取任务",
-        "suggest_slots" to "找空闲时间", "free_rooms" to "查空教室", "propose_task" to "起草任务", "remember" to "记住")
+    private val LABELS = mapOf("search" to "搜索资料", "read" to "读原文", "course" to "看课程", "schedule" to "查上课安排", "curriculum" to "查培养方案", "find_place" to "找地点", "nearby" to "找附近", "route" to "规划路线", "timeline" to "查看安排", "exams" to "查考试", "list_tasks" to "读取待办",
+        "suggest_slots" to "找空闲时间", "free_rooms" to "查空教室", "propose_task" to "起草待办", "remember" to "记住")
     private fun text(value: JsonElement?) = (value as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
     private fun count(value: JsonElement?) = (value as? JsonArray)?.size ?: 0
     private fun field(value: JsonElement?, key: String) = (value as? JsonObject)?.get(key)

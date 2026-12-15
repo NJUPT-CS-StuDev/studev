@@ -13,6 +13,7 @@
   .wrap{margin:0 auto;max-width:1040px}
   .wrap.narrow{max-width:680px}
   .ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
+  &.timetable-page .ph{align-items:center}
   .ph-lead{flex:1;min-width:0}
   .ph-sub{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}
   .ph h1{margin:0;font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.015em}

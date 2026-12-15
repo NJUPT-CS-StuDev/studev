@@ -1,3 +1,4 @@
+import { schedule as words } from '../../../../design/strings.json';
 // The same line as a list: one's tasks by when they are due, with the exams among them, since an exam is the
 // hardest deadline there is. A task is added here in one line, what it says of its day, time and course shown as it
 // is typed. A task is held and dragged to put it elsewhere in its group, or into today, tomorrow or no day at all.
@@ -166,7 +167,7 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
         <div className={`tlist ${drag ? 'dragging' : ''}`} ref={listRef}>
             <div className="tadd">
                 <div className="sfield">
-                    <input value={draft} placeholder="添加任务，如：明天下午3点 交毛概作业 #毛概 !!" aria-label="添加任务" enterKeyHint="done"
+                    <input value={draft} placeholder={words.todoHint} aria-label={words.addTodo} enterKeyHint="done"
                         onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) add(); }} />
                     {draft.trim() && <button className="ib" onClick={add}>添加</button>}
                 </div>

@@ -64,7 +64,7 @@ export function WeekView({ line, attending, day, now, wide, record, previewRows,
                     </button>
                     {task && <div className="due">
                         {tasks.length === 1 || wide ? <button className={task.done ? 'task-done' : ''} onClick={() => onTask(task)} title={task.title} aria-label={task.title}>{task.done ? '✓ ' + task.title : task.title}</button> : null}
-                        {tasks.length > 1 && <button aria-label={'查看当天 ' + tasks.length + ' 个截止任务'} onClick={() => onDay(date)}>{wide ? '+' + (tasks.length - 1) : tasks.length + ' 项'}</button>}
+                        {tasks.length > 1 && <button aria-label={'查看当天 ' + tasks.length + ' 项待办到期'} onClick={() => onDay(date)}>{wide ? '+' + (tasks.length - 1) : tasks.length + ' 项'}</button>}
                     </div>}
                 </div>;
             })}
