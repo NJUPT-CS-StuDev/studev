@@ -205,6 +205,13 @@ they do not select upstream releases or advance the data pointer. The free hosti
 complete deployment archive. Reusing compilation output and client caches does not imply per-file incremental upload.
 Exams expose current arrangements, changes, class impact and official sources, without archiving old originals for users.
 
+## Native packages and CLI
+
+[GitHub Releases](https://github.com/NJUPT-CS-StuDev/studev/releases) hosts the signed APK,
+portable Windows archive, full update package and native [CLI](cli/README.md) archives.
+Verify the download against `SHA256SUMS` before extracting it. The same CLI executable
+provides both MCP transports. See the [release procedure](6.0.0.md#正式交付的先后约束).
+
 ## Development & Verification
 
 Use Node.js 24, Rust stable, Python 3 and zstd. Android needs JDK 21 and the Android SDK/NDK. Build Windows on Windows with .NET 10 and the MSVC toolchain.
