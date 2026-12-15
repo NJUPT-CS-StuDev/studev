@@ -61,6 +61,7 @@ const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用
         <div class="intro">
           <h2>{client.name} <small>{client.detail}</small></h2>
           <p>{client.description}</p>
+          {client.id === 'android' && <p>5.x 用户请先保留旧版。6.0 单独安装，本机日程不会自动转入。</p>}
           {client.id === 'android' && <p class="in-app" hidden>点右上角，选择「在浏览器打开」后下载。</p>}
         </div>
         <a class="action" href={client.href} rel={client.package ? 'nofollow' : undefined}
