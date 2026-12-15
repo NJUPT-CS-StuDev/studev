@@ -454,7 +454,7 @@ private fun goneSummary(events: List<LineEvent>): String {
         if (examPage) {
             item {
                 if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, agenda.upcoming, skipped.size, onSwitch, onManage)
-                else cn.studev.timetable.personal.Announcement(line.term.term, false, record)
+                else cn.studev.timetable.personal.Announcement(line.term.term, false)
             }
             if (ahead.isNotEmpty()) item {
                 Column(Modifier.padding(top = 4.dp, bottom = 14.dp)) {

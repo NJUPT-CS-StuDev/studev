@@ -3,21 +3,16 @@ package cn.studev.timetable.personal
 import cn.studev.data.Exam
 import cn.studev.data.ExamRecord
 import cn.studev.design.ScheduleCopy
-import cn.studev.world.Exams
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
-import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -34,59 +29,24 @@ import cn.studev.app.*
     }
 }
 
-@Composable internal fun Announcement(term: String, individual: Boolean, record: ExamRecord?) {
+@Composable internal fun Announcement(term: String, individual: Boolean) {
     val updated = term == ScheduleCopy.noticeTerm
     val prefs = LocalContext.current.getSharedPreferences("notices", 0)
     var closed by remember(term) { mutableStateOf(prefs.getBoolean("exams-$term", false)) }
-    var more by rememberSaveable(term) { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     val full = !closed && updated && !individual
     Column(Modifier.fillMaxWidth().background(if (individual) Ink.sunken else marks().exam.copy(alpha = .1f),
         RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (full) {
-            Plain(ScheduleCopy.noticeTitle, 15.sp, weight = FontWeight.SemiBold)
-            Plain(ScheduleCopy.notice + ScheduleCopy.temporary, 14.sp, lineHeight = 22.sp)
-        }
-        if (individual) Plain(ScheduleCopy.personal, 14.sp)
-        else {
-            Plain(ScheduleCopy.reference, 14.sp, weight = FontWeight.Medium)
-            Plain(ScheduleCopy.check, 14.sp, lineHeight = 22.sp)
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (!individual) Plain(ScheduleCopy.noticeTitle, 15.sp, weight = FontWeight.SemiBold)
+        if (full) Plain(ScheduleCopy.notice, 14.sp, lineHeight = 22.sp)
+        Plain(if (individual) ScheduleCopy.personal else ScheduleCopy.check, 14.sp, lineHeight = 22.sp)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextAction(ScheduleCopy.noticeLink + " ↗", { uri.openUri(ScheduleCopy.noticeUrl) })
             TextAction(ScheduleCopy.registrar + " ↗", { uri.openUri(ScheduleCopy.registrarUrl) })
-            val sources = record?.sources.orEmpty()
-            val day = sources.mapNotNull { it.published?.take(10) }.maxOrNull()
-            if (day != null) {
-                val notices = sources.filter { it.published?.startsWith(day) == true }.map { it.notice }.distinct()
-                notices.forEachIndexed { i, url ->
-                    val number = if (notices.size > 1) " ${i+1}" else ""
-                    TextAction(Exams.time(day) + ScheduleCopy.publicNotice + number + " ↗", { uri.openUri(url) })
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextAction(if (updated) ScheduleCopy.changesGuide else ScheduleCopy.checkGuide, { more = true }, Modifier.weight(1f, fill = false))
             if (updated && !individual) TextAction(if (full) "收起" else "展开公告", {
                 closed = !closed
                 prefs.edit().putBoolean("exams-$term", closed).apply()
             }, muted = true)
-        }
-    }
-    if (more) PlainSheet("怎样核对自己的考试？", { more = false }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (updated) {
-                Plain(ScheduleCopy.noticeTitle, weight = FontWeight.SemiBold)
-                Plain(ScheduleCopy.notice)
-                Plain(ScheduleCopy.change)
-                Plain(ScheduleCopy.school, 14.sp, Ink.muted)
-                Plain(ScheduleCopy.college, 14.sp, Ink.muted)
-                Plain("班级参考从哪里来？", weight = FontWeight.SemiBold)
-                Plain(ScheduleCopy.why)
-            }
-            Plain("到教务系统逐场核对", weight = FontWeight.SemiBold)
-            Plain(ScheduleCopy.path)
-            Registrar()
-            Plain(ScheduleCopy.official, 14.sp, Ink.muted)
         }
     }
 }
@@ -159,7 +119,7 @@ import cn.studev.app.*
                 }
             }
         }
-        Announcement(state.term?.term ?: return@Column, mine && imported.at != null, record)
+        Announcement(state.term?.term ?: return@Column, mine && imported.at != null)
         if (!showClass) RelatedExams(state, ::add)
         if (imported?.at != null && extra.isNotEmpty()) {
             TextAction(if (expanded) "收起班级其他考试" else "班级考表里还有 ${extra.size} 场", { expanded = !expanded })

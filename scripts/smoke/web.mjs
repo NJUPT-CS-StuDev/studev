@@ -330,24 +330,20 @@ async function examsHistory(page, name) {
     const before = await prefs(page);
     try {
         await goto(page, '/?scale=exam');
-        const guide = page.getByRole('button', { name: /核对.*[？?]/ });
-        const registrar = page.getByRole('link', { name: /打开本科教务系统/ }).first();
+        const advice = page.locator('.exam-advice');
+        const registrar = advice.getByRole('link', { name: /本科教务系统/ });
+        const bulletin = advice.getByRole('link', { name: /教务处通知/ });
         assert.equal(await registrar.getAttribute('href'), scheduleCopy.registrarUrl);
-        const published = examIndex.sources.map(f => f.published?.slice(0, 10)).filter(Boolean).sort().at(-1);
-        const urls = [...new Set(examIndex.sources.filter(f => f.published?.startsWith(published)).map(f => f.notice))];
-        const notices = page.getByRole('link', { name: new RegExp(scheduleCopy.publicNotice) });
-        await notices.first().waitFor();
-        assert.deepEqual(await notices.evaluateAll(items => items.map(e => e.href)), urls);
-        await guide.click();
-        const explanation = page.getByRole('dialog');
-        await explanation.getByText(/考试信息查询/).first().waitFor();
-        assert.equal(await explanation.getByRole('link', { name: /打开本科教务系统/ }).getAttribute('href'), scheduleCopy.registrarUrl);
+        assert.equal(await bulletin.getAttribute('href'), 'https://jwc.njupt.edu.cn/1594/list.htm');
+        assert.equal(await advice.getByRole('link').count(), 2);
+        assert.equal(await advice.getByRole('button', { name: /核对.*[？?]/ }).count(), 0);
         if (release.exams === scheduleCopy.noticeTerm) {
-            assert.match(await explanation.innerText(), /历史性/);
-            assert.match(await explanation.innerText(), /教学班组成/);
-            assert.match(await explanation.innerText(), /班级名称/);
+            assert.match(await advice.innerText(), /12 月 14 日.*历史性.*班级和任课教师/);
+            await advice.getByRole('button', { name: '收起' }).click();
+            assert.doesNotMatch(await advice.innerText(), /历史性/);
+            assert.equal(await bulletin.isVisible(), true);
+            await advice.getByRole('button', { name: '展开公告' }).click();
         }
-        await closeSheet(page);
         const current = page.locator('.xversion.current');
         await current.locator('.xversion-head small').filter({ hasText: examImpact }).waitFor({ state: 'visible' });
         assert.equal(await current.locator('.xversion-head').getAttribute('aria-expanded'), 'false', 'history starts compact');

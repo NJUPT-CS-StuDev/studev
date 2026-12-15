@@ -252,7 +252,7 @@ export default function TimetableApp() {
                 {isMe && personal.rows.coursesPending && <p role="status">全校课表暂时无法读取，正在使用你导入的课表。</p>}
                 {isMe && personal.issue && <button className="text-action" onClick={() => setManage('sync')}>{personal.issue}</button>}
                 {isMe && scale === 'exam' && <ExamNotice courses={loaded.uncut} known={loaded.line} onAdd={() => setManage('manual')} record={record} personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} upcoming={upcoming} hidden={line.skippedExams?.length ?? 0} classId={classId} onManage={() => setManage('exams')} />}
-                {!isMe && scale === 'exam' && <ExamAnnouncement record={record} term={term.term} />}
+                {!isMe && scale === 'exam' && <ExamAnnouncement term={term.term} />}
                 {isMe && scale !== 'exam' && reviewCount > 0 && <button className="text-action danger" onClick={() => set({ scale: 'exam' })}>有 {reviewCount} 场考试待核对</button>}
                 {layering && <LayerSheet prefs={prefs} onClose={() => setLayering(false)} />}
                 {(empty || (hidden && scale === 'term' && !termMode)) && <Notice

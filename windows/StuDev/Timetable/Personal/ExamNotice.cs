@@ -15,25 +15,7 @@ internal static class ExamNotice
         Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))),
         Kit.TextAction(Copy.Schedule("portal") + " ↗", () => App.OpenLink(Copy.Schedule("portalUrl"))));
 
-    private static void Explain(bool updated)
-    {
-        var body = Kit.Column(10, Pages.SheetHead(Pages.SheetTitle("怎样核对自己的考试？"), () => App.Window?.Close()));
-        body.Padding = new Thickness(24);
-        if (updated)
-        {
-            body.Children.Add(Kit.Text(Copy.Schedule("noticeTitle"), Role.Body, bold: true, wrap: true));
-            foreach (var key in new[] { "notice", "change", "school", "college" }) body.Children.Add(Note(Copy.Schedule(key)));
-            body.Children.Add(Kit.Text("班级参考从哪里来？", Role.Body, bold: true));
-            body.Children.Add(Note(Copy.Schedule("why")));
-        }
-        body.Children.Add(Kit.Text("到教务系统逐场核对", Role.Body, bold: true));
-        body.Children.Add(Note(Copy.Schedule("path"), "ink"));
-        body.Children.Add(Registrar());
-        body.Children.Add(Note(Copy.Schedule("official")));
-        App.Window?.Sheet(body, 520);
-    }
-
-    public static Border Announcement(string term, bool mine, ExamRecord? record)
+    public static Border Announcement(string term, bool mine)
     {
         var updated = term == Copy.Schedule("noticeTerm");
         var key = $"exams-{term}.seen";
@@ -42,29 +24,12 @@ internal static class ExamNotice
         void Draw()
         {
             body.Children.Clear();
-            if (expanded)
-            {
-                body.Children.Add(Kit.Text(Copy.Schedule("noticeTitle"), Role.Body, bold: true, wrap: true));
-                body.Children.Add(Note(Copy.Schedule("notice") + Copy.Schedule("temporary"), "ink"));
-            }
-            if (mine) body.Children.Add(Note(Copy.Schedule("personal"), "ink"));
-            else
-            {
-                body.Children.Add(Kit.Text(Copy.Schedule("reference"), Role.Label, bold: true, wrap: true));
-                body.Children.Add(Note(Copy.Schedule("check"), "ink"));
-            }
-            var notices = Kit.Line(12, Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))));
-            if (record?.Sources.Max(s => s.Published?[..10]) is { } day)
-            {
-                var urls = record.Sources.Where(s => s.Published?.StartsWith(day, StringComparison.Ordinal) == true).Select(s => s.Notice).Distinct().ToList();
-                foreach (var url in urls)
-                {
-                    var number = urls.Count > 1 ? $" {urls.IndexOf(url) + 1}" : "";
-                    notices.Children.Add(Kit.TextAction(Exams.Time(day) + Copy.Schedule("publicNotice") + number + " ↗", () => App.OpenLink(url)));
-                }
-            }
-            body.Children.Add(notices);
-            var links = Kit.Line(12, Kit.TextAction(Copy.Schedule(updated ? "changesGuide" : "checkGuide"), () => Explain(updated)));
+            if (!mine) body.Children.Add(Kit.Text(Copy.Schedule("noticeTitle"), Role.Body, bold: true, wrap: true));
+            if (expanded) body.Children.Add(Note(Copy.Schedule("notice"), "ink"));
+            body.Children.Add(Note(Copy.Schedule(mine ? "personal" : "check"), "ink"));
+            var links = Kit.Line(12,
+                Kit.TextAction(Copy.Schedule("noticeLink") + " ↗", () => App.OpenLink(Copy.Schedule("noticeUrl"))),
+                Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))));
             if (updated && !mine) links.Children.Add(Kit.TextAction(expanded ? "收起" : "展开公告", () =>
             {
                 expanded = !expanded;
@@ -106,7 +71,7 @@ internal static class ExamNotice
         actions.Children.Add(Kit.Button(imported == null ? "导入个人考表" : "管理个人考表", PersonalSheet.OpenExams));
         body.Children.Add(actions);
         if (mine) ExamReviews.Append(body, term, selected.Plan, rows, next => PersonalSheet.Save(selected, next));
-        body.Children.Add(Announcement(term, mine && imported?.At != null, record));
+        body.Children.Add(Announcement(term, mine && imported?.At != null));
         if (!showClass) _ = RelatedExams.Show(body, selected, term);
         var extra = selected.Reference.Where(e => !rows.Matched.Contains(e.Id)).ToList();
         if (imported?.At != null && extra.Count > 0)

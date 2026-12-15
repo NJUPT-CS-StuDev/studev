@@ -50,7 +50,7 @@ public static class TermView
             var list = new StackPanel();
             list.Loaded += Mark;
             if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, record, campus.Repository?.ExamTerm != null, reference, klass, upcoming, line.SkippedExams.Count, onSwitch));
-            else list.Children.Add(Personal.ExamNotice.Announcement(line.Term.Term, false, record));
+            else list.Children.Add(Personal.ExamNotice.Announcement(line.Term.Term, false));
             if (ahead.Count > 0) {
                 var head = Kit.Column(2, Kit.Text($"{Lead(ahead[0].Days)}考试", Role.Heading),
                     Kit.Text(string.Join("、", ahead[0].Exams.Select(x => Names.CourseShort(x.Course.Name))), Role.Body, "muted", wrap: true));
