@@ -13,6 +13,8 @@ public sealed record Seat(string Code, string Name, string Campus, string Locati
 public sealed record Lesson(string Name, string Campus, string Location, string Teacher, int Weekday, List<int> Periods, List<int> Weeks);
 public sealed record CoursesFile(string At, List<Lesson> Rows);
 public sealed record ExamsFile(string At, List<Seat> Rows, List<Seat>? Added = null, List<string>? Skip = null);
+public sealed record ImportChange(string Kind, int? Before, int? After, bool Hidden, bool Recheck);
+public sealed record ImportDraft(Plan Next, List<ImportChange> Changes);
 public sealed record End(string Date, int Period, string Name)
 {
     public List<string> Affected(CampusLine line, List<TeachingMeeting> rows, string id) =>

@@ -15,6 +15,8 @@ import top.hicancan.studev.timetable.ExamAttendance
     val weekday: Int, val periods: List<Int>, val weeks: List<Int>)
 @Serializable data class CoursesFile(val at: String, val rows: List<Lesson>)
 @Serializable data class ExamsFile(val at: String, val rows: List<Seat>, val added: List<Seat> = emptyList(), val skip: List<String> = emptyList())
+@Serializable data class ImportChange(val kind: String, val before: Int? = null, val after: Int? = null, val hidden: Boolean, val recheck: Boolean)
+@Serializable data class ImportDraft(val next: Plan, val changes: List<ImportChange>)
 @Serializable data class End(val date: String, val period: Int, val name: String)
 @Serializable data class Plan(val courses: CoursesFile? = null, val exams: ExamsFile? = null, val last: Map<String, End> = emptyMap()) {
     val imported get() = courses != null || exams != null

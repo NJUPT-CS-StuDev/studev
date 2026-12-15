@@ -19,7 +19,7 @@ pub struct Seat {
 }
 
 impl Seat {
-    fn id(&self) -> String {
+    pub(crate) fn id(&self) -> String {
         key(
             "exam",
             &[

@@ -32,7 +32,7 @@ private inline fun <reified T> runSchedule(request: String, file: ByteArray = by
     return dataJson.decodeFromString<T>(result)
 }
 
-suspend fun parse(resolver: ContentResolver, uri: Uri, exams: Boolean, term: String, before: Plan): Plan = withContext(Dispatchers.IO) {
+suspend fun parse(resolver: ContentResolver, uri: Uri, exams: Boolean, term: String, before: Plan): ImportDraft = withContext(Dispatchers.IO) {
     val file = ByteArrayOutputStream()
     resolver.openInputStream(uri)?.use { source ->
         val buffer = ByteArray(16 * 1024)
@@ -44,9 +44,13 @@ suspend fun parse(resolver: ContentResolver, uri: Uri, exams: Boolean, term: Str
         }
     } ?: error("请重新选择个人文件。")
     val at = Instant.now().toString()
-    val request = buildJsonObject { put("kind", if (exams) "exams" else "courses"); put("term", term) }.toString()
-    if (exams) before.copy(exams = ExamsFile(at, runSchedule(request, file.toByteArray())))
-    else before.copy(courses = CoursesFile(at, runSchedule(request, file.toByteArray())))
+    val request = buildJsonObject {
+        put("kind", if (exams) "exams" else "courses")
+        put("term", term)
+        put("at", at)
+        put("previous", dataJson.encodeToJsonElement(before))
+    }.toString()
+    runSchedule<ImportDraft>(request, file.toByteArray())
 }
 
 suspend fun AcademicRepository.project(plan: Plan): Projection = withContext(Dispatchers.Default) {

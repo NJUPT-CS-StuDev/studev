@@ -42,7 +42,7 @@ data class Decision(val title: String, val text: String, val act: () -> Unit)
         confirmButton = { TextAction("确认", { dismiss(); decision.act() }) },
         dismissButton = { TextAction("取消", dismiss, muted = true) })
 }
-private data class Preview(val next: Plan, val rows: Projection, val exams: Boolean)
+private data class Preview(val next: Plan, val rows: Projection, val exams: Boolean, val changes: List<ImportChange>)
 
 @Composable fun PersonalSheet(state: AcademicState, model: CampusModel, route: Route, start: String = "schedule", backHome: (() -> Unit)? = null, close: () -> Unit) {
     var page by remember(start) { mutableStateOf(start) }
@@ -72,8 +72,8 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     fun save(next: Plan) = run { store.save(local, next); done() }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) run {
-            val next = parse(context.contentResolver, uri, choosingExams, term, plan)
-            pending = Preview(next, repo.project(next), choosingExams)
+            val imported = parse(context.contentResolver, uri, choosingExams, term, plan)
+            pending = Preview(imported.next, repo.project(imported.next), choosingExams, imported.changes)
         }
     }
     Confirm(confirm) { confirm = null }
@@ -105,9 +105,14 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                 Plain(if (draft.exams) "共 ${next.size} 场，${draft.rows.matched.size} 场与公开表一致，${draft.rows.exams.size - draft.rows.matched.size} 场待核对。"
                     else "共 ${draft.rows.meetings.size} 条上课安排，${draft.rows.local} 条仅使用个人记录。其他未排时间的课程不生成日程。")
                 if (draft.exams) ExamReviews(draft.rows)
-                if (old.isNotEmpty()) Plain("确认后替换原$kinds。" + if (draft.exams) "手动添加和隐藏的场次会重置。" else "手动增删与结课标记保留。", 14.sp, marks().danger)
-                old.filterNot { it in next }.forEach { Plain("新文件中未找到 · $it", 14.sp, marks().danger) }
-                next.forEach { Plain(it, 14.sp) }
+                if (old.isNotEmpty()) Plain(if (draft.exams) ScheduleCopy.examReplace else ScheduleCopy.courseReplace, 14.sp, Ink.muted)
+                draft.changes.forEach { row ->
+                    if (old.isNotEmpty()) Plain(ImportRowsCopy.labels.getValue(row.kind) + (if (row.hidden) " · " + ScheduleCopy.stillHidden else ""),
+                        13.sp, if (row.recheck || row.kind == "removed") marks().danger else Ink.muted, modifier = Modifier.padding(top = 12.dp))
+                    Plain(row.after?.let { next[it] } ?: old[row.before!!], 14.sp)
+                    if (row.kind == "changed") Plain(ScheduleCopy.priorTime + " · " + old[row.before!!], 13.sp, Ink.muted)
+                    if (row.recheck) Plain(if (row.kind == "manual") ScheduleCopy.checkManual else ScheduleCopy.checkChange, 13.sp, marks().danger)
+                }
                 ActionButton("确认导入$kinds", go = true, enabled = !busy) { save(draft.next) }
                 TextAction("取消", { pending = null; error = null })
             } else when (page) {
