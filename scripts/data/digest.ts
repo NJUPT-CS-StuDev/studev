@@ -13,7 +13,7 @@ import { campusConfig } from '../../campus.config.ts';
 import { packageFacts } from './package-facts.ts';
 import { SPACE_FILES, checkedWayfindFormat } from './space-contract.ts';
 import { readTwinArchive, stageTwin, twinRelease, type TwinSource } from './twin.ts';
-import type { Exam, Room, TeachingClass, TeachingMeeting } from '../../web/campus/world/facts.ts';
+import type { Exam, Room, TeachingClass, TeachingMeeting, TeachingTerm } from '../../web/campus/world/facts.ts';
 import { displayName } from '../../web/campus/world/displayName.ts';
 import { textKey } from '../../web/campus/world/texts.ts';
 import { knowledgeCatalog } from '../../web/campus/world/knowledgeCatalog.ts';
@@ -584,7 +584,8 @@ const group = <T>(rows: T[], key: (row: T) => string[]) => {
 };
 
 /** Courses, people, classes, exams and places as documents, so one index answers everything. */
-function entityDocuments(meetings: TeachingMeeting[], classes: TeachingClass[], exams: Exam[], places: Normalized[], rooms: Room[], coursePlans: CoursePlan[]): SearchDocument[] {
+type AcademicSearch = { term: TeachingTerm; meetings: TeachingMeeting[]; classes: TeachingClass[]; exams: Exam[] };
+function entityDocuments(semesters: AcademicSearch[], places: Normalized[], rooms: Room[], coursePlans: CoursePlan[]): SearchDocument[] {
     const docs: SearchDocument[] = [];
     /** What students call a course (the course plans' aliases in the data release), so 计网 finds 计算机网络. */
     const nicknames = group(coursePlans, plan => plan.names.slice(0, 1));
@@ -596,26 +597,33 @@ function entityDocuments(meetings: TeachingMeeting[], classes: TeachingClass[], 
         for (let at = id ? byId.get(id) : undefined; at; at = at.parent ? byId.get(at.parent) : undefined) out.push(at.id);
         return out;
     };
-    for (const [name, rows] of group(meetings, row => [plainCourse(row.course.name)])) {
-        const teachers = rows.flatMap(row => row.teachers.map(teacher => teacher.name));
-        const count = new Set(rows.map(row => row.teaching_class.id)).size;
-        docs.push(entity('courses', name, `/?who=course:${encodeURI(name)}&scale=week`, name, `${count} 个教学班`, [...new Set(rows.flatMap(row => called(row.course.name))), ...rows.map(row => row.course.code ?? ''), ...teachers, ...rows.map(row => row.course.category ?? '')]));
-    }
-    for (const [name, rows] of group(meetings, row => row.teachers.map(teacher => teacher.name))) {
-        docs.push(entity('teachers', name, `/?who=teacher:${encodeURI(name)}&scale=week`, name, null, rows.map(row => plainCourse(row.course.name))));
-    }
-    for (const item of classes) {
-        docs.push(entity('classes', item.id, `/?who=class:${encodeURI(item.name)}&scale=week`, item.name, item.major, [item.major ?? '', item.college ?? '', item.campus ?? '', item.students ? `${item.students} 人` : '']));
-    }
-    for (const [id, rows] of group(meetings, row => [row.teaching_class.id])) {
-        const first = rows[0]!;
-        const teachers = [...new Set(rows.flatMap(row => row.teachers.map(teacher => teacher.name)))];
-        docs.push(entity('teaching-classes', id, `/?preview=${encodeURIComponent(id)}&scale=week`, [plainCourse(first.course.name), ...teachers].join(' '), first.campus,
-            [...called(first.course.name), ...slotText(rows), first.course.code ?? '', ...rows.flatMap(row => row.classes)], rows.flatMap(row => chain(row.room))));
-    }
-    for (const exam of exams) {
-        docs.push(entity('exams', exam.id, `/?who=course:${encodeURI(plainCourse(exam.course.name))}&t=${exam.date}&scale=day`, `${plainCourse(exam.course.name)} 考试`, exam.classes.length > 3 ? `${exam.classes.slice(0, 3).join(' ')} 等 ${exam.classes.length} 个班` : exam.classes.join(' '),
-            [...called(exam.course.name), `${exam.date} ${exam.start}–${exam.end}`, roomText(exam.room ?? exam.location), ...exam.classes, exam.teacher ?? '', exam.course.code ?? ''], chain(exam.room)));
+    for (const { term, meetings, classes, exams } of semesters) {
+        const label = term.number === 1 ? '第一学期' : '第二学期';
+        const academic = (source: string, id: string, url: string, title: string, section: string | null, text: string[], within: string[] = [], first = term.weeks[0]!.start) =>
+            entity(source, term.term + '/' + id, source === 'exams' ? url : url + '&t=' + first,
+                title, [label, section].filter(Boolean).join(' · '), text, ['term/' + term.term, ...within]);
+        for (const [name, rows] of group(meetings, row => [plainCourse(row.course.name)])) {
+            const teachers = rows.flatMap(row => row.teachers.map(teacher => teacher.name));
+            const count = new Set(rows.map(row => row.teaching_class.id)).size;
+            docs.push(academic('courses', name, `/?who=course:${encodeURIComponent(name)}&scale=week`, name, `${count} 个教学班`, [...new Set(rows.flatMap(row => called(row.course.name))), ...rows.map(row => row.course.code ?? ''), ...teachers, ...rows.map(row => row.course.category ?? '')]));
+        }
+        for (const [name, rows] of group(meetings, row => row.teachers.map(teacher => teacher.name))) {
+            docs.push(academic('teachers', name, `/?who=teacher:${encodeURIComponent(name)}&scale=week`, name, null, rows.map(row => plainCourse(row.course.name))));
+        }
+        for (const item of classes) {
+            docs.push(academic('classes', item.id, `/?who=class:${encodeURIComponent(item.name)}&scale=week`, item.name, item.major, [item.major ?? '', item.college ?? '', item.campus ?? '', item.students ? `${item.students} 人` : '']));
+        }
+        for (const [id, rows] of group(meetings, row => [row.teaching_class.id])) {
+            const first = rows[0]!;
+            const teachers = [...new Set(rows.flatMap(row => row.teachers.map(teacher => teacher.name)))];
+            docs.push(academic('teaching-classes', id, `/?preview=${encodeURIComponent(id)}&scale=week`, [plainCourse(first.course.name), ...teachers].join(' '), first.campus,
+                [...called(first.course.name), ...slotText(rows), first.course.code ?? '', ...rows.flatMap(row => row.classes)], rows.flatMap(row => chain(row.room)),
+                term.weeks.find(week => rows.some(row => row.weeks.includes(week.week)))?.start));
+        }
+        for (const exam of exams) {
+            docs.push(academic('exams', exam.id, `/?who=course:${encodeURIComponent(plainCourse(exam.course.name))}&t=${exam.date}&scale=day`, `${plainCourse(exam.course.name)} 考试`, exam.classes.length > 3 ? `${exam.classes.slice(0, 3).join(' ')} 等 ${exam.classes.length} 个班` : exam.classes.join(' '),
+                [...called(exam.course.name), `${exam.date} ${exam.start}–${exam.end}`, roomText(exam.room ?? exam.location), ...exam.classes, exam.teacher ?? '', exam.course.code ?? ''], chain(exam.room)));
+        }
     }
     for (const place of places) {
         if (place.kind === 'floor' || place.kind === 'campus') continue;
@@ -673,7 +681,7 @@ async function main() {
     await mkdir(out); // A build must not replace an existing immutable version.
     const terms = await packageFacts(data.dir, out, data.index, [...mapPlacesByCampus.values()].flat());
     console.log(`campus: facts ${data.version} packaged as ${version}`);
-    for (const file of ['hours.json', 'calendar.json', 'morning-run.json']) {
+    for (const file of ['hours.json', 'morning-run.json']) {
         await copyFile(join(data.dir, file), join(out, file));
     }
     await copyFile(join(data.dir, 'materials', 'courses.json'), join(out, 'materials.json'));
@@ -694,7 +702,9 @@ async function main() {
     const previousMapPath = previous?.map_base;
     const mapPath = previous?.map_version === map.version && previousMapPath && await equalTrees(join(out, 'space'), join(root, 'public', previousMapPath))
         ? previousMapPath : `/space/${V5_PATH_PREFIX}${map.version}__${version}`;
-    const examRows = terms.exams ? await read<Exam[]>(join(data.dir, 'exams', terms.exams, 'exams.json')) : [];
+    const semesters = await Promise.all(terms.semesters.map(async ({ term, meetings, classes, exams }) => ({
+        term, meetings, classes, exams: exams ? await read<Exam[]>(join(data.dir, 'exams', exams, 'exams.json')) : [],
+    })));
     const searchablePlaces = places.map(place => {
         const fact = roomFacts.get(place.id);
         return { ...place, ...(fact ? { names: [...new Set([...place.names, ...fact.names])], seats: fact.seats, room_kinds: fact.kinds } : {}) };
@@ -710,7 +720,7 @@ async function main() {
         };
     });
     await compileBundle(courseSearch, { aliases: [] }, join(out, 'entities', 'course-search'));
-    const docs: SearchDocument[] = entityDocuments(terms.meetings, terms.classes, examRows, searchablePlaces, (await read<{ rooms: Room[] }>(join(out, 'rooms', 'index.json'))).rooms, coursePlans);
+    const docs: SearchDocument[] = entityDocuments(semesters, searchablePlaces, (await read<{ rooms: Room[] }>(join(out, 'rooms', 'index.json'))).rooms, coursePlans);
     for await (const doc of searchDocuments(data.dir)) {
         docs.push(doc);
     }
@@ -718,7 +728,7 @@ async function main() {
     const taught = new Set(coursePlans.map(item => item.id));
     for (const course of knowledgeIndex.courses) {
         const gone = course.codes.filter(code => !taught.has(`information/course-plan/${code}`));
-        if (terms.meetings.length && gone.length) throw new Error(`knowledge course ${course.name} names codes not taught this term: ${gone.join(', ')}`);
+        if (semesters.some(item => item.meetings.length) && gone.length) throw new Error(`knowledge course ${course.name} names codes missing from the catalogue: ${gone.join(', ')}`);
     }
     // The knowledge release is text; its pictures are named by full address on the knowledge's own static hosts.
     if (!knowledgeIndex.media?.length) throw new Error('the knowledge release names no media hosts');
