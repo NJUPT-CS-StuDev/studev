@@ -52,13 +52,4 @@ public static class Updates
     {
         if (Manager.UpdatePendingRestart is { } pending) Manager.ApplyUpdatesAndRestart(pending);
     }
-
-    /** The StuDev before this one was a Tauri shell installed in %LOCALAPPDATA%\StuDev; this one replaces it. */
-    public static void RetireTauri()
-    {
-        var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StuDev", "uninstall.exe");
-        if (!File.Exists(old)) return;
-        using var uninstall = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(old, "/S") { UseShellExecute = false, CreateNoWindow = true });
-        uninstall?.WaitForExit(20_000);
-    }
 }
