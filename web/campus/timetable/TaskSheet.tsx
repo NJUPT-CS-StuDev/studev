@@ -52,7 +52,7 @@ export function TaskSheet({ task, line, top, onClose }: { task: Task; line: Time
     return (
         <Sheet top={top} className={`toned task p${task.priority ?? 0}`} onClose={onClose} title={<span className="ttitle">
             <button className={`tcheck ${task.done ? 'on' : ''}`} aria-label={task.done ? '标为未完成' : '完成'} onClick={() => toggleDone(task)} />
-            <input className={task.done ? 'task-done' : ''} value={title} aria-label="任务" onChange={event => setTitle(event.target.value)}
+            <input className={task.done ? 'task-done' : ''} value={title} aria-label="待办" onChange={event => setTitle(event.target.value)}
                 onBlur={() => title.trim() && title.trim() !== task.title ? save({ title: title.trim() }) : setTitle(task.title)}
                 onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur(); }} />
         </span>}>

@@ -160,7 +160,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
     val order = if (isMe && route.scale !in listOf("exam", "list")) settings.layers - settings.hiddenLayers.toSet() else settings.layers
     val layout = remember(line, date, order, event.id) { DayLayout(line.on(date), order, event) }
     val together = layout.peers
-    val kindNames = mapOf("class" to "课", "lab" to "实验", "exam" to "考试", "run" to "早锻炼", "task" to "任务")
+    val kindNames = mapOf("class" to "课", "lab" to "实验", "exam" to "考试", "run" to "早锻炼", "task" to "待办")
     val strip: (@Composable () -> Unit)? = if (together.size < 2) null else ({
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             together.forEach { item ->
@@ -278,7 +278,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
         }
         if (isMe) cn.studev.timetable.EventChoices(event, line, model.settings, layout.overlaps)
         if (isMe && exam != null) KeyRow(null, "不参加这场考试", color = mark.danger, onClick = {
-            decision = Decision("确认不参加这场考试？", "${exam.label()}\n将从我的日程和提醒中移除，可在考试页恢复。") {
+            decision = Decision("确认不参加这场考试？", "${exam.label()}\n将从日程和提醒中移除，可在考试页恢复。") {
                 model.examAttendance(exam.id, false)
                 onClose()
             }
@@ -290,7 +290,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             val later = affected(line.term, state.selected.uncut, line.holidays.keys, id, end)
             if (later.isNotEmpty()) KeyRow(null, "设为最后一节课", "保留本次，只隐藏此教学班后续 ${later.size} 次课", onClick = {
                 decision = Decision("${end.name} 从这节课后结课？",
-                    "保留本次课，实验和考试不变。可在我的日程中撤销。\n" + later.joinToString("\n")) {
+                    "保留本次课，实验和考试不变。可在「日程管理」中撤销。\n" + later.joinToString("\n")) {
                     model.savePersonal(current.copy(last = current.last + (id to end)))
                     onClose()
                 }
@@ -384,7 +384,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
                 Plain("早锻炼", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                 KeyRow(null, "启用早锻炼计划", if (grade != null && grade <= 2) "本学期需完成 ${rule.required} 次" else "需要补跑时开启", trailing = { Toggle(runOn) { on -> model.setRun { it.copy(runShown = on) } } })
             }
-            KeyRow(null, "写入手机日历", "选择同步到系统日历的课程、考试和任务", chevron = true, onClick = { calendarOpen = true })
+            KeyRow(null, "写入手机日历", "选择同步到系统日历的课程、考试和待办", chevron = true, onClick = { calendarOpen = true })
             if (edits != null && edits.added.size + edits.hidden.size + edits.names.size > 0) {
                 KeyRow(null, "恢复班级课程", "撤销选课、隐藏和名称调整，保留自定义课程", onClick = { model.resetTimetableEdits() })
             }
@@ -428,8 +428,8 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             KeyRow(null, "添加课表小组件", "查看课程、实验和考试", chevron = true, onClick = {
                 if (!cn.studev.widget.CampusWidget.pin(context, settings.widgetView)) model.tell("这台手机要从桌面添加：长按空白处，打开窗口小工具，找到 StuDev")
             })
-            KeyRow(null, "添加任务小组件", "查看待办和考试，勾选已完成的任务", chevron = true, onClick = {
-                if (!cn.studev.widget.CampusWidget.pin(context, "list")) model.tell("长按桌面空白处，打开窗口小工具，找到 StuDev 任务")
+            KeyRow(null, "添加待办小组件", "查看待办和考试，勾选已完成的待办", chevron = true, onClick = {
+                if (!cn.studev.widget.CampusWidget.pin(context, "list")) model.tell("长按桌面空白处，打开窗口小工具，找到 StuDev 待办")
             })
             }
             if (section == "about") About(state)

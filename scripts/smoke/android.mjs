@@ -455,7 +455,7 @@ async function managedCourses() {
     adb('shell', 'input', 'keyevent', '4');
     await find('我的课程', 'back from experiments to timetable settings');
     adb('shell', 'input', 'keyevent', '4');
-    await find('我的日程', 'back from timetable settings to the personal home');
+    await find('日程管理', 'back from timetable settings to the personal home');
     adb('shell', 'input', 'keyevent', '4');
     await find('世界', 'back from the personal home to the campus entries');
 }
@@ -596,13 +596,13 @@ async function shareAcceptance() {
 }
 async function personalViews() {
     await conversationWelcome();
-    await tap('课表', 'back to the timetable');
+    await tap('日程', 'back to the timetable');
     await tap('未登录', 'the labeled personal profile button');
     await find('课表设置', 'the personal settings home');
     await tap('课表设置', 'the timetable settings');
     await find(node => node.text.includes('B240402'), 'the selected class is retained');
     await tap('返回', 'back from timetable settings');
-    await tap('我的日程', 'open schedule from profile');
+    await tap('日程管理', 'open schedule from profile');
     await tap('个人考表', 'open exam import');
     await find(node => node.text.includes('考试信息查询'), 'exam import explains where to get the file');
     await tap('返回', 'back to the schedule');
@@ -625,7 +625,7 @@ async function personalViews() {
     if ((await screen()).some(node => node.text === '成员')) throw new Error('members must be hidden for guests');
     await capture('collaboration-browser-entries');
     adb('shell', 'input', 'keyevent', '4');
-    await find('课表', 'return from personal settings');
+    await find('日程', 'return from personal settings');
 }
 
 async function aiTrace() {
@@ -757,7 +757,7 @@ adb('shell', 'monkey', '-p', app, '-c', 'android.intent.category.LAUNCHER', '1')
 await sleep(4000);
 }
 await chooseClass();
-for (const [scale, name] of [['天', 'day'], ['周', 'week'], ['学期', 'term'], ['考试', 'exams'], ['任务', 'tasks']]) {
+for (const [scale, name] of [['天', 'day'], ['周', 'week'], ['学期', 'term'], ['考试', 'exams'], ['待办', 'tasks']]) {
     await tap(scale, `the ${scale} view`);
     await capture(`timetable-${name}`);
 }

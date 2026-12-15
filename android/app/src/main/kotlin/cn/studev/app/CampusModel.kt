@@ -254,7 +254,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
                 val next = PlanStore(getApplication(), term).refresh(local)
                 if (next != local && state.value.selected.local == local) reloadPersonal()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { tell("个人日程未同步，已保留本机版本。请在我的日程里核对云端。") }
+            catch (_: Exception) { tell("个人日程未同步，已保留本机版本。请在「日程管理」中核对云端记录。") }
         }
     }
     fun reloadPersonal() {

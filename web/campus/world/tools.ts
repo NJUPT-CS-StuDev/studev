@@ -24,7 +24,7 @@ export const toolDate = (raw: unknown) => {
 };
 export function taskProposal(args: Record<string, unknown>, line: Timeline): TaskProposal {
     const old = args.id ? line.tasks.find(task => task.id === args.id && !task.deleted) : undefined;
-    if (args.id && !old) throw new Error('要修改的任务不存在。');
+    if (args.id && !old) throw new Error('要修改的待办不存在。');
     const next: Task = { ...(old ?? { id: 'proposal', modified: 'proposal' }), title: String(args.title).trim() };
     if (args.date !== undefined) { next.date = toolDate(args.date); next.start = args.start as number | undefined; next.end = args.end as number | undefined; }
     else { if (args.start !== undefined) next.start = args.start as number; if (args.end !== undefined) next.end = args.end as number; }
@@ -34,13 +34,13 @@ export function taskProposal(args: Record<string, unknown>, line: Timeline): Tas
     if (args.done !== undefined) next.done = args.done ? 'awaiting-confirmation' : undefined;
     if (!next.title || (next.date && next.start === undefined) || (next.start !== undefined && !next.date) || (next.end !== undefined && (next.start === undefined || next.end <= next.start))) throw new Error('执行安排需要有效日期、开始和结束；截止请单独指定。');
     const safe = sanitizeTask(next);
-    if (!safe) throw new Error('任务草案无效。');
+    if (!safe) throw new Error('待办草案无效。');
     const { id, modified, ...task } = safe;
     return { task, ...(old ? { id: old.id, expected: old.modified } : {}) };
 }
 /** What the tools give the model is said as people say it, so that it says it back that way: 11月16日 周一, 08:00–09:35. */
 const toolDay = (date: string) => `${dateLabel(date)} ${WEEKDAYS[weekdayOf(date)]}`;
-const KINDS = { class: '课', lab: '实验', exam: '考试', run: '早锻炼', task: '任务' } as const;
+const KINDS = { class: '课', lab: '实验', exam: '考试', run: '早锻炼', task: '待办' } as const;
 export function readTimeline(line: Timeline, from: string, to: string) {
     const count = daysBetween(toolDate(from), toolDate(to));
     if (count < 0 || count > 13) throw new Error('一次最多查询 14 天。');
@@ -54,7 +54,7 @@ export function schedulingTool(line: Timeline, args: Record<string, unknown>, no
     const from = toolDate(args.from), to = toolDate(args.to);
     if (daysBetween(from, to) < 0 || daysBetween(from, to) > 13) throw new Error('一次最多排 14 天。');
     const task = args.task_id ? line.tasks.find(task => task.id === args.task_id && !task.deleted) : undefined;
-    if (args.task_id && !task) throw new Error('要移动的任务不存在。');
+    if (args.task_id && !task) throw new Error('要移动的待办不存在。');
     return availableSlots(line, { from, to, minutes: args.minutes as number, exclude: task?.id, due: task?.due }, now).slice(0, 12)
         .map(slot => ({ date: slot.date, start: slot.start, end: slot.end, day: toolDay(slot.date), time: `${hm(slot.start)}–${hm(slot.end)}`, overlaps: slot.clashes.length }));
 }

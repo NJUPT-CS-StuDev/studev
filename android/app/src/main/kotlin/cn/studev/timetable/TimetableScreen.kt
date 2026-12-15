@@ -8,7 +8,6 @@ import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Linen
 import dev.linen.ui.Plain
-import dev.linen.ui.PlainSheet
 import dev.linen.ui.SmallTag
 import dev.linen.ui.TextAction
 import dev.linen.ui.topHairline
@@ -116,7 +115,7 @@ import java.time.LocalDate
     val record = recordState.record
     val title = when {
         !isMe -> if (route.whoType == "teacher") "${route.whoId} 老师" else if (route.whoType == "room") Names.room(route.whoId) else route.whoId
-        scale == "list" -> "任务"
+        scale == "list" -> ScheduleCopy.todo
         scale == "exam" -> "考试"
         scale == "term" -> "${term.year}–${term.year + 1} 学年"
         scale == "week" -> if (week != null) "第 $week 周" else "假期"
@@ -125,7 +124,7 @@ import java.time.LocalDate
     val lastDay = if (scale == "term") remember(display) { display.lastLesson() } else null
     val pending = line.tasks.count { it.parent == null && it.done == null }
     val sub = when (scale) {
-        "list" -> if (pending > 0) "$pending 件要做" else "没有要做的事"
+        "list" -> if (pending > 0) "$pending 项待办" else "暂无待办"
         // Two lines, so the narrow header never breaks inside a date.
         "exam" -> if (isMe) "${term.year}–${term.year + 1} 学年 · ${termName(term.number)}" else "公开考表 · 显示 ${Exams.agenda(line.exams, now).upcoming.size} 场"
         "term" -> "本学期 · " + (line.weekOf(now.date)?.let { "第 $it / ${term.weeks.size} 周" } ?: "${term.weeks.size} 周") + (lastDay?.let { " · 课上到 ${dateLabel(it)}" } ?: "")
@@ -134,16 +133,10 @@ import java.time.LocalDate
     }
     val order = listOf("day", "week", "term")
     var pinch by remember { mutableFloatStateOf(1f) }
-    var addingCourse by remember { mutableStateOf(false) }
+    val editable = isMe && (scale == "week" || scale == "day")
+    val start = editable && settings.klass == null && !state.selected.plan.imported &&
+        state.selected.uncut.isEmpty() && route.preview == null
     var customCourseOpen by remember { mutableStateOf(false) }
-    if (addingCourse) PlainSheet("添加课程", { addingCourse = false }) {
-        KeyRow(null, "搜索全校课程", "先查看上课时间和冲突，再加入课表", chevron = true) {
-            addingCourse = false; route.search(scope = "academic", source = "courses", focus = true)
-        }
-        KeyRow(null, "手动添加课程", "适合记录选修课、实习或每周的固定活动", chevron = true) {
-            addingCourse = false; customCourseOpen = true
-        }
-    }
     if (customCourseOpen) CustomCourseSheet(term.weeks.size, line.periods.size, model) { customCourseOpen = false }
     Column(Modifier.fillMaxSize().pointerInput(scale) {
         detectTransformGestures { _, _, zoom, _ ->
@@ -156,11 +149,11 @@ import java.time.LocalDate
         }
     }.statusBarsPadding().padding(horizontal = 16.dp)) {
         TimetableHeader(title, sub, scale, isMe,
-            onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" }, onAdd = { addingCourse = true },
+            onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" },
+            onAdd = if (editable && !start) ({ managing = "add" }) else null,
             onSelect = { route.scale = it; route.termMode = "course" },
             onShift = { route.day = day.plusDays(it) }, onToday = { route.day = if (ahead > 0) now.date else null })
-        if (isMe && settings.klass == null && !state.selected.plan.imported && state.selected.uncut.isEmpty() &&
-            route.preview == null && (scale == "week" || scale == "day")) {
+        if (start) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 TextAction(ScheduleCopy.chooseClass, { choosingClass = true })
                 TextAction(ScheduleCopy.importCourses, { managing = "courses" })

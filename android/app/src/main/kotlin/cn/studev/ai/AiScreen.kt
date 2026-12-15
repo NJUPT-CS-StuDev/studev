@@ -386,7 +386,7 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
                     keys.forEach { key ->
                         val proposal = view.proposals.first { it.key == key }; val task = proposal.task
                         val current = proposal.id?.let { id -> model.tasks.all.value.find { it.id == id && it.deleted != true } }
-                        if (proposal.id != null && current?.modified != proposal.expected) view.error = "这个任务已经改过了，请让 AI 重新起草。"
+                        if (proposal.id != null && current?.modified != proposal.expected) view.error = "这项待办已经改过了，请让 AI 重新起草。"
                         else { model.tasks.save(task.copy(id = proposal.id ?: model.tasks.newId(), done = if (task.done == "awaiting-confirmation") cn.studev.world.Tasks.stamp(java.time.Instant.now()) else task.done)); view.saved = view.saved + key }
                     }
                 }, onDrop = { key -> view.proposals = view.proposals.filter { it.key != key } })
@@ -653,7 +653,7 @@ private fun resourceLinks(name: String, result: JsonElement): List<ResourceLink>
     val open = drafts.filter { it.key !in saved }
     var picked by remember(drafts.size) { mutableStateOf(open.map { it.key }.toSet()) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Ink.line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Plain(if (open.isNotEmpty()) "起草了 ${drafts.size} 个任务" else "任务已添加 · ${drafts.size} 个任务", 13.sp, Ink.muted, FontWeight.SemiBold)
+        Plain(if (open.isNotEmpty()) "起草了 ${drafts.size} 项待办" else "待办已添加 · ${drafts.size} 项待办", 13.sp, Ink.muted, FontWeight.SemiBold)
         drafts.forEach { draft ->
             val done = draft.key in saved
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable(enabled = !done) { picked = if (draft.key in picked) picked - draft.key else picked + draft.key }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -666,7 +666,7 @@ private fun resourceLinks(name: String, result: JsonElement): List<ResourceLink>
             }
         }
         val chosen = open.filter { it.key in picked }
-        if (open.isNotEmpty()) Button(onClick = { onAdd(chosen.map { it.key }) }, enabled = chosen.isNotEmpty(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text(if (chosen.size == open.size) "添加全部任务" else "添加 ${chosen.size} 个任务") }
+        if (open.isNotEmpty()) Button(onClick = { onAdd(chosen.map { it.key }) }, enabled = chosen.isNotEmpty(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text(if (chosen.size == open.size) "添加全部待办" else "添加 ${chosen.size} 项待办") }
     }
 }
 

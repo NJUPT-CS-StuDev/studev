@@ -12,7 +12,7 @@ body:has(.timetable-page .wk) {
   min-height: auto;
   padding-bottom: clamp(6px, 1.5vh, 16px);
   .wrap { flex: 1; display: flex; flex-direction: column; width: 100%; }
-  .ph { align-items: center; margin-bottom: 4px; }
+  .ph { margin-bottom: 4px; }
   .tabs-bar { margin-bottom: clamp(6px, 1.5vh, 16px); }
   @media (min-width: 1000px) {
     padding-top: clamp(8px, 2vh, 24px);

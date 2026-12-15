@@ -42,7 +42,7 @@ public static class TaskSheet
     {
         var courses = CourseNames(line); var quick = QuickCourses(line);
         var column = new StackPanel { Spacing = 8 };
-        var box = Kit.Field(draft, "添加任务，如：明天下午3点 交毛概作业 #毛概 !!", "添加任务");
+        var box = Kit.Field(draft, Copy.Schedule("todoHint"), Copy.Schedule("addTodo"));
         var row = new Grid { ColumnSpacing = 8 };
         row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(box);
@@ -100,11 +100,11 @@ public static class TaskSheet
     {
         if (campus.Line is not { } line) return;
         var column = new StackPanel { Padding = new Thickness(20, 18, 16, 20), Spacing = 14 };
-        column.Children.Add(Pages.SheetHead(Pages.SheetTitle("新任务"), () => App.Window?.Close()));
+        column.Children.Add(Pages.SheetHead(Pages.SheetTitle(Copy.Schedule("newTodo")), () => App.Window?.Close()));
         var adder = Adder(campus, line, now, task => Open(campus, task.Id, now));
         adder.Margin = new Thickness(0, 0, 4, 0);
         column.Children.Add(adder);
-        var hint = Kit.Text("输入日期和时间可安排任务。用“前”标明截止时间，用 # 关联课程，用 ! 设置优先级。", Role.Caption, "faint", wrap: true); hint.Margin = new Thickness(0, 0, 4, 0);
+        var hint = Kit.Text("输入日期和时间可安排待办。用“前”标明截止时间，用 # 关联课程，用 ! 设置优先级。", Role.Caption, "faint", wrap: true); hint.Margin = new Thickness(0, 0, 4, 0);
         column.Children.Add(hint);
         App.Window?.Sheet(column, 520);
     }
@@ -149,7 +149,7 @@ public static class TaskSheet
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); titleRow.ColumnDefinitions.Add(new ColumnDefinition());
         titleRow.Children.Add(TaskMark.Create(task.Done is not null, task.Priority ?? 0, () => { campus.Tasks.Toggle(task); Redraw(panel); }));
         var title = new TextBox { Text = task.Title, FontSize = 20, FontWeight = FontWeights.SemiBold, BorderThickness = new Thickness(0), Background = Paint.Clear, Padding = new Thickness(0, 2, 0, 2), TextWrapping = TextWrapping.Wrap };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(title, "任务");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(title, Copy.Schedule("todo"));
         title.Resources["TextControlBackgroundFocused"] = Paint.Clear; title.Resources["TextControlBackgroundPointerOver"] = Paint.Clear; title.Resources["TextControlBorderBrushFocused"] = Paint.Clear;
         void Rename() { var text = title.Text.Trim(); if (text.Length > 0 && text != task.Title) campus.Tasks.Put(campus.Tasks.All.First(t => t.Id == id) with { Title = text }); else title.Text = task.Title; }
         title.LostFocus += (_, _) => Rename();

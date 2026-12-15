@@ -9,11 +9,11 @@ const MAX_TASKS = 5000;
 const MAX_TASK_BYTES = 8192;
 
 export function syncedTasks(input) {
-  if (!Array.isArray(input) || input.length > MAX_TASKS) fail(400, 'SYNC_INVALID', '任务数据无效。');
+  if (!Array.isArray(input) || input.length > MAX_TASKS) fail(400, 'SYNC_INVALID', '待办数据无效。');
   const ids = new Set();
   return input.map((task) => {
-    if (!task || typeof task !== 'object' || Array.isArray(task) || typeof task.id !== 'string' || !task.id || task.id.length > 80 || typeof task.modified !== 'string' || !task.modified || task.modified.length > 40 || ids.has(task.id)) fail(400, 'SYNC_INVALID', '任务数据无效。');
-    if (JSON.stringify(task).length > MAX_TASK_BYTES) fail(413, 'SYNC_TASK_TOO_LARGE', '单个任务内容过长。');
+    if (!task || typeof task !== 'object' || Array.isArray(task) || typeof task.id !== 'string' || !task.id || task.id.length > 80 || typeof task.modified !== 'string' || !task.modified || task.modified.length > 40 || ids.has(task.id)) fail(400, 'SYNC_INVALID', '待办数据无效。');
+    if (JSON.stringify(task).length > MAX_TASK_BYTES) fail(413, 'SYNC_TASK_TOO_LARGE', '这项待办的内容过长。');
     ids.add(task.id);
     return task;
   });

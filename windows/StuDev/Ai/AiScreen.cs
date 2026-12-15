@@ -558,7 +558,7 @@ public sealed partial class AiScreen : Screen
             var proposal = proposals.FirstOrDefault(p => p.Key == key);
             if (proposal is null || proposal.Saved) continue;
             var now = proposal.Id is null ? null : campus.Tasks.All.FirstOrDefault(t => t.Id == proposal.Id && t.Deleted != true);
-            if (proposal.Id is not null && now?.Modified != proposal.Expected) { error = "任务有变动，请让 AI 重新起草。"; continue; }
+            if (proposal.Id is not null && now?.Modified != proposal.Expected) { error = "待办有变动，请让 AI 重新起草。"; continue; }
             campus.Tasks.Put(proposal.Task with { Id = proposal.Id ?? TaskRules.NewId(), Done = proposal.Task.Done == "awaiting-confirmation" ? Preferences.Stamp() : proposal.Task.Done });
             proposals = proposals.Select(p => p.Key == key ? p with { Saved = true } : p).ToList();
         }
@@ -1375,17 +1375,17 @@ public sealed partial class AiScreen : Screen
         var picked = open.Select(d => d.Key).ToHashSet();
         var today = CampusDay.Today();
         var column = new StackPanel();
-        var h = Kit.Text(open.Count > 0 ? $"已起草 {drafts.Count} 项任务" : $"已添加 {drafts.Count} 项任务", Role.Label, "muted", bold: true); h.Margin = new Thickness(0, 0, 0, 6);
+        var h = Kit.Text(open.Count > 0 ? $"已起草 {drafts.Count} 项待办" : $"已添加 {drafts.Count} 项待办", Role.Label, "muted", bold: true); h.Margin = new Thickness(0, 0, 0, 6);
         column.Children.Add(h);
         Tap? add = null;
-        void Count() { if (add is not null) { ((TextBlock)add.Content).Text = picked.Count == open.Count ? "添加全部任务" : $"添加 {picked.Count} 项任务"; add.IsEnabled = picked.Count > 0; add.Opacity = picked.Count > 0 ? 1 : .5; } }
+        void Count() { if (add is not null) { ((TextBlock)add.Content).Text = picked.Count == open.Count ? "添加全部待办" : $"添加 {picked.Count} 项待办"; add.IsEnabled = picked.Count > 0; add.Opacity = picked.Count > 0 ? 1 : .5; } }
         for (var i = 0; i < drafts.Count; i++)
         {
             var d = drafts[i]; var t = d.Task;
             var row = new Grid { ColumnSpacing = 12, MinHeight = 48, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var check = new CheckBox { IsChecked = true, IsEnabled = !d.Saved, MinWidth = 0 };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(check, (d.Saved ? "已添加 " : "选择任务 ") + t.Title);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(check, (d.Saved ? "已添加 " : "选择待办 ") + t.Title);
             check.Click += (_, _) =>
             {
                 if (check.IsChecked == true) picked.Add(d.Key);
@@ -1399,7 +1399,7 @@ public sealed partial class AiScreen : Screen
             if (!d.Saved)
             {
                 var drop = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) { Content = Kit.Icon(Icons.Cross, 12, "faint"), Width = 28, Height = 28, CornerRadius = new CornerRadius(6) };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(drop, "取消选择此任务");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(drop, "取消选择此待办");
                 var key = d.Key; drop.Click += (_, _) => { proposals = proposals.Where(p => p.Key != key).ToList(); Keep(); DrawTurns(); };
                 Grid.SetColumn(drop, 2); row.Children.Add(drop);
             }
@@ -1407,7 +1407,7 @@ public sealed partial class AiScreen : Screen
         }
         if (open.Count > 0)
         {
-            add = Kit.Action("添加全部任务", () => Confirm(picked), go: true); add.HorizontalAlignment = HorizontalAlignment.Stretch; add.Margin = new Thickness(0, 10, 0, 0);
+            add = Kit.Action("添加全部待办", () => Confirm(picked), go: true); add.HorizontalAlignment = HorizontalAlignment.Stretch; add.Margin = new Thickness(0, 10, 0, 0);
             column.Children.Add(add);
         }
         return new Border { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 12, 14, 12), Background = Paint.Brush("paper"), Child = column };

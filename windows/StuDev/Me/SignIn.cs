@@ -87,7 +87,7 @@ public static class SignIn
         };
         var column = new StackPanel { Spacing = 12, Padding = new Thickness(22, 20, 22, 20) };
         column.Children.Add(Pages.SheetHead(Pages.SheetTitle("登录 StuDev"), () => App.Window?.Close()));
-        column.Children.Add(Kit.Text("登录后可使用 AI 免费额度，并在手机和电脑间同步任务。", Role.Label, "muted", wrap: true));
+        column.Children.Add(Kit.Text("登录后可使用 AI 免费额度，并在手机和电脑间同步待办。", Role.Label, "muted", wrap: true));
         column.Children.Add(student); column.Children.Add(password); column.Children.Add(totp);
         column.Children.Add(said); column.Children.Add(go); column.Children.Add(forgot); column.Children.Add(register);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(student, "account-login-student");

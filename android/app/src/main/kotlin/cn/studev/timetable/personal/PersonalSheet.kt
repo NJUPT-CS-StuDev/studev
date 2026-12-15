@@ -26,6 +26,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import cn.studev.app.*
+import cn.studev.timetable.CustomCourseSheet
 import cn.studev.me.MenuRows
 import cn.studev.me.MenuItem
 import cn.studev.world.WEEKDAYS
@@ -107,9 +108,14 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         page == "manual" -> if (editing != null) ScheduleCopy.editExam else ScheduleCopy.addExam
         page == "exams" -> if (plan.exams != null) "管理个人考表" else "导入个人考表"
         page == "courses" -> if (plan.courses != null) "管理个人课表" else "导入个人课表"
+        page == "add" -> ScheduleCopy.addLesson
         page == "last" -> "提前结课"
         page == "sync" -> "日程同步"
-        else -> "我的日程"
+        else -> ScheduleCopy.management
+    }
+    if (page == "custom") {
+        CustomCourseSheet(state.term.weeks.size, state.periods.size, model, onClose = close)
+        return
     }
     PlainSheet(heading, { (goBack ?: close)() }, back = goBack, backLabel = "返回") {
         key(page, draft) {
@@ -157,12 +163,16 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                             if (plan.exams != null) "管理" else "导入") { page = "exams" },
                         "courses" to MenuItem(plan.courses?.let { "${importedAt(it.at)} 导入" } ?: ScheduleCopy.courseHint,
                             if (plan.courses != null) "管理" else "导入") { page = "courses" },
-                        "add" to MenuItem { close(); route.search(scope = "academic", source = "courses", focus = true) },
+                        "add" to MenuItem { page = "add" },
                         "last" to MenuItem(detail = if (plan.last.isEmpty()) "未设置" else "${plan.last.size} 门") { page = "last" },
                         "sync" to MenuItem(detail = status) { page = "sync" }
                     ))
                     Plain("原文件只在本机读取。" + if (local.revision == null) "清除应用数据会丢失仅保存在本机的日程。" else "", 13.sp, Ink.muted)
                 }
+                "add" -> MenuRows(Navigation.add, mapOf(
+                    "catalog" to MenuItem { close(); route.search(scope = "academic", source = "courses", focus = true) },
+                    "custom" to MenuItem { page = "custom" }
+                ))
                 "manual" -> {
                     val row = editing?.let { plan.exams?.added?.getOrNull(it) }
                     fun change(seat: Seat?) = run {

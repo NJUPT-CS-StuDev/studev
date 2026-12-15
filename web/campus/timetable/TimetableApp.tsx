@@ -42,7 +42,7 @@ import { labCourseKey } from '@/world/labs';
 import '../campus.css';
 
 // The list is one's own: tasks by when they are due, exams among them.
-const SCALES = [['day', '天'], ['week', '周'], ['term', '学期'], ['exam', '考试'], ['list', '任务']] as const;
+const SCALES = [['day', '天'], ['week', '周'], ['term', '学期'], ['exam', '考试'], ['list', words.todo]] as const;
 type Scale = typeof SCALES[number][0];
 const whoTitle = (who: Exclude<Who, { type: 'me' }>) => who.type === 'teacher' ? `${who.id} 老师` : who.type === 'room' ? roomLabel(who.id) : who.id;
 
@@ -116,7 +116,7 @@ export default function TimetableApp() {
         element.addEventListener('pointercancel', up);
         return () => { element.removeEventListener('wheel', wheel); element.removeEventListener('pointerdown', down); element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', up); element.removeEventListener('pointercancel', up); };
     }, [scale, stepScale]);
-    // One key for each view, as calendars have them: D 天, W 周, S 学期, L 任务, and T back to today.
+    // One key for each view, as calendars have them: D 天, W 周, S 学期, L 待办, and T back to today.
     const sheetOpen = setup || layering || manage || open !== null || taskId !== null;
     useEffect(() => {
         const keys: Record<string, Scale> = { d: 'day', w: 'week', s: 'term', e: 'exam', l: 'list' };
@@ -137,8 +137,8 @@ export default function TimetableApp() {
     const display = useMemo(() => loaded ? visibleLine(loaded.line, who.type === 'me' ? prefs.hiddenLayers : []) : null, [loaded, who.type, prefs.hiddenLayers]);
     if (who.type === 'me' && personal.fault) return <div className="sd page campus-entry"><div className="wrap">
         <p role="alert">{personal.fault}</p><button className="ib" onClick={() => location.reload()}>重试</button>
-        <button className="ib" onClick={() => setManage('schedule')}>管理我的日程</button>{manager}</div></div>;
-    if (!loaded || !display) return <div className="sd page campus-entry timetable-page" aria-busy="true"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader></div></div>;
+        <button className="ib" onClick={() => setManage('schedule')}>{words.management}</button>{manager}</div></div>;
+    if (!loaded || !display) return <div className="sd page campus-entry timetable-page" aria-busy="true"><div className="wrap"><CampusHeader className="ph"><h1>{words.title}</h1></CampusHeader></div></div>;
 
     const { term } = loaded;
     const start = who.type === 'me' && !prefs.class && !personal.plan.courses && !personal.plan.exams &&
@@ -157,12 +157,12 @@ export default function TimetableApp() {
     const empty = hidden && (scale === 'day' || scale === 'week') && !previewRows.length;
     const monday = startOfWeek(day);
     const yearName = `${term.year}–${term.year + 1} 学年`;
-    const title = !isMe ? whoTitle(who) : scale === 'list' ? '任务' : scale === 'exam' ? '考试' : scale === 'term' ? yearName : scale === 'week' ? (week ? `第 ${week} 周` : '假期') : `${dateLabel(day)} ${WEEKDAYS[weekdayOf(day)]}`;
+    const title = !isMe ? whoTitle(who) : scale === 'list' ? words.todo : scale === 'exam' ? '考试' : scale === 'term' ? yearName : scale === 'week' ? (week ? `第 ${week} 周` : '假期') : `${dateLabel(day)} ${WEEKDAYS[weekdayOf(day)]}`;
     const pending = line.tasks.filter(task => !task.parent && !task.done).length;
     const { upcoming } = examAgenda(line.exams, now);
     const examsAhead = upcoming.length;
     // The list's subtitle counts what is on it: things to do, and exams still ahead.
-    const subtitle = scale === 'list' ? [pending ? `${pending} 件要做` : '没有待办', examsAhead ? `${examsAhead} 场考试待考` : ''].filter(Boolean).join(' · ')
+    const subtitle = scale === 'list' ? [pending ? `${pending} 项待办` : '暂无待办', examsAhead ? `${examsAhead} 场考试待考` : ''].filter(Boolean).join(' · ')
         : scale === 'exam' ? (isMe ? `${yearName} · 第${term.term.endsWith('-1') ? '一' : '二'}学期` : `公开考表 · 显示 ${examsAhead} 场`) : scale === 'term'
         ? `本学期 · ${nowWeek ? `第 ${nowWeek} / ${term.weeks.length} 周` : `${term.weeks.length} 周`}${last ? ` · 课上到 ${dateLabel(last)}` : ''}`
         : scale === 'week' ? `${ahead === 1 ? '下周 · ' : ahead > 1 ? `${ahead} 周后 · ` : ''}${dateLabel(monday)} – ${dateLabel(addDays(monday, 6))}` : week ? `第 ${week} 周` : '假期';
@@ -222,16 +222,16 @@ export default function TimetableApp() {
                         {isMe ? <CampusHeader><h1>{title}</h1></CampusHeader> : <h1>{title}</h1>}
                         <div className="ph-sub">
                             <p>{subtitle}{isMe && wide && scale !== 'exam' && prefs.class ? ` · ${prefs.class}` : ''}</p>
-                            {isMe && !wide && <button className="text-action ph-add" onClick={() => setManage('schedule')}>我的日程</button>}
+                            {isMe && !wide && <button className="text-action ph-add" onClick={() => setManage('schedule')}>{words.manage}</button>}
                         </div>
                     </div>
                     {isMe && wide && <div className="acts">
-                        <button className="ib" onClick={() => setManage('schedule')}>我的日程</button>
-                        {scale !== 'exam' && !start && <a className="ib" href="/search/?scope=course">添加课程</a>}
+                        <button className="ib" onClick={() => setManage('schedule')}>{words.manage}</button>
+                        {(scale === 'week' || scale === 'day') && !start && <button className="ib" onClick={() => setManage('add')}>{words.addLesson}</button>}
                     </div>}
                 </header>
                 <div className="tabs-bar">
-                    <Tabs className="scale-tabs" label="课表视图" selected={scale}
+                    <Tabs className="scale-tabs" label={words.views} selected={scale}
                         items={SCALES.filter(([key]) => key !== 'list' || isMe).map(([key, label]) => ({
                             key, label: <span title={label + ' · 按 ' + ({ day: 'D', week: 'W', term: 'S', exam: 'E', list: 'L' })[key]}>{label}</span>,
                         }))}

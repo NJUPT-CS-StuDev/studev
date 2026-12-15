@@ -1,8 +1,9 @@
 import { ManualExam } from './ManualExam';
-import { BookOpen, CalendarMinus, Cloud, FileSpreadsheet, LockKeyhole, Plus } from 'lucide-react';
+import { BookOpen, CalendarMinus, Cloud, FileSpreadsheet, LockKeyhole, Plus, Search } from 'lucide-react';
 import { Menu } from '@/me/Menu';
 import { writtenPlace } from '@/world/exams';
-import { DATA_RELEASE } from '@/world/config';
+import { CustomCourses } from '../CustomCourses';
+import { DATA_RELEASE, SEMESTER } from '@/world/config';
 import { schedule as words, importRows } from '../../../../design/strings.json';
 import { useState } from 'react';
 import { Sheet } from '@/ui/Sheet';
@@ -57,8 +58,8 @@ function Changes({ preview, result, term, onChange, onBusy }: {
     </>;
 }
 
-export type SchedulePage = 'schedule' | Kind | 'last' | 'sync' | 'manual';
-const title = { manual: words.addExam, exams: '个人考表', courses: '个人课表', schedule: '我的日程', last: '提前结课', sync: '日程同步' };
+export type SchedulePage = 'schedule' | 'add' | Kind | 'last' | 'sync' | 'manual';
+const title = { add: words.addLesson, manual: words.addExam, exams: '个人考表', courses: '个人课表', schedule: words.management, last: '提前结课', sync: '日程同步' };
 
 export function ScheduleFromMenu({ onClose, onBack }: { onClose: () => void; onBack: () => void }) {
     const term = DATA_RELEASE.teaching;
@@ -83,6 +84,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
     personal: Personal; term: string; start?: SchedulePage; onClose: () => void; onBack?: () => void;
 }) {
     const { plan, enabled, account } = personal;
+    const [custom, setCustom] = useState(false);
     const [page, setPage] = useState<SchedulePage>(start);
     const [index, setIndex] = useState<number>();
     const [preview, setPreview] = useState<Preview>();
@@ -102,6 +104,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
     const imported = page === 'exams' || page === 'courses' ? plan[page] : undefined;
     const ends = Object.entries(plan.last ?? {});
     const status = !enabled ? '仅本机' : personal.pending ? '等待同步' : '已开启';
+    if (custom) return <CustomCourses term={term} weeks={SEMESTER.term.weeks.length} periods={SEMESTER.periods.length} onClose={onClose} />;
     const back = preview ? () => setPreview(undefined) : page === 'manual' && start !== 'manual' ? () => setPage('exams') : page !== start ? () => setPage('schedule') : onBack;
     const heading = page === 'manual' && index !== undefined ? words.editExam : preview ? '核对导入内容' : page === 'courses' || page === 'exams'
         ? (imported ? '管理' : '导入') + title[page] : title[page];
@@ -128,12 +131,15 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
             <Menu page="schedule" actions={{
                 exams: { icon: FileSpreadsheet, open: () => setPage('exams'), note: plan.exams ? examCount(plan.exams) : words.examHint, detail: plan.exams ? '管理' : '导入' },
                 courses: { icon: BookOpen, open: () => setPage('courses'), note: plan.courses ? `${when(plan.courses.at)} 导入` : words.courseHint, detail: plan.courses ? '管理' : '导入' },
-                add: { icon: Plus, href: '/search/?scope=course' },
+                add: { icon: Plus, open: () => setPage('add') },
                 last: { icon: CalendarMinus, open: () => setPage('last'), detail: ends.length ? `${ends.length} 门` : '未设置' },
                 sync: { icon: Cloud, open: () => setPage('sync'), detail: status, note: personal.issue || undefined },
             }} />
             <p className="local-tip"><LockKeyhole size={16} aria-hidden />原文件只在本机读取。{!enabled && '清除浏览器数据会丢失仅保存在本机的日程。'}</p>
-        </> : page === 'courses' || page === 'exams' ? <>
+        </> : page === 'add' ? <Menu page="add" actions={{
+            catalog: { icon: Search, href: '/search/?scope=course' },
+            custom: { icon: Plus, open: () => setCustom(true) },
+        }} /> : page === 'courses' || page === 'exams' ? <>
             {page === 'exams' && <div className="manual-exams">
                 {(plan.exams?.added ?? []).map(effective).map((row, i) => <button key={i} className="kv" onClick={() => { setIndex(i); setPage('manual'); }}>
                     <span className="v">{row.name}<small>{row.date} {row.start}–{row.end} · {writtenPlace(row)}</small></span>

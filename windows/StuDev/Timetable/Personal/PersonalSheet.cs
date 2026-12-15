@@ -50,7 +50,7 @@ internal static class PersonalSheet
     {
         var body = Card("操作未完成");
         body.Children.Add(Note(e is InvalidDataException or PlatformFailure or InvalidOperationException ? e.Message : "请检查文件、网络与本机存储，然后重试。", "danger"));
-        body.Children.Add(Kit.TextAction("返回我的日程", Open));
+        body.Children.Add(Kit.TextAction("返回日程管理", Open));
         App.Window?.Sheet(body);
     }
 
@@ -82,6 +82,7 @@ internal static class PersonalSheet
     }
 
     public static void Open() => Show("schedule");
+    public static void AddCourse() => Show("add", direct: true);
     public static void OpenCourses() => Show("courses", direct: true);
     public static void OpenExams() => Show("exams", direct: true);
 
@@ -97,13 +98,13 @@ internal static class PersonalSheet
         var stamp = exams ? plan.Exams?.At : plan.Courses?.At;
         var kind = exams ? "个人考表" : "个人课表";
         var title = page switch {
-            "sync" => "日程同步", "last" => "提前结课",
+            "add" => Copy.Schedule("addLesson"), "sync" => "日程同步", "last" => "提前结课",
             "exams" or "courses" => (exams ? plan.Exams != null : plan.Courses != null) ? "管理" + kind : "导入" + kind,
-            _ => "我的日程"
+            _ => Copy.Schedule("management")
         };
         var body = Card(title);
         if (page != "schedule" && !direct)
-            body.Children.Insert(0, Kit.TextAction("返回我的日程", Open, Icons.Back));
+            body.Children.Insert(0, Kit.TextAction("返回日程管理", Open, Icons.Back));
         body.Children.Add(Note($"{term.Year}–{term.Year + 1} 学年 · 第{"一二三"[term.Number - 1]}学期"));
         if (page == "schedule")
         {
@@ -112,11 +113,19 @@ internal static class PersonalSheet
             {
                 ["exams"] = new(() => Show("exams"), plan.Exams is { } test ? ExamCount(test) : Copy.Schedule("examHint"), plan.Exams == null ? "导入" : "管理"),
                 ["courses"] = new(() => Show("courses"), plan.Courses is { } courses ? $"{When(courses.At)} 导入" : Copy.Schedule("courseHint"), plan.Courses == null ? "导入" : "管理"),
-                ["add"] = new(() => { window.Close(); App.Open("search", "course"); }),
+                ["add"] = new(() => Show("add")),
                 ["last"] = new(() => Show("last"), Detail: plan.Last is { Count: > 0 } ends ? $"{ends.Count} 门" : "未设置"),
                 ["sync"] = new(() => Show("sync"), Detail: status),
             });
             body.Children.Add(Note("原文件只在这台设备上读取。"));
+        }
+        else if (page == "add")
+        {
+            PersonalMenu.Append(body, "add", new()
+            {
+                ["catalog"] = new(() => { window.Close(); App.Open("search", "course"); }),
+                ["custom"] = new(() => CustomCourseSheet.Open()),
+            });
         }
         else if (page is "courses" or "exams")
         {
