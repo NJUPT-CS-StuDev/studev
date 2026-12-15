@@ -22,9 +22,9 @@ import cn.studev.BuildConfig
 import cn.studev.account.*
 import cn.studev.app.*
 
-internal class MenuItem(val note: String? = null, val detail: String? = null, val open: () -> Unit)
+internal class MenuItem(val note: String? = null, val detail: String? = null, val checked: Boolean? = null, val label: String? = null, val open: () -> Unit)
 
-@Composable internal fun MenuRows(groups: List<List<Pair<String, String>>>, actions: Map<String, MenuItem>) {
+@Composable internal fun MenuRows(groups: List<List<Pair<String, String>>>, actions: Map<String, MenuItem?>) {
     for (group in groups) {
         val links = group.mapNotNull { (id, label) -> actions[id]?.let { label to it } }
         if (links.isEmpty()) continue
@@ -33,11 +33,11 @@ internal class MenuItem(val note: String? = null, val detail: String? = null, va
                 Row(Modifier.fillMaxWidth().clickable(onClick = item.open).heightIn(min = 48.dp).padding(vertical = 9.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Plain(label, 15.sp, weight = FontWeight.Medium)
+                        Plain(item.label ?: label, 15.sp, weight = FontWeight.Medium)
                         item.note?.let { Plain(it, 13.sp, Ink.muted) }
                     }
                     item.detail?.let { Plain(it, 13.sp, Ink.muted, modifier = Modifier.widthIn(max = 125.dp)) }
-                    Chevron()
+                    if (item.checked != null) dev.linen.ui.Toggle(item.checked) { item.open() } else Chevron()
                 }
             }
         }
@@ -58,13 +58,10 @@ internal class MenuItem(val note: String? = null, val detail: String? = null, va
     KeyRow(null, name, note, chevron = true, onClick = account)
     MenuRows(Navigation.profile, buildMap {
         if (state.term != null && state.repository != null) put("schedule", MenuItem(detail = settings.klass) { open("schedule") })
-        put("timetable", MenuItem { open("timetable") })
         put("appearance", MenuItem { open("appearance") })
         put("permissions", MenuItem { open("permissions") })
         put("widgets", MenuItem { open("widgets") })
-        put("feedback", MenuItem { browser.openUri(collectionLink(BuildConfig.FORM_FEEDBACK, listOf("where" to "Android ${BuildConfig.VERSION_NAME} · 个人中心"))) })
-        put("contribute", MenuItem { browser.openUri(collectionLink(BuildConfig.FORM_DATA)) })
-        put("forms", MenuItem { browser.openUri("$PLATFORM_ORIGIN/forms/") })
+        put("forms", MenuItem(note = cn.studev.design.OrderingCopy.forms) { browser.openUri("$PLATFORM_ORIGIN/forms/") })
         if (presence is AccountPresence.SignedIn) put("members", MenuItem { browser.openUri("$PLATFORM_ORIGIN/members/") })
         put("club", MenuItem { browser.openUri("$PLATFORM_ORIGIN/club/") })
         put("share", MenuItem {

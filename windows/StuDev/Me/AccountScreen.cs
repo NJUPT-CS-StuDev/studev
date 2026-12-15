@@ -232,7 +232,7 @@ public sealed partial class AccountScreen : Screen
             Accept(Account.Shared.CachedState, true); notice = "资料已保存。";
         }), () => !verifying && state is not null && !state.PasswordChangeRequired && !state.EnrollmentRequired && !state.MfaRequired, true);
         if (error is not null) page.Children.Add(Kit.TextAction("刷新账号信息", () => _ = Verify(), Icons.Again));
-        page.Children.Add(Kit.Row("同步", Words("待办和课表设置会同步到已登录的设备", "桌面小组件位置、提醒和后台运行设置保留在这台电脑")));
+        page.Children.Add(Kit.Row("同步", Words("开启日程同步后，可在其他设备查看日程和待办", "桌面小组件位置、提醒和后台运行设置保留在这台电脑")));
     }
 
     private void Devices(StackPanel page)

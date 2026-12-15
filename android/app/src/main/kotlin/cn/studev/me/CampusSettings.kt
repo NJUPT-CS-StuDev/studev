@@ -124,6 +124,13 @@ class CampusSettings(context: Context) {
     private val context = context.applicationContext
     private val account = cn.studev.account.Accounts.get(context)
     private val device = context.localSettings("campus-settings", "")
+    private val tabs = MutableStateFlow(PrimaryTabs.load(device))
+    val navigation = tabs.asStateFlow()
+    fun setNavigation(next: PrimaryTabs) {
+        tabs.value = next
+        device.edit().putString("navigation", next.order.joinToString(",")).putStringSet("hidden-tabs", next.hidden).apply()
+    }
+
     private fun load(owner: String?): PersonalSettings {
         val theme = device.getString("theme", "system")!!
         if (owner == null) return PersonalSettings(theme = theme)

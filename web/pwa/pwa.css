@@ -15,7 +15,7 @@
 body:has([aria-modal="true"], dialog[open]) .pwa-update,.pwa-update[hidden],.pwa-panel [hidden] { display: none; }.pwa-update p { color: var(--muted); margin: 2px 0 0; font-size: 12px; }.pwa-update div { flex: 1; }.pwa-update button { flex-shrink: 0; }
 body:has(> main.main-fill) .pwa-entry { left: auto; right: 64px; }
 @media (max-width: 680px) { body:has(> main.main-fill) .pwa-entry { top: 172px; right: 12px; bottom: auto; } }
-@media (max-width: 999.98px) { body:has(.phone-tabs) .pwa-update { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 999.98px) { body:has(.site-nav) .pwa-update { bottom: calc(var(--phone-bar) + 12px + env(safe-area-inset-bottom, 0px)); } }
 @media (max-width: 480px) { .pwa-update { gap: 8px; padding-left: 14px; }.pwa-update .pwa-primary { padding-inline: 12px; } }
 .pwa-update { overflow: hidden; }
 .pwa-update-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); overflow: hidden; }

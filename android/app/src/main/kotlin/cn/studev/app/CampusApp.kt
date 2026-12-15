@@ -1,6 +1,7 @@
 package cn.studev.app
 
-import cn.studev.design.ScheduleCopy
+import cn.studev.design.OrderingCopy
+import androidx.compose.ui.platform.LocalUriHandler
 import cn.studev.design.WorldCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Chip
@@ -62,6 +63,10 @@ import cn.studev.world.Moment
             "knowledge" -> Tokens.Glyph.knowledge
             "search" -> Tokens.Glyph.search
             "ai" -> Tokens.Glyph.ai
+            "forms" -> Tokens.Glyph.forms
+            "club" -> Tokens.Glyph.club
+            "up" -> Tokens.Glyph.up
+            "down" -> Tokens.Glyph.down
             "share" -> Tokens.Glyph.share
             else -> error("Unknown campus entry: $entry")
         }
@@ -82,6 +87,9 @@ import cn.studev.world.Moment
     }
     val state by model.state.collectAsStateWithLifecycle()
     val settings by model.settings.state.collectAsStateWithLifecycle()
+    val primary by model.settings.navigation.collectAsStateWithLifecycle()
+    val tabs = remember(primary) { primary.visible }
+    val browser = LocalUriHandler.current
     val notice by model.notice.collectAsStateWithLifecycle()
     val account by model.presence.collectAsStateWithLifecycle()
     var initial by remember { mutableStateOf(deepLink) }
@@ -157,15 +165,17 @@ import cn.studev.world.Moment
     Scaffold(containerColor = Ink.paper,
         contentWindowInsets = if (playing) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
-        if (!playing && !navigation.active) Column(Modifier.fillMaxWidth().background(Ink.paper)) {
+        if (!playing && !navigation.active && (tabs.size > 1 || route.tab != "timetable")) Column(Modifier.fillMaxWidth().background(Ink.paper)) {
             Row(Modifier.fillMaxWidth().background(Ink.paper).topHairline(Ink.line).navigationBarsPadding().height(50.dp).selectableGroup()) {
-            listOf("timetable" to ScheduleCopy.title, "map" to WorldCopy.title, "knowledge" to "知识", "search" to "搜索", "ai" to "AI").forEach { (key, label) ->
+            tabs.forEach { (key, label) ->
                 val on = if (key == "map") worldSelected else route.tab == key
                 val color = if (on) Ink.brand else Ink.muted
-                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { route.tab = key }.testTag("tab-$key"),
+                Column(Modifier.weight(if (key == "club") 1.3f else 1f).fillMaxHeight().selectable(on, role = Role.Tab) {
+                    if (key == "club" || key == "forms") browser.openUri("$PLATFORM_ORIGIN/$key/") else route.tab = key
+                }.testTag("tab-$key"),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                     CampusGlyph(key, 20.dp, color)
-                    Plain(label, 12.sp, color, if (on) FontWeight.SemiBold else FontWeight.Medium)
+                    Plain(if (key == "club") OrderingCopy.center else label, 12.sp, color, if (on) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }
             }

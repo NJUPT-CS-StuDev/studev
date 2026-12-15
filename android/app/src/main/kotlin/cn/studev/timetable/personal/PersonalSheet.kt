@@ -56,17 +56,28 @@ data class Decision(val title: String, val text: String, val act: () -> Unit)
 }
 private data class Preview(val next: Plan, val rows: Projection, val exams: Boolean, val changes: List<ImportChange>)
 
-@Composable internal fun ScheduleMenu(state: AcademicState, model: CampusModel, open: (String) -> Unit) {
+@Composable private fun ScheduleMenu(state: AcademicState, model: CampusModel, open: (String) -> Unit) {
     val local = state.selected.local
     val plan = local.plan
     val progress by model.sync.progress.collectAsState()
     val settings by model.settings.state.collectAsState()
     val status = if (local.owner.isEmpty() || progress.owner != local.owner) "未登录" else progress.label
+    val term = state.term ?: return
+    val grade = cn.studev.world.CampusLine.grade(state.classes.find { it.id == settings.klass }?.grade, term)
+    val runOn = settings.runPlan(term.term, state.run, grade) != null
     MenuRows(Navigation.schedule, mapOf(
         "class" to MenuItem(detail = settings.klass ?: "未选择") { open("class") },
         "lessons" to MenuItem(ScheduleCopy.courseActions) { open("lessons") },
         "courses" to MenuItem(plan.courses?.let { importedAt(it.at) + " 导入" } ?: ScheduleCopy.courseHint) { open("courses") },
         "exams" to MenuItem(plan.exams?.describe() ?: ScheduleCopy.examHint) { open("exams") },
+        "labs" to settings.klass?.let { MenuItem { open("labs") } },
+        "run" to state.run?.let { rule ->
+            MenuItem(detail = if (grade == 1 || grade == 2) "本学期 ${rule.required} 次" else null, checked = runOn) {
+                model.setRun { it.copy(runShown = !runOn) }
+            }
+        },
+        "layers" to MenuItem { open("layers") },
+        "calendar" to MenuItem(label = "写入手机日历") { open("calendar") },
         "sync" to MenuItem(detail = status) { open("sync") }
     ))
 }
@@ -125,6 +136,16 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         page == "last" -> "提前结课"
         page == "sync" -> "日程同步"
         else -> ScheduleCopy.management
+    }
+    if (page == "layers" || page == "calendar" || page == "labs") {
+        val settings by model.settings.state.collectAsState()
+        val back = goBack ?: close
+        when (page) {
+            "layers" -> cn.studev.timetable.LayerSheet(settings, model, back)
+            "calendar" -> cn.studev.timetable.CalendarSheet(state, settings, model, back)
+            "labs" -> LabSheet(state, settings, model, back)
+        }
+        return
     }
     if (page == "class") {
         ClassPickSheet(state, onPick = { model.chooseClass(it); close() }, onBack = goBack ?: close)

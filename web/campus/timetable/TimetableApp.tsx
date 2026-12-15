@@ -64,7 +64,7 @@ export default function TimetableApp() {
     const { loaded, error, previewRows } = useTimeline(who, prefs, ready, preview, tasks, personal);
     const reviewCount = personal.rows.pending;
     const [attendanceError, setAttendanceError] = useState('');
-    const manager = manage && <PersonalSheet key={personal.account} start={manage} classId={prefs.class} personal={personal} term={DATA_RELEASE.teaching} onClose={() => setManage(undefined)} />;
+    const manager = manage && <PersonalSheet key={personal.account} start={manage} prefs={prefs} loaded={loaded} personal={personal} term={DATA_RELEASE.teaching} onClose={() => setManage(undefined)} />;
     const [open, setOpen] = useState<CampusEvent | null>(null);
     useEffect(() => { setOpen(null); setReference(false); }, [personal.account, personal.plan.exams]);
     // A task is opened by its id, so the sheet always shows it as it now is.

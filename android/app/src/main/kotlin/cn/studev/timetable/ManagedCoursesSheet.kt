@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.studev.app.*
 import cn.studev.me.PersonalSettings
+import cn.studev.timetable.personal.Confirm
+import cn.studev.timetable.personal.Decision
 import cn.studev.world.*
 
 /** All courses chosen for one term. Public teaching groups retain their identity and published arrangements. */
@@ -102,6 +104,8 @@ import cn.studev.world.*
         }
         return
     }
+    var reset by remember { mutableStateOf<Decision?>(null) }
+    Confirm(reset) { reset = null }
     PlainSheet("课程", onBack, back = onBack, backLabel = "返回") {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -128,6 +132,11 @@ import cn.studev.world.*
                 showHidden -> "没有隐藏的课程"
                 else -> "还没有课程，可以选择班级或添加课程。"
             }, 14.sp, Ink.muted, modifier = Modifier.padding(vertical = 20.dp))
+            if (edits.added.isNotEmpty() || edits.hidden.isNotEmpty() || edits.names.isNotEmpty()) {
+                TextAction("恢复班级课程", {
+                    reset = Decision("恢复班级课程？", "撤销选课、隐藏和名称调整，保留自定义课程。") { model.resetTimetableEdits() }
+                })
+            }
             state.catalogError?.let { KeyRow(null, it, trailing = { TextAction("重试", model::openCourseManager, refresh = true) }) }
         }
     }

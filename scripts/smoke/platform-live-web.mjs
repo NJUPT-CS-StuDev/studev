@@ -53,10 +53,10 @@ async function guestCollections() {
   stage = 'guest-catalog';
   await page.goto(origin + '/search/');
   const catalogResponse = responseFor('/collections');
-  const tab = page.locator('.phone-tabs').getByRole('link', { name: '收集', exact: true });
-  await tab.click();
+  await page.locator('[data-me]:visible').first().click();
+  await page.getByRole('dialog').getByRole('link', { name: /收集.*意见反馈.*提供校园资料/ }).click();
   await page.waitForURL(url => url.pathname === '/forms/');
-  assert.equal(await tab.getAttribute('aria-current'), 'page');
+  assert.equal(await page.locator('.site-nav [data-entry="forms"]').isVisible(), false);
   const response = await catalogResponse;
   assert.equal(response.status(), 200);
   const catalog = await response.json();

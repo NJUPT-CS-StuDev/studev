@@ -7,8 +7,7 @@ import { getImage, Image } from 'astro:assets';
 import logo from '../assets/logo.png';
 import policeEmblem from '../assets/police-emblem.png';
 import linen from '@hicancan/linen-ui/tokens.json';
-import tokens from '../../design/tokens.json';
-import strings from '../../design/strings.json';
+import Navigation from './Navigation.astro';
 import PwaPanel from '../pwa/PwaPanel.astro';
 import { PRODUCT_CONFIG } from '../campus/world/product';
 import product from '../../product.json';
@@ -21,16 +20,6 @@ const personalMenu = active !== 'login';
 const campusHeader = ['timetable', 'knowledge', 'search', 'ai'].includes(active);
 // The five app pages swap in place, so an answer the AI is writing goes on while one looks at the timetable or map.
 const appPage = ['timetable', 'map', 'knowledge', 'search', 'ai'].includes(active);
-const tabs = [
-  { href: '/', label: strings.schedule.title, key: 'timetable', glyph: tokens.glyph.timetable },
-  { href: '/map/', label: strings.world.title, key: 'world', glyph: tokens.glyph.map },
-  { href: '/knowledge/', label: '知识', key: 'knowledge', glyph: tokens.glyph.knowledge },
-  { href: '/search/', label: '搜索', key: 'search', glyph: tokens.glyph.search },
-  { href: '/ai/', label: 'AI', key: 'ai', glyph: tokens.glyph.ai },
-  { href: '/forms/', label: '收集', key: 'forms', glyph: 'M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 3h8v4H8zM8 12h8M8 16h8' },
-] as const;
-const isTabActive = (key: string) => key === active || (key === 'world' && active === 'map');
-const fullPageTab = (key: string) => active === 'world' || key === 'forms';
 const clubPage = ['club', 'study', 'develop', 'life', 'history'].includes(active);
 const clubNav = [
   { href: '/study/', label: '学习', key: 'study' },
@@ -113,10 +102,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <header class:list={['site-header', { 'site-header-account': active === 'account', 'site-header-club': clubPage }]}>
       <div class="header-inner">
         <a class="wordmark" href="/" aria-label={`${PRODUCT_CONFIG.APP_NAME} 首页`}>{PRODUCT_CONFIG.APP_NAME}</a>
-        <nav class="site-nav" aria-label="主导航">
-          {tabs.map((item) => <a class:list={['campus-tab', { active: isTabActive(item.key) }]} href={item.href} data-astro-reload={fullPageTab(item.key) ? true : undefined} data-astro-prefetch={fullPageTab(item.key) ? 'false' : undefined} aria-current={isTabActive(item.key) ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.glyph} /></svg><span>{item.label}</span></a>)}
-          <a class:list={[{ active: clubPage }]} href="/club/">学生发展中心</a>
-        </nav>
+        <Navigation active={clubPage ? 'club' : active} />
         <div class:list={['header-actions', { 'campus-site-actions': campusHeader }]}>
           <HeaderActions />
           <a class="app-entry" href={PRODUCT_CONFIG.DOWNLOAD.PAGE} aria-current={active === 'download' ? 'page' : undefined}>下载</a>
@@ -144,9 +130,6 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
       <a href={PRODUCT_CONFIG.DOWNLOAD.PAGE}><b>安卓 App</b> 桌面小组件，下一节课在哪一眼看到</a>
       <button type="button" aria-label="不再显示" data-app-offer-close>×</button>
     </aside>}
-    <nav class="phone-tabs" aria-label="主导航">
-      {tabs.map((item) => <a class:list={['campus-tab', { active: isTabActive(item.key) }]} href={item.href} data-astro-reload={fullPageTab(item.key) ? true : undefined} data-astro-prefetch={fullPageTab(item.key) ? 'false' : undefined} aria-current={isTabActive(item.key) ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.glyph} /></svg><span>{item.label}</span></a>)}
-    </nav>
     <dialog class="site-share" id="share-studev" aria-labelledby="share-studev-title">
       <form method="dialog">
         <div class="site-share-head"><h2 id="share-studev-title">分享 StuDev</h2><button type="submit" aria-label="关闭">×</button></div>

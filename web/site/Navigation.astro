@@ -1,0 +1,57 @@
+---
+import { primary } from '../../design/navigation.json';
+import { ordering } from '../../design/strings.json';
+import { glyph } from '../../design/tokens.json';
+
+const { active } = Astro.props;
+const current = active === 'world' ? 'map' : active;
+const links = primary.flatMap((group, index) => group.map(([key, label]) => ({
+    id: key!, label, icon: glyph[key as keyof typeof glyph], optional: index === 2,
+    href: key === 'timetable' ? '/' : '/' + key + '/',
+    reload: active === 'world' || index === 2,
+})));
+---
+<nav class="site-nav" aria-label="主导航">
+  {links.map(({ id, label, icon, optional, href, reload }) =>
+    <a class:list={['campus-tab', { active: id === current }]} href={href} data-entry={id} hidden={optional}
+       data-astro-reload={reload || undefined} data-astro-prefetch={reload ? 'false' : undefined}
+       aria-label={label} aria-current={id === current ? 'page' : undefined}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
+      {id === 'club' ? <><span class="full-label">{label}</span><span class="short-label">{ordering.center}</span></> : <span>{label}</span>}
+    </a>)}
+</nav>
+<script is:inline>
+  // Keep the keyboard order identical to the screen order, including on first paint.
+  (() => {
+    const key = 'studev_navigation';
+    const entries = [...document.querySelectorAll('.site-nav [data-entry]')].slice(1);
+    const order = entries.map(a => a.dataset.entry);
+    const hidden = entries.filter(a => a.hidden).map(a => a.dataset.entry);
+    function apply(pref) {
+      const nav = document.querySelector('.site-nav');
+      if (!nav) return;
+      const links = new Map([...nav.children].slice(1).map(a => [a.dataset.entry, a]));
+      const custom = Array.isArray(pref?.order) && Array.isArray(pref.hidden);
+      const closed = custom ? pref.hidden : hidden;
+      for (const id of new Set([...(custom ? pref.order : []), ...order])) {
+        const link = links.get(id);
+        if (!link) continue;
+        link.hidden = closed.includes(id);
+        nav.append(link);
+      }
+      nav.hidden = nav.firstElementChild.matches('[aria-current]') && order.every(id => closed.includes(id));
+    }
+    function restore() {
+      let pref;
+      try { pref = JSON.parse(localStorage.getItem(key)); } catch {}
+      apply(pref);
+    }
+    restore();
+    document.addEventListener('astro:after-swap', restore);
+    window.addEventListener('storage', event => { if (event.key === key || !event.key) restore(); });
+    document.addEventListener('studev:navigation', ({ detail }) => {
+      try { localStorage.setItem(key, JSON.stringify(detail)); } catch {}
+      apply(detail);
+    });
+  })();
+</script>

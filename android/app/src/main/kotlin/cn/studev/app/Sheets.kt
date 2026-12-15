@@ -1,6 +1,8 @@
 package cn.studev.app
 
-import cn.studev.design.LayersCopy
+import cn.studev.design.OrderingCopy
+import cn.studev.me.OrderEditor
+import cn.studev.me.PrimaryTabs
 import cn.studev.design.ScheduleCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Chip
@@ -14,7 +16,6 @@ import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
 import dev.linen.ui.Toggle
 import dev.linen.ui.topHairline
-import cn.studev.timetable.LayerSheet
 import cn.studev.timetable.personal.*
 import android.app.UiModeManager
 import android.content.Intent
@@ -346,56 +347,39 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
 
 @Composable fun MeSheet(state: AcademicState, settings: PersonalSettings, model: CampusModel, now: Moment, route: Route, onAccount: () -> Unit, onClose: () -> Unit) {
     var section by remember { mutableStateOf("home") }
-    var layering by remember { mutableStateOf(false) }
-    var labsOpen by remember { mutableStateOf(false) }
-    if (layering) { LayerSheet(settings, model) { layering = false }; return }
-    var calendarOpen by remember { mutableStateOf(false) }
-    if (calendarOpen) { cn.studev.timetable.CalendarSheet(state, settings, model) { calendarOpen = false }; return }
-    if (labsOpen) { LabSheet(state, settings, model) { labsOpen = false }; return }
     val context = LocalContext.current
-    val term = state.term
-    val info = state.classes.find { it.id == settings.klass }
-    val edits = term?.let { settings.timetableEdits(it.term) }
-    val grade = if (term != null) CampusLine.grade(info?.grade, term) else null
-    val runOn = term != null && settings.runPlan(term.term, state.run, grade) != null
-    if (Navigation.schedule.any { group -> group.any { it.first == section } }) {
-        PersonalSheet(state, model, route, onAccount, start = section, backHome = { section = "schedule" }, close = onClose)
+    if (section == "schedule") {
+        PersonalSheet(state, model, route, onAccount, backHome = { section = "home" }, close = onClose)
         return
     }
     var background by remember { mutableStateOf(cn.studev.device.BackgroundSettings.status(context)) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { background = cn.studev.device.BackgroundSettings.status(context) }
-    val title = when (section) { "schedule" -> cn.studev.design.ScheduleCopy.management; "timetable" -> "课表设置"; "widgets" -> "桌面小组件"; "appearance" -> "外观"; "permissions" -> "提醒与权限"; "about" -> "关于 StuDev"; else -> "个人中心" }
+    val title = when (section) { "widgets" -> "桌面小组件"; "appearance" -> "外观"; "permissions" -> "提醒与权限"; "about" -> "关于 StuDev"; else -> "个人中心" }
     val back = { section = "home" }
     PlainSheet(title, onClose, back = back.takeUnless { section == "home" }, backLabel = "返回") {
         BackHandler(enabled = section != "home", onBack = back)
         key(section) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (section == "schedule") ScheduleMenu(state, model) { section = it }
             if (section == "home") ProfileMenu(state, settings, model, { section = it }) { onClose(); onAccount() }
-            if (section == "timetable") {
-            if (settings.klass != null) {
-                val on = state.labs.any { Labs.sheet(it) !in settings.labs.off }
-                KeyRow(null, "实验安排", if (on) "已显示在课表" else "选择要显示的实验", chevron = true, onClick = { labsOpen = true })
-            }
-            KeyRow(null, LayersCopy.title, settings.layers.filterNot { it in settings.hiddenLayers }.joinToString(" › ") { LayersCopy.labels.getValue(it) }.ifEmpty { LayersCopy.hidden }, chevron = true, onClick = { layering = true })
-            state.run?.let { rule ->
-                Plain("早锻炼", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-                KeyRow(null, "启用早锻炼计划", if (grade != null && grade <= 2) "本学期需完成 ${rule.required} 次" else "需要补跑时开启", trailing = { Toggle(runOn) { on -> model.setRun { it.copy(runShown = on) } } })
-            }
-            KeyRow(null, "写入手机日历", "选择同步到系统日历的课程、考试和待办", chevron = true, onClick = { calendarOpen = true })
-            if (edits != null && edits.added.size + edits.hidden.size + edits.names.size > 0) {
-                KeyRow(null, "恢复班级课程", "撤销选课、隐藏和名称调整，保留自定义课程", onClick = { model.resetTimetableEdits() })
-            }
-            }
             if (section == "appearance") {
             Row(Modifier.fillMaxWidth().topHairline(Ink.line).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Plain("外观", 14.sp, Ink.muted, modifier = Modifier.width(80.dp))
+                Plain("主题", 14.sp, Ink.muted, modifier = Modifier.width(80.dp))
                 Choice(listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色"), settings.theme) { next ->
                     model.settings.update { it.copy(theme = next) }
                     if (Build.VERSION.SDK_INT >= 31) context.getSystemService(UiModeManager::class.java).setApplicationNightMode(when (next) { "dark" -> UiModeManager.MODE_NIGHT_YES; "light" -> UiModeManager.MODE_NIGHT_NO; else -> UiModeManager.MODE_NIGHT_AUTO })
                     else (context as? android.app.Activity)?.recreate()
                 }
             }
+            val nav by model.settings.navigation.collectAsStateWithLifecycle()
+            Row(Modifier.padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Plain(OrderingCopy.title, 15.sp, weight = FontWeight.SemiBold)
+                Spacer(Modifier.width(12.dp))
+                Plain(OrderingCopy.pinned, 13.sp, Ink.muted)
+            }
+            OrderEditor(nav.order, nav.hidden, PrimaryTabs.labels,
+                onOrder = { model.settings.setNavigation(nav.copy(order = it)) },
+                onHidden = { model.settings.setNavigation(nav.copy(hidden = it)) })
+            if (nav != PrimaryTabs()) TextAction(OrderingCopy.reset, { model.settings.setNavigation(PrimaryTabs()) })
             }
             if (section == "permissions") {
             KeyRow(null, "课前提醒", "课程、实验和考试开始前提醒", trailing = { Toggle(settings.reminders) { on ->

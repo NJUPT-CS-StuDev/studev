@@ -18,7 +18,6 @@ public abstract partial class Screen : Grid
 
 public sealed partial class Shell : Window
 {
-    public static readonly (string Key, string Label)[] Entries = [("timetable", Copy.Schedule("title")), ("map", Copy.World("title")), ("knowledge", "知识"), ("search", "搜索"), ("ai", "AI")];
     private readonly Grid root = new();
     private readonly Grid body = new();
     private readonly Grid header;
@@ -166,7 +165,7 @@ public sealed partial class Shell : Window
                 "search" => new Search.SearchScreen(),
                 "ai" => new Ai.AiScreen(),
                 "map" => new World.WorldGameScreen(),
-                _ => new Later(Entries.FirstOrDefault(e => e.Key == entry).Label ?? entry),
+                _ => new Later(entry),
             };
             screens[entry] = screen;
         }
@@ -208,7 +207,13 @@ public sealed partial class Shell : Window
         if (root.ActualWidth <= 0) return;
         if (wordmark is not null) wordmark.Visibility = root.ActualWidth < 720 ? Visibility.Collapsed : Visibility.Visible;
         shareLabel.Visibility = root.ActualWidth < 960 ? Visibility.Collapsed : Visibility.Visible;
-        foreach (var tap in nav.Children.OfType<Tap>()) tap.Padding = new Thickness(root.ActualWidth < 800 ? 8 : 12, 0, root.ActualWidth < 800 ? 8 : 12, 0);
+        var iconOnly = root.ActualWidth < 350 + 76 * nav.Children.Count + (wordmark?.Visibility == Visibility.Visible ? 90 : 0);
+        foreach (var tap in nav.Children.OfType<Tap>())
+        {
+            var inset = iconOnly ? 10 : root.ActualWidth < 800 ? 8 : 12;
+            tap.Padding = new Thickness(inset, 0, inset, 0);
+            if (tap.Content is StackPanel panel) panel.Children[1].Visibility = iconOnly ? Visibility.Collapsed : Visibility.Visible;
+        }
         // Navigation and a usable title-bar drag area precede the optional nickname.
         var markWidth = wordmark?.Visibility == Visibility.Visible ? wordmark.ActualWidth + 28 : 0;
         var remaining = root.ActualWidth - inset.Width.Value - 20 - markWidth - nav.ActualWidth - themeToggle.ActualWidth - 2 - share.ActualWidth - 5 - 60 - 8 - CampusStyle.Number("size", "accountBase");
@@ -269,10 +274,12 @@ public sealed partial class Shell : Window
         }
     }
 
-    private void Tabs()
+    internal void Tabs()
     {
         nav.Children.Clear();
-        foreach (var (key, label) in Entries)
+        var entries = Me.PrimaryTabs.Visible().ToArray();
+        if (entries.Length == 1 && shown == entries[0].Key) return;
+        foreach (var (key, label) in entries)
         {
             var on = key == shown;
             var tone = on ? "brand" : "muted";
@@ -283,9 +290,15 @@ public sealed partial class Shell : Window
             var tap = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) { Content = content, Padding = new Thickness(12, 0, 12, 0), Height = 34, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(tap, label); AutomationProperties.SetAutomationId(tap, key);
             AutomationProperties.SetItemStatus(tap, on ? "当前页面" : "");
-            tap.Click += (_, _) => Open(key);
+            ToolTipService.SetToolTip(tap, label);
+            tap.Click += (_, _) =>
+            {
+                if (key is "forms" or "club") App.OpenLink($"/{key}/");
+                else Open(key);
+            };
             nav.Children.Add(tap);
         }
+        AccountWidth();
     }
 
     private void Turned()

@@ -37,10 +37,11 @@
   .btns.form-actions{justify-content:flex-end;align-items:center;gap:16px}.btns.form-actions .btn{flex:none;width:auto;min-width:96px}
   .tabs-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);margin-bottom:16px}
   .scale-tabs{border-bottom:0;min-width:0}
-  .layer-name{display:flex;align-items:center;gap:12px;min-height:var(--size-target);cursor:pointer}
-  .layer-name input{accent-color:var(--brand);width:18px;height:18px}
-  .layer-move{display:flex;gap:8px}
-  .layer-move button{min-width:var(--size-target);min-height:var(--size-target)}
+  .order-row.linen-row{padding-block:3px}
+  .order-name{display:flex;align-items:center;gap:12px;min-height:var(--size-target);cursor:pointer}
+  .order-name input{accent-color:var(--brand);width:18px;height:18px}
+  .order-move{display:flex;gap:2px}
+  .order-move button{color:var(--muted);padding:0;min-width:var(--size-target);min-height:var(--size-target)}
   .tabs-bar .time-nav{margin-bottom:2px}
   .view-nav{display:flex;align-items:center;justify-content:flex-end;margin:-6px 0 8px}
   .tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:20px}

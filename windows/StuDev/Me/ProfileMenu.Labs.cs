@@ -39,6 +39,6 @@ internal static partial class ProfileMenu
             }
         }
         if (facts.Count == 0) page.Children.Add(Pages.Empty("暂无这个班级的实验安排。"));
-        page.Children.Add(Kit.Row("", Value("提供实验课表", "在浏览器提交，审核后更新课表"), () => App.OpenLink(CollectionLink("data"))));
+        page.Children.Add(Kit.Row("", Value("提供实验课表", "在浏览器提交，审核后更新课表"), () => App.OpenLink($"/forms/?id={Product.Root.GetProperty("forms").GetProperty("data").GetString()}")));
     }
 }

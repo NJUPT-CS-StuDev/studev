@@ -1,14 +1,19 @@
 {
+  "primary": [
+    [["timetable", "日程"]],
+    [["search", "搜索"], ["knowledge", "知识"], ["map", "世界"], ["ai", "AI"]],
+    [["forms", "收集"], ["club", "学生发展中心"]]
+  ],
   "profile": [
-    [["schedule", "日程管理"], ["timetable", "课表设置"]],
+    [["schedule", "日程管理"]],
     [["appearance", "外观"], ["permissions", "提醒与权限"], ["reminders", "上课和考试提醒"], ["widgets", "桌面小组件"], ["background", "托盘与开机启动"]],
-    [["feedback", "意见反馈"], ["contribute", "提供校园资料"], ["forms", "收集"], ["members", "成员"], ["club", "学生发展中心"]],
+    [["forms", "收集"], ["members", "成员"], ["club", "学生发展中心"]],
     [["share", "分享 StuDev"], ["download", "下载客户端"], ["updates", "检查更新"], ["about", "关于 StuDev"]]
   ],
   "schedule": [
-    [["class", "班级"], ["lessons", "课程"]],
+    [["class", "班级"], ["lessons", "课程"], ["labs", "实验安排"], ["run", "早锻炼"]],
     [["courses", "导入课表"], ["exams", "导入考表"]],
-    [["sync", "日程同步"]]
+    [["layers", "课表显示与顺序"], ["calendar", "导出到日历"], ["sync", "日程同步"]]
   ],
   "add": [
     [["catalog", "搜索全校课程"], ["custom", "手动添加课程"]]

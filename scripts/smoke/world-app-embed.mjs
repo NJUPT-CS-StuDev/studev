@@ -49,7 +49,7 @@ try {
       // On touch-first pages, both the app and ordinary web layout fill the
       // viewport. Only the app removes the game/map control.
       assert.equal(await page.locator('.site-header').isVisible(), false, name);
-      assert.equal(await page.locator('.phone-tabs').isVisible(), false, name);
+      assert.equal(await page.locator('.site-nav').isVisible(), false, name);
       assert.equal(await page.locator('.world-game-pane details').count(), 0);
       assert.equal(await page.locator('.world-game-pane a:visible').count(), embedded ? 0 : 1);
       for (const height of embedded ? [740, 610, 740] : [740]) {
@@ -92,7 +92,7 @@ try {
     const page = await context.newPage();
     await page.goto(server.origin + '/map/?embed=app', { waitUntil: 'domcontentloaded' });
     assert.equal(await page.locator('html').getAttribute('data-world-app-embed'), null);
-    assert.equal(await page.locator('.phone-tabs').isVisible(), true);
+    assert.equal(await page.locator('.site-nav').isVisible(), true);
   } finally { await context.close(); }
 } finally {
   await browser?.close();

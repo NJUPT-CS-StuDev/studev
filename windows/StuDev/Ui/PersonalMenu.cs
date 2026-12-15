@@ -7,9 +7,9 @@ namespace StuDev.Ui;
 
 internal static class PersonalMenu
 {
-    private static readonly JsonElement Tree = Copy.Load("navigation");
+    internal static readonly JsonElement Tree = Copy.Load("navigation");
 
-    internal sealed record Item(Action Open, string? Note = null, string? Detail = null);
+    internal sealed record Item(Action Open, string? Note = null, string? Detail = null, bool? Checked = null);
 
     public static void Append(StackPanel page, string section, Dictionary<string, Item?> actions)
     {
@@ -25,14 +25,20 @@ internal static class PersonalMenu
                 var words = Kit.Column(2, Kit.Text(node[1].GetString()!, Role.Label, wrap: true));
                 if (entry.Note != null) words.Children.Add(Kit.Text(entry.Note, Role.Caption, "muted", wrap: true));
                 line.Children.Add(words);
-                if (entry.Detail != null)
+                if (entry.Checked is { } on)
+                {
+                    var toggle = Kit.Switch(on, _ => entry.Open(), node[1].GetString()!);
+                    toggle.VerticalAlignment = VerticalAlignment.Center;
+                    Grid.SetColumn(toggle, 1); line.Children.Add(toggle);
+                }
+                else if (entry.Detail != null)
                 {
                     var tail = Kit.Text(entry.Detail, Role.Caption, "muted", wrap: true);
                     tail.MaxWidth = 128;
                     tail.VerticalAlignment = VerticalAlignment.Center;
                     Grid.SetColumn(tail, 1); line.Children.Add(tail);
                 }
-                var row = Kit.Row("", line, entry.Open);
+                var row = Kit.Row("", line, entry.Checked.HasValue ? null : entry.Open);
                 AutomationProperties.SetAutomationId(row, $"menu:{section}:{node[0].GetString()}");
                 rows.Children.Add(row);
             }

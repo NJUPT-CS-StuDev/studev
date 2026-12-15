@@ -25,7 +25,7 @@ export function LabSettings({ loaded, prefs, onBack, onClose }: {
     const dropped = [...new Map(classLabs.filter(lab => choices.drop?.includes(labCourseKey(lab))).map(lab => [labCourseKey(lab), lab])).values()];
     const skipped = classLabs.filter(lab => choices.skip?.includes(lab.id));
     return (
-        <Sheet title="实验安排" onBack={onBack} onClose={onClose}>
+        <Sheet menu="labs" title="实验安排" onBack={onBack} onClose={onClose}>
             <p className="fine lead">选择参加的实验。隐藏理论课不会取消实验。</p>
             {loaded?.unavailable.includes('实验') && <div className="empty"><p>实验安排暂时无法加载</p><TextAction refresh onClick={loaded.retry}>重试</TextAction></div>}
             <h3 className="sh gap">其他班级的实验</h3>

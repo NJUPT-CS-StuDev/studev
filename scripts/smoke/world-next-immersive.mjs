@@ -80,7 +80,7 @@ try {
       const {x,y,width,height}=el.getBoundingClientRect();
       return {css:[x,y,width,height],buffer:[el.width,el.height],
         doc:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],
-        nav:[...document.querySelectorAll('.site-header,.phone-tabs,.site-footer')].filter(e=>e.getClientRects().length).length};
+        nav:[...document.querySelectorAll('.site-header,.site-footer')].filter(e=>e.getClientRects().length).length};
     });
     assert.deepEqual(sizes.css,[0,0,width,height]);
     assert.deepEqual(sizes.doc,[width,height]);

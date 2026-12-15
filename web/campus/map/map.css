@@ -139,8 +139,7 @@
   .empty.small{padding:14px}
 }
 @media (max-width:999.98px){
-  body:has(.mapview) .site-header{display:none}
-  .main-fill{height:calc(100dvh - 50px - env(safe-area-inset-bottom,0px))}
+  .main-fill{height:calc(100dvh - var(--phone-bar) - env(safe-area-inset-bottom,0px))}
   .sd.mapview{
     .canvas,.labels,.mapui{inset:0}
     .searchpill,.campus,.camctl{top:calc(12px + env(safe-area-inset-top,0px))}
