@@ -95,3 +95,4 @@ query!(studev_reminders, crate::changes::reminders);
 query!(studev_mornings, crate::mornings::evaluate);
 query!(studev_run_scope, crate::mornings::scope);
 query!(studev_hours, crate::hours::evaluate);
+query!(studev_room_info, crate::rooms::describe);

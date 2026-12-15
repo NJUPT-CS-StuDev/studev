@@ -71,7 +71,7 @@ export function RoomsBrowse() {
                         return visible.length > 0 && <div className="rooms-f" key={floor}>
                             <span className="rooms-fn">{floor}</span>
                             <div className="rooms-g">{visible.map(({ room, state }) => (
-                                <a key={room.id} className={`rt ${state.tier}`} href={unplaced(room.id) ? `/?who=room:${encodeURI(room.id)}&scale=day&t=${moment.date}` : `/map/?place=${encodeURI(room.id)}&t=${momentText(moment)}`}>
+                                <a key={room.id} className={`rt ${state.tier}`} href={unplaced(room.id) ? `/?who=room:${encodeURIComponent(room.id)}&scale=day&t=${moment.date}` : `/map/?place=${encodeURIComponent(room.id)}&t=${momentText(moment)}`}>
                                     <b>{room.number}</b><small>{state.busy ? '有课' : `到 ${hm(state.until)}`}</small>
                                 </a>
                             ))}</div>

@@ -422,7 +422,12 @@ public sealed partial class SearchScreen : Screen
         loadingRooms = true;
         try
         {
-            var index = roomIndex ?? await repo.Rooms();
+            var index = roomIndex;
+            if (index is null)
+            {
+                var source = await repo.Rooms();
+                index = source with { Rooms = source.Rooms.Where(World.Rooms.Classroom).ToList() };
+            }
             var day = roomDays.GetValueOrDefault(Clock.Text(date));
             if (!roomDays.ContainsKey(Clock.Text(date))) day = await repo.RoomDay(index.Term, Clock.Text(date));
             if (ReferenceEquals(repo, campus.Repository))
@@ -476,7 +481,7 @@ public sealed partial class SearchScreen : Screen
         foreach (var name in Campuses) campusRow.Children.Add(Plain(name, roomsCampus == name, () => { roomsCampus = name; roomsBuilding = null; Draw(); }));
         body.Children.Add(campusRow);
         var collator = StringComparer.Create(new System.Globalization.CultureInfo("zh-CN"), System.Globalization.CompareOptions.NumericOrdering);
-        var groups = roomIndex.Rooms.Where(r => World.Rooms.Classroom(r) && r.Campus == roomsCampus).GroupBy(r => r.Building).OrderBy(g => g.Key, collator).ToList();
+        var groups = roomIndex.Rooms.Where(r => r.Campus == roomsCampus).GroupBy(r => r.Building).OrderBy(g => g.Key, collator).ToList();
         var buildings = new WrapRow { Gap = 14, Margin = new Thickness(0, 10, 0, 0) };
         buildings.Children.Add(Plain("全部楼栋", roomsBuilding is null, () => { roomsBuilding = null; Draw(); }));
         foreach (var g in groups) { var name = g.Key; buildings.Children.Add(Plain(name, roomsBuilding == name, () => { roomsBuilding = name; Draw(); })); }
@@ -509,7 +514,11 @@ public sealed partial class SearchScreen : Screen
                     var ground = state.Tier switch { "long" => Paint.Faded("free", .26), "mid" => Paint.Faded("free", .14), "short" => Paint.Faded("free", .06), _ => Paint.Brush("paper") };
                     var tap = new Tap(ground, Paint.Brush("surfaceSunken")) { Content = tile, Width = 76, Padding = new Thickness(8, 7, 8, 7), CornerRadius = new CornerRadius(6), BorderBrush = state.Busy || state.Tier == "other" ? Paint.Brush("line") : Paint.Clear, BorderThickness = new Thickness(1) };
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, room.Number);
-                    var id = room.Id; tap.Click += (_, _) => App.Open("map", ("place", id));
+                    var id = Uri.EscapeDataString(room.Id);
+                    var link = Names.Placed(room.Id)
+                        ? $"/map/?place={id}&t={Clock.Text(at.Date)}T{Clock.Hm(at.Min)}"
+                        : $"/?who=room:{id}&scale=day&t={Clock.Text(at.Date)}";
+                    tap.Click += (_, _) => App.OpenLink(link);
                     tiles.Children.Add(tap);
                 }
                 Grid.SetColumn(tiles, 1); row.Children.Add(tiles);

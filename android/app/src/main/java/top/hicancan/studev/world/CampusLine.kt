@@ -44,9 +44,9 @@ object Names {
     fun roomShort(room: String?) = room(room).removePrefix("教")
     fun compactPlace(place: String) = Regex("\\d+(?:/\\d+){2,}").replace(place.replaceFirst(Regex("^([^\\d\\s/-]+)[-\\s]+(?=\\d)"), "$1")) { rooms -> "${rooms.value.substringBefore('/')}等${rooms.value.split('/').size}间" }
     /** A slash means the map has it. */
-    fun placed(room: String?) = !room.isNullOrEmpty() && room.contains('/')
+    fun placed(room: String?) = RoomReader.link(room) == 2
     /** A room in the teaching office's list, on the map or not; anything else is only a written place. */
-    fun isRoom(room: String?) = !room.isNullOrEmpty() && (room.contains('/') || room.contains(':'))
+    fun isRoom(room: String?) = RoomReader.link(room) != 0
     /** The building of a room id, or the id itself when it is not a room. */
     fun building(id: String): String {
         val slash = id.indexOf('/')

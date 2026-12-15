@@ -28,6 +28,7 @@ public sealed partial class MapScreen : Screen
     private CampusModel? model;
     private RoomIndex? roomIndex;
     private Dictionary<string, Room> roomById = new();
+    private Dictionary<string, Room> classrooms = new();
     private World.Rooms? reader;
     private RoomDay? day;
     private string? dayDate;
@@ -167,6 +168,7 @@ public sealed partial class MapScreen : Screen
             var nextRouter = mapChanged ? new Kernels.Wayfind.Router(source.Space.Network) : null;
             space = source.Space; model = parsedModel; roomIndex = index.Result;
             roomById = roomIndex.Rooms.Where(r => Names.Placed(r.Id)).ToDictionary(r => r.Id);
+            classrooms = roomById.Values.Where(World.Rooms.Classroom).ToDictionary(r => r.Id);
             reader = new World.Rooms(campus.Periods);
             dayDate = null; day = null; ++dayRequest; roomKey = null;
             if (!mapChanged)
@@ -250,7 +252,7 @@ public sealed partial class MapScreen : Screen
         if (key == roomKey) return;
         var states = new JsonArray();
         if (day is not null)
-            foreach (var room in roomIndex.Rooms.Where(r => r.Campus == Product.Campus && World.Rooms.Classroom(r)))
+            foreach (var room in classrooms.Values.Where(r => r.Campus == Product.Campus))
             {
                 var state = reader.At(day, room.Id, moment.Min);
                 states.Add((JsonNode)new JsonObject { ["id"] = room.Id, ["state"] = state.Busy ? 3 : 2 });
@@ -267,7 +269,7 @@ public sealed partial class MapScreen : Screen
         labels.Children.Clear(); buildingLabels.Clear(); teachingBadges.Clear(); roomLabels.Clear(); contextLabels.Clear();
         labelGeneration++;
         if (meDot is not null) labels.Children.Add(meDot);
-        var teaching = roomIndex!.Rooms.Where(World.Rooms.Classroom).GroupBy(r => $"{r.Campus}/{r.Building}")
+        var teaching = classrooms.Values.GroupBy(r => $"{r.Campus}/{r.Building}")
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         foreach (var building in model.Buildings)
         {
@@ -377,7 +379,7 @@ public sealed partial class MapScreen : Screen
     {
         if (reader is null || roomIndex is null) return;
         var free = new Dictionary<string, int>();
-        if (day is not null) foreach (var room in roomIndex.Rooms.Where(World.Rooms.Classroom))
+        if (day is not null) foreach (var room in classrooms.Values)
         {
             var key = $"{room.Campus}/{room.Building}";
             if (!reader.At(day, room.Id, moment.Min).Busy) free[key] = free.GetValueOrDefault(key) + 1; else free.TryAdd(key, 0);
@@ -532,7 +534,7 @@ public sealed partial class MapScreen : Screen
         while (place is not null && place.Kind != "building") place = place.Parent is { } p ? space!.ById.GetValueOrDefault(p) : null;
         return place;
     }
-    private List<Room> TeachingRooms(string building) => roomIndex?.Rooms.Where(r => $"{r.Campus}/{r.Building}" == building && World.Rooms.Classroom(r)).ToList() ?? [];
+    private List<Room> TeachingRooms(string building) => classrooms.Values.Where(r => $"{r.Campus}/{r.Building}" == building).ToList();
     private RoomState? StateOf(string id) => reader?.At(day, id, moment.Min);
 
     /** Opens the selected building at a floor, or flies to the selected place; shows the routes. */
@@ -682,7 +684,7 @@ public sealed partial class MapScreen : Screen
         labelGeneration++;
         foreach (var room in data?.Rooms ?? [])
         {
-            var classroom = roomById.TryGetValue(room.Id!, out var r) && World.Rooms.Classroom(r);
+            var classroom = classrooms.ContainsKey(room.Id!);
             var tier = room.Id == picked ? "picked" : classroom && day is not null ? reader!.At(day, room.Id!, moment.Min).Tier : "other";
             rooms.Add((JsonNode)new JsonObject { ["id"] = room.Id, ["geometry"] = JsonNode.Parse(room.Geometry.GetRawText()), ["color"] = Colour(tier) });
             var place = space!.ById.GetValueOrDefault(room.Id!);
@@ -928,7 +930,7 @@ public sealed partial class MapScreen : Screen
         else if (picked is not null && building is not null)
         {
             var room = roomById.GetValueOrDefault(picked.Id);
-            var state = room is not null && World.Rooms.Classroom(room) ? StateOf(picked.Id) : null;
+            var state = classrooms.ContainsKey(picked.Id) ? StateOf(picked.Id) : null;
             Title(Names.Room(picked.Id));
             Meta($"{building.Names.FirstOrDefault()} {floor} 层{(room?.Seats is { } seats ? $" · {seats} 座" : "")}{(room?.Kinds.FirstOrDefault() is { } kind ? $" · {System.Text.RegularExpressions.Regex.Replace(kind, "^(仙林|三牌楼|锁金)", "")}" : "")}");
             if (state is not null)
@@ -996,7 +998,7 @@ public sealed partial class MapScreen : Screen
             }
             if (day is not null && reader is not null && roomIndex is not null)
             {
-                var count = roomIndex.Rooms.Where(World.Rooms.Classroom).Count(r => !reader.At(day, r.Id, moment.Min).Busy);
+                var count = classrooms.Values.Count(r => !reader.At(day, r.Id, moment.Min).Busy);
                 Row("", Value($"{count} 间空教室"), () => App.Open("search", ("rooms", moment)));
             }
         }

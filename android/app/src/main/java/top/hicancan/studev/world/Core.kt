@@ -5,6 +5,7 @@ import com.sun.jna.Native
 
 /** Numerical queries exchange one contiguous buffer. No app object crosses the boundary. */
 internal interface CampusCore : Library {
+    fun studev_room_info(words: IntArray, length: Int): Int
     fun studev_hours(words: IntArray, length: Int): Int
     fun studev_run_scope(words: IntArray, length: Int): Int
     fun studev_mornings(words: IntArray, length: Int): Int
