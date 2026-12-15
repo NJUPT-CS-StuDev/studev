@@ -19,7 +19,7 @@ public static class TermView
     private static string DayHead(DateOnly date) => $"{Clock.DateLabel(date)} {Clock.Weekdays[Clock.Weekday(date)]}";
     private static string PlaceOf(Exam exam) => exam.Room is not null ? Names.Room(exam.Room) : exam.Location;
 
-    public static FrameworkElement Make(CampusLine line, string? klass, bool mine, bool reference, Action onSwitch, Moment now, bool examPage, bool wide, string mode, Action<string> onMode, Action onExams, Action<DateOnly> pick, Action<LineEvent> open, ExamRecord? record = null, string? selectedVersion = null, Action<string?>? selectVersion = null)
+    public static FrameworkElement Make(CampusLine line, CampusLine display, string? klass, bool mine, bool reference, Action onSwitch, Moment now, bool examPage, bool wide, string mode, Action<string> onMode, Action onExams, Action<DateOnly> pick, Action<LineEvent> open, ExamRecord? record = null, string? selectedVersion = null, Action<string?>? selectVersion = null)
     {
         var campus = Campus.Shared;
         var hasExams = line.Exams.Count > 0 || record?.History.Count > 0;
@@ -156,7 +156,7 @@ public static class TermView
         if (line.Run is not null && !otherShown)
             termBar.Children.Add(Kit.Action(showing == "run" ? "完成" : "排早锻炼", () => onMode(showing == "run" ? "course" : "run"), go: showing == "run"));
         if (termBar.Children.Count > 0) page.Children.Add(termBar);
-        var last = line.LastLesson();
+        var last = display.LastLesson();
         var runnable = line.Runnable().ToHashSet();
         var present = new HashSet<string>();
         var grid = new Grid { ColumnSpacing = 3, RowSpacing = 3 };
@@ -191,7 +191,7 @@ public static class TermView
             for (var i = 0; i < 7; i++)
             {
                 var date = start.AddDays(i);
-                var cell = Cell(line, date, now, showing, termStart, termEnd, otherShown ? other : null, runnable, present, pick, open, campus);
+                var cell = Cell(showing == "run" ? line : display, date, now, showing, termStart, termEnd, otherShown ? other : null, runnable, present, pick, open, campus);
                 if (cell is null) continue;
                 Grid.SetRow(cell, rowIndex); Grid.SetColumn(cell, i + 1); grid.Children.Add(cell);
             }
@@ -200,7 +200,7 @@ public static class TermView
         }
         var legendItems = showing == "run"
             ? new (string State, string Text)[] { ("rdone", "已跑"), ("rplan", "排上"), ("ropen", "可跑，点一下排上"), ("today", "今天") }
-            : [("has", "上课"), ("exam", "考试"), ("hol", "不上课"), ("event", "校历活动"), ("today", "今天")];
+            : [("has", Copy.Layer("planned")), ("exam", "考试"), ("hol", "不上课"), ("event", "校历活动"), ("today", "今天")];
         var legend = new WrapRow { Gap = 14, Margin = new Thickness(0, 14, 0, 0) };
         foreach (var (state, text) in legendItems.Where(l => present.Contains(l.State)))
         {
@@ -378,7 +378,7 @@ public static class TermView
         bool Covers(DaySpan item) => string.CompareOrdinal(item.Start, textDate) <= 0 && string.CompareOrdinal(textDate, item.End) <= 0;
         var holiday = other is null ? line.Holidays.GetValueOrDefault(date) : other.Holidays?.FirstOrDefault(Covers)?.Name;
         var calendarEvent = other?.Events?.FirstOrDefault(Covers)?.Name;
-        var kind = exams.Count > 0 ? "exam" : holiday is not null ? "hol" : calendarEvent is not null ? "event" : events.Any(e => e.Kind is "class" or "lab") ? "has" : "";
+        var kind = exams.Count > 0 ? "exam" : holiday is not null ? "hol" : calendarEvent is not null ? "event" : other is null && (events.Count > 0 || line.DueOn(date).Count > 0) ? "has" : "";
         if (kind.Length > 0) present.Add(kind);
         switch (kind)
         {

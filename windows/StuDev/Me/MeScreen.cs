@@ -10,7 +10,6 @@ namespace StuDev.Me;
 /** Personal settings grouped by the student's task; course management belongs to timetable settings. */
 public sealed partial class MeScreen : Screen
 {
-    private static readonly Dictionary<string, string> KindNames = new() { ["exam"] = "考试", ["task"] = "任务", ["lab"] = "实验", ["class"] = "课程", ["run"] = "早锻炼" };
     private readonly Campus campus = Campus.Shared;
     private string section = "home";
     private AccountScreen? accountPage;
@@ -130,7 +129,8 @@ public sealed partial class MeScreen : Screen
             Row("", Value("我的课程", "添加、隐藏课程或调整上课安排"), () => Go("courses"));
             Row("", Value("实验安排", "单独选择要显示的实验"), () => Go("labs"));
             var order = campus.Line?.Order ?? CampusLine.LayerOrder;
-            Row("", Value("课表显示", string.Join(" › ", order.Select(o => KindNames[o]))), () => Layering(order));
+            var names = order.Except(campus.Line?.HiddenLayers ?? []).Select(Copy.Layer).ToArray();
+            Row("", Value(Copy.Layer("title"), names.Length == 0 ? Copy.Layer("hidden") : string.Join(" › ", names)), () => Timetable.LayerSheet.Show(campus));
             if (campus.Run is { } run && campus.Term is { } term)
             {
                 var settings = RunSettings.For(campus.Preferences, term.Term, run);
@@ -179,33 +179,5 @@ public sealed partial class MeScreen : Screen
         column.Children.Add(Pages.SheetHead(Pages.SheetTitle("选择班级"), () => App.Window?.Close()));
         column.Children.Add(ClassPicker.Make(() => campus.Classes, c => { campus.Preferences.SetClass(c.Id); App.Window?.Close(); }, false).View);
         App.Window?.Sheet(column, 480);
-    }
-    private void Layering(IReadOnlyList<string> order)
-    {
-        var column = new StackPanel { Padding = new Thickness(20, 18, 20, 20), Spacing = 4 };
-        column.Children.Add(Pages.SheetHead(Pages.SheetTitle("课表显示"), () => App.Window?.Close()));
-        column.Children.Add(Kit.Text("勾选要在日课表和周课表里看到的安排。时间重叠时，排在前面的优先显示。隐藏后仍会按原设置提醒。", Role.Label, "muted", wrap: true));
-        for (var at = 0; at < order.Count; at++)
-        {
-            var value = new Grid(); value.ColumnDefinitions.Add(new ColumnDefinition()); value.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var kind = order[at];
-            var toggle = new CheckBox { Content = KindNames[kind], IsChecked = campus.Preferences.Get("hiddenLayers", StorageJson.Default.ListString)?.Contains(kind) != true };
-            toggle.Click += (_, _) =>
-            {
-                var hidden = campus.Preferences.Get("hiddenLayers", StorageJson.Default.ListString) ?? [];
-                var next = CampusLine.LayerOrder.Where(k => k == kind ? toggle.IsChecked != true : hidden.Contains(k)).ToList();
-                campus.Preferences.Set("hiddenLayers", next, StorageJson.Default.ListString);
-            };
-            value.Children.Add(toggle);
-            if (at > 0)
-            {
-                var index = at;
-                var up = Kit.Button("上移", () => { var next = order.ToList(); (next[index - 1], next[index]) = (next[index], next[index - 1]); campus.Preferences.Set("layers", next, StorageJson.Default.ListString); Layering(next); });
-                Grid.SetColumn(up, 1); value.Children.Add(up);
-            }
-            column.Children.Add(Kit.Row($"{at + 1}", value));
-        }
-        column.Children.Add(Kit.TextAction("恢复默认顺序", () => { campus.Preferences.Change("layers", null); Layering(CampusLine.LayerOrder); }));
-        App.Window?.Sheet(column, 520);
     }
 }

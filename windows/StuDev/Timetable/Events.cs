@@ -36,7 +36,11 @@ public static class Events
         var exam = e.Kind == "exam";
         var term = line.Term.Term;
         void Close() => App.Window?.Close();
-        void Again(LineEvent other) => App.Window?.Sheet(Make(campus, line, other, now, mine), 480);
+        void Again(LineEvent other)
+        {
+            if (other.Task is { } task) TaskSheet.Open(campus, task.Id, now);
+            else App.Window?.Sheet(Make(campus, line, other, now, mine), 480);
+        }
         void See(string type, string id) { Close(); App.Open("timetable", new Who(type, id)); }
 
         var root = new StackPanel();

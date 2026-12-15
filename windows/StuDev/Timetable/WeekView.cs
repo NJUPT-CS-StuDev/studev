@@ -23,7 +23,7 @@ public static class WeekView
         ? $"{(wide ? "实验 · " : "")}{(lab.Room is not null ? Names.RoomShort(lab.Room) : Names.CompactPlace(lab.Short))}"
         : e.Room is not null ? (wide ? Names.Room(e.Room) : Names.RoomShort(e.Room)) : "";
 
-    public static FrameworkElement Make(CampusLine line, DateOnly day, Moment now, bool wide, Action<LineEvent> open, Action<PersonalTask> openTask)
+    public static FrameworkElement Make(CampusLine line, DateOnly day, Moment now, bool wide, Action<LineEvent> open, Action<PersonalTask> openTask, CampusLine attending, List<TeachingMeeting> preview)
     {
         var monday = Clock.WeekStart(day);
         var days = Enumerable.Range(0, 7).Select(i => monday.AddDays(i)).ToList();
@@ -32,8 +32,9 @@ public static class WeekView
         var dues = days.Select(line.DueOn).ToList();
         var tones = CourseTones.Of(line);
         var hints = week is { } w ? line.OffWeek(w) : [];
+        var ghosts = preview.Where(m => week is { } current && m.Weeks.Contains(current)).ToList();
         var columns = wide ? 7 : 5;
-        for (var i = 0; i < 7; i++) if (events[i].Count > 0 || dues[i].Count > 0 || hints.Any(h => h.Weekday == i + 1)) columns = Math.Max(columns, i + 1);
+        for (var i = 0; i < 7; i++) if (events[i].Count > 0 || dues[i].Count > 0 || hints.Any(h => h.Weekday == i + 1) || ghosts.Any(m => m.Weekday == i + 1)) columns = Math.Max(columns, i + 1);
         var clock = line.Periods.ToDictionary(p => p.Period, p => (Start: Clock.Minutes(p.Start), End: Clock.Minutes(p.End)));
         var scale = wide ? 1.02 : .8;
         var (from, until) = CampusLine.TimeBounds(events.SelectMany(e => e));
@@ -136,6 +137,22 @@ public static class WeekView
                 var look = Tiles.LookOf(e, tone, e.Kind != "exam" && Past(e.End));
                 var tile = Tiles.Make(look, wide ? e.Name : e.Short, Note(e, wide), wide ? 12.5 : 11, wide ? 11 : 10, () => open(e));
                 lane.Put(tile, Y(e.Start) + 1, Math.Max(22, Y(e.End) - Y(e.Start) - 2), 2, 2 + under * Edge);
+            }
+            foreach (var meeting in ghosts.Where(m => m.Weekday == i + 1))
+            {
+                var start = clock[meeting.Periods[0]].Start;
+                var end = clock[meeting.Periods[^1]].End;
+                var busy = (line == attending ? today : attending.On(date)).Any(e => e.Meeting?.Id != meeting.Id && e.Start < end && start < e.End);
+                var color = busy ? "danger" : "free";
+                var label = Names.CourseShort(meeting.Course.Name);
+                var note = busy ? "时间冲突" : meeting.Room is { } room ? Names.RoomShort(room) : "预览";
+                var overlay = new Border {
+                    Background = Paint.Faded(color, .12), BorderBrush = Paint.Brush(color), BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6), IsHitTestVisible = false,
+                    Child = Kit.Text(label + "\n" + note, Role.Caption, color, bold: true, wrap: true)
+                };
+                AutomationProperties.SetName(overlay, $"预览 {label} {note}");
+                lane.Put(overlay, Y(start) + 1, Y(end) - Y(start) - 2, busy ? 18 : 2, 2);
             }
             if (date == now.Date && now.Min >= from && now.Min <= until) lane.Mark(NowLine(), Y(now.Min));
             Place(lane, bodyRow, i + 1);

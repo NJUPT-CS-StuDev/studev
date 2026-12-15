@@ -16,7 +16,7 @@ const tileNote = (event: CampusEvent, wide: boolean) => event.lab
     ? `${wide ? '实验 · ' : ''}${event.lab.room ? roomShort(event.lab.room) : compactPlace(event.lab.short)}`
     : event.room ? (wide ? roomLabel(event.room) : roomShort(event.room)) : '';
 
-export function WeekView({ line, day, now, wide, record, previewRows, order, onOpen, onTask }: { line: Timeline; day: string; now: Moment; wide: boolean; record: ExamRecord | null; previewRows: TeachingMeeting[]; order: readonly EventKind[]; onOpen: (event: CampusEvent) => void; onTask: (task: Task) => void }) {
+export function WeekView({ line, attending, day, now, wide, record, previewRows, order, onOpen, onTask }: { line: Timeline; attending: Timeline; day: string; now: Moment; wide: boolean; record: ExamRecord | null; previewRows: TeachingMeeting[]; order: readonly EventKind[]; onOpen: (event: CampusEvent) => void; onTask: (task: Task) => void }) {
     const monday = startOfWeek(day);
     const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
     const week = weekOfDate(line.term, monday);
@@ -91,7 +91,7 @@ export function WeekView({ line, day, now, wide, record, previewRows, order, onO
                         {ghosts.filter(meeting => meeting.weekday === index + 1).map(meeting => {
                             const start = clock.get(meeting.periods[0])!.start;
                             const end = clock.get(meeting.periods[1])!.end;
-                            const clash = today.some(event => event.start < end && start < event.end);
+                            const clash = (line === attending ? today : eventsOn(attending, date)).some(event => event.meeting?.id !== meeting.id && event.start < end && start < event.end);
                             return <div key={meeting.id} className={`t ${clash ? 'clash' : 'ghost'}`} style={{ top: y(start) + 1, height: y(end) - y(start) - 2 }}>{courseShort(meeting.course.name)}<small>{roomShort(meeting.room)}</small></div>;
                         })}
                         {date === now.date && <div className="wnow" style={{ top: y(now.min) }} />}

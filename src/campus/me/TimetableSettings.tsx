@@ -14,8 +14,9 @@ import { labCourseKey, labSheet, personalLabs } from '@/timetable/model/labs';
 import { publishedOn } from '@/world/exams';
 import { courseName } from '@/world/names';
 import { dateLabel, hm, minutesOf } from '@/world/time';
-import { LAYER_ORDER } from '@/world/layers';
-import { gradeOf, type EventKind } from '@/world/events';
+import { layers as layerWords } from '../../../design/strings.json';
+import { LayerSheet } from '@/timetable/LayerSheet';
+import { gradeOf } from '@/world/events';
 import { Chevron, Sheet, Toggle, TextAction } from '@/world/ui';
 import type { Lab, TeachingClass, TeachingPeriod, TeachingTerm } from '@/world/facts';
 
@@ -40,15 +41,6 @@ export default function TimetableSettings({ prefs, onBack, onClose }: { prefs: P
         return () => { live = false; };
     }, [facts, retry]);
     const info = useMemo(() => facts?.classes.find(item => item.name === prefs.class) ?? null, [facts, prefs.class]);
-    const order = prefs.layers ?? LAYER_ORDER;
-    const KIND_NAMES: Record<EventKind, string> = { exam: '考试', task: '任务', lab: '实验', class: '课程', run: '早锻炼' };
-    // Moving one up a step swaps it with the one before: the whole order is always written.
-    const raise = (kind: EventKind) => writePreferences(current => {
-        const next = [...(current.layers ?? LAYER_ORDER)];
-        const at = next.indexOf(kind);
-        if (at > 0) [next[at - 1], next[at]] = [next[at]!, next[at - 1]!];
-        return { ...current, layers: next };
-    });
     const choices = prefs.labs ?? {};
     const sheets = [...new Map((classLabs ?? []).map(lab => [labSheet(lab), lab])).values()];
     const setChoice = (key: 'off' | 'drop' | 'skip' | 'classes', value: string, on: boolean) => writePreferences(current => {
@@ -85,20 +77,7 @@ export default function TimetableSettings({ prefs, onBack, onClose }: { prefs: P
             </Sheet>
         );
     }
-    if (layering) return (
-        <Sheet title="课表显示" onClose={() => setLayering(false)}>
-            <p className="fine lead">勾选要在日课表和周课表里看到的安排。时间重叠时，排在前面的优先显示。隐藏后仍会按原设置提醒。</p>
-            {order.map((kind, at) => <div key={kind} className="kv">
-                <label className="v"><input type="checkbox" checked={!prefs.hiddenLayers?.includes(kind)} onChange={() => writePreferences(current => {
-                    const hidden = new Set(current.hiddenLayers);
-                    if (hidden.has(kind)) hidden.delete(kind); else hidden.add(kind);
-                    return { ...current, hiddenLayers: LAYER_ORDER.filter(item => hidden.has(item)) };
-                })} /> {KIND_NAMES[kind]}</label>
-                {at > 0 && <button className="ib" aria-label={KIND_NAMES[kind] + '上移'} onClick={() => raise(kind)}>上移</button>}
-            </div>)}
-            {prefs.layers && <button className="btn wide" onClick={() => writePreferences(current => { const { layers: _, ...rest } = current; return rest; })}>恢复默认顺序</button>}
-        </Sheet>
-    );
+    if (layering) return <LayerSheet prefs={prefs} onClose={() => setLayering(false)} />;
     if (picking) return <Sheet title="选择班级" onClose={() => setPicking(false)}><ClassPicker onPicked={() => setPicking(false)} /></Sheet>;
 
     const grade = facts ? gradeOf(info?.grade, facts.term) : null;
@@ -115,7 +94,7 @@ export default function TimetableSettings({ prefs, onBack, onClose }: { prefs: P
                 <h3 className="sh gap">早锻炼</h3>
                 <button className="kv" onClick={() => updateRun(facts.term.term, facts.run!, { on: !runOn })}><span className="v">启用早锻炼计划<small>{grade !== null && grade <= 2 ? `本学期需完成 ${facts.run.required} 次` : '需要补跑时开启'}</small></span><Toggle on={runOn} /></button>
             </>}
-            <button className="kv" onClick={() => setLayering(true)}><span className="v">课表显示</span><Chevron /></button>
+            <button className="kv" onClick={() => setLayering(true)}><span className="v">{layerWords.title}</span><Chevron /></button>
         </Sheet>
     );
 }

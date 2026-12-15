@@ -18,6 +18,9 @@ import { useUrl, useWide } from '@/world/useUrl';
 import { Back, Chevron, CampusHeader } from '@/world/ui';
 import { parseWho, useTimeline, type Who } from './useTimeline';
 import { ClassPicker } from './ClassPicker';
+import { Button, Notice, Tabs } from '@hicancan/linen-ui';
+import { layers as layerWords } from '../../../design/strings.json';
+import { LayerSheet } from './LayerSheet';
 import { DayView } from './views/DayView';
 import { WeekView } from './views/WeekView';
 import { TermView } from './views/TermView';
@@ -49,6 +52,7 @@ export default function TimetableApp() {
     const preview = params.get('preview');
     const tasks = useTasks();
     const personal = usePersonal(who.type === 'me' ? DATA_RELEASE.teaching : '');
+    const [layering, setLayering] = useState(false);
     const [manage, setManage] = useState<SchedulePage>();
     const [reference, setReference] = useState(false);
     const { loaded, error, previewRows } = useTimeline(who, prefs, ready, preview, tasks, personal);
@@ -101,7 +105,7 @@ export default function TimetableApp() {
         return () => { element.removeEventListener('wheel', wheel); element.removeEventListener('pointerdown', down); element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', up); element.removeEventListener('pointercancel', up); };
     }, [scale, stepScale]);
     // One key for each view, as calendars have them: D 天, W 周, S 学期, L 任务, and T back to today.
-    const sheetOpen = manage || open !== null || taskId !== null;
+    const sheetOpen = layering || manage || open !== null || taskId !== null;
     useEffect(() => {
         const keys: Record<string, Scale> = { d: 'day', w: 'week', s: 'term', e: 'exam', l: 'list' };
         const press = (event: KeyboardEvent) => {
@@ -118,7 +122,7 @@ export default function TimetableApp() {
         return () => window.removeEventListener('keydown', press);
     }, [sheetOpen, set, who.type]);
 
-    const display = useMemo(() => loaded ? visibleLine(loaded.line, prefs.hiddenLayers) : null, [loaded, prefs.hiddenLayers]);
+    const display = useMemo(() => loaded ? visibleLine(loaded.line, who.type === 'me' ? prefs.hiddenLayers : []) : null, [loaded, who.type, prefs.hiddenLayers]);
     if (who.type === 'me' && personal.fault) return <div className="sd page campus-entry"><div className="wrap">
         <p role="alert">{personal.fault}</p><button className="ib" onClick={() => location.reload()}>重试</button>
         <button className="ib" onClick={() => setManage('schedule')}>管理我的日程</button>{manager}</div></div>;
@@ -133,12 +137,14 @@ export default function TimetableApp() {
     const line = showClass ? { ...loaded.line, exams: loaded.reference, skippedExams: [] } : loaded.line;
     const isMe = who.type === 'me';
     // A week opened as "now" shows what is left of this one, or the next one once this is over.
-    const day = picked ?? (scale === 'week' ? weekShown(line, now) : now.date);
+    const day = picked ?? (scale === 'week' ? weekShown(display, now) : now.date);
     const ahead = picked ? 0 : daysBetween(startOfWeek(now.date), startOfWeek(day)) / 7;
     const rolled = ahead > 0;
     const week = weekOfDate(term, day);
     const nowWeek = weekOfDate(term, now.date);
-    const last = scale === 'term' ? lastLesson(line) : null;
+    const last = scale === 'term' ? lastLesson(display) : null;
+    const hidden = isMe && LAYER_ORDER.every(kind => prefs.hiddenLayers?.includes(kind));
+    const empty = hidden && (scale === 'day' || scale === 'week') && !previewRows.length;
     const monday = startOfWeek(day);
     const yearName = `${term.year}–${term.year + 1} 学年`;
     const title = !isMe ? whoTitle(who) : scale === 'list' ? '任务' : scale === 'exam' ? '考试' : scale === 'term' ? yearName : scale === 'week' ? (week ? `第 ${week} 周` : '假期') : `${dateLabel(day)} ${WEEKDAYS[weekdayOf(day)]}`;
@@ -213,9 +219,11 @@ export default function TimetableApp() {
                     </div>}
                 </header>
                 <div className="tabs-bar">
-                    <div className="tabs" role="tablist">
-                        {SCALES.filter(([key]) => key !== 'list' || isMe).map(([key, label]) => <button key={key} role="tab" aria-selected={scale === key} className={`${scale === key ? 'on' : ''}${key === 'list' ? ' tasks-tab' : ''}`} title={`${label} · 按 ${({ day: 'D', week: 'W', term: 'S', exam: 'E', list: 'L' } as const)[key]}`} onClick={() => set({ scale: key, mode: null })}>{label}</button>)}
-                    </div>
+                    <Tabs className="scale-tabs" label="课表视图" selected={scale}
+                        items={SCALES.filter(([key]) => key !== 'list' || isMe).map(([key, label]) => ({
+                            key, label: <span title={label + ' · 按 ' + ({ day: 'D', week: 'W', term: 'S', exam: 'E', list: 'L' })[key]}>{label}</span>,
+                        }))}
+                        onSelect={key => set({ scale: key, mode: null })} />
                     {wide && dateNav}
                 </div>
                 {!wide && dateNav && <div className="view-nav">{dateNav}</div>}
@@ -224,10 +232,15 @@ export default function TimetableApp() {
                 {isMe && scale === 'exam' && <ExamNotice personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} count={examsAhead} hidden={line.skippedExams?.length ?? 0} classId={classId} onManage={() => setManage('exams')} />}
                 {!isMe && scale === 'exam' && <ExamAnnouncement term={term.term} />}
                 {isMe && scale !== 'exam' && reviewCount > 0 && <button className="text-action danger" onClick={() => set({ scale: 'exam' })}>有 {reviewCount} 场考试待核对</button>}
-                {scale === 'day' && <DayView line={display} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
-                {scale === 'week' && <WeekView line={display} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
+                {layering && <LayerSheet prefs={prefs} onClose={() => setLayering(false)} />}
+                {(empty || (hidden && scale === 'term' && !termMode)) && <Notice
+                    action={<Button variant="text" onClick={() => setLayering(true)}>{layerWords.choose}</Button>}>
+                    {layerWords.hidden}
+                </Notice>}
+                {!empty && scale === 'day' && <DayView line={display} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
+                {!empty && scale === 'week' && <WeekView line={display} attending={line} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} onOpen={openEvent} />}
-                {(scale === 'term' || scale === 'exam') && <TermView key={scale} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={record} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
+                {(scale === 'term' || scale === 'exam') && <TermView display={display} key={scale} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={record} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
                 {preview && previewRows.length > 0 && <PreviewDock rows={previewRows} mine={line.meetings} week={week} added={prefs.timetable?.[term.term]?.added.includes(preview) ?? false}
                     onCancel={() => set({ preview: null })}
                     onAdd={() => { updateTimetableEdits(term.term, edits => ({ ...edits, added: [...new Set([...edits.added, preview])] })); set({ preview: null }); }} />}
