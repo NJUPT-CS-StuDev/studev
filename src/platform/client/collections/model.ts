@@ -1,5 +1,5 @@
 import type { OrganizationNode, Role } from '../api';
-import { deadlineReached, roundAcceptsSubmissions, selectCollectionRound } from '../../collections.mjs';
+import { deadlineReached, roundAcceptsSubmissions, selectCollectionRound } from '../../../../server/contract/collections.mjs';
 import type { CollectionCourse } from './CoursePicker';
 
 export type TargetMode = 'open' | 'selected';

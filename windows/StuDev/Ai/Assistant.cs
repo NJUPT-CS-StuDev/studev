@@ -1,4 +1,4 @@
-// The AI's one contract, as src/campus/world/assistant.mjs and Android's Assistant.kt: what the model is told
+// The AI's one contract, as server/contract/assistant.mjs and Android's Assistant.kt: what the model is told
 // (assistant.json, filled in with the campus situation), the tools it may call (tools.json), the request a
 // provider is sent, and a streamed answer read into one turn. The parity golden locks all of it.
 using System.Text;
@@ -41,7 +41,7 @@ public sealed class Assistant(JsonObject contract, List<JsonObject> tools)
     private string Phrase(string group, string key) => (string)contract[group]![key]!;
     private static string Fill(string text, Dictionary<string, object?> values) => Regex.Replace(text, @"\{(\w+)\}", m => values.TryGetValue(m.Groups[1].Value, out var v) ? v?.ToString() ?? "null" : "null");
 
-    public static Assistant Load(string folder) => new(JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "assistant.json")))!.AsObject(),
+    private static Assistant Load(string folder) => new(JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "assistant.json")))!.AsObject(),
         JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "tools.json")))!.AsArray().Select(t => t!.AsObject()).ToList());
 
     /** The moment in Nanjing, as people say it: 2026年11月13日 周五 16:40. */

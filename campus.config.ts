@@ -1,7 +1,7 @@
 // How studev digests NJUPT campus data. Acquisition and the meaning of the
 // data come from the data release; what the site builds from it is decided here.
 import type { Profile } from 'wasm-search';
-import channels from './src/campus/world/channels.json' with { type: 'json' };
+import channels from './design/channels.json' with { type: 'json' };
 
 export const campusConfig = {
 

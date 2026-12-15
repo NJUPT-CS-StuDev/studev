@@ -141,7 +141,7 @@ flowchart TB
 
 1. [core](./core/) builds for WebAssembly, Android and Windows. It reads personal files and compares them with the public release. Class and exam choices affect the student’s own calendar only. Occupancy uses the public schedule.
 2. The clients share [reference cases](./src/campus/world/parity/) for calendar rules, meetings, navigation and reminders. A last-class marker includes the selected meeting and respects the term and teaching section.
-3. [Collect Kit](https://github.com/hicancan/collect-kit) owns reusable collection rules. [StuDev](./src/platform/) supplies identity, permissions, storage and the HTTP API. The [CLI and MCP interface](./cli/) share one command table and read the authorized export through that API.
+3. [Collect Kit](https://github.com/hicancan/collect-kit) owns reusable collection rules. [StuDev](./server/) supplies identity, permissions, storage and the HTTP API. The [CLI and MCP interface](./cli/) share one command table and read the authorized export through that API.
 
 ---
 

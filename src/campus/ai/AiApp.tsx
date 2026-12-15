@@ -6,7 +6,7 @@
 // keeps in mind about the person (memory.ts). It is told the moment and campus context (assistant.mjs). The model is the
 // free quota, one's own key, or an owner-authorized Local Runtime model source (model.ts).
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { suggestions } from '@/world/assistant.json';
+import { suggestions } from '../../../server/contract/assistant.json';
 import tokens from '../../../design/tokens.json';
 import { requestSession, session } from '../../platform/client/api';
 import { usePreferences } from '@/world/usePreferences';
@@ -14,7 +14,7 @@ import { useTasks } from '@/world/useTasks';
 import { newTaskId, readTasks, saveTask } from '@/world/tasks';
 import { dayWord, hm, momentNow } from '@/world/time';
 import { weekOfDate } from '@/world/events';
-import { ROUNDS, type Situation } from '@/world/assistant.mjs';
+import { ROUNDS, type Situation } from '../../../server/contract/assistant.mjs';
 import { useTimeline } from '@/timetable/useTimeline';
 import { PRODUCT_CONFIG } from '@/world/product';
 import { CampusTools } from '@/world/campusTools';

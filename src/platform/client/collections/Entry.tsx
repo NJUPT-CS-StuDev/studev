@@ -1,4 +1,4 @@
-import { pinnedCollectionLinks } from '../../collections.mjs';
+import { pinnedCollectionLinks } from '../../../../server/contract/collections.mjs';
 import { toCollectionUrl } from './model';
 
 export default function CollectionEntry() {

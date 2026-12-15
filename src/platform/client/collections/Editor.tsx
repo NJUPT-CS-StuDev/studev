@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { api, errorText, read } from '../api';
-import { attachmentNameTokens, pinnedCollections, semesterLabel } from '../../collections.mjs';
+import { attachmentNameTokens, pinnedCollections, semesterLabel } from '../../../../server/contract/collections.mjs';
 import { DATA_RELEASE } from '@/world/config';
 import { loadCalendar, type CalendarTerm } from '@/world/data';
 import { momentNow } from '@/world/time';

@@ -1,4 +1,4 @@
-import { signedFetch } from '../../src/download/object-store.mjs';
+import { signedFetch } from './object-store.mjs';
 
 export async function listDownloadObjects(store, request = signedFetch) {
     const objects = [];

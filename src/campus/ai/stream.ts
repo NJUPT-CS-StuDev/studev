@@ -2,7 +2,7 @@
 // it says), then `message` (the whole turn, tool calls put together) or `error`. With one's own key, the provider is
 // asked straight from this device and its stream read the same way the platform reads it (assistant.mjs).
 import { confirmedSession, requestSession, type Session } from '../../platform/client/api';
-import { Completion, completionRequest, type Situation, type ToolContext } from '@/world/assistant.mjs';
+import { Completion, completionRequest, type Situation, type ToolContext } from '../../../server/contract/assistant.mjs';
 import { addressError, endpoint, type Own } from './model';
 
 export interface Call { id: string; type: 'function'; function: { name: string; arguments: string } }

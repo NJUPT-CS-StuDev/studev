@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import product from '../../product.json' with { type: 'json' };
-import { totpCode } from '../../src/platform/server/totp.mjs';
+import { totpCode } from '../../server/totp.mjs';
 
 const guestOnly = process.argv.includes('--guest');
 let credential;

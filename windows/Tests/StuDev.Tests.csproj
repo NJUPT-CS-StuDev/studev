@@ -23,8 +23,7 @@
     <Compile Include="../StuDev/World/*.cs" Exclude="../StuDev/World/Campus.cs;../StuDev/World/WorldGameScreen.cs" Link="World/%(Filename)%(Extension)" />
     <Compile Include="../StuDev/App/Product.cs" Link="App/Product.cs" />
     <Content Include="..\..\product.json" Link="product.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\src\campus\world\tool-menu.json" Link="world\tool-menu.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\src\campus\world\permission-modes.json" Link="world\permission-modes.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\server\contract\tools.json;..\..\design\tool-menu.json;..\..\design\permission-modes.json;..\..\server\contract\assistant.json;..\..\design\channels.json" Link="world\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/campus/world/parity/golden.json" Link="golden.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

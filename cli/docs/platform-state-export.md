@@ -74,6 +74,6 @@ copy. Names and answers stay out of this endpoint. Cursors are endpoint-specific
   an ordinary rolling scan as proof of completeness at a single instant.
 
 Local, synthetic acceptance (no production credentials/data):
-`node --test src/platform/tests/state-export.test.mjs src/platform/tests/state-export-sdk.test.mjs`.
+`node --test server/tests/state-export.test.mjs server/tests/state-export-sdk.test.mjs`.
 The latter runs the real public edge, signed Node handler and locked Blob SDK against a fully
 intercepted STS/COS wire fixture, in a process with no inherited provider credentials.

@@ -209,7 +209,7 @@ class CampusSettings(context: Context) {
     fun update(change: (PersonalSettings) -> PersonalSettings) = update(false, change)
 
     companion object {
-        /** The parts of one's settings that go with one, as SECTIONS in src/campus/world/merge.mjs. */
+        /** The parts of one's settings that go with one, as SECTIONS in server/contract/merge.mjs. */
         val SECTIONS = listOf("class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "hiddenLayers", "events", "run", "hints")
         private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 

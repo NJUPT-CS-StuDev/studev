@@ -1,4 +1,4 @@
-import assistant from '@/world/assistant.json';
+import assistant from '../../../server/contract/assistant.json';
 import { readMemory, remembered, writeMemory } from './memory';
 
 export const PROJECT_LIMIT = 8000;

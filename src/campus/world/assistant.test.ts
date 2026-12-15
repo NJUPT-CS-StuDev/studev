@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Completion, completionRequest, instructions, situationError } from './assistant.mjs';
+import { Completion, completionRequest, instructions, situationError } from '../../../server/contract/assistant.mjs';
 import { stepsLine, stepsOf } from '../ai/steps';
 
 const frame = (delta: Record<string, unknown>, finish_reason?: string) => `data: ${JSON.stringify({ choices: [{ delta, ...(finish_reason ? { finish_reason } : {}) }] })}`;

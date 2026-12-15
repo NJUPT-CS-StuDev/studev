@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Download, FileArchive, FileText, Folder, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { attachmentNameTokens, collectionProgress, formatAttachmentName, splitAttachmentName } from '../../collections.mjs';
+import { attachmentNameTokens, collectionProgress, formatAttachmentName, splitAttachmentName } from '../../../../server/contract/collections.mjs';
 import { api, bytes, errorText } from '../api';
 import { Dialog } from './Dialog';
 import { downloadZip, exportAttachmentKey, zipSegment, type ExportAttachment, type SignedAttachment, type ZipEntry } from './attachments';

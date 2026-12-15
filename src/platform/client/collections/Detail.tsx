@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CalendarClock, ClipboardList, Copy, Download, FileArchive, Pencil, Plus, Settings2, Trash2, Undo2, UsersRound } from 'lucide-react';
 import { api, errorText, read } from '../api';
-import { collectionProgress, pinnedCollections, semesterLabel } from '../../collections.mjs';
+import { collectionProgress, pinnedCollections, semesterLabel } from '../../../../server/contract/collections.mjs';
 import ExportDialog from './ExportDialog';
 import './Board.css';
 import { GroupProgress, ParticipantProgress, ProgressSummary } from './Progress';

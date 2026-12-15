@@ -1,5 +1,5 @@
 import { api, avatarImg, avatarUrl, busy, button, copy, el, empty, errorText, formatTime, initPasswordToggles, labels, message, nameNode, nicknameOf, pill, q, saveBlob, session, type Session, type User } from './api';
-import { isWithin, studentCenter } from '../organizations.mjs';
+import { isWithin, studentCenter } from '../../../server/contract/organizations.mjs';
 
 const status = q<HTMLElement>('[data-account-status]');
 let current: Session | null = null;

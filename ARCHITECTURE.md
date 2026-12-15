@@ -82,8 +82,9 @@ flowchart TB
 | 现在 | 目标归属与约束 |
 | --- | --- |
 | `src/platform/client` | Web 账号、会话、授权请求随 `web/` 走。其他端沿用原生客户端 |
-| `src/platform/server`、`src/platform/tests` | 服务与测试相邻。账号、收集、私有同步按能力组织。服务端验证权限、范围、写入字段和修订 |
-| `src/download` | 按实际调用拆分，用户附件的授权签名随服务，安装包分发随发布工具。共享存储协议只实现一次 |
+| `server`、`server/tests` | 服务与测试相邻。账号、收集、私有同步按能力组织。服务端验证权限、范围、写入字段和修订 |
+| `server/contract` | 浏览器与服务共用的表单、组织、同步及模型工具协议。不能依赖任何客户端或凭据 |
+| `scripts/release` | 安装包签名与分发。用户附件的授权仍由 `server/storage.mjs` 负责 |
 | `edge-functions`、`cloud-functions` | 保留托管要求的入口与执行环境隔离，只做请求接入、身份传递和服务装配 |
 | `/api/platform` | 继续作为唯一公开接口。磁盘改名无需更改已安装客户端的地址。服务端无权从客户端传来的角色推断权限 |
 

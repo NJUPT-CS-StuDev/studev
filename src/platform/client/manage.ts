@@ -1,6 +1,6 @@
 import { api, avatarImg, button, el, empty, errorText, formatTime, labels, message, pill, q, type AcademicYear, type OrganizationNode, type Session, type User } from './api';
 import { addDays } from '../../campus/world/time';
-import { isWithin, namedOrganizations, organizationName, studentCenter } from '../organizations.mjs';
+import { isWithin, namedOrganizations, organizationName, studentCenter } from '../../../server/contract/organizations.mjs';
 import { openMemberRecord, periodFields, valueButton } from './member-record';
 
 // Staff columns and actions for the shared member directory.

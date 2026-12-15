@@ -9,7 +9,7 @@ import { LAYER_ORDER } from '@/world/layers';
 import { type EventKind } from './events';
 import type { CustomCourse } from '@/world/courses';
 import type { EventPreferences } from './schedule';
-import { initialModified, SECTIONS } from './merge.mjs';
+import { initialModified, SECTIONS } from '../../../server/contract/merge.mjs';
 
 /** A part of the settings that goes with one to one's other devices. */
 export type Section = 'class' | 'campus' | 'timetable' | 'examAttendance' | 'examReminders' | 'labs' | 'layers' | 'hiddenLayers' | 'events' | 'run' | 'hints';

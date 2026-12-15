@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { createPlatformHandler } from '../../src/platform/server/app.mjs';
-import { publishRosterPerson } from '../../src/platform/server/roster.mjs';
-import { createRepository } from '../../src/platform/server/store.mjs';
-import { memoryBlob, testEnvironment } from '../../src/platform/tests/fixtures.mjs';
+import { createPlatformHandler } from '../../server/app.mjs';
+import { publishRosterPerson } from '../../server/roster.mjs';
+import { createRepository } from '../../server/store.mjs';
+import { memoryBlob, testEnvironment } from '../../server/tests/fixtures.mjs';
 
 const origin = process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4324';
 const output = process.env.STUDEV_ROSTER_SMOKE_DIR || 'D:/Temp/codex/studev-roster/browser';
