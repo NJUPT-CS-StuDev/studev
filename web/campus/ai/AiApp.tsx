@@ -3,7 +3,7 @@
 // changed where it stands and an answer asked again: each grows a branch beside the old one (thread.ts), and one goes
 // back and forth between them. Conversations are kept on this device and listed at the side (chats.ts), and so is what it
 // keeps in mind about the person (memory.ts). It is told the moment and campus context (assistant.mjs). The model is the
-// free quota, one's own key, or an owner-authorized Local Runtime model source (model.ts).
+// free quota or one's own model service (model.ts).
 import { assistant as copy } from '../../../design/strings.json';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { suggestions } from '../../../server/contract/assistant.json';
@@ -26,13 +26,12 @@ import { TextAction } from '@/ui/Controls';
 import { CampusHeader } from '@/app/CampusHeader';
 import { readExams, readTimeline, schedulingTool, taskProposal, toolArguments, type TaskProposal } from '@/world/tools';
 import { ask, askOwn, type Message } from './stream';
-import { askRuntime, closeRuntimeChat, runtimeModels, runtimeRequest, type RuntimeRequest } from './runtime';
-import { FREE_MODEL, MODEL_SETTINGS_CHANGED, RUNTIME_DISABLED, RUNTIME_PROVIDER, freeProvider, freeService, readModelSettings, selectedProvider, visibleModelProviders, writeModelSettings, type ModelSelection, type ModelSettings } from './model';
+import { FREE_MODEL, MODEL_SETTINGS_CHANGED, freeProvider, freeService, readModelSettings, selectedProvider, writeModelSettings, type ModelSelection, type ModelSettings } from './model';
 import { FreeServiceAvatar } from './FreeServiceAvatar';
-import { append, chain, choose, conversationId, emptyThread, lineage, path, siblings, tip, type Node, type Thread } from './thread';
+import { append, chain, choose, emptyThread, lineage, path, siblings, tip, type Node, type Thread } from './thread';
 import { chatGroups, titleOf, type Saved } from './chats';
 import { stepsLine, stepsOf } from './steps';
-import { reachOf, invokeBrowserTool, listBrowserTools, needsToolConfirmation, readToolPreferences, toolCatalog, toolHistory, toolPermissionModes, TOOL_SETTINGS_CHANGED, writeToolPreferences, type BrowserTool, type LocalRuntimeSnapshot, type PermissionMode, type ToolItem } from './toolCatalog';
+import { reachOf, invokeBrowserTool, discoverRuntime, needsToolConfirmation, readToolPreferences, toolCatalog, toolHistory, toolPermissionModes, TOOL_SETTINGS_CHANGED, writeToolPreferences, type LocalRuntimeSnapshot, type PermissionMode, type ToolItem } from './toolCatalog';
 import ToolSettings from './ToolSettings';
 import ModelSettingsPanel from './ModelSettings';
 import { activeRemoteTools, invokeRemoteTool, REMOTE_MCP_CHANGED, type RemoteTool } from './remoteMcp';
@@ -50,19 +49,18 @@ const KEY = 'studev_ai_chats';
 const OPEN_PROJECT = 'studev_ai_open_project';
 
 type Proposal = TaskProposal & { key: string; call: string; saved?: boolean };
-interface Chat { id: string; thread: Thread; proposals: Proposal[]; forks: string[]; runtimeModels: string[]; model?: ModelSelection; resetRuntime?: boolean }
+interface Chat { id: string; thread: Thread; proposals: Proposal[]; model?: ModelSelection }
 /** Every conversation kept, and the one open (none: a new one, kept once something is asked in it). */
 interface Kept { chats: Saved<Proposal>[]; current: string | null }
 interface ProjectView { id: string; chat?: string; revision?: string }
 type Approval = { label: string; detail: string; finish: (allow: boolean) => void };
 type Waiting = { text: string; preferred?: string[] };
-type Failure = { request: RuntimeRequest; firstId?: string; model: ModelSelection };
 type Reply = {
     controller: AbortController; from: string; fresh: Set<string>;
-    chat: Chat; said: string; live: Update | null; stage: string;
+    chat: Chat; said: string; live: Update | null;
     approval?: Approval; project?: string; bound: boolean; tip: string;
 };
-type Conversation = { draft: string; error: string; reply?: Reply; failure?: Failure; waiting?: Waiting };
+type Conversation = { draft: string; error: string; reply?: Reply; waiting?: Waiting };
 function rememberedProject(): ProjectView | undefined {
     try {
         const view = JSON.parse(localStorage.getItem(OPEN_PROJECT) ?? 'null');
@@ -76,9 +74,8 @@ function rememberProject(id: string | undefined, chat?: string, revision?: strin
     } catch { /* Directory access stays available during this page visit. */ }
 }
 const newId = () => crypto.randomUUID();
-const sameModel = (a: ModelSelection | undefined, b: ModelSelection) => a?.provider === b.provider && a.model === b.model;
-const empty = (): Chat => ({ id: newId(), thread: emptyThread(), proposals: [], forks: [], runtimeModels: [] });
-const opened = (saved: Saved<Proposal>): Chat => ({ id: saved.id, thread: saved.thread, proposals: saved.proposals, forks: saved.forks ?? [], runtimeModels: saved.runtimeModels ?? [], model: saved.model, resetRuntime: saved.resetRuntime });
+const empty = (): Chat => ({ id: newId(), thread: emptyThread(), proposals: [] });
+const opened = (saved: Saved<Proposal>): Chat => ({ id: saved.id, thread: saved.thread, proposals: saved.proposals, model: saved.model });
 function readKept(): Kept {
     try {
         const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Kept | null;
@@ -262,7 +259,7 @@ function Composer({ input, value, onChange, onSend, onStop, busy, canSend, unava
     </form>;
 }
 
-function ModelPicker({ settings, choice, disabled, answering, runtimeOff, select, manage }: { settings: ModelSettings; choice: ModelSelection; disabled: boolean; answering: boolean; runtimeOff: boolean; select: (model: ModelSelection) => void; manage: () => void }) {
+function ModelPicker({ settings, choice, disabled, answering, select, manage }: { settings: ModelSettings; choice: ModelSelection; disabled: boolean; answering: boolean; select: (model: ModelSelection) => void; manage: () => void }) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [active, setActive] = useState(-1);
@@ -274,7 +271,7 @@ function ModelPicker({ settings, choice, disabled, answering, runtimeOff, select
     const search = useRef<HTMLInputElement>(null);
     const list = useRef<HTMLDivElement>(null);
     const wanted = query.trim().toLocaleLowerCase().split(/\s+/);
-    const sources = [freeProvider, ...visibleModelProviders(settings).filter(source => source.enabled)]
+    const sources = [freeProvider, ...settings.providers.filter(source => source.enabled)]
         .map(source => ({ source, models: source.models.filter(model => model.enabled) }));
     let index = 0;
     const groups = sources.map(({ source, models }) => ({ source, options: models.filter(model => {
@@ -288,7 +285,7 @@ function ModelPicker({ settings, choice, disabled, answering, runtimeOff, select
     const activeId = focused?.id;
     const chosen = selectedProvider(settings, choice);
     const name = chosen?.models.find(model => model.id === choice.model)?.name;
-    const title = runtimeOff ? '本机浏览器模型已关闭' : name ?? '选择模型';
+    const title = name ?? '选择模型';
     const showing = open && !disabled;
     useLayoutEffect(() => {
         if (!showing) return;
@@ -428,39 +425,31 @@ export default function AiApp() {
     scopedMemory.current = { project, workspace, text: project ? workspace?.memory ?? project.memory ?? '' : memory.text };
     const choice = chat.model ?? modelSettings.selection;
     const provider = selectedProvider(modelSettings, choice);
-    const runtimeOff = choice.provider === RUNTIME_PROVIDER && !modelSettings.runtimeEnabled;
     const own = provider?.kind === 'api' ? { base: provider.base, key: provider.key, model: choice.model } : null;
-    const runtime = provider?.kind === 'runtime';
     const free = choice.provider === FREE_MODEL.provider;
     const [toolPreferences, setTools] = useState(readToolPreferences);
-    const [browserTools, setBrowserTools] = useState<BrowserTool[]>([]);
-    const [runtimeStatus, setRuntimeStatus] = useState<LocalRuntimeSnapshot>({ state: 'unknown', models: [], granted: [] });
-    const runtimeStatusRef = useRef(runtimeStatus); runtimeStatusRef.current = runtimeStatus;
+    const [runtimeStatus, setRuntimeStatus] = useState<LocalRuntimeSnapshot>({ state: 'disabled', granted: [] });
+    const [runtimeAttempt, retryRuntime] = useState(0);
     const [remoteTools, setRemoteTools] = useState<RemoteTool[]>([]);
     const [utility, setUtility] = useState<'tools' | 'models'>();
-    const canUseBrowser = Boolean(own || runtime);
+    const canUseBrowser = Boolean(own);
     useEffect(() => {
         const refresh = () => setTools(readToolPreferences());
         window.addEventListener(TOOL_SETTINGS_CHANGED, refresh); window.addEventListener('storage', refresh);
         return () => { window.removeEventListener(TOOL_SETTINGS_CHANGED, refresh); window.removeEventListener('storage', refresh); };
     }, []);
     useEffect(() => {
-        if (!utility && !runtime && !(canUseBrowser && toolPreferences.runtime)) return;
+        if (!toolPreferences.localRuntime) {
+            setRuntimeStatus({ state: 'disabled', granted: [] });
+            return;
+        }
         const controller = new AbortController();
-        void listBrowserTools(controller.signal).then(tools => {
-            if (controller.signal.aborted) return;
-            setRuntimeStatus(current => ({ state: 'ready', models: runtime ? current.models : [], granted: tools }));
-            setBrowserTools(canUseBrowser && toolPreferences.runtime ? tools : []);
-        }, () => {
-            if (controller.signal.aborted) return;
-            setRuntimeStatus({ state: 'offline', models: [], granted: [] });
-            setBrowserTools([]);
+        setRuntimeStatus({ state: 'unknown', granted: [] });
+        void discoverRuntime(controller.signal).then(snapshot => {
+            if (!controller.signal.aborted) setRuntimeStatus(snapshot);
         });
-        if (runtime) void runtimeModels(controller.signal).then(models => {
-            if (!controller.signal.aborted) setRuntimeStatus(current => ({ ...current, models: models.map(model => model.name) }));
-        }).catch(() => {});
         return () => controller.abort();
-    }, [canUseBrowser, runtime, toolPreferences.runtime, utility]);
+    }, [toolPreferences.localRuntime, runtimeAttempt]);
     useEffect(() => {
         let loading: AbortController | undefined;
         function refresh() {
@@ -500,11 +489,6 @@ export default function AiApp() {
         if (wasBusy.current && !running && !root.hasAttribute('data-ai-open')) root.setAttribute('data-ai-done', '');
         wasBusy.current = running;
     }, [running]);
-    useEffect(() => {
-        if (!modelSettings.runtimeEnabled)
-            for (const item of conversations.current.values())
-                if (item.reply?.chat.model?.provider === RUNTIME_PROVIDER) item.reply.controller.abort();
-    }, [modelSettings.runtimeEnabled]);
     const waiting = view.waiting;
     const [editing, setEditing] = useState<string | null>(null), [below, setBelow] = useState(false);
     const [drawn, setDrawn] = useState(false);
@@ -578,7 +562,7 @@ export default function AiApp() {
         diskBase.current = revision;
         opening.current = true;
         const live = id === null ? undefined : conversations.current.get(id)?.reply?.chat;
-        const next = live ? { ...live, model: found?.model ?? live.model, resetRuntime: found?.resetRuntime ?? live.resetRuntime } : found ? opened(found) : empty();
+        const next = live ? { ...live, model: found?.model ?? live.model } : found ? opened(found) : empty();
         const previousId = activeChat.current;
         activeChat.current = next.id;
         const previous = conversations.current.get(previousId);
@@ -790,11 +774,9 @@ export default function AiApp() {
     const remove = (id: string) => {
         if (conversations.current.get(id)?.reply) return;
         conversations.current.delete(id);
-        const removed = kept.chats.find(item => item.id === id);
         setKept(all => ({ chats: all.chats.filter(item => item.id !== id), current: all.current === id ? null : all.current }));
         if (activeChat.current === id) open(null);
         setMenu(null);
-        if (removed?.runtimeModels?.length) void closeRuntimeChat(removed.id, removed.forks ?? [], removed.runtimeModels).catch(failure => setError(failure instanceof Error ? failure.message : '部分模型页面尚未关闭。'));
     };
     const rename = (item: Saved<Proposal>, title: string, revision?: ChatRevision<Proposal>) => {
         setRenaming(null);
@@ -806,8 +788,7 @@ export default function AiApp() {
         const settings = { ...readModelSettings(), selection: next };
         try { writeModelSettings(settings); }
         catch { setError('无法保存模型设置，请检查浏览器存储权限。'); return; }
-        setChat(current => ({ ...current, model: next, resetRuntime: next.provider === RUNTIME_PROVIDER && current.thread.nodes.length > 0 }));
-        view.failure = undefined;
+        setChat(current => ({ ...current, model: next }));
         if (!busy) setError('');
     }
     function answerPosition(): number | undefined {
@@ -899,7 +880,7 @@ export default function AiApp() {
         return { week: term ? weekOfDate(term, today) ?? 0 : null, class: prefs.class ?? null, campus: prefs.campus ?? PRODUCT_CONFIG.CAMPUS.id,
             memory: memoryNow.current.on ? scopedMemory.current.text : null, instructions: projectInstructions(note) };
     };
-    const availableTools = toolCatalog(situation(), toolPreferences, canUseBrowser ? browserTools : [], remoteTools);
+    const availableTools = toolCatalog(situation(), toolPreferences, canUseBrowser ? runtimeStatus.granted : [], remoteTools);
     function approve(reply: Reply, tool: ToolItem, args: unknown): Promise<boolean> {
         const signal = reply.controller.signal;
         if (signal.aborted) return Promise.resolve(false);
@@ -914,28 +895,19 @@ export default function AiApp() {
         });
     }
     /** Answering after `at` in `base`: each message said grows the branch from there, and is the one shown. */
-    async function run(base: Thread, at: string, options: { fork?: boolean; retry?: boolean; signIn?: Waiting; clearDraft?: boolean } = {}) {
+    async function run(base: Thread, at: string, options: { signIn?: Waiting; clearDraft?: boolean } = {}) {
         if (view.reply || activeConflict || unavailableProject) return;
-        if (!provider) { setError(runtimeOff ? RUNTIME_DISABLED : '所选模型已停用或移除，请重新选择。'); return; }
+        if (!provider) { setError('所选模型已停用或移除，请重新选择。'); return; }
         const contextAtSend = situation();
         const preferences = readToolPreferences();
         if (skill) setSkill(undefined);
         const origin = chat.id, location = projectId, work = workspace;
         let revision = diskBase.current?.chat.id === origin ? diskBase.current : undefined;
-        const previous = view.failure;
-        const matchingModel = sameModel(previous?.model, choice);
-        const retried = runtime && options.retry && matchingModel ? previous : undefined;
-        const pending = runtime && !options.fork && matchingModel ? previous : undefined;
-        let firstId = options.fork ? newId() : pending?.firstId && !base.nodes.some(node => node.id === pending.firstId) ? pending.firstId : undefined;
-        const reset = runtime && chat.resetRuntime && !options.fork && !retried;
-        const cid = firstId ?? retried?.request.conversation_id ?? (reset ? at : conversationId(base, at, origin, chat.forks));
         const controller = new AbortController();
-        const run: Reply = { controller, from: at, fresh: new Set(), said: '', stage: '', live: null, project: location, bound: Boolean(work), tip: at,
-            chat: { ...chat, thread: base, model: choice,
-                forks: options.fork || reset ? [...chat.forks, cid] : chat.forks, resetRuntime: reset ? false : chat.resetRuntime } };
+        const run: Reply = { controller, from: at, fresh: new Set(), said: '', live: null, project: location, bound: Boolean(work), tip: at,
+            chat: { ...chat, thread: base, model: choice } };
         view.reply = run;
         view.error = '';
-        view.failure = undefined;
         setEditing(null);
         stuck.current = true;
         redraw(value => value + 1);
@@ -946,7 +918,7 @@ export default function AiApp() {
             const next = run.chat;
             if (activeChat.current === origin) setChat(active => {
                 if (active.id !== origin) return active;
-                const changed = { ...next, model: active.model ?? next.model, resetRuntime: active.model && !sameModel(active.model, choice) ? active.resetRuntime : next.resetRuntime };
+                const changed = { ...next, model: active.model ?? next.model };
                 recorded.current.add(changed);
                 return changed;
             });
@@ -955,7 +927,6 @@ export default function AiApp() {
                 setKept(all => {
                     const before = all.chats.find(item => item.id === origin);
                     const saved = { ...before, ...next, model: before?.model ?? next.model,
-                        resetRuntime: before?.model && !sameModel(before.model, choice) ? before.resetRuntime : next.resetRuntime,
                         project: location, title: before?.title ?? '', updated: Date.now() };
                     return { chats: [saved, ...all.chats.filter(item => item.id !== origin)],
                         current: activeChat.current === origin ? origin : all.current };
@@ -966,7 +937,6 @@ export default function AiApp() {
                 const edited = activeChat.current === origin && diskBase.current?.chat.id === origin ? diskBase.current : revision;
                 const model = edited?.chat.model;
                 const saved = { ...edited?.chat, ...next, model: model ?? next.model,
-                    resetRuntime: model && !sameModel(model, choice) ? edited?.chat.resetRuntime : next.resetRuntime,
                     title: edited?.chat.title ?? '', updated: Date.now() };
                 const name = await saveProjectChat(work.folder, saved, edited?.name);
                 revision = { name, chat: saved };
@@ -979,8 +949,7 @@ export default function AiApp() {
             return write;
         }
         async function grow(message: Message) {
-            const id = message.role === 'assistant' && firstId ? firstId : newId();
-            if (message.role === 'assistant') firstId = undefined;
+            const id = newId();
             run.fresh.add(id);
             run.chat = { ...run.chat, thread: append(run.chat.thread, run.tip, id, message) };
             run.tip = id;
@@ -996,52 +965,33 @@ export default function AiApp() {
             controller.signal.throwIfAborted();
             if (options.clearDraft) view.draft = '';
             await record();
-            const probeRuntime = async (): Promise<LocalRuntimeSnapshot> => {
-                const needLive = (runtime && runtimeStatusRef.current.state === 'unknown') || (canUseBrowser && preferences.runtime);
-                if (!needLive) return runtimeStatusRef.current;
-                const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(2500)]);
-                try {
-                    const tools = await listBrowserTools(signal);
-                    return { state: 'ready', models: runtimeStatusRef.current.models, granted: tools };
-                } catch {
-                    return { state: 'offline', models: [], granted: [] };
-                }
-            };
             const [runtimeNow, external] = await Promise.all([
-                probeRuntime(),
+                canUseBrowser && preferences.localRuntime ? discoverRuntime(controller.signal) : runtimeStatus,
                 activeRemoteTools(AbortSignal.any([controller.signal, AbortSignal.timeout(4500)])),
                 docReady(),
             ]);
             if (controller.signal.aborted) return;
-            setRuntimeStatus(runtimeNow);
-            const granted = canUseBrowser && preferences.runtime && runtimeNow.state === 'ready' ? runtimeNow.granted : [];
-            setBrowserTools(granted);
+            preferences.localRuntime = preferences.localRuntime && readToolPreferences().localRuntime;
+            if (preferences.localRuntime && canUseBrowser) setRuntimeStatus(runtimeNow);
+            const granted = canUseBrowser && preferences.localRuntime && runtimeNow.state === 'ready' ? runtimeNow.granted : [];
             setRemoteTools(external);
             const reach = reachOf(runtimeNow, preferences, canUseBrowser, external);
             const catalog = toolCatalog(contextAtSend, preferences, granted, external);
             const modelTools = catalog.map(tool => tool.definition);
             const byName = new Map(catalog.map(tool => [tool.definition.function.name, tool]));
             history = toolHistory(history, new Set(byName.keys()), free);
-            if (!runtime) history = recent(history);
+            history = recent(history);
             const denied = new Set<string>();
             const missing = preferred.find(name => !byName.has(name));
             if (missing) throw new Error('你在问题里选的工具暂时用不了。可以换一个，或去掉工具再试。');
-            if (retried?.request.tools?.some(tool => !byName.has(tool.function.name))) throw new Error('工具授权已变化，请生成新的回答。');
             for (let round = 0; round < ROUNDS; round++) {
                 const last = round === ROUNDS - 1;
                 controller.signal.throwIfAborted();
-                run.said = ''; run.live = null; run.stage = ''; redraw(value => value + 1);
+                run.said = ''; run.live = null; redraw(value => value + 1);
                 const doc = new DocStream();
                 const onDelta = (piece: string) => { run.said += piece; run.live = doc.push(piece); if (activeChat.current === origin) redraw(value => value + 1); };
                 const context = { tools: modelTools.filter(tool => !denied.has(tool.function.name)), external: external.map(tool => tool.definition), preferred: round === 0 ? preferred : undefined, reach };
-                const request = runtime ? round === 0 && retried ? retried.request : runtimeRequest(choice.model, history, contextAtSend, last, cid, context) : null;
-                if (request) {
-                    view.failure = { request, firstId, model: choice };
-                    if (!run.chat.runtimeModels.includes(request.model)) run.chat = { ...run.chat, runtimeModels: [...run.chat.runtimeModels, request.model] };
-                }
-                const answer = await (request ? askRuntime(request, onDelta, controller.signal, Boolean(retried) && round === 0, stage => { run.stage = stage; if (activeChat.current === origin) redraw(value => value + 1); })
-                    : own ? askOwn(own, history, contextAtSend, last, onDelta, controller.signal, context) : ask(history, contextAtSend, last, onDelta, controller.signal, context)).finally(() => doc.free());
-                view.failure = undefined;
+                const answer = await (own ? askOwn(own, history, contextAtSend, last, onDelta, controller.signal, context) : ask(history, contextAtSend, last, onDelta, controller.signal, context)).finally(() => doc.free());
                 run.said = ''; run.live = null;
                 history = [...history, answer]; await grow(answer);
                 if (!answer.tool_calls?.length) return;
@@ -1071,7 +1021,6 @@ export default function AiApp() {
         } catch (failure) {
             // Stopped: what was said so far stays, as an answer cut short.
             if (controller.signal.aborted) {
-                view.failure = undefined;
                 if (run.said) {
                     try { await grow({ role: 'assistant', content: run.said }); }
                     catch (error) { view.error = error instanceof Error ? error.message : '无法保存未完成的回答。'; }
@@ -1086,18 +1035,18 @@ export default function AiApp() {
         if (unavailableProject || activeConflict || savingProject) return;
         const asked = question.trim();
         if (!asked || view.reply) return;
-        if (!provider) { setError(runtimeOff ? RUNTIME_DISABLED : '所选模型已停用或移除，请重新选择。'); return; }
+        if (!provider) { setError('所选模型已停用或移除，请重新选择。'); return; }
         // The shared quota requires sign-in. Other sources keep their own authorization boundary.
         const clearDraft = parent === tip(chat.thread);
         const id = newId();
         void run(append(chat.thread, parent, id, { role: 'user', content: asked }, preferred), id, {
-            fork: !clearDraft, clearDraft, signIn: free && !signedIn ? { text: asked, preferred } : undefined,
+            clearDraft, signIn: free && !signedIn ? { text: asked, preferred } : undefined,
         });
     }
     /** The answer to a question asked again, beside the answer it had. */
-    const again = (question: string) => { if (!busy) void run(chat.thread, question, { fork: true }); };
-    const retry = () => { if (!busy) void run(chat.thread, tip(chat.thread), { retry: true }); };
-    const pick = (id: string) => { if (!busy) { setChat(current => ({ ...current, thread: choose(current.thread, id) })); view.failure = undefined; setError(''); } };
+    const again = (question: string) => { if (!busy) void run(chat.thread, question); };
+    const retry = () => { if (!busy) void run(chat.thread, tip(chat.thread)); };
+    const pick = (id: string) => { if (!busy) { setChat(current => ({ ...current, thread: choose(current.thread, id) })); setError(''); } };
     function confirm(key: string) {
         const proposal = chat.proposals.find(item => item.key === key); if (!proposal || proposal.saved) return;
         const current = proposal.id ? readTasks().find(task => task.id === proposal.id && !task.deleted) : undefined;
@@ -1119,12 +1068,12 @@ export default function AiApp() {
     if (turns.length) turns.at(-1)!.last = true;
     const blank = !shown.length;
     const locked = savingProject;
-    const whyUnavailable = unavailableProject ? '打开主目录后即可继续聊天。' : activeConflict ? '此对话有两个冲突版本，已保存在项目目录。' : runtimeOff ? RUNTIME_DISABLED : undefined;
+    const whyUnavailable = unavailableProject ? '打开主目录后即可继续聊天。' : activeConflict ? '此对话有两个冲突版本，已保存在项目目录。' : undefined;
     const composer = <Composer key={chat.id} input={composeInput} value={draft} onChange={setDraft} onSend={(question, preferred) => void send(question, false, tip(chat.thread), preferred)} onStop={() => reply?.controller.abort()} busy={busy} canSend={Boolean(provider && !unavailableProject && !activeConflict && !savingProject)} unavailable={whyUnavailable} tools={availableTools}
         permission={<ToolPermission mode={toolPreferences.mode ?? 'read'} disabled={false} change={mode => {
             try { writeToolPreferences({ ...readToolPreferences(), mode }); } catch { setError('工具权限暂时无法保存。'); }
         }} manage={() => setUtility('tools')} />}
-        picker={<ModelPicker settings={modelSettings} choice={choice} disabled={false} answering={busy} runtimeOff={runtimeOff} select={setModel} manage={() => setUtility('models')} />} />;
+        picker={<ModelPicker settings={modelSettings} choice={choice} disabled={false} answering={busy} select={setModel} manage={() => setUtility('models')} />} />;
     const current = workspace ? diskBase.current?.chat : kept.chats.find(item => item.id === kept.current);
     const shownChats = (workspace ? workspace.revisions.map(revision => revision.chat) : kept.chats.filter(item => (item.project || undefined) === project?.id))
         .filter(item => Boolean(item.archived) === archived && (!search.trim() || titleOf(item).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())));
@@ -1271,7 +1220,7 @@ export default function AiApp() {
             <div className="ai-project-actions"><button className="btn go" disabled={locked} onClick={() => setNewProject('')}>新建项目</button></div>
         </Sheet>}
         {utility && <Sheet title={utility === 'tools' ? '工具' : '模型'} onClose={() => setUtility(undefined)}>
-            {utility === 'tools' ? <ToolSettings free={free} /> : <ModelSettingsPanel />}
+            {utility === 'tools' ? <ToolSettings free={free} preferences={toolPreferences} runtime={runtimeStatus} refresh={() => retryRuntime(count => count + 1)} /> : <ModelSettingsPanel />}
         </Sheet>}
         {minding && <MemorySettings memory={{ on: memory.on, text: scopedMemory.current.text }} isProject={Boolean(project)} onClose={() => setMinding(false)} onSave={next => void projectAction(async () => { await saveScopedMemory(next); setMinding(false); })} />}
         <div className="ai-main">
@@ -1321,8 +1270,8 @@ export default function AiApp() {
                     <p><b>允许{reply.approval.label}？</b></p><p className="fine">{reply.approval.detail}</p>
                     <div className="ai-tool-actions"><button type="button" className="btn" onClick={() => reply.approval?.finish(false)}>跳过</button><button type="button" className="btn primary" onClick={() => reply.approval?.finish(true)}>允许本次</button></div>
                 </div>}
-                {answering && !reply?.live && !reply?.approval && !doing && <p className="ai-think">{reply?.stage || '正在想'}</p>}
-                {turn.last && error && !runtimeOff && <p role="alert" className="ai-error">{error}<TextAction refresh onClick={retry}>重试</TextAction></p>}
+                {answering && !reply?.live && !reply?.approval && !doing && <p className="ai-think">正在想</p>}
+                {turn.last && error && <p role="alert" className="ai-error">{error}<TextAction refresh onClick={retry}>重试</TextAction></p>}
                 {turn.last && <div ref={end} className="ai-answer-end" aria-hidden="true" />}
                 {!answering && turn.replies.length > 0 && <div className="ai-tools">
                     {answer && <CopyButton text={answer} />}
@@ -1333,7 +1282,7 @@ export default function AiApp() {
                 {!answering && drafts.length > 0 && <Drafts drafts={drafts} today={today} onAdd={keys => keys.forEach(confirm)} onDrop={key => setChat(all => ({ ...all, proposals: all.proposals.filter(item => item.key !== key) }))} />}
             </section>;
         })}</div>
-        {blank && error && !runtimeOff && <p role="alert" className="ai-error">{error}</p>}
+        {blank && error && <p role="alert" className="ai-error">{error}</p>}
         {waiting && <p role="status" className="fine">在新打开的页面登录或注册，回到这里会自动发出：“{waiting.text}”</p>}
         </div></div>
         {below && !blank && <button className="ai-down" aria-label="回到最新回答" onClick={() => { stuck.current = true; followAnswer(); setBelow(false); }}><Down /></button>}

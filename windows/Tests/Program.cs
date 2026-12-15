@@ -303,30 +303,15 @@ foreach (var test in assistantCases["addresses"]!.AsArray())
     Equal("address", StuDev.Ai.Models.AddressError((string)test["base"]!) is not null, test["invalid"]);
 }
 var assistant = StuDev.Ai.Assistant.Shared;
-foreach (var address in new[] { "http://localhost:9316/v1", "http://127.0.0.1:9316/v1" })
-{
-    Equal("ordinary API rejects cleartext", StuDev.Ai.Models.AddressError(address) is not null, JsonValue.Create(true));
-    Equal("explicit runtime accepts loopback", StuDev.Ai.Models.AddressError(address, true) is null, JsonValue.Create(true));
-}
-foreach (var address in new[] { "http://localhost.example.com/v1", "http://192.168.1.4/v1", "https://models.example.com/v1", "http://user@localhost/v1", "http://127.0.0.1/v1?key=value", "file:///tmp/model" })
-    Equal("runtime rejects nonlocal addresses and credentials in URL", StuDev.Ai.Models.AddressError(address, true) is not null, JsonValue.Create(true));
-var runtimeRequest = assistant.Request("deepseek-web", [], new(null, null, "仙林", null), DateTimeOffset.UtcNow, runtime: true, conversationId: "owned-chat");
-Equal("runtime omits unsupported sampling", runtimeRequest.ContainsKey("max_tokens") || runtimeRequest.ContainsKey("temperature"), JsonValue.Create(false));
-Equal("runtime sends its stable conversation", (string?)runtimeRequest["conversation_id"], JsonValue.Create("owned-chat"));
-Equal("runtime does not retry automatically", runtimeRequest.ContainsKey("retry"), JsonValue.Create(false));
-var runtimeRetry = assistant.Request("deepseek-web", [], new(null, null, "仙林", null), DateTimeOffset.UtcNow, runtime: true, conversationId: "owned-chat", retry: true);
-Equal("explicit runtime retry", (bool?)runtimeRetry["retry"], JsonValue.Create(true));
+Equal("numeric loopback model", StuDev.Ai.Models.AddressError("http://127.0.0.1:8000/v1") is null, JsonValue.Create(true));
+foreach (var address in new[] { "http://localhost:9316/v1", "http://localhost.example.com/v1", "http://192.168.1.4/v1", "http://user@127.0.0.1:9000/v1", "http://127.0.0.1:9000/v1?q=test", "http://127.0.0.1:9000/v1#test" })
+    Equal("model rejects cleartext networks and credentials in URL", StuDev.Ai.Models.AddressError(address) is not null, JsonValue.Create(true));
 var stableThread = StuDev.Ai.ChatThread.Empty.Append("", "question", new() { ["role"] = "user" }).Append("question", "original", new() { ["role"] = "assistant" }).Append("original", "continued", new() { ["role"] = "assistant" }).Append("question", "fork", new() { ["role"] = "assistant" }).Append("fork", "tool", new() { ["role"] = "tool" }).Append("tool", "fork-answer", new() { ["role"] = "assistant" });
-var stableChat = new StuDev.Ai.SavedChat("chat", "", 0, stableThread, ["fork"], ["web-a", "web-b"]);
-Equal("main conversation survives adding another branch", stableChat.ConversationId("continued"), JsonValue.Create("chat"));
-Equal("tool rounds keep their fork conversation", stableChat.ConversationId("tool"), JsonValue.Create("fork"));
-Equal("conversation fork survives save and reopen", StuDev.Ai.SavedChat.Of(stableChat.ToJson()).ConversationId("fork-answer"), JsonValue.Create("fork"));
-Equal("models used by the conversation survive save and reopen", StuDev.Ai.SavedChat.Of(stableChat.ToJson()).RuntimeModels, new JsonArray("web-a", "web-b"));
-var providerChoice = new StuDev.Ai.ModelChoice("runtime", "web-a");
-var switchedChat = StuDev.Ai.SavedChat.Of((stableChat with { Choice = providerChoice, StartsRuntime = true }).ToJson());
+var stableChat = new StuDev.Ai.SavedChat("chat", "", 0, stableThread);
+var providerChoice = new StuDev.Ai.ModelChoice("test", "web-a");
+var switchedChat = StuDev.Ai.SavedChat.Of((stableChat with { Choice = providerChoice }).ToJson());
 Equal("selected provider and model survive save and reopen", switchedChat.Choice == providerChoice, JsonValue.Create(true));
-Equal("an explicit return to runtime keeps its new-session marker", switchedChat.StartsRuntime, JsonValue.Create(true));
-Equal("runtime switch preserves existing branch anchors", switchedChat.ConversationId("fork-answer"), JsonValue.Create("fork"));
+Equal("tool rounds keep their branch", switchedChat.Thread.Lineage("fork-answer").Select(n => n.Id).ToArray(), new JsonArray("question", "fork", "tool", "fork-answer"));
 var preferredQuestion = StuDev.Ai.ChatThread.Empty.Append("", "tool-question", new() { ["role"] = "user", ["content"] = "/查考试 下周的" }, ["exams"]);
 var reopenedQuestion = StuDev.Ai.ChatThread.Of(preferredQuestion.ToJson()).Path().Single();
 Equal("the tools a question names stay on its user turn outside the provider message", reopenedQuestion.PreferredTools, new JsonArray("exams"));
@@ -339,18 +324,15 @@ Equal("the menu cannot add a tool excluded by its current catalogue", campusMenu
 var offeredBrowser = new List<JsonObject> { webTool.Definition() };
 var browserMenu = StuDev.Ai.ToolMenu.For(offeredBrowser, [webTool]).Single();
 Equal("a granted read-only tool uses its registered label and schema", new { browserMenu.Group, browserMenu.Items[0].Label, browserMenu.Items[0].AllowsEmpty },
-    new JsonObject { ["group"] = "Web MCP", ["label"] = webTool.Title, ["allowsEmpty"] = true });
+    new JsonObject { ["group"] = "Local Runtime", ["label"] = webTool.Title, ["allowsEmpty"] = true });
 var preferredRequest = assistant.Request("own", [reopenedQuestion.Message], new(null, null, "仙林", null), DateTimeOffset.UtcNow,
     offered: offeredCampus, preferredTools: reopenedQuestion.PreferredTools);
 Equal("the model is reminded of the tools the question names",
     ((string)preferredRequest["messages"]![0]!["content"]!).Contains("点名了这些工具：exams", StringComparison.Ordinal), JsonValue.Create(true));
 var partialThread = stableThread.Append("continued", "next-question", new() { ["role"] = "user" }).Append("next-question", "partial", new() { ["role"] = "assistant", ["content"] = "partial answer" });
-Equal("a stopped partial answer stays in its conversation", (stableChat with { Thread = partialThread }).ConversationId("partial"), JsonValue.Create("chat"));
-try { assistant.Read().Take("data: {\"error\":{\"message\":\"请先打开模型网页\",\"code\":\"provider_not_ready\"}}"); failures.Add("runtime SSE error was ignored"); }
+Equal("a stopped partial answer stays in its conversation", (stableChat with { Thread = partialThread }).Thread.Lineage("partial").Last().Id, JsonValue.Create("partial"));
+try { assistant.Read().Take("data: {\"error\":{\"message\":\"请先打开模型网页\",\"code\":\"provider_not_ready\"}}"); failures.Add("provider SSE error was ignored"); }
 catch (InvalidOperationException error) { Equal("SSE error retains its actionable reason", error.Message, JsonValue.Create("请先打开模型网页")); }
-try { assistant.Read(true).Take("data: {\"error\":{\"message\":\"The remote model is unavailable\",\"code\":\"provider_unavailable\"}}"); failures.Add("runtime source error was ignored"); }
-catch (InvalidOperationException error) { Equal("runtime uses shared natural product copy", error.Message, JsonValue.Create("模型网站暂时不可用，请稍后再试。")); }
-Equal("unknown runtime source error retains its diagnostic", assistant.RuntimeError("unknown-provider-error", "provider text"), JsonValue.Create("provider text"));
 foreach (var test in assistantCases["streams"]!.AsArray())
 {
     var completion = assistant.Read();
@@ -428,7 +410,6 @@ foreach (var test in golden["hoursCases"]!.AsArray())
     Equal("opening", Hours.At(JsonDocument.Parse(test!["hours"]!.ToJsonString()).RootElement, (int)test["day"]!, (int)test["minute"]!).Open.ToString().ToLowerInvariant(), test["state"]);
 await SearchTest.Check(repositoryRoot.FullName, Equal);
 await AccountTest.Check(Equal);
-await RuntimeTest.Check(Equal);
 Console.WriteLine($"Windows parity: {checks} checks, {failures.Count} failures");
 foreach (var failure in failures) Console.WriteLine(failure);
 return failures.Count == 0 ? 0 : 1;

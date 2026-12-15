@@ -35,7 +35,7 @@
     "@dimforge/rapier3d-compat": "0.21.0",
     "@edgeone/pages-blob": "^0.0.17",
     "@hicancan/linen-ui": "https://github.com/hicancan/linen-ui/releases/download/v0.1.3/hicancan-linen-ui-0.1.3.tgz",
-    "@local-runtime-mcp/browser-extension": "https://github.com/hicancan/local-runtime-mcp/releases/download/v14.2.0/local-runtime-mcp-web-sdk-14.2.0.tgz",
+    "@local-runtime-mcp/browser-extension": "https://github.com/hicancan/local-runtime-mcp/releases/download/v19.3.3/local-runtime-mcp-web-sdk-19.3.3.tgz",
     "@noble/hashes": "^2.4.0",
     "astro": "^7.4.12",
     "collect-kit": "https://github.com/hicancan/collect-kit/releases/download/v0.2.0/collect-kit-0.2.0.tgz",

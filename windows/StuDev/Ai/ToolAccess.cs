@@ -16,31 +16,27 @@ internal sealed record BrowserCapability(string Name, string Alias, string Title
     };
 }
 
-/** Device permissions for campus tools and the dedicated read-only browser grant. */
+/** Only the local owner can bind a desktop workflow to a page. The client narrows that grant further. */
 internal sealed class ToolAccess
 {
     private const string File = "ai/tools.bin";
-    private const string Origin = "http://127.0.0.1:9317";
-    private static readonly Regex Name = new("^[a-z][a-z0-9_.-]*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
-    private static readonly HttpClient Http = new(new SocketsHttpHandler
-    {
-        AllowAutoRedirect = false,
-        ConnectTimeout = TimeSpan.FromSeconds(3),
-        UseProxy = false,
-    }) { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
-    public static readonly ToolAccess Shared = new();
+    private readonly LocalRuntime runtime;
+    public static readonly ToolAccess Shared = new(new());
     private string mode = "read";
     private string browserKey = "";
     private HashSet<string> disabledCampus = new(StringComparer.Ordinal);
     private HashSet<string> allowedBrowser = new(StringComparer.Ordinal);
     private IReadOnlyList<BrowserCapability> catalogue = [];
-    private bool refreshing;
+    private CancellationTokenSource? connection;
+    public bool Enabled => connection is not null;
     public event Action? Changed;
 
-    private ToolAccess()
+    internal ToolAccess(LocalRuntime client)
     {
+        runtime = client;
         if (Secure.Read(File) is not { } kept || JsonNode.Parse(kept) is not JsonObject value) return;
         if ((string?)value["mode"] is "review" or "read" or "approved") mode = (string)value["mode"]!;
+        if ((bool?)value["localRuntime"] == true) connection = new();
         browserKey = (string?)value["browserKey"] ?? "";
         disabledCampus = SetOf(value["disabledCampus"]);
         allowedBrowser = SetOf(value["allowedBrowser"]);
@@ -49,9 +45,14 @@ internal sealed class ToolAccess
     public string Mode => mode;
     public string BrowserKey => browserKey;
     public IReadOnlyList<BrowserCapability> Catalogue => catalogue;
-    public IEnumerable<BrowserCapability> BrowserAvailable => catalogue.Where(tool => allowedBrowser.Contains(tool.Name));
+    public IEnumerable<BrowserCapability> BrowserAvailable => Enabled ? catalogue.Where(tool => allowedBrowser.Contains(tool.Name)) : [];
     public bool CampusAllowed(string name) => !disabledCampus.Contains(name);
-    public bool BrowserAllowed(string name) => allowedBrowser.Contains(name);
+    public bool BrowserAllowed(string name) => Enabled && allowedBrowser.Contains(name);
+    public void SetEnabled(bool enabled)
+    {
+        if (enabled != Enabled) Save(mode, browserKey, disabledCampus, allowedBrowser, [], enabled);
+    }
+
 
     public void SetMode(string value)
     {
@@ -65,18 +66,20 @@ internal sealed class ToolAccess
     }
     public void SetBrowser(string name, bool enabled)
     {
-        if (enabled && !catalogue.Any(tool => tool.Name == name)) return;
+        if (!Enabled || enabled && !catalogue.Any(tool => tool.Name == name)) return;
         var next = new HashSet<string>(allowedBrowser, StringComparer.Ordinal);
         if (enabled ? next.Add(name) : next.Remove(name)) Save(mode, browserKey, disabledCampus, next);
     }
 
     public async Task Connect(string entered, CancellationToken cancel = default)
     {
+        using var scope = Lifetime(cancel);
         var key = entered.Trim();
-        if (key.Length == 0) throw new InvalidOperationException("请填写 Local Runtime MCP 的浏览器工具专用密钥。");
+        if (key.Length == 0) throw new InvalidOperationException("请填写 Local Runtime 的客户端密钥。");
         if (key.Length > 512 || key.Any(c => c <= ' ' || c >= '\x7f'))
-            throw new InvalidOperationException("浏览器工具专用密钥格式不正确。");
-        var found = await Find(key, cancel);
+            throw new InvalidOperationException("客户端密钥格式不正确。");
+        var found = await runtime.Find(key, scope.Token);
+        scope.Token.ThrowIfCancellationRequested();
         var optIns = key == browserKey ? allowedBrowser : new HashSet<string>(StringComparer.Ordinal);
         Save(mode, key, disabledCampus, optIns, found);
     }
@@ -85,40 +88,87 @@ internal sealed class ToolAccess
 
     public async Task Refresh()
     {
-        if (browserKey.Length == 0 || refreshing) return;
+        if (browserKey.Length == 0 || connection is null) return;
         var key = browserKey;
-        refreshing = true;
+        var active = connection.Token;
         try
         {
-            var next = await Find(key, CancellationToken.None);
-            if (browserKey != key) return;
+            var next = await runtime.Find(key, active);
+            if (active.IsCancellationRequested || browserKey != key) return;
             catalogue = next;
             Changed?.Invoke();
         }
         catch (Exception failure) when (failure is InvalidOperationException or HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
-            if (browserKey == key && catalogue.Count > 0) { catalogue = []; Changed?.Invoke(); }
+            if (!active.IsCancellationRequested && browserKey == key && catalogue.Count > 0) { catalogue = []; Changed?.Invoke(); }
         }
-        finally { refreshing = false; }
     }
 
     public async Task<JsonObject> Invoke(BrowserCapability tool, JsonObject input, CancellationToken cancel)
     {
         if (!BrowserAvailable.Any(available => available.Name == tool.Name && JsonNode.DeepEquals(available.InputSchema, tool.InputSchema)))
             throw new InvalidOperationException("这个浏览器工具已停用或授权有变化。");
-        var body = new JsonObject { ["name"] = tool.Name, ["input"] = input.DeepClone() };
-        var result = await Request(HttpMethod.Post, "/capabilities/invoke", browserKey, body, cancel);
+        using var scope = Lifetime(cancel);
+        var result = await runtime.Invoke(tool, input, browserKey, scope.Token);
+        if (scope.IsCancellationRequested || !BrowserAllowed(tool.Name))
+            throw new InvalidOperationException("这项工具已停用。");
         return result as JsonObject ?? throw new InvalidOperationException("浏览器工具未返回可读结果。");
     }
 
-    private static async Task<IReadOnlyList<BrowserCapability>> Find(string key, CancellationToken cancel)
+    private CancellationTokenSource Lifetime(CancellationToken cancel)
+    {
+        if (connection is null) throw new InvalidOperationException("Local Runtime 已关闭。");
+        return CancellationTokenSource.CreateLinkedTokenSource(connection.Token, cancel);
+    }
+
+    private static HashSet<string> SetOf(JsonNode? node) => node is JsonArray a
+        ? a.Select(value => (string)value!).ToHashSet(StringComparer.Ordinal) : new(StringComparer.Ordinal);
+
+    private void Save(string nextMode, string key, HashSet<string> campus, HashSet<string> browser, IReadOnlyList<BrowserCapability>? found = null, bool? enable = null)
+    {
+        static JsonArray ArrayOf(IEnumerable<string> values) => new([.. values.Order(StringComparer.Ordinal).Select(value => (JsonNode)JsonValue.Create(value)!)]);
+        Secure.Write(File, new JsonObject
+        {
+            ["mode"] = nextMode, ["browserKey"] = key, ["localRuntime"] = enable ?? Enabled,
+            ["disabledCampus"] = ArrayOf(campus), ["allowedBrowser"] = ArrayOf(browser),
+        }.ToJsonString());
+        if (enable.HasValue || browserKey != key)
+        {
+            var previous = connection;
+            connection = (enable ?? Enabled) ? new() : null;
+            previous?.Cancel();
+            previous?.Dispose();
+        }
+        mode = nextMode; browserKey = key; disabledCampus = campus; allowedBrowser = browser;
+        if (found is not null) catalogue = found;
+        Changed?.Invoke();
+    }
+}
+
+/** Native clients receive only read-only page workflows via the dedicated loopback endpoint. */
+internal sealed class LocalRuntime(int port = 9317)
+{
+    private static readonly Regex Name = new("^[a-z][a-z0-9_.-]*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private static readonly HttpClient Http = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        ConnectTimeout = TimeSpan.FromSeconds(3),
+        UseProxy = false,
+    }) { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
+
+    public Task<JsonNode?> Invoke(BrowserCapability tool, JsonObject input, string key, CancellationToken cancel)
+        => Request(HttpMethod.Post, "/capabilities/invoke", key,
+            new JsonObject { ["name"] = tool.Name, ["input"] = input.DeepClone() }, cancel);
+
+    public async Task<IReadOnlyList<BrowserCapability>> Find(string key, CancellationToken cancel)
     {
         if (await Request(HttpMethod.Get, "/capabilities", key, null, cancel) is not JsonArray rows)
             throw new InvalidOperationException("无法读取浏览器工具列表。");
         var byName = new Dictionary<string, BrowserCapability>(StringComparer.Ordinal);
         foreach (var row in rows.OfType<JsonObject>())
         {
-            if ((bool?)row["annotations"]?["readOnlyHint"] != true || (string?)row["name"] is not { Length: > 0 and <= 60 } name ||
+            if ((bool?)row["annotations"]?["readOnlyHint"] != true || (bool?)row["annotations"]?["destructiveHint"] == true ||
+                (string?)row["name"] is not { Length: > 0 and <= 60 } name ||
                 !Name.IsMatch(name) || row["inputSchema"] is not JsonObject schema || (string?)schema["type"] != "object") continue;
             var alias = "web_" + name.Replace("_", "__").Replace(".", "_d");
             if (alias.Length > 64) continue;
@@ -130,9 +180,9 @@ internal sealed class ToolAccess
         return [.. byName.Values];
     }
 
-    private static async Task<JsonNode?> Request(HttpMethod method, string path, string key, JsonObject? value, CancellationToken cancel)
+    private async Task<JsonNode?> Request(HttpMethod method, string path, string key, JsonObject? value, CancellationToken cancel)
     {
-        using var request = new HttpRequestMessage(method, Origin + path);
+        using var request = new HttpRequestMessage(method, $"http://127.0.0.1:{port}{path}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         if (value is not null) request.Content = new StringContent(value.ToJsonString(), Encoding.UTF8, "application/json");
@@ -145,32 +195,17 @@ internal sealed class ToolAccess
             var code = (json as JsonObject)?["error"]?["code"]?.GetValue<string>();
             throw new InvalidOperationException(code switch
             {
-                "unauthorized" => "浏览器工具专用密钥无效，请核对 Local Runtime MCP 设置。",
-                "capability_not_granted" => "Local Runtime MCP 已撤回这个工具的授权。",
+                "unauthorized" => "客户端密钥无效，请在 Local Runtime 中核对。",
+                "capability_not_granted" => "Local Runtime 已撤回这个工具的授权。",
                 "browser_unavailable" or "target_unavailable" => "请打开并连接已授权的浏览器页面。",
-                "browser_ambiguous" or "target_ambiguous" => "有多个匹配的页面，请在 Local Runtime MCP 中选定目标。",
+                "browser_ambiguous" or "target_ambiguous" => "有多个匹配的页面，请在 Local Runtime 中选定目标。",
                 "capability_timeout" => "浏览器工具等待超时，请重试。",
                 "invalid_input" => "浏览器工具的参数不完整或无效。",
                 _ => "浏览器工具暂时不可用。",
             });
         }
-        catch (HttpRequestException) { throw new InvalidOperationException("连不上本机的浏览器工具，请检查 Local Runtime MCP 连接。"); }
+        catch (JsonException) { throw new InvalidOperationException("Local Runtime 返回了无法读取的结果。"); }
+        catch (HttpRequestException) { throw new InvalidOperationException("连不上本机的浏览器工具，请检查 Local Runtime 连接。"); }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new InvalidOperationException("浏览器工具等待超时，请重试。"); }
-    }
-
-    private static HashSet<string> SetOf(JsonNode? node) => node is JsonArray a
-        ? a.Select(value => (string)value!).ToHashSet(StringComparer.Ordinal) : new(StringComparer.Ordinal);
-
-    private void Save(string nextMode, string key, HashSet<string> campus, HashSet<string> browser, IReadOnlyList<BrowserCapability>? found = null)
-    {
-        static JsonArray ArrayOf(IEnumerable<string> values) => new([.. values.Order(StringComparer.Ordinal).Select(value => (JsonNode)JsonValue.Create(value)!)]);
-        Secure.Write(File, new JsonObject
-        {
-            ["mode"] = nextMode, ["browserKey"] = key,
-            ["disabledCampus"] = ArrayOf(campus), ["allowedBrowser"] = ArrayOf(browser),
-        }.ToJsonString());
-        mode = nextMode; browserKey = key; disabledCampus = campus; allowedBrowser = browser;
-        if (found is not null) catalogue = found;
-        Changed?.Invoke();
     }
 }

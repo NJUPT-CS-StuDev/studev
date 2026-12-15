@@ -26,7 +26,7 @@ try {
         await context.addInitScript(({ release, entry, cacheKey }) => {
             localStorage.setItem(cacheKey, JSON.stringify({ release, entry }));
             localStorage.setItem('studev_prefs', JSON.stringify({ campus: '仙林' }));
-            localStorage.setItem('studev_ai_model', JSON.stringify({ use: 'own', own: { base: 'https://calendar-inference.test', model: 'test', key: 'test-only' }, runtime: { model: '' } }));
+            localStorage.setItem('studev_ai_model', JSON.stringify({ providers: [{ id: 'calendar', kind: 'api', name: '日历', base: 'https://calendar-inference.test', key: 'test-only', enabled: true, models: [{id:'test', name:'test', enabled:true}] }], selection: { provider: 'calendar', model: 'test' } }));
         }, { cacheKey: V5_BROWSER_RELEASE_CACHE, release: pointer, entry: new URL(CAMPUS_POINTER_V5_PATH, dataOrigin).href });
         const page = await context.newPage(), requests = [], privateReads = [];
         let termReads = 0;

@@ -72,8 +72,8 @@ if ($ParallelReplies) {
     for ($tryPort = 0; $tryPort -lt 60 -and !(Test-Path (Join-Path $home_ 'port')); $tryPort++) { Start-Sleep -Milliseconds 100 }
     if ($fixture.HasExited -or !(Test-Path (Join-Path $home_ 'port'))) { throw 'The local reply stream did not start' }
     $port = [int](Get-Content -LiteralPath (Join-Path $home_ 'port') -Raw)
-    $runtime = @{ id = 'runtime'; name = '并发验收'; address = "http://127.0.0.1:$port/v1"; key = 'test-only'; enabled = $true; models = @(@{id='fixture'; enabled=$true}) }
-    $catalog = @{ providers = @($runtime); runtimeEnabled = $true } | ConvertTo-Json -Depth 8 -Compress
+    $provider = @{ id = '4b81b5b33d754c82bea23ed27c03a4ff'; name = '并发验收'; address = "http://127.0.0.1:$port/v1"; key = 'test-only'; enabled = $true; models = @(@{id='fixture'; enabled=$true}) }
+    $catalog = @{ providers = @($provider) } | ConvertTo-Json -Depth 8 -Compress
     Add-Type -AssemblyName System.Security.Cryptography.ProtectedData
     New-Item -ItemType Directory -Path (Join-Path $home_ 'ai') -Force | Out-Null
     $protected = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($catalog), [Text.Encoding]::UTF8.GetBytes('studev-windows-v1'), [Security.Cryptography.DataProtectionScope]::CurrentUser)
@@ -99,7 +99,7 @@ if ($ParallelReplies) {
         foreach ($letter in 'a','b') {
             $node = "intro-$letter"
             @{ id = "parallel-$letter"; title = "并发会话 $letter"; updated = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-                modelChoice = @{ providerId = 'runtime'; modelId = 'fixture' }; proposals = @()
+                modelChoice = @{ providerId = $provider.id; modelId = 'fixture' }; proposals = @()
                 thread = @{ nodes = @(@{ id = $node; parent = ''; message = @{ role='user'; content="第 $letter 个会话" } }); chosen = @{ '' = $node } } }
         }
     )
@@ -468,6 +468,21 @@ function ConversationAcceptance() {
     if ($draft.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -cne '今天下午哪里有空教室？') {
         throw 'the suggestion did not fill the editable input'
     }
+    Press $window { param($e) $e.Current.Name -like '工具权限*' } 'open tool permissions'
+    $item = Find $window (Is $A::NameProperty '管理工具') $null 'manage tools'
+    $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Find $window (Is $A::NameProperty 'StuDev MCP') $null 'campus tools' | Out-Null
+    Find $window (Is $A::NameProperty '外部 MCP') $null 'external tools' | Out-Null
+    Find $window (Is $A::NameProperty '实验功能') $null 'experiments after providers' | Out-Null
+    $switch = Find $window (Is $A::NameProperty 'Local Runtime') { param($e) $e.GetCurrentPropertyValue($A::IsTogglePatternAvailableProperty) } 'optional local tools'
+    $setting = $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    if ([string]$setting.Current.ToggleState -ne 'Off') { throw 'Local Runtime was enabled before consent' }
+    Capture 'tool-groups'
+    $setting.Toggle()
+    Find $window (Is $A::NameProperty 'Local Runtime 客户端密钥') $null 'local token only after opt in' | Out-Null
+    $setting.Toggle()
+    Find $window (Is $A::NameProperty 'Local Runtime') { param($e) $e.GetCurrentPropertyValue($A::IsTogglePatternAvailableProperty) -and [string]$e.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off' } 'disable local tools' | Out-Null
+    Press $window '返回' 'return from tools'
 }
 
 function ParallelAcceptance() {

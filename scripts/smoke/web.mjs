@@ -264,8 +264,10 @@ async function manualExamWithUpdate() {
     await field('location', 'A101');
     await button(scheduleCopy.examSave).click();
     await sheet.waitFor({ state: 'detached' });
+    const editedExam = page.locator('.xlist button').filter({ hasText: /09:00–10:30 · A101/ }).first();
+    await editedExam.waitFor({ state: 'attached' });
     if (await past.isVisible()) await past.click();
-    await page.locator('.xlist button:visible').filter({ hasText: /09:00–10:30 · A101/ }).first().waitFor();
+    await editedExam.waitFor();
     await button('管理个人考表').click();
     await sheet.getByRole('button', { name: new RegExp(title) }).click();
     page.once('dialog', dialog => dialog.accept());

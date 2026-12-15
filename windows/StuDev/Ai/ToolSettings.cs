@@ -11,7 +11,7 @@ internal static class ToolSettings
     public static void Fill(StackPanel page)
     {
         var access = ToolAccess.Shared;
-        Heading(page, "StuDev MCP");
+        Heading(page, Copy.Assistant("campusTools"));
         foreach (var (group, items) in ToolMenu.For(Assistant.Shared.Tools))
         {
             var tools = new StackPanel { Visibility = Visibility.Collapsed };
@@ -26,45 +26,57 @@ internal static class ToolSettings
             page.Children.Add(tools);
         }
 
-        Heading(page, "Local Runtime MCP");
-        page.Children.Add(Kit.Text("StuDev 暂未获得本机工具的使用权限", Role.Label, "muted", wrap: true));
+        Heading(page, Copy.Assistant("externalTools"));
+        var external = new StackPanel();
+        page.Children.Add(external);
+        FillExternal(external);
 
-        Heading(page, "Web MCP");
-        page.Children.Add(Kit.Text("输入 Local Runtime MCP 的浏览器工具专用密钥后，即可使用这台电脑上已授权的网页工具。", Role.Label, "muted", wrap: true));
-        var key = new PasswordBox { Password = access.BrowserKey, PlaceholderText = "浏览器工具专用密钥", Margin = new Thickness(0, 10, 0, 4) };
-        AutomationProperties.SetName(key, "浏览器工具专用密钥");
-        page.Children.Add(key);
-        var available = new StackPanel();
+        Heading(page, Copy.Assistant("experiments"));
+        var options = new StackPanel { Spacing = 8 };
         var status = Kit.Text("", Role.Caption, "muted", wrap: true);
-        Tap? load = null, disconnect = null;
+        var key = new PasswordBox { Password = access.BrowserKey, PlaceholderText = "客户端密钥" };
+        AutomationProperties.SetName(key, "Local Runtime 客户端密钥");
+        var available = new StackPanel();
+        Tap? load = null, forget = null;
+        load = Kit.TextAction("连接", () => App.Watch(Read()));
+        forget = Kit.TextAction("移除密钥", () => { access.Disconnect(); key.Password = ""; Catalogue(); }, colour: "muted");
         void Catalogue()
         {
+            options.Visibility = access.Enabled ? Visibility.Visible : Visibility.Collapsed;
             available.Children.Clear();
-            if (access.Catalogue.Count == 0)
-                available.Children.Add(Kit.Text("暂无工具", Role.Label, "muted"));
+            forget!.Visibility = access.BrowserKey.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            status.Foreground = Paint.Brush("muted");
+            status.Text = access.BrowserKey.Length == 0 ? "" : access.Catalogue.Count == 0 ? "暂无已授权的只读网页工具。" : $"已连接 · 已授权 {access.Catalogue.Count} 项工具";
             foreach (var tool in access.Catalogue)
                 available.Children.Add(Kit.Row("", Toggle(tool.Title, access.BrowserAllowed(tool.Name), enabled => access.SetBrowser(tool.Name, enabled))));
         }
         async Task Read()
         {
-            load!.IsEnabled = disconnect!.IsEnabled = false;
-            status.Text = "正在加载已授权的工具…"; status.Foreground = Paint.Brush("muted");
-            try { await access.Connect(key.Password); Catalogue(); status.Text = ""; }
+            load!.IsEnabled = forget!.IsEnabled = false;
+            status.Text = "正在连接…"; status.Foreground = Paint.Brush("muted");
+            try { await access.Connect(key.Password); Catalogue(); }
+            catch (OperationCanceledException) { }
             catch (Exception failure) when (failure is InvalidOperationException or JsonException or IOException)
-            { status.Text = failure is InvalidOperationException ? failure.Message : "未能保存或读取浏览器工具。"; status.Foreground = Paint.Brush("danger"); }
-            finally { load.IsEnabled = disconnect.IsEnabled = true; }
+            { status.Text = failure is InvalidOperationException ? failure.Message : "未能保存或读取工具。"; status.Foreground = Paint.Brush("danger"); }
+            finally { load.IsEnabled = forget.IsEnabled = true; }
         }
-        load = Kit.TextAction("获取已授权的工具", () => App.Watch(Read()));
-        disconnect = Kit.TextAction("断开连接", () => { access.Disconnect(); key.Password = ""; status.Text = ""; Catalogue(); }, colour: "muted");
-        page.Children.Add(Kit.Line(16, load, disconnect));
-        page.Children.Add(status);
-        page.Children.Add(available);
-        Catalogue();
 
-        Heading(page, "外部 MCP");
-        var external = new StackPanel();
-        page.Children.Add(external);
-        FillExternal(external);
+        var name = Copy.Assistant("runtime");
+        var intro = Kit.Line(10, Kit.Text(name, Role.Label), Kit.Text(Copy.Assistant("beta"), Role.Caption, "muted"),
+            Kit.TextAction(Copy.Assistant("download"), () => { _ = Windows.System.Launcher.LaunchUriAsync(new Uri(Product.RuntimeDownload)); }));
+        page.Children.Add(Kit.Row("", Toggle(name, access.Enabled, enabled =>
+        {
+            access.SetEnabled(enabled);
+            Catalogue();
+            if (enabled && access.BrowserKey.Length > 0) { key.Password = access.BrowserKey; App.Watch(Read()); }
+        }, intro)));
+        options.Children.Add(Kit.Text("在 Local Runtime 里授权网页工具，填入客户端密钥。使用自己的模型服务时可调用。", Role.Caption, "muted", wrap: true));
+        options.Children.Add(key);
+        options.Children.Add(Kit.Line(16, load, forget));
+        options.Children.Add(status);
+        options.Children.Add(available);
+        page.Children.Add(options);
+        Catalogue();
     }
 
     private static void FillExternal(StackPanel list)
@@ -78,12 +90,12 @@ internal static class ToolSettings
                 Kit.Text(server.Enabled ? $"{server.Endpoint.Host} · {count} 个可用工具" : $"{server.Endpoint.Host} · 已停用", Role.Caption, "muted", wrap: true));
             list.Children.Add(Kit.Row("", summary, () => EditExternal(server, () => FillExternal(list))));
         }
-        list.Children.Add(Kit.TextAction("添加外部 MCP", () => EditExternal(null, () => FillExternal(list))));
+        list.Children.Add(Kit.TextAction(Copy.Assistant("addExternal"), () => EditExternal(null, () => FillExternal(list))));
     }
 
     private static void EditExternal(ExternalMcpServer? server, Action refresh)
     {
-        var title = server is null ? "添加外部 MCP" : "编辑外部 MCP";
+        var title = server is null ? Copy.Assistant("addExternal") : "编辑外部 MCP";
         var name = Kit.Field(server?.Name ?? "", "例如 Context7", "服务器名称");
         var address = Kit.Field(server?.Endpoint.AbsoluteUri ?? "", "https://mcp.context7.com/mcp", "MCP 地址");
         var token = new PasswordBox { Password = server?.Token ?? "", PlaceholderText = "访问令牌（选填）", MinHeight = Paint.Number("size", "control") };
@@ -143,12 +155,12 @@ internal static class ToolSettings
         page.Children.Add(heading);
     }
 
-    private static Grid Toggle(string label, bool active, Action<bool> changed)
+    private static Grid Toggle(string label, bool active, Action<bool> changed, FrameworkElement? content = null)
     {
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var words = Kit.Text(label, Role.Label, wrap: true); words.VerticalAlignment = VerticalAlignment.Center;
+        var words = content ?? Kit.Text(label, Role.Label, wrap: true); words.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(words);
         var control = new ToggleSwitch { IsOn = active, OnContent = "", OffContent = "", MinWidth = 0 };
         AutomationProperties.SetName(control, label);
