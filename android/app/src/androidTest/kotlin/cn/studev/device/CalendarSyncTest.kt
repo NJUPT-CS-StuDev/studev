@@ -1,0 +1,71 @@
+package cn.studev.device
+
+import android.content.Context
+import android.os.Build
+import android.provider.CalendarContract
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import cn.studev.BuildConfig
+import cn.studev.data.AcademicRepository
+import cn.studev.data.ScheduleSource
+import cn.studev.me.PersonalSettings
+import cn.studev.timetable.personal.Plan
+import cn.studev.world.LineEvent
+import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CalendarSyncTest {
+    private fun entries(ctx: Context): List<String> {
+        val calendars = mutableListOf<Long>()
+        ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf("_id"),
+            "account_name = ? AND account_type = ?", arrayOf(BuildConfig.APPLICATION_ID, CalendarContract.ACCOUNT_TYPE_LOCAL), null)!!
+            .use { while (it.moveToNext()) calendars.add(it.getLong(0)) }
+        return calendars.flatMap { id ->
+            ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf("title"),
+                "calendar_id = ?", arrayOf(id.toString()), null)!!.use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+            }
+        }
+    }
+
+    @Test fun unavailableFeedPreservesOnlyItsOwnCalendarEntries() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(BuildConfig.DEBUG && Build.HARDWARE == "ranchu" && TimetableCalendar.permitted(ctx))
+        assumeTrue(entries(ctx).isEmpty())
+        val repo = AcademicRepository.bundled(ctx)
+        val day = LocalDate.parse(repo.term().weeks.first().start)
+        fun entry(kind: String) = LineEvent(kind, kind, day, kind, kind, 480, 525, null, emptyList())
+        val settings = PersonalSettings(klass = "B240402", calendar = true, calendarExams = true, owner = "")
+        suspend fun write(rows: List<LineEvent>, gaps: Set<ScheduleSource> = emptySet(), prefs: PersonalSettings = settings) {
+            val facts = PhoneFacts(emptyList(), null, repo.release.teaching, Plan(), gaps)
+            val scope = CalendarScope(prefs, facts)
+            TimetableCalendar.sync(ctx, rows.map(scope::identify), facts, scope, prefs)
+        }
+        try {
+            val all = listOf(entry("class"), entry("lab"), entry("exam"))
+            write(all)
+            assertEquals(3, entries(ctx).size)
+            val missing = setOf(ScheduleSource.Labs, ScheduleSource.Exams)
+            write(emptyList(), missing)
+            val seen = entries(ctx)
+            assertEquals(2, seen.size)
+            assertTrue(seen.any { it.endsWith("lab") } && seen.any { it.endsWith("exam") })
+            write(listOf(entry("class")), missing)
+            assertEquals(3, entries(ctx).size)
+            write(all)
+            assertEquals(3, entries(ctx).size)
+            write(emptyList())
+            assertTrue(entries(ctx).isEmpty())
+            write(all)
+            write(emptyList(), missing, settings.copy(klass = "B240401"))
+            assertTrue(entries(ctx).isEmpty())
+        } finally {
+            write(emptyList(), prefs = settings.copy(calendar = false, calendarExams = false))
+        }
+    }
+}

@@ -1,0 +1,80 @@
+package cn.studev.data
+
+import cn.studev.me.PersonalSettings
+import cn.studev.timetable.CatalogCourse
+import cn.studev.timetable.personal.Plan
+import cn.studev.timetable.personal.PlanStore
+import cn.studev.timetable.personal.Selection
+import cn.studev.timetable.personal.project
+import cn.studev.world.*
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+
+/** Only a successful observation can establish that an arrangement is absent. */
+enum class ScheduleSource { Classes, Courses, Added, Exams, Labs, Calendar, Runs, Rooms, CourseLinks, ExamLinks }
+
+fun Set<ScheduleSource>.unread(plan: Plan): String? = buildList {
+    if (ScheduleSource.Courses in this@unread && plan.courses == null || ScheduleSource.Added in this@unread) add("课表")
+    if (ScheduleSource.Exams in this@unread && plan.exams == null) add("考试")
+    if (ScheduleSource.Labs in this@unread) add("实验")
+}.takeIf { it.isNotEmpty() }?.let { it.joinToString("、") + cn.studev.design.ScheduleCopy.unread }
+
+class ScheduleReads {
+    private val failures = ConcurrentHashMap.newKeySet<ScheduleSource>()
+    val missing get() = failures.toSet()
+
+    suspend fun <T> read(source: ScheduleSource, fetch: suspend () -> T): T? {
+        return try { fetch() }
+        catch (_: IOException) { failures.add(source); null }
+        catch (_: IllegalArgumentException) { failures.add(source); null }
+    }
+}
+
+internal data class Enrollment(val selected: Selection, val catalog: List<CatalogCourse>, val labs: List<Lab>,
+    val missing: Set<ScheduleSource>)
+
+internal suspend fun AcademicRepository.enrollment(settings: PersonalSettings, term: TeachingTerm,
+    catalog: List<CatalogCourse> = emptyList()): Enrollment = coroutineScope {
+    val local = PlanStore(context, term.term).read()
+    check(local.owner == settings.owner)
+    val reads = ScheduleReads()
+    val groups = async {
+        if (catalog.isNotEmpty() || settings.timetableEdits(term.term).added.isEmpty()) catalog
+        else reads.read(ScheduleSource.Added) { this@enrollment.catalog() }.orEmpty()
+    }
+    // A saved class code can still select exams even if the class directory has disappeared.
+    val klass = settings.klass
+    val reference = async { klass?.let { reads.read(ScheduleSource.Exams) { exams(it) } }.orEmpty() }
+    val published = async { klass?.let { reads.read(ScheduleSource.Courses) { schedule(it) } }.orEmpty() }
+    val labs = async { personalLabs(klass, settings.labs, reads) }
+    val rows = project(local.plan, reads)
+    val facts = published.await()
+    val active = groups.await()
+    val selected = Selection(local, rows, facts, if (local.plan.courses == null) facts else rows.meetings,
+        reference = reference.await()).edit(settings, term, active)
+    Enrollment(selected, active, labs.await(), reads.missing)
+}
+
+internal suspend fun AcademicRepository.personalLabs(id: String?, choices: LabChoices, reads: ScheduleReads): List<Lab> {
+    val own = id?.let { reads.read(ScheduleSource.Labs) { labs(it) } }.orEmpty()
+    val extra = if (choices.classes.isEmpty()) emptyList() else reads.read(ScheduleSource.Labs) { allLabs() }.orEmpty()
+    return Labs.combine(own, choices.classes, extra)
+}
+
+/** The widget and the system calendar use exactly the same enrollment as the open app. */
+internal data class DeviceTimetable(val line: CampusLine, val plan: Plan, val calendar: List<CalendarTerm>, val rule: MorningRun?,
+    val missing: Set<ScheduleSource>)
+
+internal suspend fun AcademicRepository.timetable(settings: PersonalSettings, tasks: List<cn.studev.world.Task> = emptyList()): DeviceTimetable {
+    val reads = ScheduleReads()
+    val term = term()
+    val periods = periods()
+    val grade = CampusLine.grade(reads.read(ScheduleSource.Classes) { classes() }?.find { it.id == settings.klass }?.grade, term)
+    val own = enrollment(settings, term)
+    val calendar = reads.read(ScheduleSource.Calendar) { calendar() }.orEmpty()
+    val rule = reads.read(ScheduleSource.Runs) { runs() }?.get(term.term)
+    val line = own.selected.line(settings, term, periods, own.labs, CampusLine.holidays(calendar), rule, grade, tasks)
+    return DeviceTimetable(line, own.selected.plan, calendar, rule, reads.missing + own.missing)
+}

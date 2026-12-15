@@ -238,7 +238,7 @@ export default function TimetableApp() {
                 </div>}
                 {setup === 'class' && <Sheet title={words.chooseClass} onClose={() => setSetup(undefined)}><ClassPicker onPicked={() => setSetup(undefined)} /></Sheet>}
                 {setup === 'course' && <CustomCourses term={term.term} weeks={term.weeks.length} periods={loaded.periods.length} onClose={() => setSetup(undefined)} />}
-                {error && <p role="status" className="fine">{error}。{isMe && '你仍可以导入或手动添加日程。'} <button className="text-action" onClick={loaded.retry}>重试</button></p>}
+                {error && <p role="status" className="fine">{error}。{isMe && '你仍可以导入或手动添加日程。'} <button className="text-action" onClick={loaded.retry}>{words.retry}</button></p>}
                 {isMe && personal.rows.coursesPending && <p role="status">全校课表暂时无法读取，正在使用你导入的课表。</p>}
                 {isMe && personal.issue && <button className="text-action" onClick={() => setManage('sync')}>{personal.issue}</button>}
                 {isMe && scale === 'exam' && <ExamNotice record={record} personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} count={examsAhead} hidden={line.skippedExams?.length ?? 0} classId={classId} onManage={() => setManage('exams')} />}

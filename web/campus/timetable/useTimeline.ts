@@ -1,3 +1,4 @@
+import { schedule as words } from '../../../design/strings.json';
 import { scopedRun } from '@/world/mornings';
 import { finish } from './personal/model';
 import type { Personal } from './personal/usePersonal';
@@ -64,7 +65,8 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
                 if (source.state === 'unavailable') source.retry();
             }
         };
-        const error = unavailable.length ? unavailable.join('、') + '暂时无法读取' : null;
+        if (edits.added.length && catalog.state === 'unavailable' && !unavailable.includes('课表')) unavailable.push('课表');
+        const error = unavailable.length ? unavailable.join('、') + words.unread : null;
         if (me && (!ready || mine && !mine.ready)) return { loaded: null, term, error, previewRows };
 
         const catalogRows = meetings ?? [];

@@ -1,0 +1,131 @@
+package cn.studev.data
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import cn.studev.me.PersonalSettings
+import cn.studev.me.TimetableEdits
+import cn.studev.timetable.personal.*
+import cn.studev.world.CalendarFile
+import cn.studev.world.CustomCourse
+import java.io.File
+import java.io.IOException
+import java.net.URI
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class TimetableSourcesTest {
+    @Test fun campusSourcesTransportAndImportsAreIndependent() = runBlocking {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val files = kotlin.io.path.createTempDirectory(base.cacheDir.toPath(), "timetable-").toFile()
+        val ctx = object : ContextWrapper(base) {
+            override fun getFilesDir(): File = files
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                super.getSharedPreferences(if (name == "personal") files.name else name, mode)
+        }
+        val installed = AcademicRepository.bundled(base)
+        val clock = installed.term()
+        val term = clock.term
+        val group = installed.classes().first { it.id == "B240402" }
+        val courses = installed.schedule(group.id)
+        val exams = installed.exams(group.id)
+        val exam = exams.first { it.seat() != null }
+        val m = courses.first { it.course.code == exam.course.code && it.teachers.isNotEmpty() }
+        val lesson = Lesson(m.course.name, m.campus.orEmpty(), m.location.orEmpty(),
+            m.teachers.joinToString("、") { it.name }, m.weekday, m.periods, m.weeks)
+        val resources = mapOf(
+            "teaching/$term/term.json" to dataJson.encodeToString(clock),
+            "teaching/$term/periods.json" to dataJson.encodeToString(installed.periods()),
+            "teaching/$term/classes.json" to dataJson.encodeToString(listOf(group)),
+            "teaching/$term/classes/${group.id}.json" to dataJson.encodeToString(ClassSchedule(group, courses)),
+            "teaching/$term/meetings.json" to dataJson.encodeToString(courses),
+            "exams/$term/index.json" to dataJson.encodeToString(installed.examIndex()),
+            "exams/$term/classes/${group.id}.json" to dataJson.encodeToString(ClassExams(exams, emptyList())),
+            "exams/$term/exams.json" to dataJson.encodeToString(exams),
+            "calendar.json" to dataJson.encodeToString(CalendarFile(installed.calendar())),
+            "morning-run.json" to dataJson.encodeToString(installed.runs())
+        )
+        val store = PlanStore(ctx, term)
+        val settings = PersonalSettings(klass = group.id, owner = store.read().owner, timetable = mapOf(term to TimetableEdits(
+            custom = listOf(CustomCourse("own", "自行安排", listOf(1), listOf(1, 2), listOf(1, 2))))))
+        val stamp = "2026-12-15T10:00:00Z"
+        try {
+            var broken = true
+            val malformed = AcademicRepository(ctx, installed.release.copy(version = "v5-unreadable", base = "/data/v5-unreadable"), installed.release) { address ->
+                val path = URI(address).path.removePrefix("/data/v5-unreadable/")
+                if (broken && path.endsWith("classes/${group.id}.json")) "{}".encodeToByteArray()
+                else resources[path]?.encodeToByteArray() ?: throw IOException(path)
+            }
+            val reads = ScheduleReads()
+            assertNull(reads.read(ScheduleSource.Courses) { malformed.schedule(group.id) })
+            assertNull(reads.read(ScheduleSource.Exams) { malformed.exams(group.id) })
+            broken = false
+            assertEquals(courses.size, malformed.schedule(group.id).size)
+            assertEquals(exams.size, malformed.exams(group.id).size)
+            for (mask in 0..7) {
+                var teaching = mask and 1 == 0
+                var testing = mask and 2 == 0
+                val offline = mask and 4 != 0
+                val origin = "/data/v5-matrix-$mask"
+                val release = installed.release.copy(version = "v5-matrix-$mask", base = origin, labs = null)
+                val online = AcademicRepository(ctx, release, installed.release) { address ->
+                    val key = URI(address).path.removePrefix("$origin/")
+                    if (!teaching && key.startsWith("teaching/") && !key.endsWith("/term.json") && !key.endsWith("/periods.json"))
+                        throw IOException("catalogue missing")
+                    if (!testing && key.startsWith("exams/")) throw IOException("exam feed missing")
+                    resources[key]?.encodeToByteArray() ?: throw IOException(key)
+                }
+                online.term()
+                online.periods()
+                // The upstream may already have failed at the time the device was last online.
+                if (offline) resources.keys.forEach { key -> try { online.bytes(key) } catch (_: IOException) { } }
+                val repo = if (offline) online.stored else online
+                for (personal in 0..3) {
+                    val plan = Plan(
+                        courses = if (personal and 1 != 0) CoursesFile(stamp, listOf(lesson)) else null,
+                        exams = if (personal and 2 != 0) ExamsFile(stamp, listOf(exam.seat()!!)) else null)
+                    store.save(store.read(), plan)
+                    val result = repo.timetable(settings)
+                    val students = result.line
+                    val where = "$mask/$personal"
+                    assertEquals(where, plan, store.read().plan)
+                    assertEquals(where, !teaching, ScheduleSource.Courses in result.missing)
+                    assertEquals(where, !testing, ScheduleSource.Exams in result.missing)
+                    assertEquals(where, 1, students.meetings.count { it.course.name == "自行安排" })
+                    assertEquals(where, plan.courses != null || teaching, students.meetings.any { it.course.name == m.course.name })
+                    assertEquals(where, when { plan.exams != null -> 1; testing -> exams.size; else -> 0 }, students.exams.size)
+                    val events = students.lessonsAndExams()
+                    assertTrue(where, events.any { it.name == "自行安排" })
+                    if (plan.exams != null) assertTrue(where, events.any { it.exam?.seat() == exam.seat() })
+                    val withoutClass = repo.timetable(settings.copy(klass = null)).line
+                    assertEquals(where, if (plan.exams != null) 1 else 0, withoutClass.exams.size)
+                    assertEquals(where, if (plan.courses != null) 2 else 1, withoutClass.meetings.size)
+                    assertEquals(where, students.exams.map { it.id }, repo.stored.timetable(settings).line.exams.map { it.id })
+                }
+                val saved = store.read()
+                val before = repo.timetable(settings).line
+                teaching = true
+                testing = true
+                val restored = online.timetable(settings)
+                assertTrue(ScheduleSource.Courses !in restored.missing)
+                assertTrue(ScheduleSource.Exams !in restored.missing)
+                assertEquals(saved, store.read())
+                assertEquals(before.exams.map { it.id }, restored.line.exams.map { it.id })
+                assertEquals(2, restored.line.meetings.size)
+                assertEquals(exam.seat(), restored.line.exams.single().seat())
+                val reopened = online.stored.timetable(settings)
+                assertEquals(restored.line.exams.map { it.id }, reopened.line.exams.map { it.id })
+            }
+        } finally {
+            base.deleteSharedPreferences(files.name)
+            files.deleteRecursively()
+        }
+    }
+}

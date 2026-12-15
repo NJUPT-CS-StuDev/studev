@@ -17,14 +17,11 @@ import cn.studev.world.*
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/** School facts that reach the phone beyond lessons and exams: the calendar's days without lessons, and 早锻炼. */
-class PhoneFacts(val terms: List<CalendarTerm> = emptyList(), val run: MorningRun? = null, val term: String? = null)
-
 private class Entry(val id: String, val title: String, val start: Long, val end: Long, val room: String, val description: String, val allDay: Boolean, val reminders: List<Int>, val transparent: Boolean = false)
 
 /** Each kind of thing has its own local calendar, so each can be switched off in the system calendar too. */
 object TimetableCalendar {
-    private const val ACCOUNT = "studev"
+    private val ACCOUNT = cn.studev.BuildConfig.APPLICATION_ID
     private data class Book(val name: String, val title: String)
     private val lessons = Book("studev", "StuDev 课程")
     private val exams = Book("studev-exams", "StuDev 考试")
@@ -42,16 +39,7 @@ object TimetableCalendar {
     private fun remove(context: Context, book: Book) {
         find(context, book)?.let { context.contentResolver.delete(adapter(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, it)), null, null) }
     }
-    /** The phone holds only the calendars studev writes now; any other calendar of its account goes. */
-    private fun prune(context: Context) {
-        val kept = setOf(lessons, exams, runs, tasks).map { it.name }
-        context.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.NAME),
-            "account_name=? AND account_type=?", arrayOf(ACCOUNT, CalendarContract.ACCOUNT_TYPE_LOCAL), null)?.use { cursor ->
-            while (cursor.moveToNext()) if (cursor.getString(1) !in kept)
-                context.contentResolver.delete(adapter(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, cursor.getLong(0))), null, null)
-        }
-    }
-    private fun write(context: Context, book: Book, entries: List<Entry>) {
+    private fun write(context: Context, book: Book, entries: List<Entry>, retain: (String) -> Boolean = { false }) {
         val resolver = context.contentResolver
         val id = find(context, book)?.also { found ->
             resolver.update(adapter(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, found)), ContentValues().apply { put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, book.title) }, null, null)
@@ -97,35 +85,35 @@ object TimetableCalendar {
                 .withValueBackReference(CalendarContract.Reminders.EVENT_ID, at)
                 .withValue(CalendarContract.Reminders.MINUTES, minutes).withValue(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT).build()
         }
-        for (old in existing.values) {
+        for ((key, old) in existing) {
+            if (key.isEmpty() || retain(key)) continue
             if (batch.size >= 100) flush()
             batch += ContentProviderOperation.newDelete(adapter(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, old))).build()
         }
         flush()
     }
     private fun day(date: LocalDate) = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    suspend fun sync(context: Context, events: List<LineEvent>, facts: PhoneFacts, settings: PersonalSettings, ownTasks: List<Task> = emptyList()): Int = withContext(Dispatchers.IO) {
+    suspend fun sync(context: Context, events: List<LineEvent>, facts: PhoneFacts, scope: CalendarScope, settings: PersonalSettings, ownTasks: List<Task> = emptyList()): Int = withContext(Dispatchers.IO) {
         fun entry(event: LineEvent, title: String, reminders: List<Int>) = Entry(event.id, title, event.startsAt.toEpochMilli(), event.endsAt.toEpochMilli(),
             Names.room(event.room), (listOfNotNull(event.lab?.project) + event.teachers + listOfNotNull(event.exam?.note)).joinToString(" · "), false, reminders)
-        prune(context)
         // A gap among the lessons says why it is there: the term's days without lessons, whole-day. The break is left out.
         val daysOff = facts.terms.flatMap { term -> (term.holidays + term.events).filter { it.start >= term.start && it.start <= term.end } }.map { item ->
-            Entry("off:${item.start}:${item.name}", "${item.name} · 不上课", day(LocalDate.parse(item.start)), day(LocalDate.parse(item.end).plusDays(1)), "", "", true, emptyList())
+            Entry(scope.id("off", "${item.start}:${item.name}"), "${item.name} · 不上课", day(LocalDate.parse(item.start)), day(LocalDate.parse(item.end).plusDays(1)), "", "", true, emptyList())
         }
         val lessonRows = events.filter { it.kind == "class" }.map { entry(it, it.name, listOf(15)) } +
             events.filter { it.kind == "lab" }.map { entry(it, "实验 · ${it.name}", listOf(15)) }
         val examRows = events.filter { it.kind == "exam" }.map { entry(it, "考试 · ${it.name}", settings.examReminders.map { key -> Exams.reminderMinutes(key, it.start) }) }
-        if (settings.calendar) write(context, lessons, lessonRows + daysOff) else remove(context, lessons)
-        if (settings.calendarExams) write(context, exams, examRows) else remove(context, exams)
+        if (settings.calendar) write(context, lessons, lessonRows + daysOff, scope::keep) else remove(context, lessons)
+        if (settings.calendarExams) write(context, exams, examRows, scope::keep) else remove(context, exams)
         val rule = facts.run
-        if (settings.calendarRun && rule != null && facts.term != null) {
+        if (settings.calendarRun && rule != null) {
             val rows = settings.scopedRun(facts.term, rule).runDays.map { day ->
                 val date = LocalDate.parse(day)
                 fun at(minutes: Int) = date.atStartOfDay(CampusDay.zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
                 Entry("run:$day", "早锻炼", at(clock(rule.time[0])), at(clock(rule.time[1])), rule.xianlin?.route?.joinToString(" ↔ ").orEmpty(), "你排好的早锻炼", false, listOf(30))
             }
             write(context, runs, rows)
-        } else remove(context, runs)
+        } else if (!settings.calendarRun || cn.studev.data.ScheduleSource.Runs !in facts.missing) remove(context, runs)
         val taskRows = ownTasks.filter { it.parent == null && it.done == null && it.deleted != true }.flatMap { task -> buildList {
             fun at(date: String, minute: Int) = LocalDate.parse(date).atStartOfDay(CampusDay.zone).plusMinutes(minute.toLong()).toInstant().toEpochMilli()
             if (task.date != null && task.start != null) add(Entry("task:${task.id}:plan", task.title, at(task.date, task.start), at(task.date, task.end ?: minOf(1440, task.start + Tasks.MINUTES)), "", task.note.orEmpty(), false, task.remind.orEmpty()))

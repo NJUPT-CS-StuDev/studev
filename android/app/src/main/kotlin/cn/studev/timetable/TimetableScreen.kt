@@ -167,6 +167,12 @@ import java.time.LocalDate
                 TextAction(ScheduleCopy.addCourse, { customCourseOpen = true })
             }
         }
+        if (isMe && scale != "list") state.missing.unread(state.selected.plan)?.let { message ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Plain(message, 14.sp, Ink.muted, modifier = Modifier.weight(1f))
+                TextAction(ScheduleCopy.retry, model::load)
+            }
+        }
         val empty = hidden && (scale == "day" || scale == "week") && previewRows.isEmpty()
         if (empty || hidden && scale == "term" && route.termMode == "course") {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {

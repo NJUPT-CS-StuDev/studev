@@ -1,20 +1,13 @@
 package cn.studev.data
 
 import cn.studev.widget.WidgetRefreshWorker
-import cn.studev.me.PersonalSettings
-import cn.studev.timetable.personal.*
-import cn.studev.timetable.CatalogCourse
-import cn.studev.world.Courses
-import cn.studev.world.LabChoices
-import cn.studev.world.Labs
-import cn.studev.world.CampusLine
-
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
@@ -35,12 +28,16 @@ internal fun DataRelease.newerThan(other: DataRelease) =
 
 /** One immutable release per reader. Files are fetched lazily, then kept for offline reads.
  * A remote release never falls back to a different release's shards. */
-class AcademicRepository private constructor(
-    private val context: Context,
+class AcademicRepository internal constructor(
+    internal val context: Context,
     val release: DataRelease,
     private val bundled: DataRelease,
     private val fetchBytes: (String) -> ByteArray = Companion::download,
 ) {
+    /** First draw and local edits only open installed files. Network reads run separately. */
+    internal val stored by lazy { AcademicRepository(context, release, bundled) { throw IOException("未保存此项校园数据") } }
+    val examTerm get() = release.exams?.takeIf { it == release.teaching }
+    val labTerm get() = release.labs?.takeIf { it == release.teaching }
     private val campus = CampusV5Files(context.filesDir)
     private val checkedRetirement = java.util.concurrent.atomic.AtomicBoolean()
     private fun missing() { if (checkedRetirement.compareAndSet(false, true)) retired.tryEmit(release) }
@@ -208,8 +205,17 @@ class AcademicRepository private constructor(
         } }.awaitAll() }
         out.map { it!! }
     }
-    // A data release reaches every install at once: a field added to a published file must not stop an older app reading it.
-    suspend inline fun <reified T> read(path: String): T = withContext(Dispatchers.Default) { dataJson.decodeFromString(bytes(path).decodeToString()) }
+    @PublishedApi internal suspend fun <T> decode(path: String, parse: (String) -> T): T = withContext(Dispatchers.Default) {
+        val text = bytes(path).decodeToString()
+        try { parse(text) }
+        catch (failure: IllegalArgumentException) {
+            // A well-formed error response must not become a permanent offline observation.
+            withContext(Dispatchers.IO) { local(path).delete() }
+            throw failure
+        }
+    }
+
+    suspend inline fun <reified T> read(path: String): T = decode(path) { dataJson.decodeFromString<T>(it) }
     suspend fun term() = read<TeachingTerm>("teaching/${release.teaching}/term.json")
     suspend fun periods() = read<List<TeachingPeriod>>("teaching/${release.teaching}/periods.json")
     suspend fun classes() = read<List<TeachingClass>>("teaching/${release.teaching}/classes.json")
@@ -224,45 +230,38 @@ class AcademicRepository private constructor(
             } ?: meeting
         }
     suspend fun meetings(): List<TeachingMeeting> = withContext(Dispatchers.Default) {
-        val groups = teachingClasses().associateBy { it.id }
+        val groups = ScheduleReads().read(ScheduleSource.CourseLinks) { teachingClasses() }.orEmpty().associateBy { it.id }
         enrichMeetings(read<List<TeachingMeeting>>("teaching/${release.teaching}/meetings.json"), groups)
     }
     suspend fun catalog(): List<cn.studev.timetable.CatalogCourse> =
-        withContext(Dispatchers.Default) { cn.studev.timetable.CourseCatalog.groupCatalog(meetings(), coursePlans()) }
+        withContext(Dispatchers.Default) { cn.studev.timetable.CourseCatalog.groupCatalog(meetings(), ScheduleReads().read(ScheduleSource.CourseLinks) { coursePlans() }.orEmpty()) }
     suspend fun schedule(id: String): List<TeachingMeeting> = withContext(Dispatchers.Default) {
         val local = packagedRows
         val groups = async {
-            (local?.read<AgentEntity>("entities/agent", id)?.filter { it.subtype == "agent:teaching-class" }
-                ?: teachingClasses()).associateBy { it.id }
+            ScheduleReads().read(ScheduleSource.CourseLinks) { local?.read<AgentEntity>("entities/agent", id)?.filter { it.subtype == "agent:teaching-class" }
+                ?: teachingClasses() }.orEmpty().associateBy { it.id }
         }
         val term = "teaching/${release.teaching}"
         val meetings = local?.read<TeachingMeeting>("$term/meetings", id)
-            ?: read<ClassSchedule>("$term/classes/$id.json").meetings
+            ?: decode("$term/classes/$id.json") { text ->
+                dataJson.decodeFromString<ClassSchedule>(text).also { require(it.klass.id == id) }.meetings
+            }
         enrichMeetings(meetings, groups.await())
     }
-    suspend fun allExams(): List<Exam> = release.exams?.let { read<List<Exam>>("exams/$it/exams.json") }.orEmpty()
-    suspend fun examIndex() = release.exams?.let { read<ExamIndex>("exams/$it/index.json") }
+    suspend fun allExams(): List<Exam> = examTerm?.let { read<List<Exam>>("exams/$it/exams.json") }.orEmpty()
+    suspend fun examIndex() = examTerm?.let { read<ExamIndex>("exams/$it/index.json") }
     suspend fun exams(id: String): List<Exam> {
-        val term = release.exams ?: return emptyList()
+        val term = examTerm ?: return emptyList()
         if (examIndex()?.classes?.contains(id) != true) return emptyList()
         return packagedRows?.read<Exam>("exams/$term/exams", id) ?: read<ClassExams>("exams/$term/classes/$id.json").exams
     }
-    suspend fun allLabs(): List<Lab> = release.labs?.let { read<List<Lab>>("labs/$it/labs.json") }.orEmpty()
-    suspend fun labIndex() = release.labs?.let { read<LabIndex>("labs/$it/index.json") }
+    suspend fun allLabs(): List<Lab> = labTerm?.let { read<List<Lab>>("labs/$it/labs.json") }.orEmpty()
+    suspend fun labIndex() = labTerm?.let { read<LabIndex>("labs/$it/index.json") }
     /** A class's lab sittings; a class with none has no file. */
     suspend fun labs(id: String): List<Lab> {
-        val term = release.labs ?: return emptyList()
+        val term = labTerm ?: return emptyList()
         if (labIndex()?.classes?.contains(id) != true) return emptyList()
         return packagedRows?.read<Lab>("labs/$term/labs", id) ?: read<ClassLabs>("labs/$term/classes/$id.json").labs
-    }
-    /**
-     * Lab sources are independent of lecture attendance: one's own class and explicitly selected extra classes.
-     * If these external files cannot be fetched, the teaching-office timetable still stands on its own.
-     */
-    suspend fun personalLabs(id: String, choices: LabChoices): List<Lab> {
-        val own = try { labs(id) } catch (_: DataUnavailableException) { emptyList() }
-        val extra = if (choices.classes.isEmpty()) emptyList() else try { allLabs() } catch (_: DataUnavailableException) { emptyList() }
-        return Labs.combine(own, choices.classes, extra)
     }
     suspend fun examRecord(id: String?): ExamRecord {
         val index = examIndex() ?: return ExamRecord(emptyList(), emptyList(), null, emptyList())
@@ -271,32 +270,9 @@ class AcademicRepository private constructor(
             ?: read<ClassExams>("exams/${release.exams}/classes/$id.json").changes
         return ExamRecord(changes, index.sources, index.checked, index.history)
     }
-    suspend fun selection(settings: PersonalSettings, term: TeachingTerm, catalog: List<CatalogCourse>, classes: List<TeachingClass>): Selection = coroutineScope {
-        val local = PlanStore(context, term.term).read()
-        val klass = settings.klass?.takeIf { id -> classes.any { it.id == id } }
-        val reference = async { klass?.let { exams(it) }.orEmpty() }
-        val courses = async { klass?.let { schedule(it) }.orEmpty() }
-        val rows = project(local.plan)
-        val published = courses.await()
-        Selection(local, rows, published, if (local.plan.courses != null) rows.meetings else published,
-            reference = reference.await()).edit(settings, term, catalog)
-    }
-
-    suspend fun line(settings: PersonalSettings, tasks: List<cn.studev.world.Task> = emptyList()): CampusLine {
-        val term = term()
-        val edits = settings.timetableEdits(term.term)
-        val classes = classes()
-        val grade = CampusLine.grade(classes.find { it.id == settings.klass }?.grade, term)
-        val own = selection(settings, term, if (edits.added.isEmpty()) emptyList() else catalog(), classes)
-        val labs = settings.klass?.let { personalLabs(it, settings.labs) }.orEmpty()
-        return Courses.named(CampusLine(term, periods(), own.meetings, Labs.attending(labs, settings.labs),
-            own.attending(settings, release.exams), CampusLine.holidays(calendar()), settings.runPlan(term.term, runs()[term.term], grade), tasks,
-            courseMeetings = (own.base + own.uncut).distinctBy { it.id }), edits.names, settings.events)
-    }
-    private val lenient = dataJson
-    suspend fun calendar() = withContext(Dispatchers.Default) { lenient.decodeFromString<cn.studev.world.CalendarFile>(bytes("calendar.json").decodeToString()).terms }
-    suspend fun materials() = withContext(Dispatchers.Default) { lenient.decodeFromString<List<cn.studev.world.CourseMaterials>>(bytes("materials.json").decodeToString()) }
-    suspend fun runs() = withContext(Dispatchers.Default) { lenient.decodeFromString<Map<String, cn.studev.world.MorningRun>>(bytes("morning-run.json").decodeToString()) }
+    suspend fun calendar() = read<cn.studev.world.CalendarFile>("calendar.json").terms
+    suspend fun materials() = read<List<cn.studev.world.CourseMaterials>>("materials.json")
+    suspend fun runs() = read<Map<String, cn.studev.world.MorningRun>>("morning-run.json")
     suspend fun rooms() = read<RoomIndex>("rooms/index.json")
     suspend fun roomDay(term: String, date: String): RoomDay? = try { read<RoomDay>("rooms/$term/$date.json") } catch (_: FileNotFoundException) { null }
     companion object {
@@ -385,7 +361,8 @@ class AcademicRepository private constructor(
         private suspend fun activate(context: Context, bundled: DataRelease, release: DataRelease, klass: String?, get: (String) -> ByteArray): AcademicRepository {
             require(validRelease(release))
             val repository = AcademicRepository(context.applicationContext, release, bundled, get)
-            val (term, classes) = coroutineScope {
+            val reads = ScheduleReads()
+            coroutineScope {
                 val map = async {
                     val format = dataJson.decodeFromString<CampusWireFormat>(repository.bytes("search/manifest.json").decodeToString()).format
                     require(format == release.formats.search && format == top.hicancan.search.bundleFormat()) {
@@ -398,25 +375,32 @@ class AcademicRepository private constructor(
                     catch (e: Exception) { throw IllegalArgumentException("校园线路数据无效",e) }
                 }
                 val term = async { repository.term() }
-                val classes = async { repository.classes() }
-                awaitAll(async { repository.periods() }, async { repository.rooms() },
-                    async { repository.examIndex() }, async { repository.labIndex() },
-                    async { repository.calendar() }, async { repository.runs() },
-                    async { repository.coursePlans() }, async { repository.teachingClasses() })
+                val periods = async { repository.periods() }
+                // Only the semester clock is required to use personal records.
+                // A missing exam or class source cannot veto an unrelated update.
+                val prefetch = listOf(
+                    async { reads.read(ScheduleSource.Classes) { repository.classes() } },
+                    async { reads.read(ScheduleSource.Rooms) { repository.rooms() } },
+                    async { reads.read(ScheduleSource.Calendar) { repository.calendar() } },
+                    async { reads.read(ScheduleSource.Runs) { repository.runs() } },
+                    async { reads.read(ScheduleSource.ExamLinks) { repository.examIndex() } },
+                    async { reads.read(ScheduleSource.Labs) { repository.labIndex() } },
+                )
+                val semester = term.await()
+                require(semester.term == release.teaching && semester.weeks.isNotEmpty() && periods.await().isNotEmpty())
                 map.await()
-                term.await() to classes.await()
-            }
-            if (klass != null) {
-                coroutineScope {
-                    awaitAll(async {
-                        if (classes.any { it.id == klass }) {
-                            repository.schedule(klass)
-                            val user = cn.studev.me.CampusSettings(context).state.value
-                            if (user.labs.classes.isNotEmpty()) repository.allLabs()
-                            if (user.timetableEdits(term.term).added.isNotEmpty()) repository.catalog()
-                        }
-                    }, async { repository.exams(klass) }, async { repository.labs(klass) })
+                val user = cn.studev.me.CampusSettings(context).state.value
+                val personal = cn.studev.timetable.personal.PlanStore(context, semester.term).read().plan
+                if (klass != null) {
+                    launch { reads.read(ScheduleSource.Courses) { repository.schedule(klass) } }
+                    launch { reads.read(ScheduleSource.Exams) { repository.exams(klass) } }
+                    launch { reads.read(ScheduleSource.Labs) { repository.labs(klass) } }
                 }
+                if (user.labs.classes.isNotEmpty()) launch { reads.read(ScheduleSource.Labs) { repository.allLabs() } }
+                if (personal.courses != null || user.timetableEdits(semester.term).added.isNotEmpty())
+                    launch { reads.read(ScheduleSource.CourseLinks) { repository.meetings() } }
+                if (personal.exams != null) launch { reads.read(ScheduleSource.ExamLinks) { repository.allExams() } }
+                prefetch.awaitAll()
             }
             CampusV5Files(context.filesDir).activate(Json.encodeToString(release))
             WidgetRefreshWorker.refresh(context)

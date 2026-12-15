@@ -17,7 +17,11 @@ public static class Secure
     public static void Write(string name, string? value)
     {
         var path = Storage.PathFor(name);
-        if (value is null) { File.Delete(path); return; }
+        if (value is null)
+        {
+            try { File.Delete(path); } catch (DirectoryNotFoundException) { }
+            return;
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var pending = path + "." + Guid.NewGuid().ToString("N") + ".pending";
         try { File.WriteAllBytes(pending, ProtectedData.Protect(Encoding.UTF8.GetBytes(value), Entropy, DataProtectionScope.CurrentUser)); File.Move(pending, path, true); }

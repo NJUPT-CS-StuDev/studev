@@ -15,6 +15,8 @@
     "嵌入式手机终端开发技术": "嵌入式开发"
   },
   "schedule": {
+    "unread": "暂时无法读取",
+    "retry": "重试",
     "classUnavailable": "暂时没有班级课表。你可以直接导入个人课表和考表，或手动添加。",
     "chooseClass": "选择班级",
     "importCourses": "导入课表",

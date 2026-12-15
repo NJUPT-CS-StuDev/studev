@@ -7,33 +7,33 @@ namespace StuDev.World;
 /** The selected class and personal course changes form the same line in the app and for local queries. */
 public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMeetings, List<Lab> ClassLabs, List<Lab> PersonalLabs, MorningRun? Run, Selection Selected)
 {
-    public static async Task<PersonalLine> Read(Repository repo, Preferences preferences, LocalPlan local, string? klass, TeachingTerm term, List<TeachingPeriod> periods, List<CalendarTerm> calendar)
+    public static async Task<PersonalLine> Read(Repository repo, Preferences preferences, LocalPlan local, string? klass, TeachingTerm term, List<TeachingPeriod> periods, List<CalendarTerm> calendar, ScheduleReads reads)
     {
-        var schedule = klass == null ? Task.FromResult<ClassSchedule?>(null) : Schedule();
-        async Task<ClassSchedule?> Schedule() => await repo.Schedule(klass!);
-        var exams = klass == null ? Task.FromResult(new List<Exam>()) : repo.Exams(klass);
-        var labs = klass == null ? Task.FromResult(new List<Lab>()) : repo.Labs(klass);
-        var runs = repo.Runs();
-        var projected = Reader.Project(repo, local.Plan);
+        var schedule = klass == null ? Task.FromResult<ClassSchedule?>(null) : reads.Read(ScheduleSource.Courses, () => repo.Schedule(klass));
+        var exams = klass == null ? Task.FromResult<List<Exam>?>([]) : reads.Read(ScheduleSource.Exams, () => repo.Exams(klass));
+        var labs = klass == null ? Task.FromResult<List<Lab>?>([]) : reads.Read(ScheduleSource.Labs, () => repo.Labs(klass));
+        var runs = reads.Read(ScheduleSource.Runs, repo.Runs);
+        var projected = Reader.Project(repo, local.Plan, reads);
         await Task.WhenAll(schedule, exams, labs, runs, projected);
         var rows = projected.Result;
         var basis = local.Plan.Courses == null ? schedule.Result?.Meetings ?? [] : rows.Meetings;
-        var classLabs = labs.Result;
+        var classLabs = labs.Result ?? [];
+        var reference = exams.Result ?? [];
         var edits = Choices.Edits(preferences, term.Term);
-        var facts = edits.Added.Count > 0 ? await repo.Meetings() : basis;
+        var facts = edits.Added.Count > 0 ? await reads.Read(ScheduleSource.Added, repo.Meetings) ?? [] : basis;
         var chosen = basis.Concat(facts.Where(m => edits.Added.Contains(m.TeachingClass.Id))).DistinctBy(m => m.Id).ToList();
         var uncut = chosen.Where(m => !edits.Hidden.Contains(m.TeachingClass.Id)).Concat((edits.Custom ?? []).SelectMany(Choices.CustomMeetings)).ToList();
         var labChoices = preferences.Get("labs", StorageJson.Default.LabChoices);
         var personalLabs = classLabs.Concat(labChoices?.Classes is { Count: > 0 } extra
-            ? (await repo.AllLabs()).Where(l => l.Classes.Any(extra.Contains)) : []).DistinctBy(l => l.Id).OrderBy(l => l.Date).ThenBy(l => l.Start).ToList();
-        var candidates = local.Plan.Exams == null ? exams.Result : rows.Exams;
+            ? (await reads.Read(ScheduleSource.Labs, repo.AllLabs) ?? []).Where(l => l.Classes.Any(extra.Contains)) : []).DistinctBy(l => l.Id).OrderBy(l => l.Date).ThenBy(l => l.Start).ToList();
+        var candidates = local.Plan.Exams == null ? reference : rows.Exams;
         var examChoices = local.Plan.Exams is { } personal
             ? personal.Skip?.Distinct().ToDictionary(id => id, _ => false)
             : preferences.Get("examAttendance", StorageJson.Default.DictionaryStringDictionaryStringBoolean)?.GetValueOrDefault($"{term.Term}:{klass}");
         var attendingExams = ExamAttendance.Select(candidates, examChoices);
-        var runRule = runs.Result.GetValueOrDefault(term.Term);
+        var runRule = runs.Result?.GetValueOrDefault(term.Term);
         var run = RunSettings.For(preferences, term.Term, runRule);
-        var grade = int.TryParse(schedule.Result?.Klass.Grade, out var year) ? term.Year - year + 1 : 0;
+        var grade = int.TryParse(schedule.Result?.Klass?.Grade, out var year) ? term.Year - year + 1 : 0;
         var line = new CampusLine(term, periods, End.Finish(term, uncut, local.Plan.Last), Choices.Labs(personalLabs, labChoices), attendingExams, CampusLine.HolidaysOf(calendar))
         {
             CourseMeetings = chosen.Concat(uncut).DistinctBy(m => m.Id).ToList(),
@@ -46,6 +46,6 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
             RunDays = run.Days,
             RunAdjust = run.Adjust,
         };
-        return new(line, basis, classLabs, personalLabs, runRule, new(local, rows, uncut, exams.Result));
+        return new(line, basis, classLabs, personalLabs, runRule, new(local, rows, uncut, reference));
     }
 }

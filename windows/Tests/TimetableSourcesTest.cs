@@ -1,0 +1,94 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using StuDev.Data;
+using StuDev.Me;
+using StuDev.Timetable.Personal;
+using StuDev.World;
+
+internal static class TimetableSourcesTest
+{
+    internal static async Task Check(string root, Repository installed, Action<string, object?, JsonNode?> equal)
+    {
+        var release = installed.Release;
+        var term = await installed.Stored.Term();
+        var periods = await installed.Stored.Periods();
+        var key = term.Term;
+        var facts = Path.Combine(root, "public", release.Base.TrimStart('/'));
+        var coursePath = $"teaching/{key}/classes/B240402.json";
+        var examPath = $"exams/{key}/classes/B240402.json";
+        var schedule = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(facts, coursePath)), FactsJson.Default.ClassSchedule)!;
+        var exams = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(facts, examPath)), FactsJson.Default.ClassExams)!.Exams;
+        var group = schedule.Klass.Id;
+        var seat = Seat.From(exams.First(e => Seat.From(e) != null))!;
+        var m = schedule.Meetings.First(m => m.Course.Code == seat.Code && m.Teachers.Count > 0);
+        var lesson = new Lesson(m.Course.Name, m.Campus ?? "", m.Location ?? "", string.Join("、", m.Teachers.Select(t => t.Name)), m.Weekday, m.Periods, m.Weeks);
+        var prefs = Preferences.Load();
+        Choices.SaveCustom(prefs, key, new("own", "自行安排", [1], [1, 2], [1, 2]));
+        var store = new PlanStore(key);
+        const string stamp = "2026-12-15T10:00:00Z";
+        var paths = new[] { coursePath, examPath, $"teaching/{key}/meetings.json", $"exams/{key}/index.json", $"exams/{key}/exams.json", "morning-run.json", "calendar.json" };
+        var broken = true;
+        var bad = new Repository(release with { Version = "v5-unreadable", Base = "/data/v5-unreadable" }, address =>
+        {
+            var path = new Uri(address).AbsolutePath["/data/v5-unreadable/".Length..];
+            return broken && (path == coursePath || path == examPath)
+                ? Task.FromResult("{}"u8.ToArray()) : File.ReadAllBytesAsync(Path.Combine(facts, path));
+        });
+        var failure = new ScheduleReads();
+        equal("malformed courses stay unknown", await failure.Read(ScheduleSource.Courses, () => bad.Schedule(group)) == null, JsonValue.Create(true));
+        equal("malformed exams stay unknown", await failure.Read(ScheduleSource.Exams, () => bad.Exams(group)) == null, JsonValue.Create(true));
+        broken = false;
+        equal("valid response after malformed courses", (await bad.Schedule(group)).Meetings.Count, JsonValue.Create(schedule.Meetings.Count));
+        equal("valid response after malformed exams", (await bad.Exams(group)).Count, JsonValue.Create(exams.Count));
+        for (var mask = 0; mask < 8; ++mask)
+        {
+            bool teaching = (mask & 1) == 0, testing = (mask & 2) == 0, offline = (mask & 4) != 0;
+            var origin = $"/data/v5-matrix-{mask}";
+            async Task<byte[]> Download(string address)
+            {
+                var path = new Uri(address).AbsolutePath[(origin.Length + 1)..];
+                if (!teaching && path.StartsWith("teaching/") || !testing && path.StartsWith("exams/")) throw new IOException(path);
+                if (path == paths[2]) return JsonSerializer.SerializeToUtf8Bytes(schedule.Meetings, FactsJson.Default.ListTeachingMeeting);
+                if (path == paths[4]) return JsonSerializer.SerializeToUtf8Bytes(exams, FactsJson.Default.ListExam);
+                return await File.ReadAllBytesAsync(Path.Combine(facts, path));
+            }
+            var online = new Repository(release with { Version = $"v5-matrix-{mask}", Base = origin, Labs = null }, Download);
+            if (offline)
+                foreach (var path in paths)
+                    try { await online.Bytes(path); } catch (IOException) { }
+            var repo = offline ? online.Stored : online;
+            async Task<CampusLine> Read(Repository source, string? klass, ScheduleReads reads)
+            {
+                var calendar = await reads.Read(ScheduleSource.Calendar, source.Calendar) ?? [];
+                return (await PersonalLine.Read(source, Preferences.Load(), store.Read(), klass, term, periods, calendar, reads)).Line;
+            }
+            for (var personal = 0; personal < 4; ++personal)
+            {
+                var plan = new Plan((personal & 1) != 0 ? new(stamp, [lesson]) : null, (personal & 2) != 0 ? new(stamp, [seat]) : null);
+                store.Save(store.Read(), plan);
+                var reads = new ScheduleReads();
+                var line = await Read(repo, group, reads);
+                void Check(string label, bool ok) => equal($"sources {mask}/{personal}: {label}", ok, JsonValue.Create(true));
+                Check("saved", JsonSerializer.Serialize(plan, StorageJson.Default.Plan) == JsonSerializer.Serialize(store.Read().Plan, StorageJson.Default.Plan));
+                Check("independent courses", reads.Missing.Contains(ScheduleSource.Courses) == !teaching);
+                Check("independent exams", reads.Missing.Contains(ScheduleSource.Exams) == !testing);
+                Check("manual", line.Meetings.Count(row => row.Course.Name == "自行安排") == 1);
+                Check("courses", line.Meetings.Any(row => row.Course.Name == m.Course.Name) == (plan.Courses != null || teaching));
+                Check("exam count", line.Exams.Count == (plan.Exams != null ? 1 : testing ? exams.Count : 0));
+                var file = Calendar.File("我的日程", Calendar.Entries(line, new HashSet<string> { "lessons", "exams" }), DateTimeOffset.UnixEpoch).Replace("\r\n ", "");
+                Check("export", file.Contains("自行安排") && (plan.Exams == null || file.Contains(seat.Name) && file.Contains("UID:" + line.Exams.Single().Id + "@studev")));
+                var own = await Read(repo, null, new());
+                Check("no class", own.Meetings.Count == (plan.Courses != null ? 2 : 1) && own.Exams.Count == (plan.Exams != null ? 1 : 0));
+                var reopened = await Read(repo.Stored, group, new());
+                Check("reopen", reopened.Exams.Select(e => e.Id).SequenceEqual(line.Exams.Select(e => e.Id)));
+            }
+            var saved = JsonSerializer.Serialize(store.Read(), StorageJson.Default.LocalPlan);
+            var before = await Read(repo, group, new());
+            teaching = testing = true;
+            var restored = new ScheduleReads();
+            var after = await Read(online, group, restored);
+            equal($"recovery {mask}", !restored.Missing.Any() && after.Meetings.Count == 2 && Seat.From(after.Exams.Single()) == seat
+                && before.Exams.Single().Id == after.Exams.Single().Id && saved == JsonSerializer.Serialize(store.Read(), StorageJson.Default.LocalPlan), JsonValue.Create(true));
+        }
+    }
+}

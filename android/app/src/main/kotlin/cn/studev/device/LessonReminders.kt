@@ -55,9 +55,9 @@ object LessonReminders {
         Intent(context, ReminderReceiver::class.java).setAction("studev.reminder").setData(Uri.parse("studev-reminder://event/" + Uri.encode(id)))
             .putExtra("title", title).putExtra("room", room), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     @SuppressLint("ScheduleExactAlarm")
-    suspend fun sync(context: Context, events: List<LineEvent>, tasks: List<cn.studev.world.Task>, enabled: Boolean, lead: Int) = withContext(Dispatchers.IO) {
+    suspend fun sync(context: Context, events: List<LineEvent>, tasks: List<cn.studev.world.Task>, enabled: Boolean, lead: Int, scope: CalendarScope) = withContext(Dispatchers.IO) {
         val now = Instant.now()
-        replace(context, (if (enabled) ReminderTimes.plans(events, lead, now) else emptyList()) + ReminderTimes.taskPlans(tasks, now), tasks, !enabled) { true }
+        replace(context, (if (enabled) ReminderTimes.plans(events, lead, now) else emptyList()) + ReminderTimes.taskPlans(tasks, now), tasks, !enabled) { !enabled || !scope.keep(it) }
     }
     /** A local task still reminds when campus files cannot be read; keep existing school reminders intact. */
     suspend fun syncTasks(context: Context, tasks: List<cn.studev.world.Task>) = withContext(Dispatchers.IO) {

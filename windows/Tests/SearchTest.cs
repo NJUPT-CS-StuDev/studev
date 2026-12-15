@@ -45,13 +45,17 @@ internal static class SearchTest
             using (var manifestEntry = new StreamWriter(zip.CreateEntry("release.json").Open())) manifestEntry.Write(releaseText);
             var factRoot = release.Base.TrimStart('/');
             var teaching = $"{factRoot}/teaching/{release.Teaching}";
-            foreach (var fact in new[] { $"{factRoot}/calendar.json", $"{teaching}/term.json", $"{teaching}/periods.json", $"{teaching}/classes.json" })
+            foreach (var fact in new[] { $"{teaching}/term.json", $"{teaching}/periods.json" })
                 zip.CreateEntryFromFile(Path.Combine(root, "public", fact), fact);
         }
         Repository repository;
-        try { repository = await Repository.Open(); }
+        try
+        {
+            repository = await Repository.Open();
+            await TimetableSourcesTest.Check(root, repository, equal);
+        }
         finally { File.Delete(bundle); }
-        equal("an invalid v5 cache receipt falls back to the complete v5 bundle", repository.Release.Version, JsonValue.Create(release.Version));
+        equal("an invalid v5 cache receipt opens the bundled semester without the public catalogue", repository.Release.Version, JsonValue.Create(release.Version));
         equal("invalid v5 receipt is discarded", File.Exists(activeRelease), JsonValue.Create(false));
         foreach (var name in new[] { "preferences.json", "tasks.json", "account.json" }) Storage.Write(Storage.PathFor(name), "personal state");
         repository.Activate();
