@@ -2,6 +2,8 @@ package cn.studev.knowledge
 
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Choice
+import dev.linen.ui.Chevron
+import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Linen
@@ -279,7 +281,7 @@ private fun materialParts(blocks: List<JsonObject>): List<MatPart> {
             if (topic != null || material != null) {
                 Row(Modifier.weight(1f).heightIn(min = 44.dp).clickable { showOutline = true }.semantics { contentDescription = "课程目录：${course.name}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Plain(course.name, 15.sp, courseTone.fg, FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false), maxLines = 1)
-                    Plain("⌄", 14.sp, Ink.muted)
+                    Chevron(expanded = true)
                 }
             }
         }
@@ -480,7 +482,7 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
                 }
                 val planned = relations.nodes.filter { it.code !in compiledByCode }
                 if (planned.isNotEmpty()) {
-                    Plain("${planned.size} 门课程暂未收录内容 ${if (showPlanned) "▴" else "▾"}", 12.sp, Ink.muted, modifier = Modifier.clickable { showPlanned = !showPlanned }.padding(vertical = 5.dp))
+                    Disclosure(showPlanned, onChange = { showPlanned = it }) { Plain("${planned.size} 门课程暂未收录内容", 13.sp, Ink.muted) }
                     if (showPlanned) Plain(planned.joinToString("、") { it.name }, 13.sp, Ink.muted)
                 }
             }
@@ -572,7 +574,7 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
             Surface(onClick = { expanded = true }, modifier = Modifier.semantics { contentDescription = "$label：$selectedLabel" }, shape = RoundedCornerShape(Linen.Radius.control.dp), color = Ink.paper, border = BorderStroke(1.dp, Ink.line)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Plain(selectedLabel, 13.sp, Ink.text, modifier = Modifier.weight(1f), maxLines = 1)
-                    Plain("▾", 12.sp, Ink.muted)
+                    Chevron(expanded = true)
                 }
             }
             DropdownMenu(expanded, { expanded = false }, containerColor = Ink.paper) {

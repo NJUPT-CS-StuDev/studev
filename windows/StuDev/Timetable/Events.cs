@@ -366,7 +366,7 @@ public static class Events
             list.Children.Add(section);
         }
         var counts = string.Join(" · ", Lessons.KindCounts(found.Items).Select(k => $"{k.Kind} {k.Count}"));
-        holder.Children.Add(Kit.Row("资料", Value(counts), () => list.Visibility = list.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible));
+        holder.Children.Add(Kit.Disclosure("资料 · " + counts, false, open => list.Visibility = open ? Visibility.Visible : Visibility.Collapsed, Kit.Line(12, Kit.Text("资料", Role.Label, "muted"), Value(counts))));
         holder.Children.Add(list);
     }
 

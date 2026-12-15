@@ -14,10 +14,16 @@ internal static class ToolSettings
         Heading(page, "StuDev MCP");
         foreach (var (group, items) in ToolMenu.For(Assistant.Shared.Tools))
         {
-            var label = Kit.Text(group, Role.Caption, "muted"); label.Margin = new Thickness(0, 12, 0, 3);
-            page.Children.Add(label);
+            var tools = new StackPanel { Visibility = Visibility.Collapsed };
+            var title = Kit.Text(group, Role.Label, wrap: true);
+            var enabledCount = Kit.Text("", Role.Caption, "muted");
+            void Count() => enabledCount.Text = $"{items.Count(tool => access.CampusAllowed(tool.Name))} 项已启用";
+            Count();
+            page.Children.Add(Kit.Disclosure(group, false, open =>
+                tools.Visibility = open ? Visibility.Visible : Visibility.Collapsed, Kit.Line(8, title, enabledCount)));
             foreach (var tool in items)
-                page.Children.Add(Kit.Row("", Toggle(tool.Label, access.CampusAllowed(tool.Name), enabled => access.SetCampus(tool.Name, enabled))));
+                tools.Children.Add(Kit.Row("", Toggle(tool.Label, access.CampusAllowed(tool.Name), enabled => { access.SetCampus(tool.Name, enabled); Count(); })));
+            page.Children.Add(tools);
         }
 
         Heading(page, "Local Runtime MCP");

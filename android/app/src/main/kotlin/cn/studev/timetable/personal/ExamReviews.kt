@@ -24,15 +24,14 @@ private fun ExamPlaceTime.describe() = time(date, start, end) + " · " + Exams.w
 @Composable private fun Choices(check: ExamReview, choose: ((ExamPlaceTime) -> Unit)?) {
     if (check.count == 0 || (check.sameRoom != null && check.count == 1)) return
     var expanded by remember(check) { mutableStateOf(false) }
-    TextAction(if (expanded) "收起公开安排" else ScheduleCopy.reviewOptions + " · " +
-        check.sessions.size + " 个时段，" + check.count + " 个考场", { expanded = !expanded })
+    Disclosure(ScheduleCopy.reviewOptions + " · " + check.sessions.size + " 个时段，" + check.count + " 个考场", expanded) { expanded = it }
     if (!expanded) return
     if (choose != null) Plain(ScheduleCopy.reviewPick, 13.sp, Ink.muted)
     check.sessions.forEach { session ->
         Plain(time(session.date, session.start, session.end), 14.sp, weight = FontWeight.SemiBold)
         session.sites.forEach { site ->
             var open by remember(site) { mutableStateOf(session.sites.size == 1 && site.rooms.size <= 8) }
-            TextAction(site.campus + " · " + site.rooms.size + " 个考场" + if (open) "  收起" else "", { open = !open })
+            Disclosure(site.campus + " · " + site.rooms.size + " 个考场", open) { open = it }
             if (open) FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 site.rooms.forEach { room ->
                     if (choose == null) Plain(room, 14.sp) else TextAction(room, { choose(ExamPlaceTime(session.date, session.start, session.end, site.campus, room)) })
@@ -93,7 +92,7 @@ private fun ExamPlaceTime.describe() = time(date, start, end) + " · " + Exams.w
     val checked = seats.indices.filter { seats[it].confirmation != null && it < rows.exams.size }
     if (checked.isEmpty()) return
     var open by remember(plan) { mutableStateOf(false) }
-    TextAction((if (open) "收起" else "") + ScheduleCopy.reviewSaved + " · " + checked.size + " 场", { open = !open })
+    Disclosure(ScheduleCopy.reviewSaved + " · " + checked.size + " 场", open) { open = it }
     if (open) checked.forEach { i ->
         val seat = seats[i]
         val exam = rows.exams[i]

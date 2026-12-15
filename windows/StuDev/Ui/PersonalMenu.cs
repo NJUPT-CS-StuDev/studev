@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
 
 namespace StuDev.Ui;
 
@@ -31,7 +32,9 @@ internal static class PersonalMenu
                     tail.VerticalAlignment = VerticalAlignment.Center;
                     Grid.SetColumn(tail, 1); line.Children.Add(tail);
                 }
-                rows.Children.Add(Kit.Row("", line, entry.Open));
+                var row = Kit.Row("", line, entry.Open);
+                AutomationProperties.SetAutomationId(row, $"menu:{section}:{node[0].GetString()}");
+                rows.Children.Add(row);
             }
             if (rows.Children.Count != 0) page.Children.Add(rows);
         }

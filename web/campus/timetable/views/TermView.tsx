@@ -220,10 +220,10 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                     ))}</div>
                 </section>)}
                 <p className="exam-disclaimer">{words.official}</p>
-                {taken.length > 0 && <details className="xhist"><summary><span>{words.examEnded}</span><span className="xcount">{taken.length} 场<Chevron /></span></summary>{taken.map(exam => examRow(exam, dateLabel(exam.date)))}</details>}
+                {taken.length > 0 && <details className="xhist"><summary><span>{words.examEnded}</span><span className="xcount">{taken.length} 场</span></summary>{taken.map(exam => examRow(exam, dateLabel(exam.date)))}</details>}
                 {/* Taken away: out of the way, folded at the bottom, each one a tap from coming back. */}
                 {skipped.length > 0 && <details className="xhist xskipped">
-                    <summary><span>已隐藏<small>不提醒</small></span><span className="xcount">{skipped.length} 场<Chevron /></span></summary>
+                    <summary><span>已隐藏<small>不提醒</small></span><span className="xcount">{skipped.length} 场</span></summary>
                     <div className="xtidy"><button onClick={() => onExamChoices(Object.fromEntries(skipped.map(exam => [exam.id, true])))}>全部恢复</button></div>
                     {skipped.map(exam => <div key={exam.id} className="xrow off">
                         <span className="cd">{dateLabel(exam.date)}</span>
@@ -271,7 +271,7 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                             <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.calendar}</i><b>校历</b></span>
                             {calendarAhead.map(item => <span key={item.name + item.start} className="tcard-row"><span className="tcard-pill">{item.start <= now.date ? '进行中' : lead(daysBetween(now.date, item.start))}</span><span className="grow">{item.name}<small>{item.text}</small></span></span>)}
                             {calendarPast.length > 0 && <details className="tcard-past">
-                                <summary><span>已过</span><span className="xcount">{calendarPast.length} 项<Chevron /></span></summary>
+                                <summary><span>已过</span><span className="xcount">{calendarPast.length} 项</span></summary>
                                 {calendarPast.map(item => <span key={item.name + item.start} className="tcard-row past"><span className="tcard-pill">已过</span><span className="grow">{item.name}<small>{item.text}</small></span></span>)}
                             </details>}
                         </section>}

@@ -14,15 +14,8 @@ import type { Personal } from './usePersonal';
 const announcement = `studev:exam-notice:${words.noticeTerm}`;
 const label = (e: Exam) => `${e.course.name} · ${e.date} ${e.start}–${e.end} · ${writtenPlace(e)}`;
 
-function RegistrarLink() {
-    return <a className="text-action" href={words.registrarUrl} target="_blank" rel="noreferrer">{words.registrar} ↗</a>;
-}
-
 export function Registrar() {
-    return <div className="personal-actions">
-        <RegistrarLink />
-        <a className="text-action" href={words.portalUrl} target="_blank" rel="noreferrer">{words.portal} ↗</a>
-    </div>;
+    return <a className="text-action" href={words.registrarUrl} target="_blank" rel="noreferrer">{words.registrar} ↗</a>;
 }
 
 export function ExamAnnouncement({ term, individual = false }: { term: string; individual?: boolean }) {
@@ -36,20 +29,21 @@ export function ExamAnnouncement({ term, individual = false }: { term: string; i
     return <aside className={`exam-advice${individual ? ' personal' : ''}`}>
         <Info size={18} aria-hidden />
         <div>
-            {!individual && <h3>{words.noticeTitle}</h3>}
+            {!individual && <h3>{updated
+                ? <button className="linen-disclosure" aria-expanded={full} onClick={fold}>{words.noticeTitle}</button>
+                : words.noticeTitle}</h3>}
             {full && <p>{words.notice}</p>}
             <p>{individual ? words.personal : words.check}</p>
             <div className="personal-actions">
                 <a className="text-action" href={words.noticeUrl} target="_blank" rel="noreferrer">{words.noticeLink} ↗</a>
-                <RegistrarLink />
-                {updated && !individual && <button className="text-action" aria-expanded={full} onClick={fold}>{full ? '收起' : '展开公告'}</button>}
+                <Registrar />
             </div>
         </div>
     </aside>;
 }
 
-export function ExamNotice({ courses, known, onAdd, personal, term, record, reference, showClass, onSwitch, onManage, upcoming, hidden, classId }: {
-    courses: TeachingMeeting[]; known: Timeline; onAdd: () => void;
+export function ExamNotice({ courses, known, personal, term, record, reference, showClass, onSwitch, onManage, upcoming, hidden, classId }: {
+    courses: TeachingMeeting[]; known: Timeline;
     personal: Personal; term: string; record: ExamRecord | null; reference: Exam[]; showClass: boolean; onSwitch: () => void; onManage: () => void;
     upcoming: Exam[]; hidden: number; classId: string | null;
 }) {
@@ -75,7 +69,6 @@ export function ExamNotice({ courses, known, onAdd, personal, term, record, refe
             </div>
             <div className="personal-actions">
                 {imported && reference.length > 0 && <button className="text-action" onClick={onSwitch}>{showClass ? '回到我的考试' : '查看班级参考'}</button>}
-                {!showClass && <button className="text-action" onClick={onAdd}>{words.addExam}</button>}
                 <button className="ib" onClick={onManage}>{imported ? '管理个人考表' : '导入个人考表'}</button>
             </div>
         </div>

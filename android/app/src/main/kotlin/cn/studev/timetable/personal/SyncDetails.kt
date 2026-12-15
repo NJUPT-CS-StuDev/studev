@@ -11,9 +11,10 @@ import cn.studev.me.Progress
 import cn.studev.me.Sync
 import dev.linen.ui.*
 
-@Composable internal fun SyncDetails(sync: Sync, progress: Progress, local: LocalPlan, ask: (Decision) -> Unit) {
+@Composable internal fun SyncDetails(sync: Sync, progress: Progress, local: LocalPlan, login: () -> Unit, ask: (Decision) -> Unit) {
     if (local.owner.isEmpty() || local.owner != progress.owner) {
         Plain(Words.guest, 14.sp, Ink.muted)
+        TextAction(Words.login, login)
         return
     }
     val on = progress.enabled
@@ -45,7 +46,7 @@ import dev.linen.ui.*
         }
     }
     var expanded by remember(local.owner) { mutableStateOf(false) }
-    KeyRow(null, Words.options, chevron = !expanded) { expanded = !expanded }
+    Disclosure(Words.options, expanded, Modifier.topHairline(Ink.line)) { expanded = it }
     if (expanded) {
         Plain(Words.scope + Words.files, 14.sp, Ink.muted)
         Plain(Words.stopped, 14.sp, Ink.muted)

@@ -163,19 +163,21 @@ public static class ListView
             var tasks = open_.Where(t => TaskRules.Group(t, now) == key).ToList();
             var dated = key is "overdue" or "someday" ? [] : exams.Where(x => ExamGroup(x) == key).ToList();
             if (tasks.Count == 0 && dated.Count == 0) continue;
-            var shut = Folded.Contains(key);
-            var arrow = Kit.Icon(Icons.Chevron, 12, key == "overdue" ? "danger" : "muted"); arrow.RenderTransformOrigin = new Windows.Foundation.Point(.5, .5);
-            arrow.RenderTransform = new Microsoft.UI.Xaml.Media.RotateTransform { Angle = shut ? 0 : 90 };
-            var count = Kit.Text((tasks.Count + dated.Count).ToString(), Role.Label, "faint");
-            var headRow = new Grid { ColumnSpacing = 6, Padding = new Thickness(0, 18, 0, 6) };
-            headRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); headRow.ColumnDefinitions.Add(new ColumnDefinition()); headRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            arrow.VerticalAlignment = VerticalAlignment.Center; headRow.Children.Add(arrow);
-            var name = Kit.Text(TaskRules.GroupNames[g], Role.Label, key == "overdue" ? "danger" : "muted", bold: true); name.FontSize = 13; Grid.SetColumn(name, 1); headRow.Children.Add(name);
-            Grid.SetColumn(count, 2); headRow.Children.Add(count);
-            var head = new Tap { Content = headRow };
-            var k = key; head.Click += (_, _) => { if (!Folded.Remove(k)) Folded.Add(k); Redraw(); };
-            page.Children.Add(head);
-            if (shut) continue;
+            var entries = new StackPanel { Visibility = Folded.Contains(key) ? Visibility.Collapsed : Visibility.Visible };
+            var count = tasks.Count + dated.Count;
+            var name = TaskRules.GroupNames[g];
+            var headRow = new Grid { ColumnSpacing = 8 };
+            headRow.ColumnDefinitions.Add(new ColumnDefinition());
+            headRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headRow.Children.Add(Kit.Text(name, Role.Label, key == "overdue" ? "danger" : "muted", bold: true));
+            var number = Kit.Text(count.ToString(), Role.Label, "muted");
+            Grid.SetColumn(number, 1); headRow.Children.Add(number);
+            page.Children.Add(Kit.Disclosure($"{name} {count}", !Folded.Contains(key), on =>
+            {
+                if (on) Folded.Remove(key); else Folded.Add(key);
+                entries.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            }, headRow));
+            page.Children.Add(entries);
             foreach (var exam in dated)
             {
                 var tag = new Border { Background = Paint.Brush("exam"), CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 0, 5, 1), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = "考试", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Paint.Brush("onExam") } };
@@ -187,17 +189,24 @@ public static class ListView
                 Grid.SetColumn(when, 2); row.Children.Add(when);
                 var tap = new Tap(Paint.Brush("paper"), Paint.Faded("surfaceSunken", .55)) { Content = row };
                 var x = exam; tap.Click += (_, _) => { if (line.On(Clock.Parse(x.Date)).FirstOrDefault(e => e.Exam?.Id == x.Id) is { } e) open(e); };
-                page.Children.Add(tap);
+                entries.Children.Add(tap);
             }
-            foreach (var task in tasks) page.Children.Add(TaskRow(task, now, courses, tones, openTask, wide && task.Id == beside));
+            foreach (var task in tasks) entries.Children.Add(TaskRow(task, now, courses, tones, openTask, wide && task.Id == beside));
         }
         if (open_.Count == 0 && exams.Count == 0) page.Children.Add(Pages.Empty("暂无待办。在上方输入待办后按 Enter 即可添加。"));
         if (done.Count > 0)
         {
-            var head = new Tap { Content = Kit.Line(6, Kit.Text($"已完成 {done.Count} 项", Role.Label, "muted", bold: true), Kit.Icon(Icons.Chevron, 12, "muted")), Padding = new Thickness(0, 20, 0, 6) };
-            head.Click += (_, _) => { showDone = !showDone; Redraw(); };
-            page.Children.Add(head);
-            if (showDone) foreach (var task in done) page.Children.Add(TaskRow(task, now, courses, tones, openTask, wide && task.Id == beside));
+            var completed = new StackPanel();
+            void ShowCompleted(bool on)
+            {
+                showDone = on;
+                completed.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                if (on && completed.Children.Count == 0)
+                    foreach (var task in done) completed.Children.Add(TaskRow(task, now, courses, tones, openTask, wide && task.Id == beside));
+            }
+            page.Children.Add(Kit.Disclosure($"已完成 {done.Count} 项", showDone, ShowCompleted));
+            page.Children.Add(completed);
+            ShowCompleted(showDone);
         }
         if (!wide || beside is not { } id) return page;
         var both = new Grid { ColumnSpacing = 28, HorizontalAlignment = HorizontalAlignment.Left };

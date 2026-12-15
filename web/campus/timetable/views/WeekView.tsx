@@ -20,7 +20,7 @@ const tileNote = (event: CampusEvent, wide: boolean) => event.lab
     ? `${wide ? '实验 · ' : ''}${event.lab.room ? roomShort(event.lab.room) : compactPlace(event.lab.short)}`
     : event.room ? (wide ? roomLabel(event.room) : roomShort(event.room)) : '';
 
-export function WeekView({ line, attending, day, now, wide, record, previewRows, order, onOpen, onTask, onDay, onLayers }: { line: Timeline; attending: Timeline; day: string; now: Moment; wide: boolean; record: ExamRecord | null; previewRows: TeachingMeeting[]; order: readonly EventKind[]; onOpen: (event: CampusEvent) => void; onTask: (task: Task) => void; onDay: (date: string) => void; onLayers?: (() => void) | undefined }) {
+export function WeekView({ line, attending, unconfigured, day, now, wide, record, previewRows, order, onOpen, onTask, onDay, onLayers }: { line: Timeline; attending: Timeline; unconfigured: boolean; day: string; now: Moment; wide: boolean; record: ExamRecord | null; previewRows: TeachingMeeting[]; order: readonly EventKind[]; onOpen: (event: CampusEvent) => void; onTask: (task: Task) => void; onDay: (date: string) => void; onLayers?: (() => void) | undefined }) {
     const monday = startOfWeek(day);
     const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
     const week = weekOfDate(line.term, monday);
@@ -121,7 +121,7 @@ export function WeekView({ line, attending, day, now, wide, record, previewRows,
                     </div>
                 );
             })}
-            {empty && <p className="week-empty" role="status">{hidden ? words.weekHidden : words.weekEmpty}</p>}
+            {empty && <p className="week-empty" role="status">{hidden ? words.weekHidden : unconfigured ? words.weekStart : words.weekEmpty}</p>}
         </div>
     );
 }

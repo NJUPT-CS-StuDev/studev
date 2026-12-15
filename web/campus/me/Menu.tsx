@@ -21,7 +21,7 @@ export function Menu({ page, actions }: { page: keyof typeof navigation; actions
             </>;
             if ('control' in item) return [<div className="menu-row" key={id}>{content}</div>];
             if ('href' in item) return [<a className="menu-row" key={id} href={item.href}>{content}</a>];
-            return [<button className="menu-row" key={id} onPointerEnter={item.warm} onFocus={item.warm} onClick={item.open}>{content}</button>];
+            return [<button data-action={id} className="menu-row" key={id} onPointerEnter={item.warm} onFocus={item.warm} onClick={item.open}>{content}</button>];
         });
         return links.length > 0 && <div className="menu-group" key={group[0]![0]}>{links}</div>;
     })}</div>;

@@ -136,7 +136,7 @@ function Resources({ links }: { links: ResourceLink[] }) {
     });
     if (rows.length === 1) return <div className="ai-resources">{rows}</div>;
     const label = links.every(item => item.kind === 'knowledge') ? '参考资料' : links.every(item => item.kind === 'map') ? '校园地点' : '相关资料与地点';
-    return <details className="ai-resources"><summary><Chevron /><span>{label}</span><small>{links.length} 项</small></summary>{rows}</details>;
+    return <details className="ai-resources"><summary><span>{label}</span><small>{links.length} 项</small></summary>{rows}</details>;
 }
 
 /** ‹ 2/3 ›: the branches beside one, to go back and forth. */
@@ -1172,7 +1172,7 @@ export default function AiApp() {
                     const visible = allProjects ? orderedProjects : orderedProjects.slice(0, 8);
                     return <>
                         <section className="ai-side-group" aria-label="项目">
-                            <div className="ai-side-heading"><button type="button" className="ai-fold" aria-expanded={!folded.projects} onClick={() => setFolded(now => ({ ...now, projects: !now.projects }))}>项目<Chevron /></button>
+                            <div className="ai-side-heading"><button type="button" className="ai-fold linen-disclosure" aria-expanded={!folded.projects} onClick={() => setFolded(now => ({ ...now, projects: !now.projects }))}>项目</button>
                                 <button type="button" className="ai-icon" aria-label="新建项目" title="新建项目" disabled={locked} onClick={() => setNewProject('')}>＋</button></div>
                             {!folded.projects && <>
                                 {visible.map(item => {
@@ -1208,7 +1208,7 @@ export default function AiApp() {
                             </>}
                         </section>
                         {recent.some(item => item.pinned) && <section className="ai-side-group" aria-label="置顶">
-                            <div className="ai-side-heading"><button type="button" className="ai-fold" aria-expanded={!folded.pinned} onClick={() => setFolded(now => ({ ...now, pinned: !now.pinned }))}>置顶<Chevron /></button></div>
+                            <div className="ai-side-heading"><button type="button" className="ai-fold linen-disclosure" aria-expanded={!folded.pinned} onClick={() => setFolded(now => ({ ...now, pinned: !now.pinned }))}>置顶</button></div>
                             {!folded.pinned && recent.filter(item => item.pinned).sort((a, b) => b.updated - a.updated).map(row)}
                         </section>}
                         <section className={`ai-side-group ai-history ${dropping === 'recent' ? 'drop' : ''}`} aria-label="最近"

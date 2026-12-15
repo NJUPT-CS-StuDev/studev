@@ -1,5 +1,6 @@
 package cn.studev.ai
 
+import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Linen
@@ -77,7 +78,7 @@ internal object CampusToolPreferences {
                 val label = entry.getValue("label").jsonPrimitive.content
                 val tools = entry.getValue("tools").jsonObject
                 val count = tools.keys.count { it !in disabled }
-                KeyRow(null, label, "$count 项已启用", chevron = true, onClick = { opened = label.takeUnless { it == opened } })
+                Disclosure(label, opened == label, note = "$count 项已启用") { opened = if (it) label else null }
                 if (opened == label) for ((id, name) in tools) {
                     val on = id !in disabled
                     KeyRow(null, name.jsonPrimitive.content, trailing = { Toggle(on) { enable(id, it) } }, onClick = { enable(id, !on) })

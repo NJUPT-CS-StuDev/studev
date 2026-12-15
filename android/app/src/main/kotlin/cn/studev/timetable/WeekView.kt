@@ -34,7 +34,7 @@ import dev.linen.ui.bottomHairline
 import cn.studev.data.*
 import java.time.LocalDate
 
-@Composable internal fun WeekView(line: CampusLine, attending: CampusLine, day: LocalDate, now: Moment, record: ExamRecord?, ghosts: List<TeachingMeeting>, order: List<String>, onDay: (LocalDate) -> Unit, onLayers: (() -> Unit)?, onOpen: (LineEvent) -> Unit) {
+@Composable internal fun WeekView(line: CampusLine, attending: CampusLine, day: LocalDate, now: Moment, record: ExamRecord?, ghosts: List<TeachingMeeting>, order: List<String>, unconfigured: Boolean, onDay: (LocalDate) -> Unit, onLayers: (() -> Unit)?, onOpen: (LineEvent) -> Unit) {
     val monday = day.minusDays((day.dayOfWeek.value - 1).toLong())
     val days = remember(monday) { (0L until 7L).map { monday.plusDays(it) } }
     val week = line.weekOf(monday)
@@ -172,7 +172,7 @@ import java.time.LocalDate
         }
         if (!hasDue && events.all { it.isEmpty() } && hints.isEmpty() && shownGhosts.isEmpty()) {
             val hidden = line !== attending && days.any { attending.on(it).isNotEmpty() || attending.dueOn(it).isNotEmpty() }
-            Plain(if (hidden) LayersCopy.weekHidden else LayersCopy.weekEmpty, 14.sp, Ink.muted,
+            Plain(when { hidden -> LayersCopy.weekHidden; unconfigured -> LayersCopy.weekStart; else -> LayersCopy.weekEmpty }, 14.sp, Ink.muted,
                 modifier = Modifier.align(Alignment.Center).background(Ink.paper).padding(8.dp))
         }
     }

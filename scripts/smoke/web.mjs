@@ -57,10 +57,11 @@ async function heading(page, name) { await page.getByRole('heading', { name, exa
 async function openCourses(page) {
     await page.locator('[data-me]').click();
     await page.locator('[role="dialog"] .profile-menu .account-link').waitFor({ state: 'visible' });
-    await page.getByRole('dialog').getByRole('button', { name: /^课表设置/ }).click();
-    await heading(page, '课表设置');
-    await page.getByRole('dialog').getByRole('button', { name: /^我的课程/ }).click();
-    await heading(page, '我的课程');
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('button', { name: /^日程管理/ }).click();
+    await heading(page, '日程管理');
+    await sheet.getByRole('button', { name: /^课程/ }).click();
+    await heading(page, '课程');
     await page.getByRole('button', { name: /^查看课程详情：/ }).first().waitFor({ state: 'visible' });
 }
 /** The app and the user's own timetable must survive loss of the entire public host. */
@@ -74,16 +75,18 @@ async function localTimetable() {
     const term = JSON.parse(await readFile(join(root, 'public', release.base, 'teaching', release.teaching, 'term.json'), 'utf8'));
     const week = new URL('/?scale=week&t=' + term.weeks[0].start, origin).href;
     await page.goto(week, { waitUntil: 'domcontentloaded' });
-    const add = page.getByRole('button', { name: scheduleCopy.addCourse, exact: true });
-    await add.waitFor();
+    const manage = page.locator('.timetable-page .ph').getByRole('button', { name: scheduleCopy.management, exact: true });
+    await manage.waitFor();
+    assert.equal(await page.getByRole('button', { name: /^(选择班级|导入课表|手动添加课程|添加课程)$/ }).count(), 0);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await context.unrouteAll();
     await context.setOffline(true);
     await page.goto('about:blank');
     await page.goto(week, { waitUntil: 'domcontentloaded' });
     assert.equal(await page.evaluate(() => navigator.onLine), false);
-    await add.click();
+    await manage.click();
     const sheet = page.getByRole('dialog').last();
+    for (const action of ['lessons', 'add', 'custom']) await sheet.locator('[data-action="' + action + '"]').click();
     const name = '本地课表验收';
     await sheet.getByLabel('课程名称').fill(name);
     await sheet.getByRole('button', { name: '添加课程', exact: true }).click();
@@ -217,6 +220,9 @@ async function manualExamWithUpdate() {
     });
     await page.goto(new URL('/?scale=exam&t=' + term.weeks[0].start, origin).href, { waitUntil: 'domcontentloaded' });
     const button = name => page.getByRole('button', { name, exact: true }).first();
+    await button('导入个人考表').waitFor();
+    assert.equal(await button(scheduleCopy.addExam).count(), 0);
+    await button('导入个人考表').click();
     await button(scheduleCopy.addExam).click();
     const sheet = page.getByRole('dialog').last();
     const title = '手动考试验收';
@@ -308,11 +314,15 @@ async function timetableNavigation(page, name) {
     assert.deepEqual(await views.allTextContents(), ['天', '周', '学期', '考试', '待办']);
     assert.deepEqual((await terms.allTextContents()).map(text => text.replace('本学期', '')), ['第一学期', '第二学期']);
     const header = page.locator('.timetable-page .ph');
-    assert.equal(await header.getByRole('button', { name: '管理', exact: true }).count(), 1);
+    assert.equal(await header.getByRole('button', { name: scheduleCopy.management, exact: true }).count(), 1);
     assert.equal(await header.getByText('添加课程').count(), 0);
-    await header.getByRole('button', { name: '管理', exact: true }).click();
+    await header.getByRole('button', { name: scheduleCopy.management, exact: true }).click();
     const management = page.getByRole('dialog');
-    await management.getByRole('button', { name: '添加课程' }).click();
+    await management.getByRole('button', { name: /^班级/ }).click();
+    await heading(page, scheduleCopy.chooseClass);
+    await page.keyboard.press('Escape');
+    await management.getByRole('button', { name: /^课程/ }).click();
+    await management.getByRole('button', { name: '添加课程', exact: true }).click();
     assert.equal(await management.getByRole('link', { name: '搜索全校课程' }).getAttribute('href'), '/search/?scope=course');
     await management.getByRole('button', { name: '手动添加课程' }).waitFor();
     await closeSheet(page);
@@ -370,17 +380,26 @@ async function examsHistory(page, name) {
         assert.equal(await registrar.getAttribute('href'), scheduleCopy.registrarUrl);
         assert.equal(await bulletin.getAttribute('href'), 'https://jwc.njupt.edu.cn/1594/list.htm');
         assert.equal(await advice.getByRole('link').count(), 2);
+        assert.equal(await page.getByRole('button', { name: scheduleCopy.addExam }).count(), 0);
         assert.equal(await advice.getByRole('button', { name: /核对.*[？?]/ }).count(), 0);
         if (release.exams === scheduleCopy.noticeTerm) {
             assert.match(await advice.innerText(), /12 月 14 日.*历史性.*班级和任课教师/);
-            await advice.getByRole('button', { name: '收起' }).click();
+            const disclosure = advice.getByRole('button', { name: scheduleCopy.noticeTitle });
+            assert.equal(await disclosure.getAttribute('aria-expanded'), 'true');
+            assert.equal(await disclosure.evaluate(el => getComputedStyle(el).borderStyle), 'none');
+            await disclosure.click();
+            assert.equal(await disclosure.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
             assert.doesNotMatch(await advice.innerText(), /历史性/);
             assert.equal(await bulletin.isVisible(), true);
-            await advice.getByRole('button', { name: '展开公告' }).click();
+            assert.equal(await disclosure.getAttribute('aria-expanded'), 'false');
+            await disclosure.press('Enter');
+            assert.equal(await disclosure.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none'), true);
+            assert.match(await advice.innerText(), /历史性/);
         }
         const current = page.locator('.xversion.current');
         await current.locator('.xversion-head small').filter({ hasText: examImpact }).waitFor({ state: 'visible' });
         assert.equal(await current.locator('.xversion-head').getAttribute('aria-expanded'), 'false', 'history starts compact');
+        assert.equal(await current.locator('.xversion-head').evaluate(el => getComputedStyle(el).borderStyle), 'none');
         await current.locator('.xversion-head').click();
         assert.equal(await current.locator('.xversion-head').getAttribute('aria-expanded'), 'true', 'the latest sources open on demand');
         const baseline = page.locator(`[data-exam-version="${examIndex.history.find(version => version.baseline).id}"]`);
@@ -665,7 +684,7 @@ async function coldAvatar(viewport, name) {
         await menu.getByRole('button', { name: /^课表设置/ }).click();
         await menu.getByRole('button', { name: '返回', exact: true }).click();
         await menu.getByRole('button', { name: /^日程管理/ }).click();
-        const exams = menu.getByRole('button', { name: /^个人考表/ });
+        const exams = menu.getByRole('button', { name: /^导入考表/ });
         await exams.waitFor();
         finishSettings();
         await (await loaded).finished();
@@ -698,16 +717,20 @@ async function sheetHistory(page, name) {
         return events;
     });
     await page.goBack();
-    await heading(page, '我的课程');
+    await heading(page, '课程');
     assert.equal(await routePreparation.evaluate(events => events.started), false, 'the sheet consumes Back before the page router');
     await routePreparation.dispose();
     assert.equal(await page.evaluate(() => history.length), baseLength + 1);
-    await page.getByRole('button', { name: '自定义课程', exact: true }).click();
-    await heading(page, '自定义课程');
+    await page.getByRole('dialog').getByRole('button', { name: '添加课程', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '手动添加课程', exact: true }).click();
+    await heading(page, '手动添加课程');
     await page.keyboard.press('Escape');
-    await heading(page, '我的课程');
-    await closeSheet(page);
-    await heading(page, '课表设置');
+    await heading(page, '添加课程');
+    await page.keyboard.press('Escape');
+    await heading(page, '课程');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), '添加课程');
+    await page.getByRole('dialog').getByRole('button', { name: '返回' }).click();
+    await heading(page, '日程管理');
     // Reopen on the DOM removal itself, while the outgoing owner's history traversal can still be pending.
     await page.evaluate(() => new Promise(resolve => {
         const observer = new MutationObserver(() => {
@@ -727,7 +750,8 @@ async function sheetHistory(page, name) {
     await page.waitForFunction(() => !history.state?.sheet);
 
     await openCourses(page);
-    await page.getByRole('link', { name: '从全校课程添加', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '添加课程', exact: true }).click();
+    await page.getByRole('link', { name: '搜索全校课程', exact: true }).click();
     await page.getByRole('textbox', { name: '搜索', exact: true }).waitFor();
     await noAvatarOverlap(page, '.search .sfield');
     await page.goBack();
@@ -896,7 +920,7 @@ try {
         await page.getByRole('button', { name: '恢复原名', exact: true }).click();
         await heading(page, courseName);
         await page.getByRole('button', { name: '从我的课表隐藏', exact: true }).click();
-        await heading(page, '我的课程');
+        await heading(page, '课程');
         assert.equal((await prefs(page)).timetable[release.teaching].hidden.length, 1);
         assert.deepEqual((await prefs(page)).labs || {}, originalLabs, 'hiding a lecture does not cancel its lab');
         await page.getByRole('button', { name: '已隐藏', exact: true }).click();
@@ -906,8 +930,9 @@ try {
         await page.getByRole('button', { name: `查看课程详情：${courseName}`, exact: true }).waitFor({ state: 'visible' });
         log(`${name}: public course details, rename, restore, hide and restore preserve labs`);
 
-        await page.getByRole('button', { name: '自定义课程', exact: true }).click();
-        await heading(page, '自定义课程');
+        await page.getByRole('dialog').getByRole('button', { name: '添加课程', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: '手动添加课程', exact: true }).click();
+        await heading(page, '手动添加课程');
         await page.getByLabel('课程名称', { exact: true }).fill('验收自定义课程');
         await page.getByLabel(/^周次/).fill('1-8');
         await page.getByLabel('地点（可不填）', { exact: true }).fill('教1-101');
@@ -931,9 +956,11 @@ try {
         assert.equal(changed.length, 1); assert.equal(changed[0].id, id); assert.deepEqual(changed[0].periods, [6, 7]); assert.equal(changed[0].room, '教1-102');
         await screenshot(page, `${name}-course-detail`);
         await page.getByRole('button', { name: '移除这门课', exact: true }).click();
-        await heading(page, '我的课程');
+        await heading(page, '课程');
         assert.equal((await prefs(page)).timetable?.[release.teaching]?.custom?.length || 0, 0);
         await closeSheet(page);
+        await page.locator('[data-me]:visible').first().click();
+        await page.getByRole('dialog').getByRole('button', { name: /^课表设置/ }).click();
         await heading(page, '课表设置');
         await page.getByRole('button', { name: '实验安排', exact: true }).click();
         await heading(page, '实验安排');
@@ -947,11 +974,12 @@ try {
         await labSwitch.click();
         assert.deepEqual((await prefs(page)).labs || {}, beforeLabs);
         await screenshot(page, `${name}-labs`);
-        await closeSheet(page); await closeSheet(page);
+        await closeSheet(page);
         log(`${name}: custom course add/edit/same id/delete and independent lab settings`);
 
         await openCourses(page);
-        await page.getByRole('link', { name: '从全校课程添加', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: '添加课程', exact: true }).click();
+        await page.getByRole('link', { name: '搜索全校课程', exact: true }).click();
         await page.getByRole('textbox', { name: '搜索', exact: true }).fill('高等数学');
         await noAvatarOverlap(page, '.search .sfield');
         await headerAligned(page, '.search .sfield');
@@ -968,9 +996,9 @@ try {
         await page.getByRole('button', { name: `查看课程详情：${addedName}`, exact: true }).click();
         await page.getByText('从全校课程添加', { exact: true }).waitFor({ state: 'visible' });
         await page.getByRole('button', { name: '移除这门课', exact: true }).click();
-        await heading(page, '我的课程');
+        await heading(page, '课程');
         assert(!(await prefs(page)).timetable?.[release.teaching]?.added?.includes(addedId));
-        await closeSheet(page); await closeSheet(page);
+        await closeSheet(page);
         log(`${name}: real course search, teaching-class preview, add and remove`);
 
         await goto(page, '/knowledge/');

@@ -87,8 +87,11 @@ public static class TermView
             var skippedExams = mine ? line.SkippedExams.OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal).ToList() : [];
             if (taken.Count > 0)
             {
-                list.Children.Add(Pages.Section($"{Copy.Schedule("examEnded")} {taken.Count} 场"));
-                foreach (var exam in taken) list.Children.Add(Row(Clock.DateLabel(Clock.Parse(exam.Date)), exam.Warning + Names.Course(exam.Course.Name), $"{exam.Start}–{exam.End} · {Exams.Place(exam)}", () => { if (EventOf(exam) is { } e) open(e); }));
+                var past = new StackPanel { Visibility = Visibility.Collapsed };
+                list.Children.Add(Kit.Disclosure($"{Copy.Schedule("examEnded")} {taken.Count} 场", false,
+                    on => past.Visibility = on ? Visibility.Visible : Visibility.Collapsed));
+                list.Children.Add(past);
+                foreach (var exam in taken) past.Children.Add(Row(Clock.DateLabel(Clock.Parse(exam.Date)), exam.Warning + Names.Course(exam.Course.Name), $"{exam.Start}–{exam.End} · {Exams.Place(exam)}", () => { if (EventOf(exam) is { } e) open(e); }));
             }
             if (skippedExams.Count > 0)
             {
@@ -108,9 +111,8 @@ public static class TermView
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(restore, $"恢复 {exam.Warning + Names.Course(exam.Course.Name)}");
                     body.Children.Add(off);
                 }
-                var foldHead = new Tap(Paint.Clear, Paint.Faded("surfaceSunken", .55)) { Content = Kit.Text($"已隐藏 {skippedExams.Count} 场 · 不提醒", Role.Label, "muted"), Padding = new Thickness(0, 11, 0, 11), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
-                foldHead.Click += (_, _) => body.Visibility = body.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-                list.Children.Add(foldHead);
+                list.Children.Add(Kit.Disclosure($"已隐藏 {skippedExams.Count} 场 · 不提醒", false,
+                    on => body.Visibility = on ? Visibility.Visible : Visibility.Collapsed));
                 list.Children.Add(body);
             }
             if (record is null || klass is null) return list;

@@ -3,27 +3,62 @@ using Microsoft.UI.Xaml.Controls;
 using StuDev.Data;
 using StuDev.Ui;
 using StuDev.World;
+using static StuDev.Me.ProfileMenu;
 
 namespace StuDev.Me;
 
-public sealed partial class MeScreen
+internal sealed class CourseManager
 {
+    private readonly Campus campus = Campus.Shared;
     private bool showHidden;
     private string courseQuery = "";
+
+    public static void Open() => App.Window?.Menu("课程", new CourseManager().CoursesPage);
+
+    private void Add()
+    {
+        App.Window?.Menu(Copy.Schedule("addLesson"), page => PersonalMenu.Append(page, "add", new()
+        {
+            ["catalog"] = new(() => App.Open("search", "course")),
+            ["custom"] = new(() => CustomCourseSheet.Open(null, () =>
+            {
+                courseQuery = "";
+                showHidden = false;
+                App.Window?.Back();
+                App.Window?.Back();
+            })),
+        }));
+    }
+
+    private void Last()
+    {
+        App.Window?.Menu("提前结课", page =>
+        {
+            page.Children.Add(Kit.Text(Copy.Schedule("last"), Role.Label, "muted", wrap: true));
+            if (campus.Selected is not { } selection) return;
+            foreach (var (id, end) in selection.Plan.Last ?? [])
+                page.Children.Add(Kit.Row("", Value(end.Name, $"{end.Date} 第 {end.Period} 节 · 撤销结课"),
+                    () => Timetable.Personal.PersonalSheet.Save(selection, selection.Plan.Until(id, null))));
+        });
+    }
 
     private void CoursesPage(StackPanel page)
     {
         if (campus.Term is not { } term) { page.Children.Add(Pages.Empty("正在读取本机日程…")); return; }
         var edits = Choices.Edits(campus.Preferences, term.Term);
-        page.Children.Add(Kit.Line(8, Kit.Button("搜索全校课程", () => App.Open("search", "course")), Kit.Button("自定义课程", () => CustomCourseSheet.Open())));
+        var count = campus.Selected?.Plan.Last?.Count ?? 0;
+        page.Children.Add(Kit.Line(18, Kit.TextAction(Copy.Schedule("addLesson"), Add),
+            Kit.TextAction("提前结课" + (count == 0 ? "" : $" · {count} 门"), Last)));
         var query = Kit.Field(courseQuery, "搜索课程、代码或教师", "搜索我的课程");
         var search = Kit.SearchField(query); search.Margin = new Thickness(0, 14, 0, 8); page.Children.Add(search);
-        page.Children.Add(Kit.Row("", Switched("显示已隐藏的课程", null, showHidden, on => { showHidden = on; Draw(); })));
-        var list = new StackPanel(); page.Children.Add(list);
+        var list = new StackPanel();
+        page.Children.Add(Kit.Choice([("shown", "已显示"), ("hidden", "已隐藏")],
+            showHidden ? "hidden" : "shown", mode => { showHidden = mode == "hidden"; Results(); }));
+        page.Children.Add(list);
         void Results()
         {
             list.Children.Clear();
-            var groups = Choices.ManagedCourses(campus.BaseMeetings, campus.Line?.CourseMeetings ?? [], edits).Where(c => showHidden || !c.Hidden).Where(c => c.Meetings.Any(m =>
+            var groups = Choices.ManagedCourses(campus.BaseMeetings, campus.Line?.CourseMeetings ?? [], edits).Where(c => showHidden == c.Hidden).Where(c => c.Meetings.Any(m =>
                 $"{m.Course.Name} {m.Course.Code} {edits.Names?.GetValueOrDefault(CourseIdentity.Key(m.Course.Code, m.Course.Name))} {string.Join(' ', m.Teachers.Select(t => t.Name))}".Contains(courseQuery, StringComparison.OrdinalIgnoreCase))).ToList();
             foreach (var course in groups)
             {
@@ -33,7 +68,7 @@ public sealed partial class MeScreen
                 var said = $"{(course.Hidden ? "已隐藏 · " : "")}{source} · {string.Join('、', course.Meetings.Select(m => Clock.Weekdays[m.Weekday]).Distinct())}";
                 list.Children.Add(Kit.Row("", Value(name, said), () => CourseDetails(course)));
             }
-            if (groups.Count == 0) list.Children.Add(Pages.Empty(courseQuery.Length == 0 ? "还没有课程。可搜索全校课程，也可添加自定义课程。" : "没有找到这门课程。"));
+            if (groups.Count == 0) list.Children.Add(Pages.Empty(courseQuery.Length == 0 ? showHidden ? "暂无已隐藏的课程" : "暂无课程" : "没有找到这门课程。"));
         }
         query.TextChanged += (_, _) => { courseQuery = query.Text.Trim(); Results(); };
         Results();
@@ -54,7 +89,7 @@ public sealed partial class MeScreen
         CourseInfo.Arrangements(body, campus, course.Meetings);
         if (custom is not null)
         {
-            Row("", "编辑课程", "修改名称、时间、地点或教师", () => CustomCourseSheet.Open(custom));
+            Row("", "编辑课程", "修改名称、时间、地点或教师", () => CustomCourseSheet.Open(custom, () => CourseDetails(Choices.ManagedCourses([], [], Choices.Edits(campus.Preferences, term.Term)).Single(c => c.Id == course.Id))));
         }
         else
         {
@@ -73,18 +108,18 @@ public sealed partial class MeScreen
                 else
                 {
                     var naming = Kit.Field(name, "课程名称", "课程名称"); naming.MaxLength = 60; row.Children.Add(naming);
-                    var save = Kit.TextAction("保存名称", () => { Choices.Rename(campus.Preferences, term.Term, identity, naming.Text.Trim()); CourseDetails(course); Draw(); });
+                    var save = Kit.TextAction("保存名称", () => { Choices.Rename(campus.Preferences, term.Term, identity, naming.Text.Trim()); CourseDetails(course); });
                     void Ready() { save.IsEnabled = naming.Text.Trim().Length > 0 && naming.Text.Trim() != name; save.Opacity = save.IsEnabled ? 1 : .45; }
                     naming.TextChanged += (_, _) => Ready(); Ready(); Grid.SetColumn(save, 1); row.Children.Add(save);
                     var secondary = Kit.Line(14, Kit.TextAction("取消", () => NameEditor(false), colour: "muted"));
-                    if (edits.Names?.ContainsKey(identity) == true) secondary.Children.Add(Kit.TextAction("恢复原名", () => { Choices.Rename(campus.Preferences, term.Term, identity, null); CourseDetails(course); Draw(); }, colour: "muted"));
+                    if (edits.Names?.ContainsKey(identity) == true) secondary.Children.Add(Kit.TextAction("恢复原名", () => { Choices.Rename(campus.Preferences, term.Term, identity, null); CourseDetails(course); }, colour: "muted"));
                     nameArea.Children.Add(row); nameArea.Children.Add(secondary); return;
                 }
                 nameArea.Children.Add(row);
             }
             NameEditor(false);
         }
-        var related = LabFacts().Where(l => CourseIdentity.Same(l.Course.Code, l.Course.Name, first.Course.Code, first.Course.Name)).ToList();
+        var related = campus.PersonalLabs.Where(l => CourseIdentity.Same(l.Course.Code, l.Course.Name, first.Course.Code, first.Course.Name)).ToList();
         if (related.Count > 0)
         {
             body.Children.Add(Pages.Section("相关实验"));
@@ -94,43 +129,11 @@ public sealed partial class MeScreen
                 var on = Choices.Labs([lab], choices).Count > 0;
                 Row("", $"{Clock.DateLabel(Clock.Parse(lab.Date))} {lab.Start}–{lab.End}", $"{lab.Project} · {(lab.Room is { } room ? Names.Room(room) : lab.Location)}{(!on ? " · 已隐藏" : "")}");
             }
-            Row("", "管理相关实验", "实验显示设置独立于理论课", () => { App.Window?.Close(); Go("labs"); });
+            Row("", "管理相关实验", "实验显示设置独立于理论课", OpenLabs);
         }
         body.Children.Add(new Border { Height = 16 });
-        if (custom is not null) Row("", "删除自定义课程", null, () => { Choices.Hide(campus.Preferences, term.Term, course.Id); App.Window?.Close(); Draw(); });
-        else Row("", course.Hidden ? "恢复到课表" : course.Source == "added" ? "移除添加的课程" : "隐藏这门课", "只调整你的课表，相关实验保持原设置", () => { if (course.Hidden) Choices.Restore(campus.Preferences, term.Term, course.Id); else Choices.Hide(campus.Preferences, term.Term, course.Id); App.Window?.Close(); Draw(); });
+        if (custom is not null) Row("", "删除自定义课程", null, () => { Choices.Hide(campus.Preferences, term.Term, course.Id); App.Window?.Back(); });
+        else Row("", course.Hidden ? "恢复到课表" : course.Source == "added" ? "移除添加的课程" : "隐藏这门课", "只调整你的课表，相关实验保持原设置", () => { if (course.Hidden) Choices.Restore(campus.Preferences, term.Term, course.Id); else Choices.Hide(campus.Preferences, term.Term, course.Id); showHidden = false; courseQuery = ""; App.Window?.Back(); });
         App.Window?.Sheet(body, 560);
-    }
-    private List<Lab> LabFacts() => campus.PersonalLabs;
-    private void SetLabs(Func<LabChoices, LabChoices> change)
-    {
-        campus.Preferences.Set("labs", change(campus.Preferences.Get("labs", StorageJson.Default.LabChoices) ?? new()), StorageJson.Default.LabChoices);
-        Draw();
-    }
-    private void LabsPage(StackPanel page)
-    {
-        page.Children.Add(Kit.Text("可以单独选择要显示的实验。隐藏理论课不会影响实验安排。", Role.Label, "muted", wrap: true));
-        var choices = campus.Preferences.Get("labs", StorageJson.Default.LabChoices) ?? new();
-        foreach (var name in choices.Classes ?? []) page.Children.Add(Kit.Row("", Value($"其他班级 · {name}"), () => SetLabs(c => c with { Classes = (c.Classes ?? []).Where(k => k != name).ToList() })));
-        var extra = Kit.Field("", "添加其他班实验，如 B240402", "实验班级");
-        var addError = Kit.Text("", Role.Caption, "danger", wrap: true);
-        page.Children.Add(Kit.Line(8, extra, Kit.Button("添加", () => { var name = extra.Text.Trim().ToUpperInvariant(); if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Z]\d{6}(\([A-Z]{2}\))?$")) { addError.Text = "请输入完整班号。"; return; } SetLabs(c => c with { Classes = [.. (c.Classes ?? []).Append(name).Distinct()] }); })));
-        page.Children.Add(addError);
-        if (campus.Error is not null) page.Children.Add(Kit.Row("", Value("实验安排暂时无法加载"), campus.Retry));
-        var facts = LabFacts();
-        foreach (var group in facts.GroupBy(Choices.LabSheet))
-        {
-            var sheet = group.Key;
-            page.Children.Add(Kit.Row("", Switched(sheet, $"{group.Count()} 次实验", choices.Off?.Contains(sheet) != true, on => SetLabs(c => c with { Off = on ? (c.Off ?? []).Where(s => s != sheet).ToList() : [.. (c.Off ?? []).Append(sheet).Distinct()] }))));
-            foreach (var course in group.GroupBy(Choices.LabCourse))
-            {
-                var key = course.Key;
-                page.Children.Add(Kit.Row("", Switched(Names.Course(course.First().Course.Name), null, choices.Drop?.Contains(key) != true, on => SetLabs(c => c with { Drop = on ? (c.Drop ?? []).Where(k => k != key).ToList() : [.. (c.Drop ?? []).Append(key).Distinct()] }))));
-                if (choices.Off?.Contains(sheet) == true || choices.Drop?.Contains(key) == true) continue;
-                foreach (var lab in course) page.Children.Add(Kit.Row("", Switched($"{Clock.DateLabel(Clock.Parse(lab.Date))} {lab.Start}–{lab.End}", $"{lab.Project} · {(lab.Room is { } room ? Names.Room(room) : lab.Location)}", choices.Skip?.Contains(lab.Id) != true, on => SetLabs(c => c with { Skip = on ? (c.Skip ?? []).Where(id => id != lab.Id).ToList() : [.. (c.Skip ?? []).Append(lab.Id).Distinct()] }))));
-            }
-        }
-        if (facts.Count == 0) page.Children.Add(Pages.Empty("暂无这个班级的实验安排。"));
-        page.Children.Add(Kit.Row("", Value("提供实验课表", "在浏览器提交，审核后更新课表"), () => App.OpenLink(CollectionLink("data"))));
     }
 }

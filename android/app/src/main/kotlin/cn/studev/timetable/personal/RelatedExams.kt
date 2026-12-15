@@ -44,14 +44,16 @@ private fun basis(method: String) = when (method) {
     if (groups.isEmpty()) return
     var expanded by remember(selected) { mutableStateOf(false) }
     var active by remember(selected) { mutableStateOf<Suggestion?>(null) }
-    TextAction(if (expanded) "收起相关考试" else ScheduleCopy.relatedTitle + " · " + groups.size + " 门", { expanded = !expanded })
+    Disclosure(ScheduleCopy.relatedTitle + " · " + groups.size + " 门", expanded) { expanded = it }
     if (!expanded) return
     Plain(ScheduleCopy.relatedInfo, 14.sp, Ink.muted)
     groups.forEach { group ->
         val n = group.options.size
         val detail = if (group.sessions > 1) group.sessions.toString() + " 个时间" else "$n 个考场"
-        KeyRow(null, group.name, listOf(basis(group.basis), group.code, group.campus, detail).filter(String::isNotBlank).joinToString(" · "),
-            chevron = true, onClick = { active = if (active == group) null else group })
+        Disclosure(group.name, active == group,
+            note = listOf(basis(group.basis), group.code, group.campus, detail).filter(String::isNotBlank).joinToString(" · ")) {
+            active = if (it) group else null
+        }
         if (group == active) {
             Plain(when {
                 group.sessions > 1 -> ScheduleCopy.relatedMultiple

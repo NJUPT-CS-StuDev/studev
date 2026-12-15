@@ -41,7 +41,7 @@ body:has(.timetable-page .wk) {
   position: relative;
   .week-empty {
     position: absolute; inset-inline: 0; top: 48%; margin: 0 auto;
-    width: fit-content; padding: 6px 12px; border-radius: var(--radius-control);
+    width: fit-content; max-width: 92%; text-align: center; text-wrap: balance; padding: 6px 12px; border-radius: var(--radius-control);
     color: var(--muted); background: var(--paper); font-size: 14px; pointer-events: none;
   }
   display: grid;

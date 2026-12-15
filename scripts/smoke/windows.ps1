@@ -255,8 +255,8 @@ function FilterSheet() {
 
 function ManagedCourses() {
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'the labeled personal entry'
-    Press $window '课表设置' 'open timetable settings'
-    Press $window '我的课程' 'one list for public and personal courses'
+    Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:schedule' } 'schedule management'
+    Press $window '课程' 'one list for public and personal courses'
     Press $window $managedName 'open the actual public course details'
     Find $window (Is $A::NameProperty '上课安排') $null 'course details show all published arrangements' | Out-Null
     Press $window '编辑名称' 'open personal course-name editing'
@@ -272,11 +272,12 @@ function ManagedCourses() {
     $afterHide = Get-Content -LiteralPath (Join-Path $home_ 'preferences.json') -Raw | ConvertFrom-Json
     if ($afterHide.timetable.($release.teaching).hidden -notcontains $managedCourse.teaching_class.id) { throw 'hiding the course did not persist its public teaching-class identity' }
     if (($afterHide.labs | ConvertTo-Json -Depth 20 -Compress) -cne $beforeLabs) { throw 'hiding a theoretical course changed laboratory attendance' }
-    Press $window '显示已隐藏的课程' 'include hidden courses in management'
+    Press $window '已隐藏' 'show hidden courses only'
     Press $window $managedName 'hidden courses retain their details'
     Find $window (Is $A::NameProperty '相关实验') $null 'hidden lectures retain independent related laboratory facts' | Out-Null
     Press $window '恢复到课表' 'restore the hidden public course'
-    Press $window '自定义课程' 'add a personal course through the same course manager'
+    Press $window '添加课程' 'choose how to add a course'
+    Press $window '手动添加课程' 'add a personal course through the same course manager'
     Fill $window { param($e) $e.Current.Name -eq '课程名称' } 'SmokeCourse' 'name a personal course'
     Fill $window { param($e) $e.Current.Name -eq '地点' } 'SmokeRoom' 'set its place'
     Fill $window { param($e) $e.Current.Name -eq '教师' } 'SmokeTeacher' 'set its teacher'
@@ -292,13 +293,17 @@ function ManagedCourses() {
     Press $window '保存修改' 'save personal course changes'
     $personalAfter = (Get-Content -LiteralPath (Join-Path $home_ 'preferences.json') -Raw | ConvertFrom-Json).timetable.($release.teaching).custom | Where-Object id -EQ $personalBefore.id
     if (@($personalAfter).Count -ne 1 -or $personalAfter.name -cne 'SmokeEdited' -or $personalAfter.room -cne 'SmokeRoom2' -or $personalAfter.teacher -cne 'SmokeTeacher') { throw 'editing a personal course did not preserve its identity and update its fields' }
-    Press $window 'SmokeEdited' 'open edited course details'
+    Find $window (Is $A::NameProperty 'SmokeEdited') $null 'updated name in open course details' | Out-Null
+    Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -like '*SmokeRoom2*' } 'updated place in open course details' | Out-Null
     Press $window '删除自定义课程' 'remove the personal course from this isolated test instance'
     $removed = (Get-Content -LiteralPath (Join-Path $home_ 'preferences.json') -Raw | ConvertFrom-Json).timetable.($release.teaching).custom | Where-Object id -EQ $personalBefore.id
     if ($null -ne $removed) { throw 'the removed course remains stored' }
-    Press $window '返回' 'back to timetable settings'
+    Press $window '返回' 'back to schedule management'
+    Press $window '返回' 'back to the personal menu'
+    Press $window '课表设置' 'open timetable settings'
     Press $window '实验安排' 'experiments belong to timetable settings'
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '可以单独选择要显示的实验' } 'independent experiment choices' | Out-Null
+    Press $window '关闭' 'close labs'
     Alive 'public course rename/hide/restore, independent labs and personal course create/edit/delete'
 }
 
@@ -339,7 +344,7 @@ function ExamHistory {
     $impact = if ($count) { "本班 $count 门考试有变动" } else { $scheduleCopy.classUnchanged }
     $latestExamVersion = Find $window (Is $A::AutomationIdProperty "exam-version:$($latest.id)") { param($e) $e.Current.Name.EndsWith("$impact · 当前版本") } 'the latest update reports the published class impact' 30
     InWindow $latestExamVersion 'the latest exam update is visible without scrolling'
-    $examHeading = Find $window (Is $A::NameProperty '更新记录') $null 'the exam history has a heading'
+    $examHeading = Find $window (Is $A::NameProperty '班级考表更新记录') $null 'the exam history has a heading'
     if ($examHeading.Current.BoundingRectangle.Left -le ($window.Current.BoundingRectangle.Left + $window.Current.BoundingRectangle.Width / 2)) {
         throw 'exam history should occupy the second column in a wide window'
     }
@@ -348,13 +353,13 @@ function ExamHistory {
     Press $window { param($e) $e.Current.AutomationId -eq "exam-version:$($baseline.id)" } 'open the original exam baseline'
     [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
     [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
-    Find $window (Is $A::AutomationIdProperty "exam-version:$($baseline.id)") { param($e) $e.Current.HelpText -eq '已展开' } 'the selected history survives a responsive redraw' | Out-Null
+    Find $window (Is $A::AutomationIdProperty "exam-version:$($baseline.id)") { param($e) [string]$e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Current.ExpandCollapseState -eq 'Expanded' } 'the selected history survives a responsive redraw' | Out-Null
     Find $window (Is $A::NameProperty '当前版本') $null 'the current version remains identified while viewing history' | Out-Null
     Capture 'exam-unaffected-baseline'
 
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'open personal settings to select an affected class'
-    Press $window '课表设置' 'open timetable settings'
-    Press $window { param($e) $e.Current.Name.StartsWith('班级 ') } 'choose another real class'
+    Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:schedule' } 'schedule from profile'
+    Press $window '班级' 'choose another real class'
     Fill $window { param($e) $e.Current.Name -eq '班号或专业' } $affectedExam.class 'find a real affected class'
     Press $window $affectedExam.class 'select the affected class'
     Press $window { param($e) $e.Current.AutomationId -eq 'timetable' } 'return to the affected class timetable'
@@ -373,8 +378,8 @@ function ExamHistory {
     Alive 'real exam versions, baseline, class impact and official sources'
 
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'restore the personal class after exam acceptance'
-    Press $window '课表设置' 'return to timetable settings'
-    Press $window { param($e) $e.Current.Name.StartsWith('班级 ') } 'restore the original class'
+    Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:schedule' } 'schedule from profile'
+    Press $window '班级' 'restore the original class'
     Fill $window { param($e) $e.Current.Name -eq '班号或专业' } 'B240402' 'find the original class'
     Press $window 'B240402' 'restore B240402'
     Press $window { param($e) $e.Current.AutomationId -eq 'timetable' } 'return to the original timetable'
@@ -452,9 +457,9 @@ function ConversationAcceptance() {
     Press $window { param($e) $e.Current.AutomationId -eq $traceHeadId } 'collapse the AI tool-call record'
     Alive 'the complete recorded AI calls and their raw JSON details remain inspectable'
     $resourceId = 'ai-resources:ai-replay-message-0'
-    Find $window (Is $A::AutomationIdProperty $resourceId) { param($e) $e.Current.ItemStatus -eq '已收起' } 'the references start as one folded line' | Out-Null
+    Find $window (Is $A::AutomationIdProperty $resourceId) { param($e) [string]$e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Current.ExpandCollapseState -eq 'Collapsed' } 'the references start as one folded line' | Out-Null
     Press $window { param($e) $e.Current.AutomationId -eq $resourceId } 'expand the real reference links'
-    Find $window (Is $A::AutomationIdProperty $resourceId) { param($e) $e.Current.ItemStatus -eq '已展开' } 'the compact reference rows are expanded' | Out-Null
+    Find $window (Is $A::AutomationIdProperty $resourceId) { param($e) [string]$e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Current.ExpandCollapseState -eq 'Expanded' } 'the compact reference rows are expanded' | Out-Null
     Capture 'ai-references'
     Press $window '新对话' 'return to the welcome screen without deleting the saved chat'
     InWindow (Find $window (Is $A::NameProperty '找空教室') $null 'the short classroom suggestion') 'the classroom suggestion is fully visible'
@@ -507,12 +512,12 @@ function PersonalMenuAcceptance {
     Find $window (Both $Pressable (Is $A::NameProperty '提供校园资料')) $null 'contributions have a direct entry' | Out-Null
     if ($window.FindFirst($Tree::Descendants, (Both $Pressable (Is $A::NameProperty '成员')))) { throw 'members must be hidden for guests' }
     Capture 'collaboration-browser-entries'
-    Press $window '日程管理' 'schedule is available from the profile'
-    Press $window '个人考表' 'the exam import guide'
+    Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:schedule' } 'schedule is available from the profile'
+    Press $window '导入考表' 'the exam import guide'
     Find $window (Both $Pressable (Is $A::NameProperty '选择个人考表')) $null 'the exam file picker is available' | Out-Null
     Capture 'personal-exam-guide'
-    Press $window '返回日程管理' 'return to the schedule menu'
-    Find $window (Both $Pressable (Is $A::NameProperty '个人课表')) $null 'the course import is in the same menu' | Out-Null
+    Press $window '返回' 'return to the schedule menu'
+    Find $window (Both $Pressable (Is $A::NameProperty '导入课表')) $null 'the course import is in the same menu' | Out-Null
     Press $window '关闭' 'close the schedule menu'
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'reopen the personal menu'
 }
@@ -574,8 +579,16 @@ try {
         return
     }
     Find $window (Both $Pressable (Is $A::NameProperty '周')) $null 'week opens before class selection' 90 | Out-Null
+    foreach ($label in '手动添加课程', '选择班级', '导入课表', '添加课程') {
+        if ($window.FindFirst($Tree::Descendants, (Both $Pressable (Is $A::NameProperty $label)))) { throw "duplicate action on empty week: $label" }
+    }
+    Press $window '日程管理' 'unified entry without a class'
+    Press $window '课程' 'open personal courses without a class'
+    Press $window '添加课程' 'open adding options'
     Find $window (Both $Pressable (Is $A::NameProperty '手动添加课程')) $null 'manual schedules require no class' | Out-Null
-    Press $window '选择班级' 'open the optional class picker'
+    Press $window '返回' 'back to the course list'
+    Press $window '返回' 'back to schedule'
+    Press $window '班级' 'open the optional class picker'
     Fill $window $null 'B240402' 'search a class'
     InWindow (Find $window $Editable $null 'the class input') 'the class picker input fits the compact window'
     Capture 'compact-class-picker'

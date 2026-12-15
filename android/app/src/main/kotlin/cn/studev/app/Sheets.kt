@@ -6,8 +6,10 @@ import dev.linen.ui.ActionButton
 import dev.linen.ui.Chip
 import dev.linen.ui.Choice
 import dev.linen.ui.Ink
+import dev.linen.ui.Chevron
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
+import androidx.activity.compose.BackHandler
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
 import dev.linen.ui.Toggle
@@ -63,7 +65,7 @@ private fun shownTitle(title: String): String {
     LaunchedEffect(repository) { all = repository?.let { runCatching { it.materials() }.getOrNull() } }
     val found = all?.let { cn.studev.world.Materials.of(it, course) } ?: return
     var open by remember { mutableStateOf(false) }
-    KeyRow("资料", cn.studev.world.Materials.counts(found.items).joinToString(" · ") { "${it.first} ${it.second}" }, chevron = !open, onClick = { open = !open })
+    KeyRow("资料", cn.studev.world.Materials.counts(found.items).joinToString(" · ") { "${it.first} ${it.second}" }, trailing = { Chevron(open) }, onClick = { open = !open })
     if (open) Column(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (kind in cn.studev.world.Materials.KINDS) {
             val items = found.items.filter { it.kind == kind }
@@ -86,7 +88,9 @@ private fun shownTitle(title: String): String {
     if (classes.size < 2 && people == null) return
     var open by remember { mutableStateOf(false) }
     KeyRow(label, (if (classes.size > 1) "${classes.size} 个班" else classes.firstOrNull().orEmpty()) + (people?.let { " · $it 人" } ?: ""),
-        if (open && classes.size > 1) classes.joinToString("、") else null, onClick = if (classes.size > 1) ({ open = !open }) else null)
+        if (open && classes.size > 1) classes.joinToString("、") else null,
+        trailing = if (classes.size > 1) ({ Chevron(open) }) else null,
+        onClick = if (classes.size > 1) ({ open = !open }) else null)
 }
 
 private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = course?.let {
@@ -340,41 +344,35 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
     }
 }
 
-@Composable fun MeSheet(state: AcademicState, settings: PersonalSettings, model: CampusModel, now: Moment, route: Route, onPickClass: () -> Unit, onAccount: () -> Unit, onClose: () -> Unit) {
+@Composable fun MeSheet(state: AcademicState, settings: PersonalSettings, model: CampusModel, now: Moment, route: Route, onAccount: () -> Unit, onClose: () -> Unit) {
     var section by remember { mutableStateOf("home") }
     var layering by remember { mutableStateOf(false) }
     var labsOpen by remember { mutableStateOf(false) }
     if (layering) { LayerSheet(settings, model) { layering = false }; return }
-    var coursesOpen by remember { mutableStateOf(false) }
     var calendarOpen by remember { mutableStateOf(false) }
     if (calendarOpen) { cn.studev.timetable.CalendarSheet(state, settings, model) { calendarOpen = false }; return }
     if (labsOpen) { LabSheet(state, settings, model) { labsOpen = false }; return }
-    if (coursesOpen && state.term != null) {
-        cn.studev.timetable.ManagedCoursesSheet(state, settings, model, onAdd = { onClose(); route.search(scope = "academic", source = "courses", focus = true) }) { coursesOpen = false }
-        return
-    }
     val context = LocalContext.current
     val term = state.term
     val info = state.classes.find { it.id == settings.klass }
     val edits = term?.let { settings.timetableEdits(it.term) }
     val grade = if (term != null) CampusLine.grade(info?.grade, term) else null
     val runOn = term != null && settings.runPlan(term.term, state.run, grade) != null
-    if (section == "schedule") {
-        PersonalSheet(state, model, route, backHome = { section = "home" }, close = onClose)
+    if (Navigation.schedule.any { group -> group.any { it.first == section } }) {
+        PersonalSheet(state, model, route, onAccount, start = section, backHome = { section = "schedule" }, close = onClose)
         return
     }
     var background by remember { mutableStateOf(cn.studev.device.BackgroundSettings.status(context)) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { background = cn.studev.device.BackgroundSettings.status(context) }
-    val title = when (section) { "timetable" -> "课表设置"; "widgets" -> "桌面小组件"; "appearance" -> "外观"; "permissions" -> "提醒与权限"; "about" -> "关于 StuDev"; else -> "个人中心" }
-    key(section) {
-    PlainSheet(title, { if (section == "home") onClose() else section = "home" }, back = if (section == "home") null else ({ section = "home" }), backLabel = "返回") {
+    val title = when (section) { "schedule" -> cn.studev.design.ScheduleCopy.management; "timetable" -> "课表设置"; "widgets" -> "桌面小组件"; "appearance" -> "外观"; "permissions" -> "提醒与权限"; "about" -> "关于 StuDev"; else -> "个人中心" }
+    val back = { section = "home" }
+    PlainSheet(title, onClose, back = back.takeUnless { section == "home" }, backLabel = "返回") {
+        BackHandler(enabled = section != "home", onBack = back)
+        key(section) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (section == "schedule") ScheduleMenu(state, model) { section = it }
             if (section == "home") ProfileMenu(state, settings, model, { section = it }) { onClose(); onAccount() }
             if (section == "timetable") {
-            KeyRow("班级", listOfNotNull(settings.klass, info?.major).joinToString(" · ").ifEmpty { "还没有选" }, chevron = true, onClick = onPickClass)
-            if (edits != null) {
-                KeyRow(null, "我的课程", "查看课程详情，添加、隐藏或修改个人安排", chevron = true, onClick = { coursesOpen = true })
-            }
             if (settings.klass != null) {
                 val on = state.labs.any { Labs.sheet(it) !in settings.labs.off }
                 KeyRow(null, "实验安排", if (on) "已显示在课表" else "选择要显示的实验", chevron = true, onClick = { labsOpen = true })
@@ -439,19 +437,19 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
     }
 }
 
-@Composable fun ClassPickSheet(state: AcademicState, onPick: (String) -> Unit, onClose: () -> Unit) {
+@Composable fun ClassPickSheet(state: AcademicState, onPick: (String) -> Unit, onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val hits = remember(query, state.classes) {
         val needle = query.trim().uppercase()
         if (needle.isEmpty()) emptyList() else state.classes.filter { "${it.name} ${it.major.orEmpty()}".uppercase().contains(needle) }.take(30)
     }
-    PlainSheet(ScheduleCopy.chooseClass, onClose) {
+    PlainSheet(ScheduleCopy.chooseClass, onBack, back = onBack, backLabel = "返回") {
         Plain(if (state.classes.isEmpty()) ScheduleCopy.classUnavailable else ScheduleCopy.classHint, 14.sp, Ink.muted)
         if (state.classes.isEmpty()) return@PlainSheet
         cn.studev.timetable.SearchField(query, "比如 B240402", Modifier.padding(top = 8.dp, bottom = 8.dp)) { query = it }
         if (query.isNotBlank() && hits.isEmpty()) Plain(ScheduleCopy.noClass, 14.sp, Ink.muted)
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-            hits.forEach { item -> KeyRow(null, item.name, listOfNotNull(item.major, item.campus).joinToString(" · "), onClick = { onPick(item.id); onClose() }) }
+            hits.forEach { item -> KeyRow(null, item.name, listOfNotNull(item.major, item.campus).joinToString(" · "), onClick = { onPick(item.id) }) }
         }
     }
 }

@@ -25,7 +25,7 @@ import cn.studev.world.*
  * Courses of one's own, as web/campus/timetable/CustomCourses.tsx: what the teaching office's timetable does not have
  * (an elective it misses, a practical that takes a week), added by hand alongside the published timetable.
  */
-@Composable fun CustomCourseSheet(weeks: Int, periods: Int, model: CampusModel, course: CustomCourse? = null, onClose: () -> Unit) {
+@Composable fun CustomCourseSheet(weeks: Int, periods: Int, model: CampusModel, course: CustomCourse? = null, saved: (() -> Unit)? = null, onClose: () -> Unit) {
     var name by remember(course?.id) { mutableStateOf(course?.name.orEmpty()) }
     var days by remember(course?.id) { mutableStateOf(course?.days ?: listOf(1)) }
     var from by remember(course?.id) { mutableIntStateOf(course?.periods?.firstOrNull() ?: 1) }
@@ -38,7 +38,7 @@ import cn.studev.world.*
     fun add() {
         if (!ready) return
         model.saveCustomCourse(CustomCourse(course?.id ?: java.util.UUID.randomUUID().toString(), name.trim(), days.sorted(), listOf(from, to), parsed!!, room.trim().ifEmpty { null }, teacher.trim().ifEmpty { null }))
-        onClose()
+        (saved ?: onClose)()
     }
     PlainSheet(if (course == null) "添加自定义课程" else "编辑课程", onClose) {
         Column(Modifier.verticalScroll(rememberScrollState())) {

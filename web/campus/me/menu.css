@@ -18,7 +18,3 @@
   @media (pointer:coarse) { .menu-row { min-height:46px; } }
   @media (max-width:365px) { .menu-row { flex-wrap:wrap; } .menu-row .choice button { padding-inline:6px; } }
 }
-@media (min-width:1000px) {
-  .sd.sheet-wrap:has(.profile-menu) .scrim { background:transparent; }
-  .sd .sheet.profile-menu { left:auto; right:20px; top:58px; width:348px; max-height:calc(100% - 76px); padding:10px 14px 14px; transform:none; box-shadow:0 8px 40px rgb(20 37 62 / .16); border:1px solid var(--line); border-radius:16px; }
-}

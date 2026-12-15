@@ -23,7 +23,7 @@ import cn.studev.design.ScheduleCopy
 @Composable
 internal fun TimetableHeader(
     title: String, subtitle: String, scale: String, mine: Boolean,
-    onMyTimetable: () -> Unit, onSchedule: () -> Unit, onAdd: (() -> Unit)?,
+    onMyTimetable: () -> Unit, onSchedule: () -> Unit,
     onSelect: (String) -> Unit, onShift: (Long) -> Unit, onToday: () -> Unit
 ) {
     val tabs = listOf("day" to "天", "week" to "周", "term" to "学期", "exam" to "考试") +
@@ -32,8 +32,7 @@ internal fun TimetableHeader(
     val week = scale == "week"
     @Composable fun RowScope.Actions() {
         Plain(subtitle, 13.5.sp, Ink.muted, modifier = Modifier.weight(1f))
-        if (mine) TextAction(ScheduleCopy.manage, onSchedule)
-        if (onAdd != null) TextAction(ScheduleCopy.addLesson, onAdd)
+        if (mine) TextAction(ScheduleCopy.management, onSchedule)
     }
     @Composable fun Dates() {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -21,11 +21,12 @@ internal static class SyncDetails
         }
         var status = Kit.Column(8);
         var options = Kit.Column(10);
-        bool expanded = false;
-        body.Children.Add(MeScreen.Switched(Sync("toggle"), null, controller.Enabled, on => controller.Toggle(local.Owner, on)));
+        body.Children.Add(ProfileMenu.Switched(Sync("toggle"), null, controller.Enabled, on => controller.Toggle(local.Owner, on)));
         body.Children.Add(status);
         var more = Kit.Column(10);
-        more.Children.Add(Kit.TextAction(Sync("options"), () => { expanded = !expanded; Refresh(); }));
+        options.Visibility = Visibility.Collapsed;
+        more.Children.Add(Kit.Disclosure(Sync("options"), false, open =>
+            options.Visibility = open ? Visibility.Visible : Visibility.Collapsed));
         more.Children.Add(options);
         body.Children.Add(more);
         status.Loaded += (_, _) => { controller.Changed += Refresh; Refresh(); };
@@ -68,7 +69,6 @@ internal static class SyncDetails
                         () => { App.Window?.Close(); _ = controller.Run(mine: mine); })));
                 }
             }
-            if (!expanded) return;
             options.Children.Add(Note(Sync("scope") + Sync("files")));
             options.Children.Add(Note(Sync("stopped")));
             if (current.Revision > 0 && controller.Status == "ok")

@@ -59,8 +59,8 @@ public static class DayView
             var ended = Kit.Column(2);
             ended.Visibility = Visibility.Collapsed;
             foreach (var item in gone) ended.Children.Add(Kit.Row(Clock.Hm(item.Start), Kit.Text(item.Name, Role.Label), () => open(item)));
-            page.Children.Add(Kit.TextAction($"已结束 {gone.Count} 项 · {summary} ›",
-                () => ended.Visibility = ended.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible, colour: "muted"));
+            page.Children.Add(Kit.Disclosure($"已结束 {gone.Count} 项 · {summary}", false,
+                on => ended.Visibility = on ? Visibility.Visible : Visibility.Collapsed));
             page.Children.Add(ended);
         }
         if (live.Count == 0) { page.Children.Add(Pages.Empty("今天的课已结束")); return page; }

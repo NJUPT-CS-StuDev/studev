@@ -1127,17 +1127,21 @@ public sealed partial class AiScreen : Screen
             if (steps.Count > 0)
             {
                 var open = openSteps.Contains(question.Id);
-                var summary = Kit.Line(6, Kit.Text(Steps.Line(steps), Role.Label, steps.Any(s => s.Pending) ? "ink" : "muted"), Kit.Icon(Icons.Chevron, 12, "muted"));
-                ((FrameworkElement)summary.Children[1]).RenderTransformOrigin = new Windows.Foundation.Point(.5, .5);
-                ((FrameworkElement)summary.Children[1]).RenderTransform = new RotateTransform { Angle = open ? 90 : 0 };
-                var head = new Tap { Content = summary, HorizontalAlignment = HorizontalAlignment.Left };
-                AutomationProperties.SetName(head, Steps.Line(steps));
-                AutomationProperties.SetAutomationId(head, $"ai-steps:{question.Id}");
-                var id = question.Id; head.Click += (_, _) => { if (!openSteps.Remove(id)) openSteps.Add(id); DrawTurns(); };
-                turn.Children.Add(head);
-                if (open)
+                var list = new StackPanel { Spacing = 4, Padding = new Thickness(14, 0, 0, 0), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(2, 0, 0, 0) };
+                var summary = Kit.Text(Steps.Line(steps), Role.Label, steps.Any(s => s.Pending) ? "ink" : "muted", wrap: true);
+                var head = Kit.Disclosure(summary.Text, open, on =>
                 {
-                    var list = new StackPanel { Spacing = 4, Padding = new Thickness(14, 0, 0, 0), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(2, 0, 0, 0) };
+                    if (on) openSteps.Add(question.Id); else openSteps.Remove(question.Id);
+                    ShowSteps(on);
+                }, summary);
+                AutomationProperties.SetAutomationId(head, $"ai-steps:{question.Id}");
+                turn.Children.Add(head);
+                turn.Children.Add(list);
+                ShowSteps(open);
+                void ShowSteps(bool expanded)
+                {
+                    list.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                    if (!expanded || list.Children.Count > 0) return;
                     for (var index = 0; index < steps.Count; index++)
                     {
                         var step = steps[index]; var call = calls[index];
@@ -1170,7 +1174,6 @@ public sealed partial class AiScreen : Screen
                         };
                         list.Children.Add(inspect);
                     }
-                    turn.Children.Add(list);
                 }
             }
             if (answer is not null) turn.Children.Add(Doc.Make(Doc.Read(answer), link: Link));
@@ -1347,21 +1350,15 @@ public sealed partial class AiScreen : Screen
         if (links.Count > 1)
         {
             var label = links.All(link => link.Kind == "knowledge") ? "参考资料" : links.All(link => link.Kind == "map") ? "校园地点" : "相关资料与地点";
-            var chevron = Kit.Icon(Icons.Chevron, 13, "muted");
-            chevron.RenderTransformOrigin = new Windows.Foundation.Point(.5, .5);
-            var words = Kit.Line(8, chevron, Kit.Text(label, Role.Caption, "muted"), Kit.Text($"{links.Count} 项", Role.Caption, "muted"));
-            var toggle = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) { Content = words, Height = 34, Padding = new Thickness(6, 0, 6, 0), CornerRadius = new CornerRadius(7) };
-            AutomationProperties.SetName(toggle, $"{label} {links.Count} 项");
-            AutomationProperties.SetAutomationId(toggle, $"ai-resources:{question}");
-            void Show()
+            var expanded = openResources.Contains(question);
+            rows.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            var words = Kit.Line(8, Kit.Text(label, Role.Caption, "muted"), Kit.Text($"{links.Count} 项", Role.Caption, "muted"));
+            var toggle = Kit.Disclosure($"{label} {links.Count} 项", expanded, open =>
             {
-                var expanded = openResources.Contains(question);
-                rows.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-                chevron.RenderTransform = new RotateTransform { Angle = expanded ? 90 : 0 };
-                AutomationProperties.SetItemStatus(toggle, expanded ? "已展开" : "已收起");
-            }
-            toggle.Click += (_, _) => { if (!openResources.Remove(question)) openResources.Add(question); Show(); };
-            Show();
+                if (open) openResources.Add(question); else openResources.Remove(question);
+                rows.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            }, words);
+            AutomationProperties.SetAutomationId(toggle, $"ai-resources:{question}");
             root.Children.Add(toggle);
         }
         root.Children.Add(rows);

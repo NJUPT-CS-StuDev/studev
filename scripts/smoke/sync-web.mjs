@@ -57,7 +57,7 @@ export async function scheduleSync(browser, origin, term, output) {
             localStorage.setItem('studev_session_renewed_at', String(Date.now()));
         }, session.user);
         await page.goto(origin.href, { waitUntil: 'domcontentloaded' });
-        await page.locator('.timetable-page .ph').getByRole('button', { name: '管理', exact: true }).click();
+        await page.locator('.timetable-page .ph').getByRole('button', { name: '日程管理', exact: true }).click();
         await button(/^日程同步/).click();
         await toggle.waitFor();
         assert.equal(await toggle.getAttribute('aria-checked'), 'false');
@@ -93,7 +93,21 @@ export async function scheduleSync(browser, origin, term, output) {
         await synced.waitFor();
         assert.deepEqual(await local(), { plan: end(7), revision: 3 });
         assert.equal(await button('移除本学期的云端课表和考表').count(), 0);
-        await dialog.locator('summary').filter({ hasText: '同步选项' }).click();
+        const options = dialog.locator('summary').filter({ hasText: '同步选项' });
+        // Exercise the native disclosure, including the installed theme and keyboard behavior.
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const indicator = () => options.evaluate(row => {
+            const arrow = getComputedStyle(row, '::after');
+            return [getComputedStyle(row).listStyleType, getComputedStyle(row, '::marker').content,
+                row.querySelectorAll('svg').length, arrow.maskImage !== 'none', arrow.width, arrow.transform];
+        });
+        assert.deepEqual(await indicator(), ['none', '""', 0, true, '14px', 'none']);
+        await options.press('Space');
+        assert.deepEqual(await indicator(), ['none', '""', 0, true, '14px', 'matrix(0, 1, -1, 0, 0, 0)']);
+        await dialog.screenshot({ path: join(output, 'sync-options.png') });
+        await options.press('Enter');
+        assert.equal(await options.evaluate(row => row.parentElement.open), false);
+        await options.click();
         await button('移除本学期的云端课表和考表').click();
         await dialog.getByRole('switch', { checked: false }).waitFor();
         assert.deepEqual(await local(), { plan: end(7) });

@@ -138,7 +138,6 @@ import cn.studev.world.Moment
     if (route.tab == "map") mapOpened = true
     var open by remember(account.owner, settings.klass, state.repository) { mutableStateOf<Pair<LineEvent, CampusLine>?>(null) }
     var me by remember(account.owner) { mutableStateOf(false) }
-    var picking by remember(account.owner) { mutableStateOf(false) }
     val walk: suspend (String) -> cn.studev.navigation.WalkEstimate? = walk@{ target ->
         val fix = location.fix.value ?: return@walk null
         val places = campus?.byId ?: return@walk null
@@ -196,7 +195,7 @@ import cn.studev.world.Moment
                     .widthIn(max = 88.dp).heightIn(min = 48.dp).testTag("world-game-to-map"))
             when (route.tab) {
                 "timetable" -> views.SaveableStateProvider("timetable") {
-                    Surface(Modifier.fillMaxSize(), color = Ink.paper) { TimetableScreen(route, model, state, settings, ready, now, walk) { event, line -> open = event to line } }
+                    Surface(Modifier.fillMaxSize(), color = Ink.paper) { TimetableScreen(route, model, state, settings, ready, now, walk, onAccount) { event, line -> open = event to line } }
                 }
                 "knowledge" -> views.SaveableStateProvider("knowledge") {
                     Surface(Modifier.fillMaxSize(), color = Ink.paper) { cn.studev.knowledge.KnowledgeScreen(route, state, settings) }
@@ -208,8 +207,7 @@ import cn.studev.world.Moment
     }
     }
     open?.let { (event, line) -> EventSheet(event, line, route.whoType == "me" && !line.reference, route, model, settings, state, now, onOpen = { open = it to line }) { open = null } }
-    if (me) MeSheet(state, settings, model, now, route, onPickClass = { picking = true }, onAccount = onAccount) { me = false }
-    if (picking) ClassPickSheet(state, { model.chooseClass(it) }) { picking = false }
+    if (me) MeSheet(state, settings, model, now, route, onAccount = onAccount) { me = false }
     model.update.collectAsStateWithLifecycle().value?.let { news -> UpdateDialog(news, model::closeUpdate) }
 }
 

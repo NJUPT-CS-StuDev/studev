@@ -270,8 +270,13 @@ async function link(path, step) {
 async function chooseClass() {
     await link('/', 'open the personal timetable before checking the saved class');
     await find(node => node.text === '周', 'open the week before selecting a class');
-    if (!(await screen()).some(node => node.text === '选择班级')) return;
-    await tap(node => node.text === '选择班级', 'open the optional class picker');
+    if ((await screen()).some(node => ['选择班级', '导入课表', '手动添加课程', '添加课程'].includes(node.text))) throw new Error('unrequested setup actions above the week');
+    await tap('日程管理', 'one schedule entry, with or without a class');
+    if ((await screen()).some(node => node.text.includes('B240402'))) {
+        adb('shell', 'input', 'keyevent', '4');
+        return;
+    }
+    await tap('班级', 'open the optional class picker');
     await tap(node => node.class === 'android.widget.EditText', 'the class picker');
     await type('B240402', 'search a class');
     await tap(node => node.text.includes('计算机科学与技术'), 'choose B240402');
@@ -408,8 +413,11 @@ async function knowledgeFilters() {
 async function managedCourses() {
     await link('/', 'open the personal timetable');
     await tap('未登录', 'the labeled personal entry');
-    await tap('课表设置', 'open timetable settings');
-    await tap('我的课程', 'one list for public and personal courses');
+    await tap('日程管理', 'open schedule from the profile');
+    await tap('课程', 'one list for public and personal courses');
+    await tap('提前结课', 'the last lesson belongs to courses');
+    await find(node => node.text.includes('最后一次课'), 'explain the effect of the last lesson');
+    await tap('返回', 'back to the course list');
     await tap(node => node.class === 'android.widget.EditText', 'the personal course search');
     await type(managedCourse.course.code, 'find the actual teaching class');
     dismissKeyboard();
@@ -423,19 +431,18 @@ async function managedCourses() {
     await scrollTap('编辑名称', 'reopen personal name editing');
     await scrollTap('恢复原名', 'restore the published course name');
     await scrollTap('隐藏这门课', 'hide the public teaching class');
-    await tap(node => node.checkable === 'true', 'include hidden courses in management');
+    await tap('已隐藏', 'show hidden courses only');
     await tap(managedName, 'hidden courses retain their details');
     await scrollFind('相关实验', 'hiding a lecture retains its related laboratory facts');
     await scrollTap('恢复到课表', 'restore the hidden public course');
-    await tap('自定义课程', 'add a personal course through the same manager');
+    await tap('添加课程', 'choose how to add a course');
+    await tap('手动添加课程', 'add a personal course through the same manager');
     await fillField('课程名称', 'SmokeCourse', 'name a personal course');
     await fillField('地点', 'SmokeRoom', 'set its place');
     await fillField('教师', 'SmokeTeacher', 'set its teacher');
     await capture('custom-course-form');
     await scrollTap('添加课程', 'save the personal course');
-    await tap(node => node.class === 'android.widget.EditText', 'clear the course search');
-    adb('shell', 'input', 'keyevent', '123', ...Array(80).fill('67'));
-    dismissKeyboard();
+    await find('已显示', 'return to visible courses after saving');
     await scrollTap('SmokeCourse', 'open the new course details');
     await find('SmokeTeacher', 'the personal teacher is visible in details');
     await scrollFind(node => node.text.includes('SmokeRoom'), 'the personal place is visible in details');
@@ -450,10 +457,13 @@ async function managedCourses() {
     await healthy('public course rename/hide/restore, independent labs and personal course create/edit/delete');
     await capture('managed-courses');
     adb('shell', 'input', 'keyevent', '4');
+    await find('导入课表', 'back from courses to schedule');
+    await tap('返回', 'return to the profile');
+    await tap('课表设置', 'open timetable settings');
     await tap('实验安排', 'the experiments belong to timetable settings');
     await find('实验安排', 'the experiment manager');
     adb('shell', 'input', 'keyevent', '4');
-    await find('我的课程', 'back from experiments to timetable settings');
+    await find('课表设置', 'back from experiments to timetable settings');
     adb('shell', 'input', 'keyevent', '4');
     await find('日程管理', 'back from timetable settings to the personal home');
     adb('shell', 'input', 'keyevent', '4');
@@ -599,14 +609,12 @@ async function personalViews() {
     await tap('日程', 'back to the timetable');
     await tap('未登录', 'the labeled personal profile button');
     await find('课表设置', 'the personal settings home');
-    await tap('课表设置', 'the timetable settings');
-    await find(node => node.text.includes('B240402'), 'the selected class is retained');
-    await tap('返回', 'back from timetable settings');
     await tap('日程管理', 'open schedule from profile');
-    await tap('个人考表', 'open exam import');
+    await find(node => node.text.includes('B240402'), 'the selected class is retained');
+    await tap('导入考表', 'open exam import');
     await find(node => node.text.includes('考试信息查询'), 'exam import explains where to get the file');
     await tap('返回', 'back to the schedule');
-    await find('个人课表', 'the timetable is in the same menu');
+    await find('导入课表', 'the timetable is in the same menu');
     await tap('返回', 'back to profile');
     await scrollTap('检查更新', 'check for updates');
     const answers = ['已是最新', '校园数据已更新', '暂时连不上', '新数据暂时无法读取'];
@@ -745,7 +753,9 @@ adb('install', '-r', apk);
 adb('shell', 'am', 'force-stop', app);
 adb('shell', 'monkey', '-p', app, '-c', 'android.intent.category.LAUNCHER', '1');
 await sleep(2000);
-if ((await screen()).some(node => node.text === '选择班级')) throw new Error('reinstall lost the selected class');
+await tap('日程管理', 'inspect saved class after reinstall');
+await find('B240402', 'reinstall retained the selected class');
+adb('shell', 'input', 'keyevent', '4');
 await search101();
 alive('search after a cache-preserving signed reinstall');
 
