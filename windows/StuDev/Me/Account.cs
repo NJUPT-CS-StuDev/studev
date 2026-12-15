@@ -16,7 +16,7 @@ public sealed class PlatformFailure(int status, string code, string message) : E
 public sealed record AccountUser(string Id, string Nickname, string StudentId = "", bool TotpEnabled = false, string RealName = "", string Qq = "", string Role = "user", int Revision = 0,
     string Signature = "", string Email = "", string Status = "active", bool ProfileComplete = true, List<AccountMembership>? Memberships = null)
 {
-    [JsonIgnore] public string RoleName => Role switch { "owner" => "所有者", "admin" => "管理员", _ => "用户" };
+    [JsonIgnore] public string RoleName => Role switch { "owner" => "站长", "admin" => "管理员", _ => "用户" };
     /** The first text element, also for names beginning with a surrogate pair. */
     [JsonIgnore] public string Letter => System.Globalization.StringInfo.GetNextTextElement(Nickname.Length > 0 ? Nickname : "我");
 }

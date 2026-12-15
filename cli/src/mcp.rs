@@ -1,4 +1,4 @@
-use crate::commands::{self, Spec, TABLE};
+use crate::commands::{self, Access, Spec, TABLE};
 use anyhow::{Result, bail, ensure};
 use axum::{
     Router,
@@ -24,20 +24,27 @@ struct Studev {
 }
 impl Studev {
     fn from_env() -> Result<Self> {
-        let defaults = "campus_rooms,campus_courses,campus_exams,account_show,organization_list,collection_list,collection_mine";
+        let requested = env::var("STUDEV_MCP_TOOLS").ok();
+        Self::configured(requested.as_deref())
+    }
+    fn configured(requested: Option<&str>) -> Result<Self> {
+        let Some(selection) = requested else {
+            return Ok(Self {
+                allowed: Arc::new(
+                    TABLE
+                        .iter()
+                        .filter(|s| s.access == Access::Public)
+                        .map(|s| s.name.to_owned())
+                        .collect(),
+                ),
+            });
+        };
         let mut allowed = BTreeSet::new();
-        for k in env::var("STUDEV_MCP_TOOLS")
-            .unwrap_or_else(|_| defaults.into())
-            .split(',')
-            .map(str::trim)
-        {
+        for k in selection.split(',').map(str::trim) {
             if k.is_empty() {
                 continue;
             }
-            ensure!(
-                TABLE.iter().any(|s| s.name == k && !s.local),
-                "unknown or CLI-only MCP tool {k}"
-            );
+            ensure!(TABLE.iter().any(|s| s.name == k), "unknown MCP tool {k}");
             allowed.insert(k.to_owned());
         }
         Ok(Self {
@@ -45,7 +52,7 @@ impl Studev {
         })
     }
     fn visible(&self, s: &Spec) -> bool {
-        !s.local && self.allowed.contains(s.name)
+        self.allowed.contains(s.name)
     }
 }
 impl ServerHandler for Studev {
@@ -63,7 +70,13 @@ impl ServerHandler for Studev {
             tools: TABLE
                 .iter()
                 .filter(|s| self.visible(s))
-                .map(|s| Tool::new(s.name, s.help, Arc::new(commands::schema(s))))
+                .map(|s| {
+                    Tool::new(s.name, s.help, Arc::new(commands::schema(s))).with_annotations(
+                        ToolAnnotations::new()
+                            .read_only(matches!(s.access, Access::Public | Access::Read))
+                            .destructive(s.access == Access::Delete),
+                    )
+                })
                 .collect(),
             ..Default::default()
         })
@@ -77,7 +90,7 @@ impl ServerHandler for Studev {
             .iter()
             .find(|s| s.name == r.name && self.visible(s))
             .ok_or_else(|| ErrorData::invalid_params("unknown or disabled tool", None))?;
-        let result = match commands::execute(s, &r.arguments.unwrap_or_default()).await {
+        let result = match commands::execute(s, &r.arguments.unwrap_or_default(), false).await {
             Ok(v) => CallToolResult::success(vec![ContentBlock::text(v.to_string())]),
             Err(e) if s.path[0] == "campus" => {
                 CallToolResult::error(vec![ContentBlock::text(e.to_string())])
@@ -96,7 +109,7 @@ pub async fn serve(mode: &str) -> Result<()> {
             api.serve(rmcp::transport::stdio()).await?.waiting().await?;
         }
         "http" => {
-            let token = crate::platform::setting("STUDEV_MCP_TOKEN")?;
+            let token = crate::http::setting("STUDEV_MCP_TOKEN")?;
             ensure!(
                 token.len() >= 32,
                 "loopback HTTP requires an explicit bearer of at least 32 bytes"
@@ -143,4 +156,40 @@ pub async fn serve(mode: &str) -> Result<()> {
         _ => bail!("expected stdio or http"),
     };
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalogue_and_dispatch_follow_the_same_scope() {
+        let default = Studev::configured(None).unwrap();
+        let disabled = Studev::configured(Some("")).unwrap();
+        for s in TABLE {
+            assert_eq!(default.visible(s), s.access == Access::Public, "{}", s.name);
+            assert!(!disabled.visible(s));
+            let requested = Studev::configured(Some(s.name));
+            {
+                let requested = requested.unwrap();
+                assert!(requested.visible(s));
+                assert_eq!(
+                    TABLE
+                        .iter()
+                        .filter(|entry| requested.visible(entry))
+                        .count(),
+                    1
+                );
+            }
+        }
+        for denied in [
+            "campus_courses,unknown",
+            "state_snapshot",
+            "state_move",
+            "account_login",
+            "account_password",
+        ] {
+            assert!(Studev::configured(Some(denied)).is_err());
+        }
+    }
 }

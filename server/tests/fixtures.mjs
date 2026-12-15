@@ -52,7 +52,7 @@ export async function testEnvironment() {
       PLATFORM_ENABLED: 'true', PLATFORM_ORIGIN: 'https://studev.test',
       PLATFORM_SESSION_SECRET: 'test-session-secret-'.repeat(3),
       PLATFORM_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
-      PLATFORM_OWNER_QQ: '100001', PLATFORM_OWNER_STUDENT_ID: 'TESTOWNER01', PLATFORM_OWNER_REAL_NAME: '测试所有者', PLATFORM_OWNER_NICKNAME: '测试所有者',
+      PLATFORM_OWNER_QQ: '100001', PLATFORM_OWNER_STUDENT_ID: 'TESTOWNER01', PLATFORM_OWNER_REAL_NAME: '测试站长', PLATFORM_OWNER_NICKNAME: '测试站长',
       PLATFORM_OWNER_PASSWORD_HASH: await hashPassword(password),
       STORAGE_OSCA_ACCESS_KEY_ID: 'test-only-osca-ak', STORAGE_OSCA_SECRET_ACCESS_KEY: 'test-only-osca-secret',
       STORAGE_R2_ACCESS_KEY_ID: 'test-only-r2-ak', STORAGE_R2_SECRET_ACCESS_KEY: 'test-only-r2-secret',

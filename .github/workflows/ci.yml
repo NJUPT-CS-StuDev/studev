@@ -28,6 +28,14 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:campus
       - run: npm run test:platform
+      - run: node --test ops/tools/recovered-store.test.mjs
+
+  ops:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --manifest-path ops/Cargo.toml
 
   cli:
     strategy:
@@ -44,6 +52,17 @@ jobs:
       - run: cargo test --release --locked --manifest-path cli/Cargo.toml
       - run: cargo build --release --locked --manifest-path cli/Cargo.toml
       - run: python scripts/release/build-cli.py
+      - if: matrix.os == 'windows-2025' || matrix.os == 'ubuntu-24.04'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - if: matrix.os == 'windows-2025' || matrix.os == 'ubuntu-24.04'
+        run: npm ci
+      - if: matrix.os == 'windows-2025' || matrix.os == 'ubuntu-24.04'
+        run: node --test cli/tests/platform.test.mjs
+        env:
+          PROFILE: release
       - uses: actions/upload-artifact@v6
         if: github.event_name == 'push'
         with:

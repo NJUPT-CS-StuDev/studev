@@ -9,7 +9,7 @@ use object_store::{
     path::Path,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::env;
@@ -331,80 +331,67 @@ fn plan_token(context: &[&str], manifest: &str) -> String {
     }
     format!("{:x}", h.finalize())
 }
-pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> {
-    let moving = action == "state_move";
-    ensure!(
-        moving || action == "state_mirror",
-        "unknown storage operation"
-    );
+pub struct Migration<'a> {
+    pub from: &'a str,
+    pub to: &'a str,
+    pub confirm: Option<&'a str>,
+}
+
+pub async fn transfer(migration: Option<Migration<'_>>) -> Result<Value> {
+    let moving = migration.is_some();
     let config = &crate::PRODUCT.storage;
     ensure!(
         env::var_os("STUDEV_DEV_BACKUP_DIR").is_none(),
         "object transfers require explicit object stores"
     );
     let active = StoreDef::active(config)?;
-    let conf = if let Some(v) = args.get("confirm") {
-        Some(
-            v.as_str()
-                .filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
-                .ok_or_else(|| anyhow!("invalid plan commitment"))?,
-        )
-    } else {
-        None
-    };
+    let conf = migration.as_ref().and_then(|m| m.confirm);
     let mirror;
-    let (from, to, target, source_keys, target_keys) = if moving {
-        let from = args
-            .get("from")
-            .and_then(Value::as_str)
-            .ok_or_else(|| anyhow!("missing source store ID"))?;
-        let to = args
-            .get("to")
-            .and_then(Value::as_str)
-            .ok_or_else(|| anyhow!("missing destination store ID"))?;
-        ensure!(
-            args.len() == 2 + usize::from(conf.is_some()) && from == config.store && from != to,
-            "move requires current and different known store IDs"
-        );
-        let def = config
-            .stores
-            .get(to)
-            .ok_or_else(|| anyhow!("unknown destination store"))?;
-
-        // Never allow a scheduled machine or an accidentally exported flag to
-        // prepare a migration. The operator must arm these exact store IDs.
-        if conf.is_some() {
+    let (from, to, target, source_keys, target_keys) =
+        if let Some(Migration { from, to, .. }) = migration {
             ensure!(
-                env::var_os("CI").is_none()
-                    && env::var("STUDEV_MOVE_PREPARE").ok().as_deref()
-                        == Some(format!("{from}:{to}").as_str()),
-                "migration preparation is not locally armed"
+                from == config.store && from != to,
+                "move requires current and different known store IDs"
             );
-        }
-        (
-            from,
-            to,
-            def,
-            format!("STORAGE_{}", from.to_ascii_uppercase()),
-            format!("STORAGE_{}", to.to_ascii_uppercase()),
-        )
-    } else {
-        ensure!(args.is_empty(), "mirror takes no arguments");
-        ensure!(
-            setting("STUDEV_SOURCE_S3_ENDPOINT")? == active.endpoint
-                && setting("STUDEV_SOURCE_S3_REGION")? == active.region
-                && setting("STUDEV_SOURCE_S3_BUCKET")? == active.bucket,
-            "source differs from product.json"
-        );
-        mirror = StoreDef::r2()?;
-        (
-            config.store.as_str(),
-            "mirror",
-            &mirror,
-            "STUDEV_SOURCE_S3".into(),
-            "STUDEV_R2".into(),
-        )
-    };
+            let def = config
+                .stores
+                .get(to)
+                .ok_or_else(|| anyhow!("unknown destination store"))?;
+
+            if let Some(digest) = conf {
+                ensure!(
+                    digest.len() == 64 && digest.bytes().all(|c| c.is_ascii_hexdigit()),
+                    "invalid plan commitment"
+                );
+                ensure!(
+                    env::var("STUDEV_MOVE_PREPARE").ok().as_deref()
+                        == Some(format!("{from}:{to}").as_str()),
+                    "migration preparation requires the selected source and destination"
+                );
+            }
+            (
+                from,
+                to,
+                def,
+                format!("STORAGE_{}", from.to_ascii_uppercase()),
+                format!("STORAGE_{}", to.to_ascii_uppercase()),
+            )
+        } else {
+            ensure!(
+                setting("STUDEV_SOURCE_S3_ENDPOINT")? == active.endpoint
+                    && setting("STUDEV_SOURCE_S3_REGION")? == active.region
+                    && setting("STUDEV_SOURCE_S3_BUCKET")? == active.bucket,
+                "source differs from product.json"
+            );
+            mirror = StoreDef::r2()?;
+            (
+                config.store.as_str(),
+                "mirror",
+                &mirror,
+                "STUDEV_SOURCE_S3".into(),
+                "STUDEV_R2".into(),
+            )
+        };
     ensure!(
         reqwest::Url::parse(&active.endpoint)?.origin()
             != reqwest::Url::parse(&target.endpoint)?.origin()
@@ -412,9 +399,6 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
         "source and destination must differ"
     );
     let endpoint = crate::platform::Endpoint::from_env()?;
-    if moving {
-        crate::snapshot::require_local_owner().await?;
-    }
     let source = active
         .builder(&source_keys)?
         .build()
@@ -474,7 +458,7 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
         out["cutoverPerformed"] = json!(false);
         out["planSha256"] = json!(token);
         out["next"] = json!(
-            "Maintain a platform write barrier through final verification and owner release; a rolling export is not a global snapshot. No live storage setting is changed."
+            "Maintain a platform write barrier through final verification and deployment; a rolling export is not a global snapshot. No live storage setting is changed."
         );
         if conf.is_some() {
             out["proposedProductPatch"] = json!([{"op":"test","path":"/storage/store","value":from},{"op":"replace","path":"/storage/store","value":to}]);
@@ -691,7 +675,7 @@ mod tests {
             if !p.headers.contains_key(header::AUTHORIZATION) {
                 return rsp(403, String::new());
             }
-            let q: Map<String, Value> =
+            let q: serde_json::Map<String, Value> =
                 url::form_urlencoded::parse(p.uri.query().unwrap_or("").as_bytes())
                     .map(|(k, v)| (k.into_owned(), Value::String(v.into_owned())))
                     .collect();

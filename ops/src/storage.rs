@@ -89,8 +89,8 @@ pub fn backup_store() -> Result<Arc<dyn ObjectStore>> {
             "local fixture store needs an absolute directory"
         );
         ensure!(
-            env::var_os("CI").is_none() && env::var_os("STUDEV_R2_ENDPOINT").is_none(),
-            "local fixture backend conflicts with CI or R2 settings"
+            env::var_os("STUDEV_R2_ENDPOINT").is_none(),
+            "select exactly one backup store"
         );
         return Ok(Arc::new(LocalFileSystem::new_with_prefix(dir)?));
     }

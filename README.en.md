@@ -119,7 +119,7 @@ flowchart TB
     data --> rules["StuDev domain logic · Rust"]
     files["Personal files on this device"] --> rules
     rules --> clients["Web · Android · Windows"]
-    rules --> tools["CLI and MCP · public campus queries"]
+    rules --> tools["CLI and MCP · campus and accounts"]
     ui["Linen UI · product design"] --> clients
     clients <-->|Opt-in schedule sync| platform["StuDev platform · accounts, forms, sync"]
     framework["Collect Kit · collection rules"] --> platform
@@ -142,7 +142,8 @@ flowchart TB
 
 1. [core](./core/) calculates teaching dates, room availability, meetings and overlaps, and reconciles registrar files locally. CLI and MCP also use its public queries. Only the public timetable affects room occupancy.
 2. The clients share [reference cases](./scripts/parity/) for calendar rules, meetings, navigation and reminders. A last-class marker includes the selected meeting and respects the term and teaching section.
-3. [Collect Kit](https://github.com/hicancan/collect-kit) owns reusable collection rules. [StuDev](./server/) supplies identity, permissions, storage and the HTTP API. The [CLI and MCP interface](./cli/) share one command table and read the authorized export through that API.
+3. [Collect Kit](https://github.com/hicancan/collect-kit) owns reusable collection rules. [StuDev](./server/) supplies identity, permissions, storage and the HTTP API. The [CLI and MCP interface](./cli/) share one command table and use the same authorized application API.
+4. Maintainers and scheduled jobs build [studev-ops](./ops/) separately for recovery and storage operations. The product archives exclude it.
 
 ---
 
@@ -164,6 +165,7 @@ studev/
 ├── windows/               # Windows app and native parity tests
 ├── core/                  # Rust domain logic for WASM, native libraries and the CLI
 ├── cli/                   # CLI and MCP command table
+├── ops/                   # Backup, verification, recovery and migration
 ├── server/                # Authorized services, shared contracts and tests
 ├── scripts/               # Publishing, cross-client replays and packaging
 ├── design/                # Shared text and design tokens

@@ -1,5 +1,7 @@
 """Real stdio and streamable HTTP clients against an isolated synthetic operator."""
 import http.client
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
 import json
 import os
 from pathlib import Path
@@ -19,24 +21,44 @@ init = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
 ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
 tools = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
 call = {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-        "params": {"name": "state_snapshot_list", "arguments": {}}}
+        "params": {"name": "account_show", "arguments": {}}}
 denied = {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
           "params": {"name": "state_restore", "arguments": {}}}
 
 def check(result):
     assert not result.get("isError"), result
-    assert json.loads(result["content"][0]["text"]) == {"snapshots": []}
+    assert json.loads(result["content"][0]["text"]) == {"user": {"role": "user"}, "mfaVerified": False}
 
 def names(response):
-    assert [x["name"] for x in response["result"]["tools"]] == ["state_snapshot_list"]
+    assert [x["name"] for x in response["result"]["tools"]] == ["account_show"]
 
-with tempfile.TemporaryDirectory() as data:
-    env = {"STUDEV_DEV_BACKUP_DIR": data, "STUDEV_MCP_TOOLS": "state_snapshot_list"}
+class Identity(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path != "/api/platform/auth/session" or self.headers.get("Authorization") != "Bearer " + bearer:
+            self.send_error(403)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps({"user": {"role":"user"}, "mfaVerified":False,
+            "csrfToken":"not-for-tools", "refreshToken":"not-for-tools"}).encode())
+
+bearer = secrets.token_urlsafe(32)
+with tempfile.TemporaryDirectory() as data, ThreadingHTTPServer(("127.0.0.1", 0), Identity) as server:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    env = {"STUDEV_PLATFORM_URL": f"http://127.0.0.1:{server.server_port}",
+           "STUDEV_PLATFORM_TOKEN": bearer, "STUDEV_MCP_TOOLS": "account_show"}
     if os.name == "nt":
         # Winsock resolves its providers relative to SystemRoot.
         env["SystemRoot"] = os.environ["SystemRoot"]
+    for command in [["state","snapshot"], ["mcp","stdio"]]:
+        refused = subprocess.run([binary,*command], cwd=data, env={**env,"STUDEV_MCP_TOOLS":"state_snapshot"},input=b"",capture_output=True,timeout=5)
+        assert refused.returncode != 0 and not refused.stdout
     with subprocess.Popen([binary, "mcp", "stdio"], cwd=data, env=env, stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, text=True) as proc:
+                          stdout=subprocess.PIPE, text=True, encoding='utf-8') as proc:
         for msg in (init,ready,tools,call,denied):
             proc.stdin.write(json.dumps(msg)+"\n");proc.stdin.flush()
             if "id" not in msg: continue
@@ -50,7 +72,7 @@ with tempfile.TemporaryDirectory() as data:
         proc.stdin.close()
         proc.wait(timeout=5)
     assert proc.returncode==0
-    print("stdio: initialize, tools/list, fixture read and owner-tool refusal passed")
+    print("stdio: initialize, tools/list, fixture read and operations refusal passed")
 
     with socket.socket() as sock:
         sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
@@ -85,6 +107,7 @@ with tempfile.TemporaryDirectory() as data:
         status,_,r=post(tools,h);assert status==200;names(r)
         status,_,r=post(call,h);assert status==200;check(r["result"])
         assert "error" in post(denied,h)[2]
-        print("http: real negotiation, tools/list, fixture read, bearer/origin and owner-tool refusal passed")
+        print("http: real negotiation, tools/list, fixture read, bearer/origin and operations refusal passed")
     finally:
         proc.terminate();proc.wait(timeout=5)
+        server.shutdown()

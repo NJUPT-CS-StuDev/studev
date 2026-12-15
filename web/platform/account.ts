@@ -146,7 +146,7 @@ function render() {
   q('[data-mfa-state]').textContent = user.totpEnabled
     ? '已开启双重验证。重新登录或修改密码时，需要输入动态验证码或恢复码。'
     : user.role === 'owner'
-      ? '平台所有者账号须绑定动态验证器。'
+      ? '站长账号须绑定动态验证器。'
       : '可绑定认证器，登录时使用动态验证码或恢复码。';
   q('[data-totp-setup]').hidden = user.totpEnabled || !!current.passwordChangeRequired;
   if (!user.totpEnabled && current.passwordChangeRequired) q('[data-mfa-state]').textContent = '请先修改密码并重新登录，再绑定验证器。';
@@ -155,7 +155,7 @@ function render() {
   required.textContent = current.passwordChangeRequired
     ? '当前使用临时密码，请先修改密码。'
     : current.enrollmentRequired
-      ? '所有者账号请先绑定动态验证器。'
+      ? '站长账号请先绑定动态验证器。'
       : current.mfaRequired
         ? '请使用验证码重新登录。'
         : incomplete

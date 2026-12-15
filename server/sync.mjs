@@ -54,7 +54,7 @@ export function createSyncService({ identity, repo }) {
     const body = await readJson(context.request, 4 * 1024 * 1024);
     if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'SYNC_INVALID', '日程数据无效。');
     if (body.account !== undefined && body.account !== session.user.id) fail(409, 'SYNC_ACCOUNT', '账号已切换，请重新打开日程。');
-    if (!['web', 'android', 'windows'].includes(body.client)) fail(400, 'SYNC_INVALID', '请使用最新版应用同步。');
+    if (!['web', 'android', 'windows', 'cli'].includes(body.client)) fail(400, 'SYNC_INVALID', '请使用最新版应用同步。');
     const source = { at: new Date(repo.now()).toISOString(), client: body.client };
     const incoming = syncedTasks(body.tasks), settings = syncedSettings(body.settings), known = syncedKnown(body.known);
     // Only a write is rate limited; a device that brings nothing new costs reads alone.

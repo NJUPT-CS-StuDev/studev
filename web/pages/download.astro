@@ -52,7 +52,9 @@ const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用
 可选文件：${archives.map(a => a.file).join('、')}。
 用 SHA256SUMS 核对所选文件的 SHA-256。没有匹配的包、校验失败或系统阻止安装时，请停下来说明原因。
 解压并把 studev（Windows 下为 studev.exe）放在当前用户的可执行目录中，检查命令是否可用。不要使用管理员权限或覆盖其他同名程序。
-运行 studev --version 和 studev campus --help 验证安装，再给我一个查空教室的例子。无需登录。`;
+运行 studev --version 和 studev campus --help 验证安装。
+如果当前助手支持 MCP，在其用户配置里添加名为 studev 的 stdio 服务。命令填刚安装的可执行文件的绝对路径，参数为 ["mcp","stdio"]。为该服务单独设置 STUDEV_MCP_TOOLS=campus_courses,campus_exams,campus_rooms。保留其他配置，不重复添加。
+检查工具列表，然后查一下今天第 3 节有哪些空教室。若助手不支持 MCP，直接用 CLI 查询。按北京时间取日期。查询未覆盖时如实说明。无需登录。`;
 ---
 <SiteLayout title="获取 StuDev" description="下载 StuDev 的 Windows 版、Android 版或命令行工具，也可以直接打开网页版。" active="download" noPwa>
   <div class="download-page">
@@ -74,8 +76,8 @@ const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用
       <article data-client="cli">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7M12 19h8"/></svg>
         <div class="intro">
-          <h2>StuDev CLI <small>命令行</small></h2>
-          <p>把安装提示词粘贴到 Codex 或 DeepSeek Harness，就能让它帮你查课表、找空教室。</p>
+          <h2>StuDev CLI <small>内含 MCP</small></h2>
+          <p>用命令行查询，或把提示词发给 Codex、DeepSeek Harness，让它帮你查课表、找空教室。</p>
         </div>
         <button class="action" type="button" data-copy-text={prompt} data-copy-name="安装提示词">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>
@@ -86,7 +88,7 @@ const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用
           <div class="packages">
             {archives.map(({ label, file }) => <a href={`${downloads.ASSETS}/${file}`} rel="nofollow" data-astro-prefetch="false">{label}</a>)}
           </div>
-          <p>下载后用 <a href={`${downloads.ASSETS}/SHA256SUMS`} data-astro-prefetch="false">SHA256SUMS</a> 校验。解压后运行 <code>studev --help</code> 查看用法。</p>
+          <p>下载后用 <a href={`${downloads.ASSETS}/SHA256SUMS`} data-astro-prefetch="false">SHA256SUMS</a> 校验。解压后运行 <code>studev --help</code>。接入助手用 <code>studev mcp stdio</code>。</p>
         </details>
       </article>
     </div>

@@ -33,7 +33,7 @@ async function fixture() {
   result = await owner.call('/auth/totp/confirm', { method: 'POST', body: { code: totpCode(setup.body.secret, Math.floor(clock / 30000)) } });
   assert.equal(result.status, 200); assert.equal(result.body.recoveryCodes.length, 10);
   const ownerState = await owner.call('/auth/session');
-  assert.equal((await owner.call('/auth/profile', { method: 'POST', body: { studentId: 'TESTOWNER01', realName: '测试所有者', revision: ownerState.body.user.revision } })).status, 200);
+  assert.equal((await owner.call('/auth/profile', { method: 'POST', body: { studentId: 'TESTOWNER01', realName: '测试站长', revision: ownerState.body.user.revision } })).status, 200);
   assert.equal((await owner.call('/collections')).status, 200);
   async function member(qq, nickname) {
     const user = client(); const registered = await user.call('/auth/register', { method: 'POST', body: { qq, nickname, studentId: `TEST${qq}`, realName: nickname, password: data.password } });

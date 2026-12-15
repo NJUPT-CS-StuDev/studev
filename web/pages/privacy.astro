@@ -184,7 +184,7 @@ import { PRODUCT_CONFIG } from '../campus/world/product';
       <h2>六、个人信息安全保护措施</h2>
       <ol>
         <li><strong>传输加密</strong>：全站启用 HTTPS/TLS 加密传输；网页会话凭据采用 <code>__Host-</code> 前缀，并设置 <code>HttpOnly</code>、<code>Secure</code> 及 <code>SameSite=Lax</code> 安全属性，页面脚本无法读取原始凭据。</li>
-        <li><strong>加密存储与双因素认证</strong>：密码经 <code>scrypt</code> 算法加随机盐单向散列后存储；TOTP 密钥以 <code>AES-256-GCM</code> 算法加密存储，并与用户不可变标识绑定；所有者账号强制启用两步验证，管理员与普通用户可自愿开启。</li>
+        <li><strong>加密存储与双因素认证</strong>：密码经 <code>scrypt</code> 算法加随机盐单向散列后存储；TOTP 密钥以 <code>AES-256-GCM</code> 算法加密存储，并与用户不可变标识绑定；站长账号强制启用两步验证，管理员与普通用户可自愿开启。</li>
         <li><strong>安全事件处置</strong>：如发生个人信息安全事件，我们将立即启动应急预案，采取措施控制风险，并及时以电子邮件或站内公告等方式，将事件基本情况、已采取的补救措施及个人防范建议告知受影响的用户，同时依法向有关主管部门报告。</li>
       </ol>
 

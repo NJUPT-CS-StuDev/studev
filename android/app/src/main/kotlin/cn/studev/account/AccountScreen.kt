@@ -155,7 +155,7 @@ import cn.studev.world.CampusDay
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(Linen.Space.xl.dp), verticalArrangement = Arrangement.spacedBy(Linen.Space.l.dp)) {
             if (!loaded) { Text("正在打开账号页…", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
             Text(if (user == null) if (register) "注册 StuDev" else "登录 StuDev" else user!!.nickname, style = MaterialTheme.typography.headlineMedium)
-            Text(if (user == null) "每位同学都可以注册，网页与 App 共用一个账号。" else "学号 ${user!!.studentId}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (user == null) "每位同学都可以注册，所有设备共用一个账号。" else "学号 ${user!!.studentId} · ${when (user!!.role) { "owner" -> "站长"; "admin" -> "管理员"; else -> "用户" }}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
             notice?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary) }
             if (verifying) Text("正在验证登录状态…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
