@@ -1,201 +1,178 @@
-# One release of StuDev: the Android APK and the Windows app, both of the version in product.json, put on the download
-# store and on a GitHub release. Pushing main deploys the site that links to them. Stage times are printed as [release h:mm:ss].
+# Each stage uses the same clean commit. A tested package is never rebuilt for distribution.
+# The update feed opens only after the site is ready. Cleanup follows an actual upgrade.
+#requires -Version 7.4
 param(
-    [string]$Notes = '',
+    [Parameter(Mandatory, Position = 0)][ValidateSet('prepare','publish','feed','clean')][string]$Stage,
+    [string]$NotesFile,
     [string[]]$GradleArgs = @(),
-    [switch]$Conversations,
-    [switch]$DryRun
+    [switch]$Conversations
 )
 $ErrorActionPreference = 'Stop'
-$clock = [Diagnostics.Stopwatch]::StartNew()
-function Mark([string]$Stage) { Write-Output ("[release {0:hh\:mm\:ss}] {1}" -f $clock.Elapsed, $Stage) }
+$PSNativeCommandUseErrorActionPreference = $true
+$root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+Set-Location -LiteralPath $root
+$product = Get-Content product.json -Raw | ConvertFrom-Json
+$version = $product.version
+$tag = "v$version"
+$repository = $product.repository
+$revision = (git rev-parse HEAD).Trim()
+$build = "D:\Temp\codex\studev-release\$revision"
+$packages = Join-Path $build 'windows-releases'
+$apk = Join-Path $build "studev-$version.apk"
+$zip = Join-Path $build "studev-$version-windows.zip"
+$full = Join-Path $packages "$($product.windows.packageId)-$version-full.nupkg"
+$feed = Join-Path $packages 'releases.win.json'
+$native = @($apk, $zip, $full, $feed)
+$receipt = Join-Path $build 'native.sha256'
+$checksums = Join-Path $build 'SHA256SUMS'
 
-function Wait-PublishedApp([string]$Origin, [string]$CampusOrigin, [string]$Version, [int]$VersionCode) {
-    $deadline = [DateTime]::UtcNow.AddMinutes(15)
-    $originUrl = $Origin.TrimEnd('/')
-    $http = [System.Net.Http.HttpClient]::new()
-    $http.Timeout = [TimeSpan]::FromSeconds(15)
-    $http.DefaultRequestHeaders.CacheControl = [System.Net.Http.Headers.CacheControlHeaderValue]::Parse('no-cache')
-    function Read-Status([string]$Url) {
-        $remaining = ($deadline - [DateTime]::UtcNow).TotalSeconds
-        if ($remaining -le 0) { return @{ Status = 'timeout'; Content = '' } }
-        $cancellation = [System.Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds([Math]::Min(15, $remaining)))
-        $response = $null
-        try {
-            # ResponseContentRead completes after the whole body, so the same
-            # cancellation bounds slow bodies as well as connection setup.
-            $response = $http.GetAsync($Url, $cancellation.Token).GetAwaiter().GetResult()
-            return @{ Status = [int]$response.StatusCode; Content = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() }
-        } catch {
-            return @{ Status = 'unreachable'; Content = '' }
-        } finally {
-            if ($response) { $response.Dispose() }
-            $cancellation.Dispose()
-        }
+function Assert-Source {
+    if ((git rev-parse HEAD) -cne $revision -or (git status --porcelain)) {
+        throw 'The release needs a clean, unchanged checkout. Review any regenerated parity vectors.'
     }
+}
+function Assert-Main {
+    Assert-Source
+    if ((git branch --show-current) -cne 'main' -or
+        (gh api "repos/$repository/commits/main" -q .sha) -cne $revision) {
+        throw 'Local main and published main must point to the tested commit.'
+    }
+}
+function Get-Checksums([string[]]$Files) {
+    foreach ($path in $Files) {
+        $sha = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$sha  $([IO.Path]::GetFileName($path))"
+    }
+}
+function Assert-Packages([string[]]$Files, [string]$Record) {
+    if (Compare-Object -CaseSensitive (Get-Content -LiteralPath $Record) (Get-Checksums $Files)) {
+        throw "Release files no longer match $Record."
+    }
+}
+function Read-Release {
+    gh release view $tag --repo $repository --json isDraft,isPrerelease,targetCommitish,url,assets | ConvertFrom-Json
+}
+function Assert-Assets($Release) {
+    $files = $assets + $checksums
+    if ($Release.assets.Count -ne $files.Count) { throw 'Unexpected release asset count.' }
+    foreach ($path in $files) {
+        $asset = $Release.assets | Where-Object name -CEQ ([IO.Path]::GetFileName($path))
+        $sha = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        if ($asset.state -cne 'uploaded' -or $asset.digest -ine "sha256:$sha") { throw "Check GitHub asset $path" }
+    }
+}
+function Invoke-Store([string]$Script, [string[]]$Arguments) {
+    Import-Module D:\personal-config\secrets\secrets.psm1
+    $start = [Diagnostics.ProcessStartInfo]::new((Get-Command node).Source)
+    $start.UseShellExecute = $false
+    $start.WorkingDirectory = $root
+    $start.Environment['R2_DOWNLOAD_ENDPOINT'] = "https://$(Get-Secret local.cloudflare.account_id).r2.cloudflarestorage.com"
+    $start.Environment['R2_DOWNLOAD_BUCKET'] = 'studev-download'
+    $start.Environment['R2_DOWNLOAD_ACCESS_KEY'] = Get-Secret local.cloudflare.r2_access_key
+    $start.Environment['R2_DOWNLOAD_SECRET_KEY'] = Get-Secret local.cloudflare.r2_secret_key
+    $start.ArgumentList.Add((Join-Path $PSScriptRoot $Script))
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    $task = [Diagnostics.Process]::Start($start)
+    $task.WaitForExit()
+    if ($task.ExitCode) { throw "Download store operation failed: $Script" }
+}
+
+Assert-Source
+if ($Stage -eq 'prepare') {
+    if (Test-Path -LiteralPath $build) { throw "Preserve the existing candidate first: $build" }
+    npm run core
+    npm run data:pull
+    npm run golden
+    Assert-Source
+    $env:JAVA_HOME = 'D:\Dev\java\jdk-21.0.13+9'
+    $env:ANDROID_HOME = 'D:\Dev\Android\Sdk'
+    & pwsh -NoProfile -File (Join-Path $root 'android/kernels.ps1')
+    New-Item -ItemType Directory -Path $build | Out-Null
+    $log = Join-Path $build 'windows-build.log'
+    $options = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'build-windows.ps1'), '-OutputDir', $build)
+    if ($Conversations) { $options += '-Conversations' }
+    $windows = Start-Process pwsh -ArgumentList $options -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     try {
-        do {
-            $manifest = Read-Status "$originUrl/app-release.json"
-            $publishedVersion = '-'
-            $runtime = $null
-            if ($manifest.Status -eq 200) {
-                try { $runtime = $manifest.Content | ConvertFrom-Json; $publishedVersion = [string]$runtime.android.versionName } catch { $publishedVersion = 'invalid' }
-            }
-            $roomsStatus = $knowledgeStatus = 'waiting'
-            if ($publishedVersion -ceq $Version -and [int]$runtime.android.versionCode -eq $VersionCode) {
-                try {
-                    $entry = [Uri]::new([Uri]$CampusOrigin, '/campus-release-v5.json')
-                    if (([Uri]$runtime.campus_entry).AbsoluteUri -cne $entry.AbsoluteUri) { throw 'the application and the data site point to different campus entries' }
-                    $snapshot = Read-Status $entry.AbsoluteUri
-                    if ($snapshot.Status -eq 200) {
-                        $current = $snapshot.Content | ConvertFrom-Json
-                        if ($current.version -notlike 'v5-*' -or $current.formats.wayfind -cne 'wayfind-graph/2' -or $current.formats.twin -cne 'njupt-twin/2') { throw 'the public v5 data contract is not ready' }
-                        $roomsUrl = [Uri]::new($entry, "$($current.base.TrimEnd('/'))/rooms/index.json")
-                        $roomsStatus = (Read-Status $roomsUrl.AbsoluteUri).Status
-                        $knowledgeUrl = [Uri]::new($entry, "$($current.knowledge_base.TrimEnd('/'))/knowledge.json")
-                        $knowledgeStatus = (Read-Status $knowledgeUrl.AbsoluteUri).Status
-                    }
-                } catch { $roomsStatus = 'unavailable' }
-            }
-            Write-Output "site version=$publishedVersion manifest=$($manifest.Status) rooms=$roomsStatus knowledge=$knowledgeStatus"
-            if ($publishedVersion -ceq $Version -and [int]$runtime.android.versionCode -eq $VersionCode -and $roomsStatus -eq 200 -and $knowledgeStatus -eq 200) { return }
-            $remaining = ($deadline - [DateTime]::UtcNow).TotalSeconds
-            if ($remaining -gt 0) { Start-Sleep -Seconds ([Math]::Min(15, $remaining)) }
-        } while ([DateTime]::UtcNow -lt $deadline)
-        throw "The site did not serve app $Version and a readable campus entry within 15 minutes; the Windows update feed was not published."
-    } finally { $http.Dispose() }
-}
-
-$env:JAVA_HOME = 'D:\Dev\java\jdk-21.0.13+9'
-$env:ANDROID_HOME = 'D:\Dev\Android\Sdk'
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$product = Get-Content (Join-Path $repo 'product.json') -Raw | ConvertFrom-Json
-$versionName = $product.version
-$versionCode = [int]$product.android.versionCode
-if (-not $versionName) { throw 'release version metadata is missing' }
-$tag = "v$versionName"
-$repoName = $product.repository
-$existingRelease = & gh release view $tag --repo $repoName --json isDraft 2>&1
-$hasDraft = $LASTEXITCODE -eq 0
-if (!$DryRun -and $hasDraft -and -not ($existingRelease | ConvertFrom-Json).isDraft) { throw "$tag is already published; increment the Android version before releasing" }
-if (!$DryRun -and !$hasDraft -and ($existingRelease | Out-String) -notmatch 'release not found') { throw "Could not check whether $tag is already published" }
-Push-Location $repo
-try {
-    & npm run data:pull
-    if ($LASTEXITCODE -ne 0) { throw 'reading the published campus snapshot failed' }
-    & npm run golden
-    if ($LASTEXITCODE -ne 0) { throw 'generating parity vectors for the published campus snapshot failed' }
-} finally { Pop-Location }
-$android = Join-Path $repo 'android'
-$gradle = Join-Path $android 'gradlew.bat'
-$privateModule = 'D:\personal-config\secrets\secrets.psm1'
-Import-Module $privateModule
-$tempBase = 'D:\Temp\codex\studev-release'
-$tempRoot = Join-Path $tempBase ([guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
-# The two native builds share no input, so the Windows one runs beside the Android build and its emulator smoke test.
-$windowsLog = Join-Path $tempRoot 'windows-build.log'
-$windowsArgs = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'build-windows.ps1'), '-OutputDir', $tempRoot) + @(if ($Conversations) { '-Conversations' })
-$windowsBuild = Start-Process pwsh -ArgumentList $windowsArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput $windowsLog -RedirectStandardError "$windowsLog.err"
-Mark "Windows build started (log $windowsLog)"
-& (Join-Path $PSScriptRoot 'build-android.ps1') -OutputDir $tempRoot -GradleArgs $GradleArgs
-if ($LASTEXITCODE -ne 0) { throw 'signed Android build failed' }
-Mark 'Android signed build done'
-$apk = Join-Path $android 'app\build\outputs\apk\release\app-release.apk'
-if (-not (Test-Path $apk)) { throw 'release APK is missing' }
-$aapt = Join-Path $env:ANDROID_HOME 'build-tools/36.1.0/aapt.exe'
-if (-not (Test-Path -LiteralPath $aapt)) { throw "aapt is missing: $aapt" }
-$badging = (& $aapt dump badging $apk 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0) { throw 'Could not read release APK metadata' }
-$package = [regex]::Match($badging, "package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'")
-$sdk = [regex]::Match($badging, "(?m)^sdkVersion:'(\d+)'")
-if (-not $package.Success -or $package.Groups[1].Value -cne $product.android.applicationId -or
-    [int]$package.Groups[2].Value -ne $versionCode -or $package.Groups[3].Value -ne $versionName -or
-    -not $sdk.Success -or [int]$sdk.Groups[1].Value -ne [int]$product.android.minSdk) {
-    throw "Release APK metadata disagrees with product.json; refusing to package or publish: $($package.Value), $($sdk.Value)"
-}
-$apksigner = Join-Path $env:ANDROID_HOME 'build-tools\36.1.0\apksigner.bat'
-if (-not (Test-Path $apksigner)) { throw "apksigner is missing: $apksigner" }
-$certificateOutput = (& $apksigner verify --print-certs $apk 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
-$sha1Match = [regex]::Match($certificateOutput, '(?im)SHA-1 digest:\s*([0-9A-F:]+)')
-if (-not $sha1Match.Success) { throw 'APK signature SHA-1 was not reported' }
-$sha1 = ($sha1Match.Groups[1].Value -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
-if ($sha1.Length -eq 40) { $sha1 = ($sha1 -split '(?<=\G..)(?=.)') -join ':' }
-if (-not $sha1.StartsWith('C1:02:6E:54')) { throw "unexpected release certificate SHA-1 prefix: $sha1" }
-# The APK as it ships, used on an emulator before anything is uploaded: it must open, search, route and not crash.
-$androidScope = @(if ($Conversations) { '--conversations' })
-& node (Join-Path $repo 'scripts/smoke/android.mjs') $apk @androidScope
-if ($LASTEXITCODE -ne 0) { throw 'Android smoke test failed' }
-Mark 'Android smoke test passed'
-
-$fullApk = Join-Path $tempRoot "studev-$versionName.apk"
-Copy-Item $apk $fullApk
-
-$windowsBuild.WaitForExit()
-Get-Content -LiteralPath $windowsLog -Tail 40
-if ($windowsBuild.ExitCode -ne 0) { Get-Content -LiteralPath "$windowsLog.err" -Tail 40; throw "Windows build failed ($($windowsBuild.ExitCode)); see $windowsLog" }
-Mark 'Windows build, parity, smoke test and package done'
-$feed = "$($product.downloadOrigin)/windows"
-$velopack = Join-Path $tempRoot 'windows-releases'
-$fullPortable = Join-Path $tempRoot "studev-$versionName-windows.zip"
-$fullUpdate = Join-Path $velopack "$($product.windows.packageId)-$versionName-full.nupkg"
-# Dry runs execute the same signed builds, smoke tests and packaging, stopping
-# before distribution credentials, R2 writes, GitHub changes or update-feed publication.
-if ($DryRun) {
-    Mark 'dry run done'
-    Write-Output "Dry run complete for ${versionName}: verified APK, portable ZIP and full update package in $tempRoot. Nothing was uploaded or published."
+        & (Join-Path $PSScriptRoot 'build-android.ps1') -OutputDir $build -GradleArgs $GradleArgs
+        $scope = @(if ($Conversations) { '--conversations' })
+        node scripts/smoke/android.mjs $apk @scope
+    } finally {
+        $windows.WaitForExit()
+        Get-Content -LiteralPath $log -Tail 12
+        if ($windows.ExitCode) { Get-Content -LiteralPath "$log.err" -Tail 12; throw "Windows package failed. See $log." }
+    }
+    Assert-Source
+    Get-Checksums $native | Set-Content -LiteralPath $receipt -Encoding ascii
+    Write-Output "Verified local candidate at $build"
     return
 }
-# Unit tests and lint run in CI for the same commit; the release reuses that verdict instead of repeating it.
-$releaseCommit = (& git -C $repo rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the release commit' }
-$ciRun = (& gh run list --repo $repoName --workflow ci.yml --commit $releaseCommit --json databaseId --jq '.[0].databaseId').Trim()
-if (-not $ciRun) { throw "No CI run for $releaseCommit; push it before releasing" }
-& gh run watch $ciRun --repo $repoName --exit-status --interval 20 | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "CI did not pass for $releaseCommit (run $ciRun)" }
-Mark "CI passed for $releaseCommit"
-$env:R2_DOWNLOAD_ENDPOINT = "https://$(Get-Secret local.cloudflare.account_id).r2.cloudflarestorage.com"
-$env:R2_DOWNLOAD_BUCKET = 'studev-download'
-$env:R2_DOWNLOAD_ACCESS_KEY = Get-Secret local.cloudflare.r2_access_key
-$env:R2_DOWNLOAD_SECRET_KEY = Get-Secret local.cloudflare.r2_secret_key
-$uploads = @($fullApk, "studev-$versionName.apk", $fullPortable, "windows/studev-$versionName-windows.zip",
-    $fullUpdate, "windows/$([IO.Path]::GetFileName($fullUpdate))")
-& node (Join-Path $repo 'scripts/release/put.mjs') @uploads
-if ($LASTEXITCODE -ne 0) { throw 'Release upload or public download verification failed' }
-Mark 'downloads uploaded and verified'
-$releaseNotes = if ($Notes) { $Notes } else { "studev $versionName" }
-$assetPaths = @($fullApk, $fullPortable)
-if (!$hasDraft) {
-    $notesPath = Join-Path $tempRoot 'release-notes.md'
-    Set-Content -Path $notesPath -Value $releaseNotes -NoNewline
-    & gh release create $tag --repo $repoName --target $releaseCommit --draft --title "studev $versionName" --notes-file $notesPath
-    if ($LASTEXITCODE -ne 0) { throw "GitHub release creation failed" }
+
+Assert-Main
+Assert-Packages $native $receipt
+$cli = Join-Path $build 'cli'
+if ($Stage -eq 'publish') {
+    $ci = gh run list --repo $repository --workflow ci.yml --branch main --commit $revision --event push --limit 1 --json databaseId,conclusion,headSha | ConvertFrom-Json
+    if ($ci.headSha -cne $revision -or $ci.conclusion -cne 'success') { throw "No successful main CI for $revision." }
+    if (!(Test-Path -LiteralPath $checksums)) {
+        gh run download $ci.databaseId --repo $repository --pattern 'studev-cli-*' --dir $cli
+    }
 }
-& gh release upload $tag @assetPaths --repo $repoName --clobber
-if ($LASTEXITCODE -ne 0) { throw "GitHub release asset upload failed" }
-# This event triggers the Web deploy, whose gate independently checks both downloads.
-& gh release edit $tag --repo $repoName --draft=false --latest
-if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }
-Mark 'GitHub release published'
-try {
-    Wait-PublishedApp $product.origin $product.campusOrigin $versionName $versionCode
-    Mark 'site serves the release'
-    & node (Join-Path $repo 'scripts/release/put.mjs') (Join-Path $velopack 'releases.win.json') 'windows/releases.win.json'
-    if ($LASTEXITCODE -ne 0) { throw 'Windows feed upload failed' }
-    & node (Join-Path $PSScriptRoot 'prune.mjs') --apply
-    if ($LASTEXITCODE -ne 0) { throw 'Historical download cleanup needs review' }
-} catch {
-    Write-Warning "$tag is already published. Keep the release and resume only the site check, Windows feed upload or history cleanup; do not publish the tag again. Artifacts retained at $tempRoot"
-    throw
+$assets = $native + @('linux-x64','linux-arm64','macos-x64','macos-arm64','windows-x64' | ForEach-Object {
+    $extension = if ($_ -eq 'windows-x64') { 'zip' } else { 'tar.gz' }
+    $file = "studev-$version-cli-$_.$extension"
+    $found = @(Get-ChildItem -LiteralPath $cli -Recurse -File -Filter $file)
+    if ($found.Count -ne 1) { throw "Expected one CI archive $file." }
+    $found[0].FullName
+})
+if ($Stage -eq 'publish') {
+    if (!(Test-Path -LiteralPath $checksums)) { Get-Checksums $assets | Set-Content -LiteralPath $checksums -Encoding ascii }
+    Assert-Packages $assets $checksums
+    $exists = gh release list --repo $repository --limit 100 --json tagName,isDraft | ConvertFrom-Json | Where-Object tagName -CEQ $tag
+    if (!$exists) {
+        if (git ls-remote origin "refs/tags/$tag") { throw "Tag $tag already exists." }
+        $notes = if ($NotesFile) { @('--notes-file', $NotesFile) } else { @('--notes', "StuDev $version") }
+        gh release create $tag --repo $repository --draft --target $revision --title "StuDev $version" @notes
+    }
+    $draft = Read-Release
+    if (!$draft.isDraft -or $draft.targetCommitish -cne $revision) { throw 'Only a draft for this exact commit can be published.' }
+    $pending = @($assets + $checksums | Where-Object { [IO.Path]::GetFileName($_) -cnotin $draft.assets.name })
+    if ($pending.Count) { gh release upload $tag --repo $repository @pending }
+    Assert-Assets (Read-Release)
+    Assert-Main
+    Invoke-Store 'put.mjs' @($apk, "studev-$version.apk", $zip, "windows/studev-$version-windows.zip", $full, "windows/$([IO.Path]::GetFileName($full))")
+    Assert-Main
+    # Publication triggers Deploy. A retry after this point only runs feed or clean.
+    gh release edit $tag --repo $repository --draft=false --latest
+    Write-Output "Published $tag. Verify Deploy before opening the Windows feed."
+    return
 }
-$releaseUrl = (& gh release view $tag --repo $repoName --json url --jq .url).Trim()
-Write-Output "release APK: $apk"
-Write-Output "release size: $((Get-Item $apk).Length) bytes"
-Write-Output "release signature SHA-1: $sha1"
-Write-Output "Windows portable: $feed/studev-$versionName-windows.zip"
-Write-Output "GitHub release: $releaseUrl"
-Mark 'release done'
-$resolvedTemp = (Resolve-Path -LiteralPath $tempRoot).Path
-if (-not $resolvedTemp.StartsWith($tempBase + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Unsafe temporary directory: $resolvedTemp" }
-Remove-Item -LiteralPath $resolvedTemp -Recurse -Force
+
+Assert-Packages $assets $checksums
+$published = Read-Release
+if ($published.isDraft -or $published.isPrerelease -or (gh api "repos/$repository/commits/$tag" -q .sha) -cne $revision) {
+    throw 'The public tag is not the tested release.'
+}
+Assert-Assets $published
+$deployed = gh run list --repo $repository --workflow deploy.yml --commit $revision --json event,conclusion,databaseId |
+    ConvertFrom-Json | Where-Object { $_.event -in 'release','workflow_dispatch' -and $_.conclusion -eq 'success' } | Select-Object -First 1
+if (!$deployed) { throw 'A successful deployment of this release is required.' }
+$headers = @{ 'Cache-Control' = 'no-cache' }
+$live = Invoke-RestMethod "$($product.origin)/app-release.json" -Headers $headers -TimeoutSec 30
+$entry = "$($product.campusOrigin)/campus-release-v5.json"
+if ($live.android.applicationId -cne $product.android.applicationId -or $live.android.versionName -cne $version -or $live.android.versionCode -ne $product.android.versionCode -or $live.campus_entry -cne $entry) {
+    throw 'Wait for the site to serve the correct application and public campus entry.'
+}
+$campus = Invoke-RestMethod $entry -Headers $headers -TimeoutSec 30
+if ($campus.version -notlike 'v5-*' -or $campus.formats.wayfind -cne 'wayfind-graph/2' -or
+    $campus.formats.twin -cne 'njupt-twin/2' -or $campus.formats.search -cne 'wasm-search-bundle-v6') { throw 'Campus data formats are not ready.' }
+foreach ($path in "$($campus.base)/rooms/index.json", "$($campus.knowledge_base)/knowledge.json") {
+    $url = [Uri]::new([Uri]$entry, $path)
+    if (!(Invoke-RestMethod $url -TimeoutSec 40)) { throw "Cannot read $url" }
+}
+Assert-Main
+if ($Stage -eq 'feed') {
+    Invoke-Store 'put.mjs' @($feed, 'windows/releases.win.json')
+    Write-Output 'Test a real Windows upgrade before cleaning historical downloads.'
+} else {
+    Invoke-Store 'prune.mjs' @('--apply')
+}

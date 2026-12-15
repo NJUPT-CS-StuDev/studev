@@ -26,9 +26,25 @@ export async function verifyArchive(url, size, fetchArchive = fetch) {
     } finally { await reader?.cancel().catch(() => {}); }
 }
 
+/** First publication verifies all bytes. Routine website checks only need the archive header. */
+export async function verifyCopy(url, bytes, request = fetch) {
+    const response = await request(url, { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(180_000) });
+    if (response.status !== 200 || !bytes.equals(new Uint8Array(await response.arrayBuffer()))) {
+        throw new Error('Public object does not match the tested package: ' + url);
+    }
+}
+
+export async function waitForCopy(url, bytes) {
+    return waitFor(() => verifyCopy(url, bytes));
+}
+
 export async function waitForArchive(url, size) {
+    return waitFor(() => verifyArchive(url, size));
+}
+
+async function waitFor(check) {
     for (let attempt = 0; ; attempt++) {
-        try { await verifyArchive(url, size); return; }
+        try { await check(); return; }
         catch (error) {
             if (attempt === 4) throw error;
             await delay(1_000 * 2 ** attempt);

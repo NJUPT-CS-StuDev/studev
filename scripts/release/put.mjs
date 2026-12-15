@@ -1,7 +1,7 @@
 // Puts a release file (the Android APK, the Windows portable zip, its update packages and feed) on object storage under its name.
 import { readFile, stat } from 'node:fs/promises';
 import { downloadStore, signedFetch } from './object-store.mjs';
-import { waitForArchive } from './check-public.mjs';
+import { waitForCopy } from './check-public.mjs';
 import { listDownloadObjects } from './objects.mjs';
 
 const args = process.argv.slice(2);
@@ -29,13 +29,15 @@ async function publish([name, { file }]) {
     const type = name.endsWith('.apk') ? 'application/vnd.android.package-archive' : name.endsWith('.zip') ? 'application/zip' : name.endsWith('.json') ? 'application/json' : 'application/octet-stream';
     const cache = name.endsWith('.json') ? 'no-cache' : 'public, max-age=31536000, immutable';
     const body = await readFile(file);
-    const answer = await signedFetch(store, 'PUT', name, { body, headers: { 'content-type': type, 'cache-control': cache }, signal: AbortSignal.timeout(180_000) });
-    if (!answer.ok) throw new Error(`upload failed for ${name} (${answer.status})`);
-    console.log(`stored ${name}`);
-    if (/\.(apk|zip|nupkg)$/.test(name)) {
-        await waitForArchive(new URL(name, downloadOrigin + '/').href, body.length);
-        console.log(`verified public download ${name}`);
+    // A retry may find an earlier upload. The ordinary public URL has to
+    // return precisely these bytes before a versioned name can be reused.
+    if (name.endsWith('.json') || !inventory.some(row => row.key === name)) {
+        const answer = await signedFetch(store, 'PUT', name, { body, headers: { 'content-type': type, 'cache-control': cache }, signal: AbortSignal.timeout(180_000) });
+        if (!answer.ok) throw new Error('upload failed for ' + name + ' (' + answer.status + ')');
+        console.log('stored ' + name);
     }
+    await waitForCopy(new URL(name, downloadOrigin + '/').href, body);
+    console.log('verified every byte of ' + name);
 }
 
 const batch = [...files];
