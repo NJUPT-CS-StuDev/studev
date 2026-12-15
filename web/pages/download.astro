@@ -3,13 +3,12 @@ import SiteLayout from '../site/SiteLayout.astro';
 import { PRODUCT_CONFIG } from '../campus/world/product';
 
 const downloads = PRODUCT_CONFIG.DOWNLOAD;
-const runtimeRelease = 'https://github.com/hicancan/local-runtime-mcp/releases/latest';
 const clients = [
   {
     id: 'android',
     name: 'Android',
-    description: '课表和地图离线可用，桌面小组件显示下一节课，导航时锁屏也能继续。',
-    detail: `${PRODUCT_CONFIG.VERSION} · APK`,
+    description: '桌面看下一节课，离线查课表和地图。',
+    detail: 'APK',
     action: '下载 Android 版',
     href: downloads.APK,
     package: true,
@@ -18,8 +17,8 @@ const clients = [
   {
     id: 'windows',
     name: 'Windows',
-    description: '原生桌面客户端，常驻托盘，桌面卡片显示下一节课，新版本自动更新。',
-    detail: `${PRODUCT_CONFIG.VERSION} · x64`,
+    description: '把课表放在桌面，设置课前和考前提醒。',
+    detail: 'x64 · ZIP',
     action: '下载 Windows 版',
     href: downloads.WINDOWS,
     package: true,
@@ -28,146 +27,114 @@ const clients = [
   {
     id: 'web',
     name: '网页版',
-    description: '在手机或电脑的浏览器里打开即用，也可以添加到主屏幕。',
-    detail: '始终是最新版',
+    description: '浏览器里直接用，也能添加到主屏幕。',
+    detail: '免安装',
     action: '打开网页版',
     href: '/',
     package: false,
     icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z',
   },
 ];
+
+const version = PRODUCT_CONFIG.VERSION;
+const targets = [
+  ['windows-x64', 'Windows · x64'],
+  ['macos-arm64', 'macOS · Apple 芯片'],
+  ['macos-x64', 'macOS · Intel'],
+  ['linux-x64', 'Linux · x64'],
+  ['linux-arm64', 'Linux · ARM64'],
+] as const;
+const archives = targets.map(([id, label]) => ({
+  label, file: `studev-${version}-cli-${id}.${id.startsWith('windows') ? 'zip' : 'tar.gz'}`,
+}));
+const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用于查询课表、考试和空教室。
+先确定操作系统与处理器架构，再从 ${downloads.ASSETS}/ 下载对应的压缩包和 SHA256SUMS。
+可选文件：${archives.map(a => a.file).join('、')}。
+用 SHA256SUMS 核对所选文件的 SHA-256。没有匹配的包、校验失败或系统阻止安装时，请停下来说明原因。
+解压并把 studev（Windows 下为 studev.exe）放在当前用户的可执行目录中，检查命令是否可用。不要使用管理员权限或覆盖其他同名程序。
+运行 studev --version 和 studev campus --help 验证安装，再给我一个查空教室的例子。无需登录。`;
 ---
-<SiteLayout title="获取 StuDev" description="在 Android、Windows 或浏览器上使用 StuDev。下载 Local Runtime MCP，连接这台电脑上的网页工具。" active="download" noPwa>
+<SiteLayout title="获取 StuDev" description="下载 StuDev 的 Windows 版、Android 版或命令行工具，也可以直接打开网页版。" active="download" noPwa>
   <div class="download-page">
-    <header class="download-hero">
-      <img class="download-icon" src="/pwa-icons/192.png" srcset="/pwa-icons/192.png 2x, /pwa-icons/512.png 4x" width="72" height="72" alt="" />
-      <h1>StuDev</h1>
-      <p>南邮的课表、地图、知识、搜索和 AI，放在一起。</p>
-      <div class="download-primary" data-download-primary>
-        <a class="download-button primary" href={clients[0]!.href} rel="nofollow" data-astro-prefetch="false" data-for="android">{clients[0]!.action}</a>
-        <span class="download-version">版本 {PRODUCT_CONFIG.VERSION}</span>
-      </div>
+    <header>
+      <img src="/pwa-icons/192.png" srcset="/pwa-icons/192.png 2x, /pwa-icons/512.png 4x" width="56" height="56" alt="" />
+      <div><h1>获取 StuDev</h1><p>版本 {version}</p></div>
     </header>
-
-    <div class="download-clients">
-      {clients.map(client => <article class="download-client" data-client={client.id}>
-        <div class="client-head">
-          <svg class="client-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={client.icon} /></svg>
-          <span class="client-badge" hidden>当前设备</span>
+    <div class="clients">
+      {clients.map(client => <article data-client={client.id}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={client.icon} /></svg>
+        <div class="intro">
+          <h2>{client.name} <small>{client.detail}</small></h2>
+          <p>{client.description}</p>
+          {client.id === 'android' && <p class="in-app" hidden>点右上角，选择「在浏览器打开」后下载。</p>}
         </div>
-        <h2>{client.name}</h2>
-        <p>{client.description}</p>
-        <div class="client-foot">
-          <small>{client.detail}</small>
-          <a class="download-button" href={client.href} rel={client.package ? 'nofollow' : undefined} data-astro-prefetch={client.package ? 'false' : undefined}>{client.action}</a>
-        </div>
+        <a class="action" href={client.href} rel={client.package ? 'nofollow' : undefined}
+           data-astro-prefetch={client.package ? 'false' : undefined}>{client.action}</a>
       </article>)}
+      <article data-client="cli">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7M12 19h8"/></svg>
+        <div class="intro">
+          <h2>StuDev CLI <small>命令行</small></h2>
+          <p>把安装提示词粘贴到 Codex 或 DeepSeek Harness，就能让它帮你查课表、找空教室。</p>
+        </div>
+        <button class="action" type="button" data-copy-text={prompt} data-copy-name="安装提示词">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>
+          <span aria-live="polite" data-copy-label>复制安装提示词</span>
+        </button>
+        <details>
+          <summary>手动下载</summary>
+          <div class="packages">
+            {archives.map(({ label, file }) => <a href={`${downloads.ASSETS}/${file}`} rel="nofollow" data-astro-prefetch="false">{label}</a>)}
+          </div>
+          <p>下载后用 <a href={`${downloads.ASSETS}/SHA256SUMS`} data-astro-prefetch="false">SHA256SUMS</a> 校验。解压后运行 <code>studev --help</code> 查看用法。</p>
+        </details>
+      </article>
     </div>
-
-    <div class="download-support">
-      <p>在微信或 QQ 里下载 Android 版，请先点右上角，选择「在浏览器打开」。</p>
-      <div class="support-links">
-        <a href={downloads.APK_MIRROR} rel="nofollow" data-astro-prefetch="false">Android 备用下载</a>
-        <a href={downloads.RELEASES}>版本记录</a>
-        <button class="text-copy" type="button" data-copy-link data-copy-text={`${PRODUCT_CONFIG.ORIGIN}/download/`}><span aria-live="polite" data-copy-label>复制下载页链接</span></button>
-      </div>
-    </div>
-
-    <section class="desktop-tool" aria-labelledby="desktop-tool-title">
-      <div>
-        <h2 id="desktop-tool-title">Local Runtime MCP</h2>
-        <p>让 StuDev 网页版和 Windows 版用上这台电脑里你授权的网页工具，也能体验在浏览器里运行的模型。下载包含运行时和浏览器扩展。</p>
-      </div>
-      <a class="download-button" href={runtimeRelease}>获取</a>
-    </section>
-
-    <p class="download-filing">App 备案号 <a href={PRODUCT_CONFIG.FILINGS.APP.URL} target="_blank" rel="noopener noreferrer">{PRODUCT_CONFIG.FILINGS.APP.TEXT}</a></p>
+    <p class="filing">App 备案号 <a href={PRODUCT_CONFIG.FILINGS.APP.URL} target="_blank" rel="noopener noreferrer">{PRODUCT_CONFIG.FILINGS.APP.TEXT}</a></p>
   </div>
+  <script is:inline data-astro-rerun>
+    (() => {
+      const ua = navigator.userAgent;
+      const device = /Android/i.test(ua) ? 'android' : /Windows/i.test(ua) ? 'windows' : 'web';
+      const current = document.querySelector('[data-client="' + device + '"]');
+      current.parentElement.prepend(current);
+      if (device === 'android' && /MicroMessenger|\bQQ\//i.test(ua)) current.querySelector('.in-app').hidden = false;
+    })();
+  </script>
 </SiteLayout>
-<script>
-  // The big button is for the system one is on; the cards below keep every other way.
-  const ua = navigator.userAgent;
-  const id = /Android/i.test(ua) ? 'android' : /Windows/i.test(ua) ? 'windows' : 'web';
-  const card = document.querySelector<HTMLElement>(`[data-client="${id}"]`);
-  const source = card?.querySelector<HTMLAnchorElement>('.download-button');
-  const primary = document.querySelector<HTMLAnchorElement>('[data-download-primary] .download-button');
-  if (card && source && primary) {
-    primary.href = source.href;
-    primary.textContent = source.textContent;
-    primary.rel = source.rel;
-    const badge = card.querySelector<HTMLElement>('.client-badge');
-    if (badge) badge.hidden = false;
-    card.parentElement?.prepend(card);
-  }
-</script>
 <style>
-  .download-page {
-    width: min(960px, calc(100% - 2 * var(--space-xl)));
-    margin-inline: auto;
-    padding-block: clamp(48px, 7vw, 96px) var(--space-xxl);
-  }
-  .download-hero { display: flex; flex-direction: column; align-items: center; text-align: center; margin-block-end: clamp(40px, 6vw, 64px); }
-  .download-icon { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 6px 24px color-mix(in srgb, var(--brand) 22%, transparent); }
-  h1 { margin: var(--space-l) 0 0; font-size: clamp(34px, 5vw, 48px); font-weight: 700; letter-spacing: -.04em; line-height: 1.15; }
-  .download-hero > p { margin: var(--space-s) 0 0; color: var(--muted); font-size: clamp(15px, 1.6vw, 18px); }
-  .download-primary { display: flex; flex-direction: column; align-items: center; gap: var(--space-s); margin-block-start: var(--space-xl); }
-  .download-version { color: var(--faint); font-size: 12.5px; }
-  .download-button {
-    display: inline-grid;
-    place-items: center;
-    min-height: 40px;
-    padding: 0 var(--space-l);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-pill);
-    background: var(--paper);
-    color: var(--ink);
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
-    transition: background .15s, border-color .15s;
-  }
-  .download-button:hover { background: var(--surface-sunken); color: var(--ink); }
-  .download-button.primary { min-height: 48px; padding: 0 32px; border-color: transparent; background: var(--brand); color: var(--on-brand); font-size: 16px; }
-  .download-button.primary:hover { background: color-mix(in srgb, var(--brand) 88%, var(--ink)); color: var(--on-brand); }
-  .download-clients { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-l); }
-  .download-client {
-    display: flex;
-    flex-direction: column;
-    padding: var(--space-xl);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-  }
-  .client-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-s); }
-  .client-badge { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--muted); font-size: 11.5px; font-weight: 500; }
-  .client-icon { width: 28px; height: 28px; fill: none; stroke: var(--brand); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .download-client h2 { margin: var(--space-m) 0 0; font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
-  .download-client p { flex: 1; margin: var(--space-xs) 0 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
-  .client-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-m); margin-block-start: var(--space-l); }
-  .client-foot small { color: var(--faint); font-size: 12.5px; }
-  .download-support { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-s) var(--space-l); margin-block-start: var(--space-l); font-size: 13px; }
-  .download-support p { margin: 0; color: var(--muted); }
-  .support-links { display: flex; flex-wrap: wrap; gap: var(--space-l); }
-  .support-links a, .support-links .text-copy { padding: 0; border: 0; background: none; color: var(--brand); font: inherit; cursor: pointer; }
-  .support-links a:hover, .support-links .text-copy:hover { text-decoration: underline; }
-  .desktop-tool {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-l) var(--space-xl);
-    margin-block-start: clamp(40px, 6vw, 56px);
-    padding: var(--space-l) var(--space-xl);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-card);
-  }
-  .desktop-tool h2 { margin: 0; font-size: 16px; font-weight: 650; }
-  .desktop-tool p { max-width: 60ch; margin: var(--space-xs) 0 0; color: var(--muted); font-size: 13.5px; }
-  .download-filing { margin: var(--space-xl) 0 0; color: var(--faint); font-size: 12px; text-align: center; }
-  .download-filing a { color: inherit; }
-  @media (max-width: 760px) {
-    .download-page { width: calc(100% - 2 * var(--space-l)); }
-    .download-clients { grid-template-columns: 1fr; gap: var(--space-m); }
-    .download-client { padding: var(--space-l); }
-    .desktop-tool { flex-wrap: wrap; padding: var(--space-l); }
+  .download-page { width:min(800px, calc(100% - 40px)); margin-inline:auto; padding-block:clamp(36px, 6vh, 68px) 32px; }
+  header { display:flex; align-items:center; gap:16px; margin-bottom:28px; }
+  header img { border-radius:14px; box-shadow:0 2px 12px var(--line); }
+  h1, h2, p { margin:0; }
+  h1 { font-size:clamp(25px, 3vw, 32px); line-height:1.25; letter-spacing:-.025em; }
+  p { color:var(--muted); font-size:14px; line-height:1.6; margin-top:4px; }
+  article { display:grid; grid-template-columns: 36px 1fr auto; gap:6px 18px; padding:24px 0; border-top:1px solid var(--line); align-items:center; }
+  article > svg { width:28px; height:28px; color:var(--brand); justify-self:center; }
+  svg { stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  h2 { font-size:19px; font-weight:600; line-height:1.4; letter-spacing:-.01em; }
+  small { margin-left:6px; font-size:13px; color:var(--muted); font-weight:400; white-space:nowrap; }
+  .action { display:inline-flex; align-items:center; gap:6px; min-height:44px; min-width:158px; padding:0 17px; font:inherit; font-size:14px; font-weight:600; justify-content:center; cursor:pointer; color:var(--brand); background:var(--surface-sunken); border:0; border-radius:var(--radius-pill); }
+  .action svg { width:16px; height:16px; }
+  article:first-child .action { background:var(--brand); color:var(--on-brand); }
+  @media (hover:hover) { .action:hover { filter:brightness(.94); } }
+  .in-app { color:var(--ink); }
+  details { grid-column:2/-1; font-size:14px; }
+  summary { width:fit-content; padding-block:6px; color:var(--brand); gap:6px; }
+  .packages { display:flex; flex-wrap:wrap; gap:0 20px; padding:4px 0; }
+  .packages a { padding-block:10px; white-space:nowrap; }
+  details a { color:var(--brand); }
+  .download-page :global(.copy-fallback) { grid-column:1/-1; min-height:9em; overflow-wrap:anywhere; }
+  .filing { text-align:center; font-size:12px; margin-top:16px; }
+  @media (max-width:680px) {
+    .download-page { padding-top:calc(60px + env(safe-area-inset-top, 0px)); }
+    header { margin-bottom:18px; }
+    header img { width:48px; height:48px; }
+    article { grid-template-columns:28px 1fr; gap:12px; padding-block:20px; }
+    article > svg { align-self:start; width:23px; height:23px; }
+    h2 { font-size:17px; }
+    .action { grid-column:2; width:fit-content; min-width:0; }
+    summary { min-height:40px; }
+    .packages { gap:0 14px; }
   }
 </style>

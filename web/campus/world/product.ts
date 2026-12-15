@@ -26,8 +26,7 @@ export const PRODUCT_CONFIG = {
         ANDROID_SUMMARY: '课表、地图和搜索，桌面小组件，离线可用。',
         APK: `${product.downloadOrigin}/studev-${product.version}.apk`,
         WINDOWS: `${product.downloadOrigin}/windows/studev-${product.version}-windows.zip`,
-        APK_MIRROR: `https://github.com/${product.repository}/releases/download/v${product.version}/studev-${product.version}.apk`,
-        RELEASES: `https://github.com/${product.repository}/releases/latest`,
+        ASSETS: `https://github.com/${product.repository}/releases/download/v${product.version}`,
     },
     /** 招新模块展示开关：招新期设为 true 首页展示入群及二维码，招新结束后设为 false 撤回 */
     SHOW_RECRUITMENT: false,
