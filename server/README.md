@@ -130,7 +130,12 @@ sign-in and password changes run there with native scrypt. `edge-budget.test.mjs
 keeps the edge requests within their budget. Deploy the static output and both
 functions together.
 
-`POST /sync` takes `{ account, tasks, settings }` and returns both merged. Tasks are merged
+`POST /sync` exchanges `{ account, client, tasks, settings, schedule, known }`.
+One switch on this device belongs to the signed-in account and spans terms.
+Saving, coming online and resuming all use this same exchange. Turning the
+switch off keeps both copies and cancels scheduled sends, including tasks and
+preferences. The response includes tasks, settings, the selected term, known
+revisions and the most recent change. Tasks are merged
 by id and modification time, including deletion markers. Settings contain only
 the sections named in `server/contract/merge.mjs`, each `{ value, modified }`;
 `null` clears a section. The later modification wins for each section. Existing
@@ -148,12 +153,18 @@ sent, a later interruption ends that turn. Provider warnings record the model
 and failure stage (and HTTP status when relevant) without prompts or credentials.
 A device using its own provider key calls that provider directly.
 
+A successful edit carries one optional `activity` with server acceptance time `at`,
+the declared `client` (web, android or windows) and server-derived `actions`.
+The last change travels with each record. Reads and retries return the same
+receipt. The ordinary exchange returns the latest change across tasks, settings and the term,
+combining edits from the same exchange. There is no device ID, user-supplied
+activity text, separate activity stream, or claim about the time of an offline edit.
+
 ## Personal schedules
 
-`POST /api/platform/sync/schedule` requires the signed-in student's session.
-A read sends `{account, term}` and returns `{revision, plan}`. The account must match
-the session. A term such as `2026-2027-1` scopes the entire plan. Files are parsed
-on the device. Students choose whether to sync the resulting schedule.
+The optional `schedule` field carries `{term}` for a read and returns
+`{revision, plan}` under the same field. Files are parsed on the device.
+A term such as `2026-2027-1` scopes records, never the sync switch.
 
 An exam keeps the original sitting and an optional `confirmation` with `at`,
 `revision` (a digest of the relevant public alternatives) and `slot` (date,
@@ -173,8 +184,14 @@ establish its own assignment. Cutoffs in `last` apply to a single teaching group
 
 Only supplied sections (`courses`, `exams`, `last`) change. A null section removes
 it. Sending `changes: null` clears the term. The server retains the revision so an
-offline device cannot restore a cleared schedule silently. A stale revision
-returns 409. Read the current plan and let the student choose before writing again.
+offline device cannot restore a cleared schedule silently. A clear requires
+the displayed revision (409 on mismatch). For an edit the server compares each
+changed section with the revision where it last changed. Independent changes
+merge. A repeated value succeeds without a write. Overlap returns the current
+snapshot with `conflicts` naming sections to review, with nothing persisted.
+Send only the chosen local changes against that revision. Choosing all remote
+changes needs only a read. Opt-in starts with a read for an empty device, or
+just its populated sections at revision zero. Never send records before consent.
 Accounts and terms are isolated. Deleting an account removes its schedules.
 Operator snapshots exclude personal schedules.
 

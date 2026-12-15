@@ -6,7 +6,7 @@ import { useSource } from '@/app/useSource';
 import { Chevron } from '@/ui/Icons';
 import { related, manual } from './reader';
 import type { Personal } from './usePersonal';
-import type { LinkBasis, Seat } from './model';
+import type { LinkBasis, Seat } from '@/world/plan';
 
 function basis(reason: LinkBasis) {
     return reason === 'name' ? words.relatedName : reason === 'campus' ? words.relatedCampus : words.relatedCode;

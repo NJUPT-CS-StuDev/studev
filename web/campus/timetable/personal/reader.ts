@@ -1,5 +1,5 @@
 import type { ExamPlaceTime, Exam, TeachingMeeting } from '@/world/facts';
-import { empty, type Plan, type Projection, type Seat, type Related } from './model';
+import { empty, type Plan, type Projection, type Seat, type Related } from '@/world/plan';
 
 function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
     return new Promise((resolve, reject) => {

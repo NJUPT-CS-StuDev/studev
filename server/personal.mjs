@@ -1,4 +1,4 @@
-import { fail, response } from './common.mjs';
+import { fail } from './common.mjs';
 
 const valid = condition => { if (!condition) fail(400, 'SCHEDULE_INVALID', '个人日程格式有误，请检查学期并重新导入。'); };
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -62,11 +62,11 @@ function validatePlan(plan, term) {
     identifier(id) && exact(end, ['date', 'period', 'name']) && date(end.date) && positive(end.period, 20) && text(end.name)));
 }
 
-// Missing parts are untouched. A null part removes only that part, null changes clears the term.
-// The revision survives a clear, so a device coming back online cannot silently resurrect it.
-export async function personalSchedule(repo, account, input) {
+// Only the conflicting sections need a decision. The account and term name the
+// document. A delivery receipt and its per-section revisions belong to that document.
+export async function mergeSchedule(repo, account, input, writing, source) {
   const fields = ['courses', 'exams', 'last'];
-  valid(exact(input, ['account', 'term', 'changes', 'revision']) && input.account === account &&
+  valid(exact(input, ['term', 'changes', 'revision']) && JSON.stringify(input).length <= 128 * 1024 &&
     text(input.term, 11) && /^20\d\d-20\d\d-[123]$/.test(input.term));
   const [year, nextYear] = input.term.split('-').map(Number);
   valid(nextYear === year + 1);
@@ -78,22 +78,48 @@ export async function personalSchedule(repo, account, input) {
   const current = key ? await repo.get(key) : { revision: 0, plan: null };
   if (!current) fail(409, 'SCHEDULE_CHANGED', '云端日程已更新，请重新核对。');
   if (keys.length > 1) await Promise.all(keys.slice(0, -1).map(old => repo.remove(old)));
-  if (!Object.hasOwn(input, 'changes')) return response(current);
-  if (input.revision !== current.revision) fail(409, 'SCHEDULE_CHANGED', '云端日程已更新，请先核对两端内容。');
-  let plan = null;
-  if (input.changes !== null) {
+  const view = ({ revision, plan, activity }, conflicts) => ({ revision, plan, activity, conflicts });
+  if (!Object.hasOwn(input, 'changes')) return view(current);
+  valid(Number.isSafeInteger(input.revision) && input.revision >= 0 && input.revision <= current.revision);
+  const clear = input.changes === null;
+  if (clear && input.revision !== current.revision)
+    fail(409, 'SCHEDULE_CHANGED', '另一台设备刚更新了日程，请核对后再清空。');
+  const plan = clear ? {} : { ...current.plan };
+  if (!clear) {
     valid(exact(input.changes, fields) && Object.keys(input.changes).length > 0);
-    const merged = { ...current.plan };
     for (const [key, value] of Object.entries(input.changes)) {
-      if (value === null) delete merged[key];
-      else merged[key] = value;
+      if (value === null) delete plan[key];
+      else plan[key] = value;
     }
-    validatePlan(merged, input.term);
-    if (Object.keys(merged).length) plan = merged;
+    validatePlan(plan, input.term);
+    if (plan.last && !Object.keys(plan.last).length) delete plan.last;
+    if (plan.exams) {
+      for (const key of ['added', 'skip', 'dismissed']) {
+        if (plan.exams[key] && !Object.keys(plan.exams[key]).length) delete plan.exams[key];
+      }
+    }
   }
-  await repo.throttle('personal', account, 30);
-  // Reserve the next revision atomically, keeping only the current record.
-  const saved = await repo.append(prefix, { plan }, current.revision);
+  const changed = fields.filter(key => !equivalent(current.plan?.[key], plan[key]));
+  if (!changed.length) return view(current);
+  // A lost reply can be retried without touching the clock or bumping the
+  // revision. An offline edit can cross an unrelated change, never a clear.
+  const versions = current.versions ? { ...current.versions } : Object.fromEntries(fields.map(key => [key, current.revision]));
+  const conflicts = changed.filter(key => versions[key] > input.revision);
+  if (conflicts.length) return view(current, conflicts);
+  for (const field of clear ? fields : changed) versions[field] = current.revision + 1;
+  const actions = clear ? ['clear'] : changed.map(key => plan[key] ? key :
+    ({ courses: 'removeCourses', exams: 'removeExams', last: 'resetLast' })[key]);
+  await writing();
+  const activity = { ...source, actions };
+  const saved = await repo.append(prefix, { plan: Object.keys(plan).length ? plan : null, versions, activity }, current.revision);
   if (key) await repo.remove(key);
-  return response(saved);
+  return view(saved);
+}
+
+// JSON object order differs across encoders. The order of rows in a file is significant.
+function equivalent(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && equivalent(a[key], b[key]));
 }

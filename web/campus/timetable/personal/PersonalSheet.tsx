@@ -1,3 +1,4 @@
+import { ScheduleSync } from './ScheduleSync';
 import { ManualExam } from './ManualExam';
 import { BookOpen, CalendarMinus, Cloud, FileSpreadsheet, LockKeyhole, Plus, Search } from 'lucide-react';
 import { Menu } from '@/me/Menu';
@@ -8,7 +9,7 @@ import { schedule as words, importRows } from '../../../../design/strings.json';
 import { useState } from 'react';
 import { Sheet } from '@/ui/Sheet';
 import { dateLabel, WEEKDAYS } from '@/world/time';
-import { type Plan, type Projection, type Seat, type Lesson, effective, hasPlan, seats, when } from './model';
+import { type Plan, type Projection, type Seat, type Lesson, effective, seats, when } from '@/world/plan';
 import { ExamReviews } from './ExamReviews';
 import { Registrar } from './ExamNotice';
 import { forgetExams, parse, type Kind, type ImportChange } from './reader';
@@ -21,13 +22,6 @@ function labels(plan: Plan, kind: Kind) {
 }
 function examCount(exams: NonNullable<Plan['exams']>) {
     return [exams.at && when(exams.at) + ' 导入 ' + exams.rows.length + ' 场', exams.added?.length && '手动添加 ' + exams.added.length + ' 场'].filter(Boolean).join(' · ');
-}
-function description(plan: Plan | null) {
-    return plan && hasPlan(plan) ? [
-        plan.exams && '考表 ' + examCount(plan.exams),
-        plan.courses && `课表 ${plan.courses.rows.length} 行（${when(plan.courses.at)} 导入）`,
-        Object.keys(plan.last ?? {}).length ? `${Object.keys(plan.last!).length} 门提前结课` : null,
-    ].filter(Boolean).join(' · ') : '暂无个人日程';
 }
 
 interface Preview { before: Plan; after: Plan; changes: ImportChange[]; kind: Kind }
@@ -83,7 +77,7 @@ function Guide({ kind }: { kind: Kind }) {
 export function PersonalSheet({ personal, term, start = 'schedule', onClose, onBack }: {
     personal: Personal; term: string; start?: SchedulePage; onClose: () => void; onBack?: () => void;
 }) {
-    const { plan, enabled, account } = personal;
+    const { plan } = personal;
     const [custom, setCustom] = useState(false);
     const [page, setPage] = useState<SchedulePage>(start);
     const [index, setIndex] = useState<number>();
@@ -103,7 +97,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
     const save = (next: Plan) => { personal.save(next); onClose(); };
     const imported = page === 'exams' || page === 'courses' ? plan[page] : undefined;
     const ends = Object.entries(plan.last ?? {});
-    const status = !enabled ? '仅本机' : personal.pending ? '等待同步' : '已开启';
+    const status = personal.account ? personal.status : '未登录';
     if (custom) return <CustomCourses term={term} weeks={SEMESTER.term.weeks.length} periods={SEMESTER.periods.length} onClose={onClose} />;
     const back = preview ? () => setPreview(undefined) : page === 'manual' && start !== 'manual' ? () => setPage('exams') : page !== start ? () => setPage('schedule') : onBack;
     const heading = page === 'manual' && index !== undefined ? words.editExam : preview ? '核对导入内容' : page === 'courses' || page === 'exams'
@@ -111,7 +105,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
     const [year, next, part] = term.split('-');
     return <Sheet key={preview ? 'preview' : page} title={heading} onClose={onClose} className="personal-sheet"
         onBack={back && (() => { setError(''); back(); })}>
-        <p className="term-label">{year}–{next} 学年 · 第{part === '1' ? '一' : '二'}学期</p>
+        {page !== 'sync' && <p className="term-label">{year}–{next} 学年 · 第{part === '1' ? '一' : '二'}学期</p>}
         {error && <p className="danger" role="alert">{error}</p>}
         {busy && <p role="status">处理中…</p>}
         {page === 'manual' ? <ManualExam term={term} plan={plan} index={index} busy={busy}
@@ -135,7 +129,6 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
                 last: { icon: CalendarMinus, open: () => setPage('last'), detail: ends.length ? `${ends.length} 门` : '未设置' },
                 sync: { icon: Cloud, open: () => setPage('sync'), detail: status, note: personal.issue || undefined },
             }} />
-            <p className="local-tip"><LockKeyhole size={16} aria-hidden />原文件只在本机读取。{!enabled && '清除浏览器数据会丢失仅保存在本机的日程。'}</p>
         </> : page === 'add' ? <Menu page="add" actions={{
             catalog: { icon: Search, href: '/search/?scope=course' },
             custom: { icon: Plus, open: () => setCustom(true) },
@@ -164,38 +157,6 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
             {ends.map(([id, end]) => <button key={id} className="kv" onClick={() => void run(() => {
                 const last = { ...plan.last }; delete last[id]; save({ ...plan, last });
             })}><span className="v">{end.name}<small>最后一节 · {dateLabel(end.date)} 第 {end.period} 节</small></span><span className="text-action">撤销结课</span></button>)}
-        </> : <ScheduleSync personal={personal} busy={busy} run={run} close={onClose} />}
+        </> : <ScheduleSync personal={personal} busy={busy} run={run} labels={labels} />}
     </Sheet>;
-}
-
-function ScheduleSync({ personal, busy, run, close }: { personal: Personal; busy: boolean; run: (action: () => void | Promise<void>) => Promise<void>; close: () => void }) {
-    const { plan, account, enabled } = personal;
-    const [remote, setRemote] = useState<Awaited<ReturnType<Personal['exchange']>>>();
-    return <>
-        <p>{words.privacy}</p>
-        <p>本机 · {description(plan)}</p>
-        {personal.issue && <p role="alert" className="danger">{personal.issue}</p>}
-        {!account ? <p>{words.guest}</p>
-            : <div className="personal-actions">
-                <button className="ib" disabled={busy} onClick={() => run(async () => setRemote(await personal.exchange()))}>{enabled ? '查看云端日程' : '比较本机和云端日程'}</button>
-                {enabled && <button className="ib" onClick={() => run(() => { personal.stop(); setRemote(undefined); })}>停止同步</button>}
-            </div>}
-        {remote && <>
-            <small>云端 · {description(remote.plan)}</small>
-            <div className="personal-actions">
-                {!enabled && !hasPlan(plan) && !remote.plan && <button className="ib" disabled={busy}
-                    onClick={() => run(async () => { await personal.adopt(remote); close(); })}>开启本学期同步</button>}
-                {hasPlan(plan) && <button className="ib" disabled={busy} onClick={() => run(async () => {
-                    if (window.confirm('用本机这份日程替换云端并开启同步？')) { await personal.upload(remote); close(); }
-                })}>以本机为准并同步</button>}
-                {remote.plan && <button className="ib" disabled={busy} onClick={() => run(async () => {
-                    if (window.confirm('用云端日程替换本机这一学期的个人日程并开启同步？')) { await personal.adopt(remote); close(); }
-                })}>以云端为准并同步</button>}
-                {remote.plan && <button className="ib" disabled={busy} onClick={() => run(async () => {
-                    if (window.confirm('清空云端并停止本机同步？本机记录保留，其他已同步设备下次联网会收到清空操作。')) { await personal.clear(remote); close(); }
-                })}>清空云端</button>}
-            </div>
-        </>}
-
-    </>;
 }

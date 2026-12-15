@@ -6,6 +6,19 @@
   .personal-actions .ib.primary { color:var(--on-brand); background:var(--brand); border-color:var(--brand); font-weight:600; padding:8px 15px; }
   .personal-sheet p,.exam-source p,.exam-advice p { margin:6px 0; line-height:1.65; font-size:14px; overflow-wrap:anywhere; text-wrap:pretty; }
   .personal-sheet .term-label { color:var(--muted); margin:8px 0 14px; font-size:13px; }
+  .sync-section { border-top:1px solid var(--line); padding:16px 0; }
+  .sync-section header { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:15px; }
+  .sync-section header span { color:var(--muted); font-size:13px; }
+  .sync-section p { color:var(--muted); }
+  .sync-section p:last-child { margin-bottom:0; }
+  .sync-section .sync-change { color:var(--ink); font-size:13px; }
+  .sync-options { border-top:1px solid var(--line); color:var(--muted); font-size:14px; }
+  .sync-options summary { padding-block:12px; cursor:pointer; }
+  .sync-options button { display:block; text-align:start; }
+  .sync-compare { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(196px,100%),1fr)); gap:12px; padding-block:8px; }
+  .sync-compare section { min-width:0; padding:12px; border-radius:var(--radius-control); background:var(--surface-sunken); }
+  .sync-compare section p { margin:0; padding-block:8px; font-size:13px; }
+  .sync-compare section p + p { border-top:1px solid var(--line); }
   .personal-sheet .danger { color:var(--danger); }
   .personal-sheet .menu-group:first-child .menu-row { padding-block:13px; }
   .personal-sheet .menu-group:first-child .menu-row>svg:first-child { color:var(--brand); }

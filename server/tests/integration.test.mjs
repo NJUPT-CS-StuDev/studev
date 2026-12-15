@@ -190,6 +190,12 @@ test('student login, owner verification and submission identity preserve a priva
   assert.ok(!JSON.stringify(publicForms.body).includes(member.user.studentId));
 });
 
+async function sendSchedule(device, { account, client, ...schedule }) {
+  const result = await device.call('/sync', { method: 'POST', body: { account, client, schedule, tasks: [] } });
+  if (!result.body?.schedule) return result;
+  return { ...result, body: { ...result.body.schedule, ...(result.body.activity && { activity: result.body.activity }) } };
+}
+
 test('a confirmed sitting syncs only its time, place and comparison, with the import intact', async () => {
   const f = await fixture();
   const user = await f.member('100002', '成员甲');
@@ -197,16 +203,16 @@ test('a confirmed sitting syncs only its time, place and comparison, with the im
   const row = { name: '实验课', code: 'X01', campus: '仙林', location: '教2-403', date: '2026-12-16', start: '13:30', end: '15:20' };
   const slot = { date: '2026-12-26', start: '10:25', end: '12:15', campus: '仙林', location: '教2-403' };
   const confirmation = { at, slot, revision: 'personal/review/1234abcd' };
-  const send = rows => user.client.call('/sync/schedule', { method: 'POST', body: {
+  const send = rows => sendSchedule(user.client, { client: 'web',
     account: user.user.id, term: '2026-2027-1', changes: { exams: { rows, at } }, revision: 0,
-  } });
+  });
   for (const bad of [{ ...confirmation, studentId: 'x' }, { ...confirmation, at: '' }, { ...confirmation, revision: 'bogus' },
     ...[{ seat: 12 }, { location: '' }, { date: '2028-01-01' }, { end: '10:00' }].map(patch => ({ ...confirmation, slot: { ...slot, ...patch } }))]) {
     assert.equal((await send([{ ...row, confirmation: bad }])).status, 400);
   }
   const chosen = { ...row, confirmation };
   assert.equal((await send([chosen, { ...row, ...slot }])).status, 400);
-  assert.deepEqual((await send([chosen])).body, { revision: 1, plan: { exams: { at, rows: [chosen] } } });
+  assert.deepEqual((await send([chosen])).body.plan, { exams: { at, rows: [chosen] } });
 });
 
 test('a course remembers only its meeting, group and optional subject, including long teaching IDs', async () => {
@@ -215,9 +221,9 @@ test('a course remembers only its meeting, group and optional subject, including
   const at = '2026-12-14T12:00:00Z';
   const row = { name: '课程', teacher: '', campus: '', location: '教1-101', weekday: 1, periods: [1, 2], weeks: [1, 3] };
   const first = { id: '0011223344556677', group: 'teaching-class/7766554433221100', code: 'M01' };
-  const send = bindings => user.client.call('/sync/schedule', { method: 'POST', body: {
+  const send = bindings => sendSchedule(user.client, { client: 'web',
     account: user.user.id, term: '2026-2027-1', revision: 0, changes: { courses: { at, rows: bindings.map((binding, i) => ({ ...row, weekday: i+1, binding })) } },
-  } });
+  });
   for (const bad of [{ student: 'x' }, { group: 'class/A' }, { code: [] }, { id: 'personal/lesson/32' }])
     assert.equal((await send([{ ...first, ...bad }])).status, 400);
   const bindings = [first, { ...first, group: first.group + 'AABBCDEEFF112233' }, { id: 'personal/lesson/8', group: 'personal/group/9' }];
@@ -229,38 +235,38 @@ test('only a skipped sitting can carry a dismissed public change', async () => {
   const user = await f.member('100002', '成员甲');
   const row = { code: 'A', name: '实验', date: '2027-01-05', start: '08:00', end: '10:00', campus: '仙林', location: '101' };
   const id = 'personal/exam/def', revision = 'personal/review/abc';
-  const send = exams => user.client.call('/sync/schedule', { method: 'POST', body: {
+  const send = exams => sendSchedule(user.client, { client: 'web',
     account: user.user.id, term: '2026-2027-1', changes: { exams }, revision: 0,
-  } });
+  });
   const exams = { rows: [], added: [row], skip: [id], dismissed: { [id]: revision } };
   for (const dismissed of [[id], { [id]: 'note' }, { other: revision }, { [id]: { revision } }])
     assert.equal((await send({ ...exams, dismissed })).status, 400);
-  assert.deepEqual((await send(exams)).body, { revision: 1, plan: { exams } });
+  assert.deepEqual((await send(exams)).body.plan, { exams });
 });
 
 test('manual exams sync without a fictitious import or a class', async () => {
   const f = await fixture();
   const user = await f.member('100002', '成员甲');
   const row = { code: '', name: '口试', date: '2027-01-05', start: '08:00', end: '10:00', campus: '', location: '' };
-  const send = exams => user.client.call('/sync/schedule', { method: 'POST', body: {
+  const send = exams => sendSchedule(user.client, { client: 'web',
     account: user.user.id, term: '2026-2027-1', changes: { exams }, revision: 0,
-  } });
+  });
   for (const added of [[], [row, row], [{ ...row, end: '07:30' }], [{ ...row, studentId: 'x' }]])
     assert.equal((await send({ rows: [], added })).status, 400);
   const exams = { rows: [], added: [row, { ...row, name: '面试' }] };
-  assert.deepEqual((await send(exams)).body, { revision: 1, plan: { exams } });
+  assert.deepEqual((await send(exams)).body.plan, { exams });
 });
 
 test('personal schedules are explicit, scoped to account and term, and stay cleared on an old device', async () => {
   const f = await fixture();
   const a = await f.member('100002', '成员甲'), b = await f.member('100003', '成员乙');
   const request = { account: a.user.id, term: '2026-2027-1' };
-  const call = (client, body = {}) => client.call('/sync/schedule', { method: 'POST', body: { ...request, ...body } });
+  const call = (client, body = {}) => sendSchedule(client, { client: 'web', ...request, ...body });
   const plan = { exams: { at: '2026-12-14T12:00:00Z', rows: [
     { code: 'X01', name: '高等数学', date: '2027-01-05', start: '08:00', end: '10:00', campus: '仙林', location: '教1-101' },
   ] }, last: { 'teaching-class/a': { date: '2026-12-14', period: 9, name: '高等数学' } } };
   assert.equal((await call(f.client())).status, 401);
-  assert.equal((await call(b.client)).status, 400);
+  assert.equal((await call(b.client)).status, 409);
   assert.deepEqual((await call(a.client)).body, { revision: 0, plan: null });
   for (const bad of [{ rawFile: 'data' }, { exams: { ...plan.exams, rows: [] } },
     { exams: { ...plan.exams, rows: [{ ...plan.exams.rows[0], studentId: 'id' }] } },
@@ -269,60 +275,140 @@ test('personal schedules are explicit, scoped to account and term, and stay clea
     { exams: { ...plan.exams, rows: [{ ...plan.exams.rows[0], date: '2024-12-14' }] } },
     { courses: { at: plan.exams.at, rows: ['unknown'] } }, { last: { a: { name: '课', period: 0, date: 'bad' } } }])
     assert.equal((await call(a.client, { changes: bad, revision: 0 })).status, 400);
-  assert.deepEqual((await call(a.client, { changes: plan, revision: 0 })).body, { plan, revision: 1 });
+  const first = (await call(a.client, { changes: plan, revision: 0 })).body;
+  assert.deepEqual(first, { plan, revision: 1, activity: { at: first.activity.at, client: 'web', actions: ['exams', 'last'] } });
+  assert.equal(new Date(first.activity.at).toISOString(), first.activity.at);
   assert.deepEqual((await call(a.client)).body.plan, plan);
   assert.equal((await call(b.client, { account: b.user.id })).body.plan, null);
   assert.equal((await call(a.client, { term: '2026-2027-2' })).body.plan, null);
   const courses = { at: plan.exams.at, rows: [{ name: '高等数学', teacher: '', campus: '', location: '教1-101', weekday: 1, periods: [1, 2], weeks: [2, 5] }] };
-  assert.deepEqual((await call(a.client, { changes: { courses }, revision: 1 })).body, { plan: { ...plan, courses }, revision: 2 });
+  const second = (await call(a.client, { client: 'windows', changes: { courses }, revision: 0 })).body;
+  assert.deepEqual(second, { plan: { ...plan, courses }, revision: 2, activity: { ...second.activity, client: 'windows', actions: ['courses'] } });
   assert.deepEqual((await call(a.client, { changes: { exams: null }, revision: 2 })).body.plan, { last: plan.last, courses });
   assert.equal((await call(a.client, { changes: null, revision: 3 })).body.revision, 4);
-  assert.equal((await call(a.client, { changes: plan, revision: 1 })).status, 409);
+  assert.deepEqual((await call(a.client, { changes: plan, revision: 1 })).body.conflicts, ['exams', 'last']);
+  assert.equal((await call(a.client, { changes: null, revision: 1 })).status, 409);
   const prefix = 'platform-v1/personal/' + a.user.id + '/' + request.term + '/';
   // A delayed deletion after writing the clear marker cannot bring old data back.
   f.store.values.set(prefix + '00000002.json', { revision: 2, plan });
-  assert.deepEqual((await call(a.client)).body, { revision: 4, plan: null });
+  const cleared = (await call(a.client)).body;
+  assert.deepEqual(cleared, { revision: 4, plan: null, activity: { at: cleared.activity.at, client: 'web', actions: ['clear'] } });
   assert.deepEqual([...f.store.values].filter(([key]) => key.startsWith(prefix)),
-    [[prefix + '00000004.json', { revision: 4, plan: null }]]);
+    [[prefix + '00000004.json', { ...cleared, versions: { courses: 4, exams: 4, last: 4 } }]]);
   assert.equal((await call(a.client, { term: '2026-2034-1' })).status, 400);
+});
+
+test('one exchange follows the account across terms without copying a personal record to a different term', async () => {
+  const f = await fixture();
+  const { user, client } = await f.member('100002', '成员甲');
+  const send = async (schedule, payload) => client.call('/sync', { method: 'POST', body: {
+    account: user.id, client: 'android', tasks: [], schedule, ...payload,
+  } });
+  const term = '2026-2027-1', modified = '2026-12-15T09:00:00Z';
+  const changes = { last: { group: { date: '2026-12-15', name: '实验', period: 5 } } };
+  const tasks = [{ id: 't1', title: '复习', modified }], settings = { class: { modified, value: 'B240402' } };
+  const payload = { tasks, settings };
+  assert.equal((await send({ term, changes: { raw: 'invalid' }, revision: 0 }, payload)).status, 400);
+  assert.deepEqual((await send({ term })).body, { tasks: [], settings: {}, known: { tasks: 0, settings: 0 }, schedule: { revision: 0, plan: null } });
+  const body = (await send({ term, changes, revision: 0 }, payload)).body;
+  assert.deepEqual(body.activity.actions, ['tasks', 'class', 'last']);
+  assert.deepEqual((await send({ term }, { client: 'web' })).body, body);
+  const second = (await send({ term: '2026-2027-2' })).body;
+  assert.deepEqual(second.schedule, { revision: 0, plan: null });
+  assert.deepEqual(second.tasks, tasks);
+  assert.deepEqual(second.settings, settings);
+  assert.deepEqual((await send({ term }, { client: 'windows' })).body, body);
+});
+
+test('sync receipts describe a committed change, never a read, retry, machine name or another account', async () => {
+  const f = await fixture();
+  const a = await f.member('100002', '成员甲'), b = await f.member('100003', '成员乙');
+  const sync = async (user, body) => user.client.call('/sync', { method: 'POST', body: { tasks: [], client: 'web', account: user.user.id, ...body } });
+  assert.equal((await sync(a, { client: 'my-laptop-name' })).status, 400);
+  assert.equal((await sync(a, {})).body.activity, undefined);
+  const settings = { timetable: { value: { custom: [] }, modified: '2026-12-15T09:00:00Z' } };
+  const tasks = [{ id: 'one', title: '复习', modified: '2026-12-15T09:25:00Z' }];
+  const edit = (await sync(a, { client: 'android', tasks, settings })).body;
+  assert.deepEqual(edit.activity, { client: 'android', at: edit.activity.at, actions: ['tasks', 'timetable'] });
+  assert.equal(new Date(edit.activity.at).toISOString(), edit.activity.at);
+  assert.deepEqual((await sync(a, { settings, tasks, known: edit.known })).body, edit);
+  assert.deepEqual((await sync(a, {})).body.activity, edit.activity);
+  assert.equal((await sync(b, {})).body.activity, undefined);
+});
+
+test('independent edits merge, a lost acknowledgement is idempotent, an overlap needs an explicit choice', async () => {
+  const f = await fixture();
+  const a = await f.member('100002', '成员甲');
+  const call = async body => sendSchedule(a.client, {
+    account: a.user.id, term: '2026-2027-1', revision: 0, client: 'android', ...body,
+  });
+  const at = '2026-12-15T11:14:05Z';
+  const row = { code: 'A', name: '实验', date: '2027-01-05', start: '08:00', end: '10:00', campus: '仙林', location: '101' };
+  const exams = { at, rows: [row] };
+  const last = { group: { name: '实验', date: '2026-12-18', period: 3 } };
+  assert.equal((await call({ client: 'bad', changes: { exams } })).status, 400);
+  const phone = (await call({ changes: { exams } })).body;
+  assert.equal(phone.revision, 1);
+  assert.deepEqual(phone.activity, { at: phone.activity.at, client: 'android', actions: ['exams'] });
+  const same = { rows: [{ name: row.name, ...row }], at, skip: [], dismissed: {}, added: [] };
+  assert.deepEqual((await call({ client: 'windows', changes: { exams: same } })).body, phone);
+  const different = { at, rows: [{ ...row, date: '2027-01-06' }] };
+  const stopped = (await call({ client: 'windows', changes: { exams: different, last } })).body;
+  assert.deepEqual(stopped, { ...phone, conflicts: ['exams'] });
+  assert.deepEqual((await call({})).body, phone);
+  const tablet = (await call({ client: 'web', changes: { last } })).body;
+  assert.deepEqual(tablet.plan, { last, exams });
+  assert.equal(tablet.revision, 2);
+  assert.deepEqual(tablet.activity.actions, ['last']);
+  const chosen = (await call({ client: 'windows', revision: stopped.revision, changes: { exams: different } })).body;
+  assert.equal(chosen.revision, 3);
+  assert.deepEqual(chosen.plan, { last, exams: different });
+  assert.deepEqual(chosen.activity, { client: 'windows', at: chosen.activity.at, actions: ['exams'] });
+  assert.deepEqual((await call({ revision: 2, changes: { exams } })).body, { ...chosen, conflicts: ['exams'] });
+  assert.equal((await call({ revision: 2, changes: null })).status, 409);
+  assert.deepEqual((await call({})).body, chosen);
+  const clear = (await call({ revision: 3, changes: null })).body;
+  assert.deepEqual(clear.activity.actions, ['clear']);
+  assert.deepEqual((await call({ revision: 3, changes: { last } })).body, { ...clear, conflicts: ['last'] });
+  assert.deepEqual((await call({ revision: 4, changes: null })).body, clear);
 });
 
 test('tasks sync per person: the later change of a task wins, a deletion travels, and nobody else sees them', async () => {
   const f = await fixture(); const a = await f.member('100002', '成员甲'), b = await f.member('100003', '成员乙');
-  assert.equal((await f.client().call('/sync', { method: 'POST', body: { tasks: [] } })).status, 401);
+  assert.equal((await f.client().call('/sync', { method: 'POST', body: { client: 'web', tasks: [] } })).status, 401);
   const first = { id: 't1', title: '交报告', modified: '2026-11-13T01:00:00.000Z', due: { date: '2026-11-14' } };
-  const phone = await a.client.call('/sync', { method: 'POST', body: { tasks: [first, { id: 't2', title: '复习', modified: '2026-11-13T01:00:00.000Z' }] } });
+  const phone = await a.client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [first, { id: 't2', title: '复习', modified: '2026-11-13T01:00:00.000Z' }] } });
   assert.equal(phone.status, 200); assert.deepEqual(phone.body.tasks.map((task) => task.id), ['t1', 't2']);
   // The laptop knew an older t1 and a newer t2, deleted.
-  const laptop = await a.client.call('/sync', { method: 'POST', body: { tasks: [{ ...first, title: '旧标题', modified: '2026-11-13T00:00:00.000Z' }, { id: 't2', title: '复习', modified: '2026-11-13T02:00:00.000Z', deleted: true }] } });
+  const laptop = await a.client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [{ ...first, title: '旧标题', modified: '2026-11-13T00:00:00.000Z' }, { id: 't2', title: '复习', modified: '2026-11-13T02:00:00.000Z', deleted: true }] } });
   assert.equal(laptop.status, 200);
   assert.equal(laptop.body.tasks.find((task) => task.id === 't1').title, '交报告');
   assert.equal(laptop.body.tasks.find((task) => task.id === 't2').deleted, true);
-  assert.deepEqual((await a.client.call('/sync', { method: 'POST', body: { tasks: [] } })).body.tasks, laptop.body.tasks);
-  assert.deepEqual((await b.client.call('/sync', { method: 'POST', body: { tasks: [] } })).body.tasks, []);
-  for (const tasks of [[{ id: 't1' }], [first, first], 'x', [{ ...first, note: 'x'.repeat(9000) }]]) assert.ok([400, 413].includes((await a.client.call('/sync', { method: 'POST', body: { tasks } })).status));
+  assert.deepEqual((await a.client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [] } })).body.tasks, laptop.body.tasks);
+  assert.deepEqual((await b.client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [] } })).body.tasks, []);
+  for (const tasks of [[{ id: 't1' }], [first, first], 'x', [{ ...first, note: 'x'.repeat(9000) }]]) assert.ok([400, 413].includes((await a.client.call('/sync', { method: 'POST', body: { client: 'web', tasks } })).status));
 });
 
 test('settings sync per account, preserve independent choices and clears, and reject AI storage', async () => {
   const f = await fixture(); const a = await f.member('100002', '成员甲'), b = await f.member('100003', '成员乙');
   const part = (value, hour) => ({ value, modified: `2026-11-13T0${hour}:00:00.000Z` });
-  const phone = await a.client.call('/sync', { method: 'POST', body: { tasks: [], settings: { class: part('B240402', 1), labs: part({ skip: ['lab-1'] }, 1), examReminders: part([], 1) } } });
+  const phone = await a.client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [], settings: { class: part('B240402', 1), labs: part({ skip: ['lab-1'] }, 1), examReminders: part([], 1) } } });
   assert.equal(phone.status, 200);
-  const laptop = await a.client.call('/sync', { method: 'POST', body: { tasks: [], settings: { class: part('B240403', 0), labs: part(null, 2), events: part({ 'lab-1': { avoid: 'allow', layer: 10 } }, 2) } } });
+  const laptop = await a.client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [], settings: { class: part('B240403', 0), labs: part(null, 2), events: part({ 'lab-1': { avoid: 'allow', layer: 10 } }, 2) } } });
   assert.equal(laptop.status, 200);
   assert.deepEqual(laptop.body.settings, { class: part('B240402', 1), labs: part(null, 2), examReminders: part([], 1), events: part({ 'lab-1': { avoid: 'allow', layer: 10 } }, 2) });
-  assert.deepEqual((await a.client.call('/sync', { method: 'POST', body: { tasks: [], settings: phone.body.settings } })).body.settings, laptop.body.settings);
-  assert.deepEqual((await b.client.call('/sync', { method: 'POST', body: { tasks: [], settings: {} } })).body.settings, {});
-  const sent = { tasks: [{ id: 'one', modified: '2026-12-15', title: '完成报告' }], settings: {
+  assert.deepEqual((await a.client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [], settings: phone.body.settings } })).body.settings, laptop.body.settings);
+  assert.deepEqual((await b.client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [], settings: {} } })).body.settings, {});
+  const sent = { client: 'web', tasks: [{ id: 'one', modified: '2026-12-15', title: '完成报告' }], settings: {
     memory: part({ on: false, text: 'never-store-this' }, 3), appearance: part('dark', 3),
   } };
   const previous = await a.client.call('/sync', { method: 'POST', body: sent });
   assert.deepEqual(previous.body.settings, laptop.body.settings);
   assert.deepEqual(previous.body.tasks, sent.tasks);
   assert.equal(JSON.stringify([...f.store.values.values()]).includes('never-store-this'), false);
-  const stale = await b.client.call('/sync', { method: 'POST', body: { ...sent, account: a.user.id } });
+  const stale = await b.client.call('/sync', { method: 'POST', body: { client: 'web', ...sent, account: a.user.id } });
   assert.equal(stale.status, 409);
-  assert.deepEqual((await b.client.call('/sync', { method: 'POST', body: { account: b.user.id, tasks: [] } })).body.tasks, []);
-  for (const section of ['ai', 'chats', 'key', 'theme']) assert.equal((await a.client.call('/sync', { method: 'POST', body: { tasks: [], settings: { [section]: part('private', 3) } } })).status, 400);
+  assert.deepEqual((await b.client.call('/sync', { method: 'POST', body: { client: 'web', account: b.user.id, tasks: [] } })).body.tasks, []);
+  for (const section of ['ai', 'chats', 'key', 'theme']) assert.equal((await a.client.call('/sync', { method: 'POST', body: { client: 'web', tasks: [], settings: { [section]: part('private', 3) } } })).status, 400);
 });
 

@@ -8,7 +8,7 @@ import type { Exam, TeachingMeeting } from '@/world/facts';
 import { examsPublished, type ExamRecord } from '@/world/data';
 import { writtenPlace } from '@/world/exams';
 import { ExamReviews } from './ExamReviews';
-import { seatOf, when } from './model';
+import { seatOf, when } from '@/world/plan';
 import type { Personal } from './usePersonal';
 
 const announcement = `studev:exam-notice:${words.noticeTerm}`;

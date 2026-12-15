@@ -45,7 +45,7 @@ public sealed partial class MeScreen : Screen
         if (small is not null) v.Children.Add(Kit.Text(small, Role.Caption, "muted", wrap: true));
         return v;
     }
-    private static UIElement Switched(string text, string? small, bool on, Action<bool> turn)
+    internal static UIElement Switched(string text, string? small, bool on, Action<bool> turn)
     {
         var row = new Grid { ColumnSpacing = 16 };
         row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

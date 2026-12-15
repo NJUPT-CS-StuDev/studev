@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
+import { scheduleSync } from './sync-web.mjs';
 import { inspectAiTrace } from './ai-web.mjs';
 import { campusPointer, CAMPUS_POINTER_V5_PATH, V5_DATA_CACHE } from '../../web/campus/world/release.ts';
 
@@ -843,6 +844,8 @@ async function mapAvailability(name, viewport) {
 }
 
 try {
+    await scheduleSync(browser, origin, release.teaching, output);
+    log('One schedule switch, device receipt, conflict resolution, lost reply and cloud clear');
     await localTimetable();
     await manualExamWithUpdate();
     await reviewedSitting();

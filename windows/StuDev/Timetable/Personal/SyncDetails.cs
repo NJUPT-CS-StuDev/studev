@@ -1,0 +1,92 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using StuDev.Me;
+using StuDev.Ui;
+using StuDev.World;
+using static StuDev.Copy;
+
+namespace StuDev.Timetable.Personal;
+
+internal static class SyncDetails
+{
+    private static TextBlock Note(string text) => Kit.Text(text, Role.Label, "muted", wrap: true);
+
+    internal static void Append(StackPanel body, LocalPlan local)
+    {
+        if (local.Owner.Length == 0 || App.Syncing is not { } controller)
+        {
+            body.Children.Add(Note(Sync("guest")));
+            body.Children.Add(Kit.TextAction(Sync("login"), () => SignIn.Show(PersonalSheet.Open)));
+            return;
+        }
+        var status = Kit.Column(8);
+        var options = Kit.Column(10);
+        bool expanded = false;
+        body.Children.Add(MeScreen.Switched(Sync("toggle"), null, controller.Enabled, on => controller.Toggle(local.Owner, on)));
+        body.Children.Add(status);
+        var more = Kit.Column(10);
+        more.Children.Add(Kit.TextAction(Sync("options"), () => { expanded = !expanded; Refresh(); }));
+        more.Children.Add(options);
+        body.Children.Add(more);
+        status.Loaded += (_, _) => { controller.Changed += Refresh; Refresh(); };
+        status.Unloaded += (_, _) => controller.Changed -= Refresh;
+
+        void Refresh()
+        {
+            status.Children.Clear();
+            options.Children.Clear();
+            more.Visibility = controller.Enabled ? Visibility.Visible : Visibility.Collapsed;
+            if (Account.Shared.User?.Id != local.Owner) { App.Window?.Close(); return; }
+            if (!controller.Enabled)
+            {
+                status.Children.Add(Note(Sync("scope") + Sync("files")));
+                return;
+            }
+            status.Children.Add(Kit.Text(Sync(controller.Status), Role.Body, bold: true));
+            if (controller.Activity is { } change)
+            {
+                var actions = change["actions"]!.AsArray().Select(key => Sync(key!.GetValue<string>()));
+                status.Children.Add(Note(Sync("latest") + " · " + PersonalSheet.When(change["at"]!.GetValue<string>())));
+                status.Children.Add(Note(Sync(change["client"]!.GetValue<string>()) + " · " + string.Join("，", actions)));
+            }
+            if (controller.Status == "error")
+            {
+                status.Children.Add(Note(Sync("failed")));
+                status.Children.Add(Kit.TextAction(Sync("retry"), () => _ = controller.Run()));
+            }
+            var current = Campus.Shared.Selected?.Local;
+            if (current == null || current.Owner != local.Owner) return;
+            if (controller.Status == "conflict" && controller.Conflict is { Conflicts: { } fields } remote)
+            {
+                status.Children.Add(Note(Sync("mismatch")));
+                Compare(status, Sync("thisDevice"), current.Plan, fields);
+                Compare(status, Sync("other"), remote.Plan ?? new(), fields);
+                foreach (var mine in new[] { true, false })
+                {
+                    var label = Sync(mine ? "mine" : "theirs");
+                    status.Children.Add(Kit.TextAction(label, () => PersonalSheet.Confirm(label + "？", Sync("resolveBody"),
+                        () => { App.Window?.Close(); _ = controller.Run(mine: mine); })));
+                }
+            }
+            if (!expanded) return;
+            options.Children.Add(Note(Sync("scope") + Sync("files")));
+            options.Children.Add(Note(Sync("stopped")));
+            if (current.Revision > 0 && controller.Status == "ok")
+                options.Children.Add(Kit.TextAction(Sync("clearCloud"), () => PersonalSheet.Confirm(Sync("clearTitle"), Sync("clearBody"),
+                    () => { App.Window?.Close(); _ = controller.Run(clear: true); }), colour: "danger"));
+        }
+    }
+
+    private static void Compare(StackPanel body, string title, Plan plan, List<string> fields)
+    {
+        body.Children.Add(Kit.Text(title, Role.Body, bold: true));
+        foreach (var field in fields)
+        {
+            body.Children.Add(Kit.Text(field switch { "last" => "提前结课", "exams" => "考试安排", _ => "个人课表" }, Role.Label));
+            var items = field == "last" ? (plan.Last ?? []).Values.Select(x => $"{x.Name} · {x.Date} 第 {x.Period} 节")
+                : PersonalSheet.Labels(plan, field == "exams");
+            foreach (var value in items.DefaultIfEmpty(Sync("empty"))) body.Children.Add(Note(value));
+            if (field == "exams" && plan.Exams?.Skip is { Count: > 0 } skip) body.Children.Add(Note($"不参加 {skip.Count} 场"));
+        }
+    }
+}

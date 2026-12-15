@@ -38,12 +38,7 @@ private fun ExamPlan.describe() = listOfNotNull(
     added.takeIf { it.isNotEmpty() }?.let { "手动添加 " + it.size + " 场" },
 ).joinToString(" · ")
 
-private fun describe(plan: Plan?) = if (plan == null || plan.empty) "暂无个人日程" else listOfNotNull(
-    plan.exams?.let { "考表 " + it.describe() },
-    plan.courses?.let { "课表 ${it.rows.size} 行 · ${importedAt(it.at)} 导入" },
-    plan.last.size.takeIf { it > 0 }?.let { "$it 门提前结课" }
-).joinToString("\n")
-private fun labels(plan: Plan, exams: Boolean) = if (exams)
+internal fun labels(plan: Plan, exams: Boolean) = if (exams)
     plan.exams?.seats.orEmpty().map(Seat::label)
 else plan.courses?.rows.orEmpty().map {
     "${it.name} · ${WEEKDAYS[it.weekday]} ${it.periods.joinToString("–")} 节 · ${it.location} · 第 ${it.weeks.joinToString("、")} 周 · ${it.teacher}"
@@ -71,7 +66,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     var editing by remember(local) { mutableStateOf<Int?>(null) }
     var choosingExams by remember { mutableStateOf(false) }
     var pending by remember(local) { mutableStateOf<Preview?>(null) }
-    var remote by remember(local) { mutableStateOf<Remote?>(null) }
+    val progress by model.sync.progress.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Decision?>(null) }
@@ -100,7 +95,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     val goBack: (() -> Unit)? = when {
         draft != null -> ({ pending = null; error = null })
         page == "manual" && page != start -> ({ page = "exams"; error = null })
-        page != start -> ({ page = "schedule"; error = null; remote = null })
+        page != start -> ({ page = "schedule"; error = null })
         else -> backHome
     }
     val heading = when {
@@ -121,7 +116,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         key(page, draft) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val current = state.term
-            Plain("${current.year}–${current.year + 1} 学年 · 第${"一二三"[current.number - 1]}学期", 13.sp, Ink.muted)
+            if (page != "sync") Plain("${current.year}–${current.year + 1} 学年 · 第${"一二三"[current.number - 1]}学期", 13.sp, Ink.muted)
             error?.let { Plain(it, 14.sp, marks().danger) }
             if (busy) Plain("处理中…", 14.sp)
             if (draft != null) {
@@ -157,7 +152,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                 TextAction("取消", { pending = null; error = null })
             } else when (page) {
                 "schedule" -> {
-                    val status = if (local.revision == null) "仅本机" else if (local.dirty) "等待同步" else "已开启"
+                    val status = if (local.owner.isEmpty()) "未登录" else progress.label
                     MenuRows(Navigation.schedule, mapOf(
                         "exams" to MenuItem(plan.exams?.describe() ?: ScheduleCopy.examHint,
                             if (plan.exams != null) "管理" else "导入") { page = "exams" },
@@ -167,7 +162,6 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                         "last" to MenuItem(detail = if (plan.last.isEmpty()) "未设置" else "${plan.last.size} 门") { page = "last" },
                         "sync" to MenuItem(detail = status) { page = "sync" }
                     ))
-                    Plain("原文件只在本机读取。" + if (local.revision == null) "清除应用数据会丢失仅保存在本机的日程。" else "", 13.sp, Ink.muted)
                 }
                 "add" -> MenuRows(Navigation.add, mapOf(
                     "catalog" to MenuItem { close(); route.search(scope = "academic", source = "courses", focus = true) },
@@ -225,32 +219,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                         save(plan.copy(last = plan.last - id))
                     }
                 }
-                "sync" -> {
-                    Plain(ScheduleCopy.privacy, 14.sp, Ink.muted)
-                    Plain("本机 · " + describe(plan), 14.sp)
-                    if (local.owner.isEmpty()) Plain(ScheduleCopy.guest, 14.sp, Ink.muted)
-                    if (local.owner.isNotEmpty()) {
-                        TextAction(if (local.revision == null) "比较本机和云端日程" else "查看云端日程", { run { remote = store.exchange(local) } })
-                        if (local.revision != null) TextAction("停止同步", { run { store.stop(local); done() } })
-                        remote?.let { copy ->
-                            Plain("云端 · " + describe(copy.plan), 14.sp)
-                            if (local.revision == null && plan.empty && copy.plan == null) TextAction("开启本学期同步", {
-                                run { store.adopt(local, copy); done() }
-                            })
-                            if (!plan.empty) TextAction("以本机为准并同步", {
-                                confirm = Decision("使用本机日程？", "覆盖云端当前学期的日程，并开启同步。") { run { store.upload(local, copy.revision); done() } }
-                            })
-                            if (copy.plan != null) {
-                                TextAction("以云端为准并同步", {
-                                    confirm = Decision("使用云端日程？", "替换本机当前学期的日程，并开启同步。") { run { store.adopt(local, copy); done() } }
-                                })
-                                TextAction("清空云端", {
-                                    confirm = Decision("清空云端并停止同步？", "保留本机记录，其他已同步设备会在下次联网后收到清空操作。") { run { store.clear(local, copy.revision); done() } }
-                                })
-                            }
-                        }
-                    }
-                }
+                "sync" -> SyncDetails(model.sync, progress, local) { confirm = it }
             }
         }
         }
