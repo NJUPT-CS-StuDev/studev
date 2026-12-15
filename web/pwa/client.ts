@@ -73,7 +73,12 @@ window.addEventListener('online', connectionStatus);
 window.addEventListener('offline', connectionStatus);
 
 // The update is offered only once a newer worker has installed and is waiting, so one tap switches.
-function showUpdate() { if (update && registration?.waiting && navigator.serviceWorker.controller) update.hidden = false; }
+function showUpdate() {
+    if (!update || !registration?.waiting || !navigator.serviceWorker.controller) return;
+    const title = update.querySelector<HTMLElement>('[data-pwa-headline]');
+    if (title) title.textContent = 'StuDev 有新版本';
+    update.hidden = false;
+}
 window.addEventListener('studev:campus-update', () => { if (update) update.hidden = false; });
 function watchWorker(worker: ServiceWorker | null) {
     worker?.addEventListener('statechange', () => { if (worker.state === 'installed') showUpdate(); });

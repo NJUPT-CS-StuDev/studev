@@ -68,15 +68,13 @@ const opening = discovery && await Promise.race([discovery, new Promise<undefine
 const selected = opening ?? installed;
 export const SEMESTER = selected.semester;
 export const DATA_RELEASE: CampusPointer = browser ? releaseAt(selected.release, dataOrigin, import.meta.env.DEV) : selected.release;
-const snapshot = (r: CampusPointer) => JSON.stringify([r.version, r.base, r.map_base, r.knowledge_base, r.search_base]);
 /** A new release cannot navigate away from drafts or a personal import preview. */
 export async function checkCampusUpdate() {
     if (!browser || import.meta.env.DEV || !navigator.onLine) return;
     const next = (await latestCampusRelease())?.release;
-    if (!next) return;
-    const key = snapshot(next);
-    if (key === snapshot(DATA_RELEASE) || key === available) return;
-    available = key;
+    // Published versions are immutable. Only the loader rewrites their paths into absolute URLs.
+    if (!next || next.version === selected.release.version || next.version === available) return;
+    available = next.version;
     window.dispatchEvent(new CustomEvent('studev:campus-update', { detail: next.version }));
 }
 if (browser && !import.meta.env.DEV) {
