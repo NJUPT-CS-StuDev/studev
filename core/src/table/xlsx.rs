@@ -1,13 +1,12 @@
 //! Read the requested columns of one plain worksheet. No formula
 //! evaluation, external relationships, or allocation by worksheet dimensions.
+use super::{Rows, LARGE};
 use crate::Result;
 use roxmltree::{Document, Node, ParsingOptions};
 use std::io::{Cursor, Read};
 use zip::ZipArchive;
 
-pub const MAX_FILE: usize = 5 * 1024 * 1024;
 const BAD: &str = "请选用没有公式的单表 Excel 文件（.xlsx）。";
-const LARGE: &str = "表格过大，请只导出本人本学期的记录。";
 
 fn xml(text: &str) -> Result<Document<'_>> {
     Document::parse_with_options(
@@ -43,10 +42,7 @@ fn column(address: &str) -> Result<usize> {
         })?;
     col.checked_sub(1).ok_or_else(|| BAD.into())
 }
-pub fn read(bytes: &[u8], columns: &[&str], max_rows: usize) -> Result<Vec<Vec<String>>> {
-    if bytes.len() > MAX_FILE {
-        return Err(LARGE.into());
-    }
+pub(super) fn read(bytes: &[u8], rows: &mut Rows) -> Result<()> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| BAD)?;
     if archive.len() > 100 || archive.file_names().any(|n| n.ends_with("vbaProject.bin")) {
         return Err(BAD.into());
@@ -86,8 +82,6 @@ pub fn read(bytes: &[u8], columns: &[&str], max_rows: usize) -> Result<Vec<Vec<S
     };
     let text = entry(sheet)?;
     let doc = xml(&text)?;
-    let mut rows = Vec::new();
-    let mut positions = Vec::new();
     let mut budget = 1024 * 1024usize;
     for row in doc.descendants().filter(|n| n.has_tag_name("row")) {
         let mut fields = Vec::new();
@@ -114,34 +108,7 @@ pub fn read(bytes: &[u8], columns: &[&str], max_rows: usize) -> Result<Vec<Vec<S
             fields.resize(index, String::new());
             fields.push(val.trim().to_string());
         }
-        if fields.iter().all(String::is_empty) {
-            continue;
-        }
-        if positions.is_empty() {
-            for name in columns {
-                let mut hits = fields.iter().enumerate().filter(|(_, v)| v == name);
-                let (index, _) = hits
-                    .next()
-                    .ok_or_else(|| format!("缺少「{name}」列，请核对文件类型和表头。"))?;
-                if hits.next().is_some() {
-                    return Err(format!("「{name}」列重复，请核对文件。"));
-                }
-                positions.push(index);
-            }
-            continue;
-        }
-        if rows.len() == max_rows {
-            return Err(LARGE.into());
-        }
-        rows.push(
-            positions
-                .iter()
-                .map(|i| fields.get(*i).cloned().unwrap_or_default())
-                .collect(),
-        );
+        rows.push(fields)?;
     }
-    if rows.is_empty() {
-        return Err("文件中没有日程，未更改原记录。".into());
-    }
-    Ok(rows)
+    Ok(())
 }

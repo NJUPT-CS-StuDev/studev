@@ -1,4 +1,4 @@
-use crate::{key, normalize, workbook, Result};
+use crate::{key, normalize, table, Result};
 use chrono::{NaiveDate, NaiveTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -61,7 +61,7 @@ pub fn parse(bytes: &[u8], term: &str) -> Result<Vec<Seat>> {
         "考试地点",
         "考试时间",
     ];
-    let rows = workbook::read(bytes, &columns, 100)?;
+    let rows = table::exam_export(bytes, &columns)?;
     let mut seen = BTreeSet::new();
     let mut result = Vec::new();
     for (idx, row) in rows.iter().enumerate() {

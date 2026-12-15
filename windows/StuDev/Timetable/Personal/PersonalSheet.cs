@@ -146,8 +146,13 @@ internal static class PersonalSheet
             try
             {
                 var picker = new FileOpenPicker(window.AppWindow.Id) { Title = exams ? "选择个人考表" : "选择个人课表" };
-                if (!exams) picker.FileTypeFilter.Add(".pdf");
                 picker.FileTypeFilter.Add(".xlsx");
+                if (exams)
+                {
+                    picker.FileTypeFilter.Add(".txt");
+                    picker.FileTypeFilter.Add(".dbf");
+                }
+                else picker.FileTypeFilter.Add(".pdf");
                 if (await picker.PickSingleFileAsync() is not { } file) return;
                 var draft = await Reader.Open(file.Path, exams, term.Term, plan);
                 var next = draft.Next;

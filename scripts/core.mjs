@@ -1,4 +1,4 @@
-// The first paint needs only numerical queries. Loading an Excel/PDF parser
+// The first paint needs only numerical queries. Loading the personal schedule reader
 // belongs to the worker, and happens only when a file or plan is opened.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';

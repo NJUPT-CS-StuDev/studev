@@ -151,7 +151,11 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                     ActionButton((if (at == null) "选择" else "重新导入") + kind, go = true, enabled = !busy) {
                         choosingExams = exams
                         open.launch(buildList {
-                            if (!exams) add("application/pdf")
+                            if (exams) {
+                                add("text/plain")
+                                add("application/x-dbf")
+                                add("application/dbf")
+                            } else add("application/pdf")
                             add("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
                             add("application/octet-stream")
                         }.toTypedArray())

@@ -9,10 +9,10 @@ pub mod layers;
 pub mod mornings;
 pub mod public;
 pub mod rooms;
+mod table;
 pub mod teaching;
 mod timetable;
 mod wire;
-mod workbook;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 

@@ -2,7 +2,7 @@
 //! contain the same UCS-2 text. Read the printed labels, never the student header.
 use crate::courses::Lesson;
 use crate::{
-    workbook::{self, MAX_FILE},
+    table::{self, MAX_FILE},
     Result,
 };
 use flate2::read::ZlibDecoder;
@@ -264,7 +264,7 @@ fn spreadsheet(bytes: &[u8], term: &str) -> Result<Vec<Lesson>> {
         "上课地点",
         "教师",
     ];
-    let rows = workbook::read(bytes, &columns, 240)?;
+    let rows = table::sheet(bytes, &columns, 240)?;
     let mut lessons = Vec::with_capacity(rows.len());
     for (index, row) in rows.into_iter().enumerate() {
         let n = index + 2;
