@@ -6,7 +6,7 @@ import { SearchRuntime } from '../../../node_modules/wasm-search/dist/runtime.js
 import { ArtifactSource } from '../../../node_modules/wasm-search/dist/artifacts.js';
 import { CacheStore } from '../../../node_modules/wasm-search/dist/cache.js';
 import release from '../../data/campus-release.json';
-import channels from './channels.json';
+import channels from '../../../design/channels.json';
 import { CampusTools } from './campusTools';
 import { courseSaid } from './answers';
 import { textKey } from './texts';

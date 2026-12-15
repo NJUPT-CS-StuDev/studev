@@ -1,6 +1,6 @@
 // Local development only. No platform credentials, network or file overwrites.
 import { open } from 'node:fs/promises';
-import { memoryBlob } from '../../src/platform/tests/fixtures.mjs';
+import { memoryBlob } from '../../server/tests/fixtures.mjs';
 
 // Load the authenticated recovery output from "studev state restore --into-new"
 // into precisely the Blob implementation used by the local platform tests.

@@ -1,7 +1,7 @@
 // Which model answers: the free quota, kept going for love by hicancan and the student development centre, reached
 // through the platform and asked when signed in; or one's own key to a provider that speaks OpenAI's chat completions,
 // kept only on this device and used straight from it, with no sign-in. The same choice is android/.../ai/Assistant.kt.
-import { freeService } from '@/world/assistant.json';
+import { freeService } from '../../../server/contract/assistant.json';
 
 /** One's own provider: where its chat completions are, which model, and the key, which never leaves this device. */
 export interface Own { base: string; model: string; key: string }

@@ -1,6 +1,6 @@
 import { avatarImg } from '../../platform/client/api';
 import { addDays } from '../../campus/world/time';
-import { validAcademicYear } from '../../platform/organizations.mjs';
+import { validAcademicYear } from '../../../server/contract/organizations.mjs';
 
 interface RosterPerson {
   id: string;

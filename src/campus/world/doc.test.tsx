@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { diagram, initialize, read, Stream } from 'docstream';
-import { DIAGRAMS } from './assistant.mjs';
+import { DIAGRAMS } from '../../../server/contract/assistant.mjs';
 import { Doc, DocText } from './doc';
 import { materialParts } from './knowledge';
 

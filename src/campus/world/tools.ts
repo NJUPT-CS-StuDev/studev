@@ -1,5 +1,5 @@
 import { schedule as words } from '../../../design/strings.json';
-import definitions from './tools.json';
+import definitions from '../../../server/contract/tools.json';
 import { dueOn, eventsOn, type Timeline } from './events';
 import { availableSlots } from './planning';
 import { addDays, dateLabel, daysBetween, hm, momentNow, WEEKDAYS, weekdayOf, type Moment } from './time';

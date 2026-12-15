@@ -1,5 +1,5 @@
-import type { ModelTool } from '@/world/assistant.mjs';
-import { externalAlias, externalDescription, externalParameters, externalSchemaBudget, externalToolLimit } from '@/world/external-tools.mjs';
+import type { ModelTool } from '../../../server/contract/assistant.mjs';
+import { externalAlias, externalDescription, externalParameters, externalSchemaBudget, externalToolLimit } from '../../../server/contract/external-tools.mjs';
 import product from '../../../product.json';
 
 const STORAGE = 'studev_ai_remote_mcp';

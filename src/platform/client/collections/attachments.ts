@@ -1,9 +1,9 @@
 import { api, fetchStorageDownload, PlatformError, safeStorageUrl, saveBlob, type StorageDownload } from '../api';
 import { persistently } from './retry';
-import { zipSegment } from '../../collections.mjs';
+import { zipSegment } from '../../../../server/contract/collections.mjs';
 import { submissionRoute } from './model';
 
-export { zipSegment } from '../../collections.mjs';
+export { zipSegment } from '../../../../server/contract/collections.mjs';
 
 /** Minimal zero-dependency ZIP builder (STORE mode) for client-side batch download from OSCA. */
 const crcTable = new Uint32Array(256);

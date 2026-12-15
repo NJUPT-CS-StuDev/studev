@@ -1,6 +1,6 @@
 import { loadClasses } from '../../campus/world/data';
 import { addDays, momentNow } from '../../campus/world/time';
-import { childrenOf, isWithin, namedOrganizations, organization, organizationName, studentCenter } from '../organizations.mjs';
+import { childrenOf, isWithin, namedOrganizations, organization, organizationName, studentCenter } from '../../../server/contract/organizations.mjs';
 import { api, avatarImg, button, copy, el, errorText, labels, message, nicknameOf, q, type AcademicYear, type Membership, type OrganizationNode, type User } from './api';
 
 const dialog = q<HTMLDialogElement>('[data-member-card-modal]');

@@ -474,8 +474,8 @@ class ParityTest {
     }
     @Test fun aProviderStreamIsReadIntoTheSameTurnAndTheSameRequestIsMade() {
         val cases = golden.getValue("assistant").jsonObject
-        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }.first { File(it, "src/campus/world/assistant.json").isFile }
-        val assistant = top.hicancan.studev.ai.Assistant.of(json.parseToJsonElement(File(root, "src/campus/world/assistant.json").readText()).jsonObject, json.parseToJsonElement(File(root, "src/campus/world/tools.json").readText()).jsonArray)
+        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }.first { File(it, "server/contract/assistant.json").isFile }
+        val assistant = top.hicancan.studev.ai.Assistant.of(json.parseToJsonElement(File(root, "server/contract/assistant.json").readText()).jsonObject, json.parseToJsonElement(File(root, "server/contract/tools.json").readText()).jsonArray)
         cases.getValue("streams").jsonArray.forEach { item ->
             val case = item.jsonObject; val completion = assistant.Completion()
             assertEquals(case.getValue("pieces").jsonArray.map { it.jsonPrimitive.content }, case.getValue("lines").jsonArray.map { completion.take(it.jsonPrimitive.content) })
@@ -493,7 +493,7 @@ class ParityTest {
             assertEquals(given, situation.toJson())
             assertEquals(case.getValue("request"), assistant.request("deepseek-flash", listOf(buildJsonObject { put("role", "user"); put("content", "明天有课吗") }), situation, java.time.Instant.ofEpochMilli(cases.getValue("at").jsonPrimitive.long)))
         }
-        val menu = json.parseToJsonElement(File(root, "src/campus/world/tool-menu.json").readText()).jsonArray
+        val menu = json.parseToJsonElement(File(root, "design/tool-menu.json").readText()).jsonArray
         val listed = menu.flatMap { it.jsonObject.getValue("tools").jsonObject.keys }.toSet()
         val situation = top.hicancan.studev.ai.Situation(1, null, "仙林", null)
         val enabled = assistant.toolsFor(situation, setOf("search"))

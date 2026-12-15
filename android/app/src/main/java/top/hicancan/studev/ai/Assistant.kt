@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
-/** The campus context, instructions and enabled memory, as in src/campus/world/assistant.mjs. */
+/** The campus context, instructions and enabled memory, as in server/contract/assistant.mjs. */
 data class Situation(val week: Int?, val klass: String?, val campus: String, val memory: String?, val instructions: String? = null) {
     fun toJson() = buildJsonObject {
         put("week", week); put("class", klass); put("campus", campus); put("memory", memory)
@@ -31,7 +31,7 @@ private fun JsonObject.freeService(): FreeService {
 }
 
 /**
- * The AI's one contract, as src/campus/world/assistant.mjs: what the model is told (assistant.json, filled in with the
+ * The AI's one contract, as server/contract/assistant.mjs: what the model is told (assistant.json, filled in with the
  * moment and who is asking) and the tools it may call (tools.json), both read from the assets the build copies from
  * the web's own files.
  */

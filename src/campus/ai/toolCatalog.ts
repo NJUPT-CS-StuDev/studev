@@ -1,7 +1,7 @@
 import { createLRMCPClient } from '@local-runtime-mcp/browser-extension/sdk';
-import { toolsFor, type ModelTool, type Reach, type Situation } from '@/world/assistant.mjs';
-import groups from '@/world/tool-menu.json';
-import permissionModes from '@/world/permission-modes.json';
+import { toolsFor, type ModelTool, type Reach, type Situation } from '../../../server/contract/assistant.mjs';
+import groups from '../../../design/tool-menu.json';
+import permissionModes from '../../../design/permission-modes.json';
 import type { Message } from './stream';
 import type { RemoteTool } from './remoteMcp';
 

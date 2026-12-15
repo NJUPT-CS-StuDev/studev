@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { downloadStore, signedFetch } from '../../src/download/object-store.mjs';
+import { downloadStore, signedFetch } from './object-store.mjs';
 import { waitForArchive } from './check-public.mjs';
 import { listDownloadObjects } from './objects.mjs';
 

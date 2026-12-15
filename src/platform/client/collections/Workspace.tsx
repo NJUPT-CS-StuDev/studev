@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ClipboardList, Plus, Search, UsersRound } from 'lucide-react';
 import { collectionAuthorized, read, errorText, PlatformError, session } from '../api';
-import { pinnedCollections, semesterLabel } from '../../collections.mjs';
+import { pinnedCollections, semesterLabel } from '../../../../server/contract/collections.mjs';
 import type { EditorMode } from './Editor';
 import { CollectionBadge, Details, WorkspaceLink, type Navigate } from './Detail';
 import { badge } from './Submission';

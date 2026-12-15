@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { Completion, completionRequest } from '@/world/assistant.mjs';
+import { Completion, completionRequest } from '../../../server/contract/assistant.mjs';
 import { browserToolCatalog, browserToolId, needsToolConfirmation, reachOf, toolCatalog, toolHistory } from './toolCatalog';
 
 const outline = { name: 'icourse.outline', description: 'Read the open course outline.',

@@ -12,7 +12,7 @@
     "world:stage": "python3 scripts/world/stage.py",
     "core": "node scripts/core.mjs",
     "build": "npm run core && node scripts/world/prepare.mjs && node scripts/world/prepare-next.mjs && node scripts/server/build.mjs && astro build",
-    "test:platform": "node --test src/platform/tests/*.test.mjs",
+    "test:platform": "node --test server/tests/*.test.mjs",
     "check": "astro check",
     "test:site": "node --test src/site/tests/*.test.mjs",
     "test:browser": "node scripts/smoke/web.mjs",

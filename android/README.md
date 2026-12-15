@@ -119,7 +119,7 @@ TTS. Exit stops the session; a killed process does not restart a stale trip.
 
 The account surface supports student registration, login, profile editing,
 password changes, TOTP enrollment/recovery and a shared web/Android device list.
-Both clients call the same identity endpoints; see src/platform/README.md.
+Both clients call the same identity endpoints; see server/README.md.
 Only credentials differ: HttpOnly cookies on web, Keystore-encrypted bearer
 credentials on Android. Registration creates role user; roles admin/owner
 control staff visibility and management on the server.

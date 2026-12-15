@@ -301,8 +301,7 @@ foreach (var test in assistantCases["addresses"]!.AsArray())
     Equal("endpoint", StuDev.Ai.Models.Endpoint((string)test!["base"]!), test["endpoint"]);
     Equal("address", StuDev.Ai.Models.AddressError((string)test["base"]!) is not null, test["invalid"]);
 }
-var worldFolder = Path.Combine(repositoryRoot.FullName, "src", "campus", "world");
-var assistant = StuDev.Ai.Assistant.Load(worldFolder);
+var assistant = StuDev.Ai.Assistant.Shared;
 foreach (var address in new[] { "http://localhost:9316/v1", "http://127.0.0.1:9316/v1" })
 {
     Equal("ordinary API rejects cleartext", StuDev.Ai.Models.AddressError(address) is not null, JsonValue.Create(true));

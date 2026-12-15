@@ -13,7 +13,7 @@ import { clusters, eventsOn, holidayMap, lastLesson, layers, nextEvent, overlapp
 import { courseName, courseShort, roomLabel } from '@/world/names';
 import { makeRoomReader } from '@/world/rooms';
 import { chatGroups, titleOf } from '@/ai/chats';
-import { initialModified } from '../merge.mjs';
+import { initialModified } from '../../../../server/contract/merge.mjs';
 import { mergeSettings, settingsOf, settingsTaken } from '../sync';
 import type { Preferences } from '../preferences';
 import { append as threadAppend, choose as threadChoose, emptyThread, lineage, path as threadPath, siblings, tip, type Thread } from '@/ai/thread';

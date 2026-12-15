@@ -1,7 +1,7 @@
 import { createLRMCPClient } from '@local-runtime-mcp/browser-extension/sdk';
-import { Completion, completionRequest, type Situation, type ToolContext } from '@/world/assistant.mjs';
+import { Completion, completionRequest, type Situation, type ToolContext } from '../../../server/contract/assistant.mjs';
 import { AskError, type Message } from './stream';
-import assistant from '@/world/assistant.json';
+import assistant from '../../../server/contract/assistant.json';
 
 export interface RuntimeModel { id: string; name: string }
 

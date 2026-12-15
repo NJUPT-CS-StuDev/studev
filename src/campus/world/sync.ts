@@ -2,7 +2,7 @@ import { accountId, localKey } from '../../platform/client/owner';
 // Tasks and timetable settings follow the account. Personal memory and appearance stay here.
 import type { Task } from './tasks';
 import type { Preferences, Section } from './preferences';
-import { mergeSettings as mergeParts, mergeTasks as mergeAll, SECTIONS } from './merge.mjs';
+import { mergeSettings as mergeParts, mergeTasks as mergeAll, SECTIONS } from '../../../server/contract/merge.mjs';
 
 export type Settings = Partial<Record<Section, { value: unknown; modified: string }>>;
 export const mergeTasks = (mine: Task[], theirs: Task[]): Task[] => mergeAll(mine, theirs) as Task[];

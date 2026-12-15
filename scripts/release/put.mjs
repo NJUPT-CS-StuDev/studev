@@ -1,6 +1,6 @@
 // Puts a release file (the Android APK, the Windows portable zip, its update packages and feed) on object storage under its name.
 import { readFile, stat } from 'node:fs/promises';
-import { downloadStore, signedFetch } from '../../src/download/object-store.mjs';
+import { downloadStore, signedFetch } from './object-store.mjs';
 import { waitForArchive } from './check-public.mjs';
 import { listDownloadObjects } from './objects.mjs';
 

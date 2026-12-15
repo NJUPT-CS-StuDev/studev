@@ -141,7 +141,7 @@ flowchart TB
 
 1. [core](./core/) 编译为 WebAssembly、Android 和 Windows 原生库，在设备上解析文件、匹配课程和核对考试。个人调整只改变本人的日程，空教室仍按公共排课计算。
 2. 三端用[同一批真实样本](./src/campus/world/parity/)验证校历、上课节次、导航和提醒规则。「最后一节」保留所选节次，只截断本学期同一教学班的后续课程。
-3. [Collect Kit](https://github.com/hicancan/collect-kit) 负责通用收集规则。[StuDev 平台](./src/platform/)负责身份、权限、存储和接口。[CLI 与 MCP](./cli/)共用一张命令表，通过平台授权的导出接口获取数据。
+3. [Collect Kit](https://github.com/hicancan/collect-kit) 负责通用收集规则。[StuDev 平台](./server/)负责身份、权限、存储和接口。[CLI 与 MCP](./cli/)共用一张命令表，通过平台授权的导出接口获取数据。
 
 ---
 
