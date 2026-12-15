@@ -6,8 +6,7 @@ import { courseName, roomLabel } from '@/world/names';
 import { dateLabel, WEEKDAYS } from '@/world/time';
 import { weeksText } from '@/world/exams';
 import { Chevron, Sheet, TextAction } from '@/world/ui';
-import { courseIdentity, sameCourse } from './model/courseColors';
-import { managedCourses, type CustomCourse } from './model/courses';
+import { courseIdentity, sameCourse, managedCourses, type CustomCourse } from '@/world/courses';
 import { CourseResources } from './EventSheet';
 import { CustomCourses } from './CustomCourses';
 

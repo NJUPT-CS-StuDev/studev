@@ -38,8 +38,8 @@ import java.time.LocalDate
     val days = remember(monday) { (0L until 7L).map { monday.plusDays(it) } }
     val week = line.weekOf(monday)
     val events = remember(line, monday) { days.map(line::on) }
-    val lineTones = remember(line) { TimetablePresentation.tones(line) }
-    val hints = remember(line, week) { if (week != null) TimetablePresentation.offWeekLessons(line.meetings, week) else emptyList() }
+    val lineTones = remember(attending) { CourseTones.of(attending) }
+    val hints = remember(line, week) { if (week != null) WeekPattern.offWeekLessons(line.meetings, week) else emptyList() }
     val shownGhosts = if (week != null) ghosts.filter { week in it.weeks } else emptyList()
     val dues = remember(line, monday) { days.map(line::dueOn) }
     val mask = days.indices.fold(0) { bits, i ->
@@ -144,7 +144,7 @@ import java.time.LocalDate
                         for ((event, under, labelStart, labelEnd) in layered) {
                             val past = event.kind != "exam" && (date < now.date || date == now.date && event.end <= now.min)
                             val edge = minOf(width * .4f, (2 + under * 5).dp)
-                            EventTile(event, TimetablePresentation.toneOf(event, lineTones, line.courseMeetings), past,
+                            EventTile(event, CourseTones.toneOf(event, lineTones, line.courseMeetings), past,
                                 Modifier.padding(start = 2.dp, end = edge).fillMaxWidth().offset(y = y(event.start)).height(maxOf(1.dp, y(event.end) - y(event.start))),
                                 false, event.exam?.let { Exams.wasChanged(record, it) } == true,
                                 y(labelStart) - y(event.start), y(labelEnd) - y(labelStart)) { onOpen(event) }

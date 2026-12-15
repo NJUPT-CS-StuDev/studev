@@ -25,7 +25,7 @@ export function WeekView({ line, attending, day, now, wide, record, previewRows,
     const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
     const week = weekOfDate(line.term, monday);
     const events = days.map(date => eventsOn(line, date));
-    const tones = timelineTones(line);
+    const tones = useMemo(() => timelineTones(attending), [attending]);
     const hints = week ? offWeekLessons(line.meetings, week) : [];
     const ghosts = week ? previewRows.filter(meeting => meeting.weeks.includes(week)) : [];
     const dues = days.map(date => dueOn(line, date));

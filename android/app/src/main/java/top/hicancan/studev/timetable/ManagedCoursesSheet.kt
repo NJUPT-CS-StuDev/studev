@@ -39,12 +39,12 @@ import top.hicancan.studev.world.*
     val chosen = courses.find { it.id == selected }
     if (chosen != null) {
         val first = chosen.meetings.first()
-        val identity = TimetablePresentation.identity(first)
+        val identity = Courses.identity(first)
         val display = if (chosen.source == "custom") first.course.name else edits.names[identity] ?: Names.course(first.course.name)
         var name by remember(chosen.id, display) { mutableStateOf(display) }
         var naming by remember(chosen.id) { mutableStateOf(false) }
         val custom = edits.custom.find { "custom:${it.id}" == chosen.id }
-        val labs = state.labs.filter { TimetablePresentation.sameCourse(it, first) }
+        val labs = state.labs.filter { Courses.sameCourse(it, first) }
         PlainSheet(display, { selected = null }) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 KeyRow("来源", when (chosen.source) { "class" -> "班级课表 · ${settings.klass.orEmpty()}"; "custom" -> "自定义课程"; else -> "从全校课程添加" }, if (chosen.hidden) "已从个人课表隐藏" else null)
@@ -104,12 +104,12 @@ import top.hicancan.studev.world.*
             SearchField(query, "搜索课程、代码或教师") { query = it }
             KeyRow(null, "显示已隐藏的课程", trailing = { Toggle(showHidden) { showHidden = it } })
             val rows = courses.filter { course -> (showHidden || !course.hidden) && course.meetings.any { meeting ->
-                val identity = TimetablePresentation.identity(meeting)
+                val identity = Courses.identity(meeting)
                 "$identity ${meeting.course.name} ${edits.names[identity].orEmpty()} ${meeting.teachers.joinToString(" ") { it.name }}".contains(query.trim(), true)
             } }
             rows.forEach { course ->
                 val first = course.meetings.first()
-                val display = if (course.source == "custom") first.course.name else edits.names[TimetablePresentation.identity(first)] ?: Names.course(first.course.name)
+                val display = if (course.source == "custom") first.course.name else edits.names[Courses.identity(first)] ?: Names.course(first.course.name)
                 KeyRow(null, display, (if (course.hidden) "已隐藏 · " else "") + when (course.source) { "class" -> "班级课程"; "custom" -> "自定义课程"; else -> "全校选课" } + " · " + course.meetings.joinToString("、") { WEEKDAYS[it.weekday] }.let { it.split('、').distinct().joinToString("、") }, chevron = true, onClick = { selected = course.id })
             }
             if (rows.isEmpty()) Plain(if (query.isBlank()) "暂无课程，可从全校添加或自定义课程。" else "没有找到这门课程。", 14.sp, Ink.muted, modifier = Modifier.padding(vertical = 20.dp))

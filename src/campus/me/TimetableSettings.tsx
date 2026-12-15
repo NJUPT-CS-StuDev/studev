@@ -10,7 +10,7 @@ import { CalendarSheet } from '@/timetable/CalendarSheet';
 import { useTimeline } from '@/timetable/useTimeline';
 import { useTasks } from '@/world/useTasks';
 import { loadClasses, loadClassLabs, loadLabs, loadPeriods, loadRuns, loadTerm, type MorningRun } from '@/world/data';
-import { labCourseKey, labSheet, personalLabs } from '@/timetable/model/labs';
+import { labCourseKey, labSheet, personalLabs } from '@/world/labs';
 import { publishedOn } from '@/world/exams';
 import { courseName } from '@/world/names';
 import { dateLabel, hm, minutesOf } from '@/world/time';

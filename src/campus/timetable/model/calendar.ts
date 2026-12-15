@@ -8,7 +8,7 @@ import { lessons } from '@/world/teaching';
 import { examWarning } from '@/world/exams';
 import { courseName, roomLabel } from '@/world/names';
 import { addDays, minutesOf } from '@/world/time';
-import { personalCourseName } from './courses';
+import { personalCourseName } from '@/world/courses';
 
 /** What can go into the file; the Android app writes each as its own calendar on the phone. */
 export const CALENDARS = [

@@ -1,7 +1,7 @@
 // What a person's own line suggests they write down: to revise the day before each exam, and to hand in the report a
 // week after each lab. Offered in the list until taken or put aside, they are real things to do and, by doing so,
 // show what a task can carry (a deadline, a course). Nothing is added without being asked for.
-import { courseIdentity, linkedCourse } from '@/timetable/model/courseColors';
+import { courseIdentity, linkedCourse } from '@/world/courses';
 import { readPreferences, writePreferences } from './preferences';
 import { upcomingExams, type Timeline } from './events';
 import { courseShort } from './names';

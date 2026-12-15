@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace StuDev.Ui;
+namespace StuDev;
 
 internal static class Copy
 {
@@ -11,6 +11,7 @@ internal static class Copy
         return document.RootElement.Clone();
     }
 
+    public static string CourseShort(string label) => Words.GetProperty("shortCourses").TryGetProperty(label, out var name) ? name.GetString()! : label;
     public static string World(string key) => Words.GetProperty("world").GetProperty(key).GetString()!;
     public static string ImportRow(string key) => Words.GetProperty("importRows").GetProperty(key).GetString()!;
     public static string Layer(string key) => Words.GetProperty("layers").GetProperty(key).GetString()!;

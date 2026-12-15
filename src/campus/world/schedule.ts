@@ -1,5 +1,5 @@
 import type { CampusEvent } from './events';
-import { labCourseKey } from '@/timetable/model/labs';
+import { labCourseKey } from '@/world/labs';
 
 export type Avoidance = 'must' | 'prefer' | 'allow';
 export interface EventPreference { avoid?: Avoidance; layer?: number }

@@ -7,7 +7,7 @@ import { accountId, localKey, subscribeRecord } from '../../platform/client/owne
 // go with them to their other devices (sync.ts); each part notes when it changed.
 import { LAYER_ORDER } from '@/world/layers';
 import { type EventKind } from './events';
-import type { CustomCourse } from '@/timetable/model/courses';
+import type { CustomCourse } from '@/world/courses';
 import type { EventPreferences } from './schedule';
 import { initialModified, SECTIONS } from './merge.mjs';
 

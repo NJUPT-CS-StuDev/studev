@@ -31,15 +31,10 @@ fun dayWord(date: java.time.LocalDate, today: java.time.LocalDate): String = whe
 }
 fun durationText(minutes: Int) = if (minutes >= 60) "${minutes / 60} 小时" + (if (minutes % 60 != 0) " ${minutes % 60} 分" else "") else "$minutes 分钟"
 
-/** How names are shortened; same table and results as the web (src/campus/world/names.ts). */
 object Names {
-    private val short = mapOf("习近平新时代中国特色社会主义思想概论" to "习概", "毛泽东思想和中国特色社会主义理论体系概论" to "毛概",
-        "马克思主义基本原理" to "马原", "思想道德与法治" to "思修", "中国近现代史纲要" to "近代史", "形势与政策" to "形策",
-        "计算机通信与网络" to "计网", "计算机组成原理" to "组成原理", "操作系统基础" to "操作系统", "计算机图形学" to "图形学",
-        "信息安全技术" to "信息安全", "单片机原理及系统设计" to "单片机", "嵌入式手机终端开发技术" to "嵌入式开发")
     private val brackets = Regex("[（(].*?[)）]")
     fun course(name: String) = brackets.replace(name, "").trim().ifEmpty { name.trim() }
-    fun courseShort(name: String) = short[course(name)] ?: course(name)
+    fun courseShort(name: String) = top.hicancan.studev.shortCourses[course(name)] ?: course(name)
     fun room(room: String?) = room.orEmpty().replaceFirst(Regex("^[^/:]*[/:]"), "").replace("/", " ")
     fun roomShort(room: String?) = room(room).removePrefix("教")
     fun compactPlace(place: String) = Regex("\\d+(?:/\\d+){2,}").replace(place.replaceFirst(Regex("^([^\\d\\s/-]+)[-\\s]+(?=\\d)"), "$1")) { rooms -> "${rooms.value.substringBefore('/')}等${rooms.value.split('/').size}间" }
@@ -113,8 +108,8 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
     }.map { event ->
         val preference = Schedule.preference(event, term.term, preferences)
         val course = event.meeting?.course?.let { it.code to it.name } ?: event.lab?.course?.let { it.code to it.name } ?: event.exam?.course?.let { it.code to it.name }
-        val name = event.meeting?.takeIf { top.hicancan.studev.timetable.Courses.isCustom(it.teaching_class.id) }?.course?.name
-            ?: course?.let { top.hicancan.studev.timetable.Courses.personalName(it.first, it.second, courseMeetings, names) }
+        val name = event.meeting?.takeIf { Courses.isCustom(it.teaching_class.id) }?.course?.name
+            ?: course?.let { Courses.personalName(it.first, it.second, courseMeetings, names) }
         val warning = event.exam?.warning.orEmpty()
         event.copy(name = warning + (name ?: event.name), short = warning + (name ?: event.short), avoid = preference.avoid, layer = preference.layer ?: 0L)
     }
@@ -138,7 +133,7 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
     /** The next lesson of a course not yet begun, by its identity: what "before the next class" means for a task. */
     fun nextLesson(course: String, now: Moment, horizon: Int = 140): LineEvent? {
         for (offset in 0 until horizon) for (event in on(now.date.plusDays(offset.toLong())))
-            if (event.kind == "class" && event.meeting?.let { top.hicancan.studev.timetable.TimetablePresentation.identity(it) } == course && (offset > 0 || event.start > now.min)) return event
+            if (event.kind == "class" && event.meeting?.let { Courses.identity(it) } == course && (offset > 0 || event.start > now.min)) return event
         return null
     }
     fun upcomingExams(today: LocalDate) = exams.filter { it.date >= today.toString() }.sortedWith(compareBy({ it.date }, { it.start }))

@@ -4,7 +4,8 @@ import { loadKnowledge, type KnowledgeCourse } from '@/world/knowledge';
 import { kindCounts, MATERIAL_KINDS, materialsOf, type CourseMaterials, type Material } from '@/world/materials';
 import { arrange } from '@/world/layers';
 import { eventsOn, meetingAround, runTally, sharingSlot, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
-import { courseIdentity, courseToneStyle, eventTone, timelineTones } from '@/timetable/model/courseColors';
+import { courseIdentity } from '@/world/courses';
+import { courseToneStyle, eventTone, timelineTones } from '@/timetable/model/courseColors';
 import type { ExamRecord } from '@/world/data';
 import { changeLines, changesOf, courseOf, examFileName, examTime, examVersionTime, lessonsLeft, publishedOn, sheetName, weeksText } from '@/world/exams';
 import { courseName, isRoom, roomLabel, unplaced } from '@/world/names';
@@ -12,7 +13,7 @@ import { dateLabel, hm, momentText, WEEKDAYS, weekdayOf, type Moment } from '@/w
 import { Chevron, Sheet, TextAction } from '@/world/ui';
 import { TaskSheet } from './TaskSheet';
 import { EventChoices } from './EventChoices';
-import { labCourseKey } from './model/labs';
+import { labCourseKey } from '@/world/labs';
 
 const KIND = { class: '课', lab: '实验', exam: '考试', run: '早锻炼', task: '任务' } as const;
 const whoLink = (type: string, id: string) => `/?who=${type}:${encodeURI(id)}&scale=week`;

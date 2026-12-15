@@ -1,4 +1,3 @@
-// src/campus/timetable/model/examAttendance.ts, natively.
 using StuDev.Data;
 
 namespace StuDev.World;

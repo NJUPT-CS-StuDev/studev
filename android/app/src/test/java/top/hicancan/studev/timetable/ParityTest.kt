@@ -27,7 +27,7 @@ class ParityTest {
         val source = line.meetings.first()
         val custom = CustomCourse("independent-name", source.course.name, listOf(source.weekday), source.periods, source.weeks)
         val named = CampusLine(term, periods, listOf(source) + Courses.meetings(custom), emptyList(), emptyList(), holidays, null,
-            names = mapOf(TimetablePresentation.identity(source) to "PersonalAlias"), courseMeetings = listOf(source))
+            names = mapOf(Courses.identity(source) to "PersonalAlias"), courseMeetings = listOf(source))
         val events = named.lessonsAndExams()
         assertEquals(source.course.name, events.first { it.meeting?.teaching_class?.id == "custom:${custom.id}" }.name)
         assertEquals("PersonalAlias", events.first { it.meeting?.id == source.id }.name)
@@ -139,7 +139,7 @@ class ParityTest {
         val hiddenLine = CampusLine(term, periods, json.decodeFromJsonElement(hidden.getValue("meetings")), labList, listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, names = json.decodeFromJsonElement(hidden.getValue("names")), courseMeetings = json.decodeFromJsonElement(labs.getValue("meetings")))
         val hiddenEvents = hiddenLine.on(LocalDate.parse(hidden.getValue("date").jsonPrimitive.content))
         assertEquals(hidden.getValue("events"), JsonArray(hiddenEvents.map { event -> JsonObject(brief(event) + mapOf("id" to JsonPrimitive(event.id), "lab" to (event.lab?.let { JsonPrimitive(it.id) } ?: JsonNull))) }))
-        assertEquals(json.decodeFromJsonElement<Map<String, Int>>(hidden.getValue("tones")), TimetablePresentation.tones(hiddenLine))
+        assertEquals(json.decodeFromJsonElement<Map<String, Int>>(hidden.getValue("tones")), CourseTones.of(hiddenLine))
         val at = s.getValue("now").jsonObject
         val now = Moment(LocalDate.parse(at.getValue("date").jsonPrimitive.content), at.getValue("min").jsonPrimitive.int)
         val req = s.getValue("request").jsonObject
@@ -320,7 +320,7 @@ class ParityTest {
             val at = item.jsonObject.getValue("now").jsonObject
             assertEquals(item.jsonObject.getValue("next"), labLine.next(Moment(LocalDate.parse(at.getValue("date").jsonPrimitive.content), at.getValue("min").jsonPrimitive.int))?.let(::labBrief) ?: JsonNull)
         }
-        assertEquals(labs.getValue("tones").jsonObject.mapValues { it.value.jsonPrimitive.int }, TimetablePresentation.tones(labLine))
+        assertEquals(labs.getValue("tones").jsonObject.mapValues { it.value.jsonPrimitive.int }, CourseTones.of(labLine))
         assertEquals(labs.getValue("last").jsonPrimitive.content, labLine.lastLesson().toString())
         labs.getValue("choices").jsonArray.forEach { item ->
             val choices = json.decodeFromJsonElement<top.hicancan.studev.me.LabChoices>(item.jsonObject.getValue("choices"))
@@ -338,7 +338,7 @@ class ParityTest {
             val meetings = json.decodeFromJsonElement<List<TeachingMeeting>>(entry.jsonObject.getValue("meetings"))
             entry.jsonObject.getValue("weeks").jsonArray.forEach { item ->
                 val week = item.jsonObject.getValue("week").jsonPrimitive.int
-                val cells = TimetablePresentation.offWeekLessons(meetings, week)
+                val cells = WeekPattern.offWeekLessons(meetings, week)
                 assertEquals("week $week", json.decodeFromJsonElement<List<OffWeekLesson>>(item.jsonObject.getValue("cells")), cells)
                 count += cells.size
             }
@@ -439,7 +439,7 @@ class ParityTest {
         val test = item.jsonObject
         val meetings = golden.getValue("schedules").jsonArray.first { it.jsonObject.getValue("class").jsonPrimitive.content == test.getValue("class").jsonPrimitive.content }
             .jsonObject.getValue("meetings").let { json.decodeFromJsonElement<List<TeachingMeeting>>(it) }
-        assertEquals(test.getValue("tones").jsonObject.mapValues { it.value.jsonPrimitive.int }, TimetablePresentation.tones(meetings))
+        assertEquals(test.getValue("tones").jsonObject.mapValues { it.value.jsonPrimitive.int }, CourseTones.of(meetings))
     }
     @Test fun aConversationBranchesAndThePathShownFollowsTheBranchesChosen() {
         val thread = golden.getValue("thread").jsonObject

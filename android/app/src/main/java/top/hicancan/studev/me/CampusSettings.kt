@@ -1,5 +1,6 @@
 package top.hicancan.studev.me
 
+import top.hicancan.studev.world.Courses
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +18,7 @@ data class TimetableEdits(
     /** A name of one's own for a course, by course identity. */
     val names: Map<String, String> = emptyMap(),
     /** Courses of one's own. */
-    val custom: List<top.hicancan.studev.timetable.CustomCourse> = emptyList(),
+    val custom: List<top.hicancan.studev.world.CustomCourse> = emptyList(),
 ) {
     val isEmpty get() = hidden.isEmpty() && added.isEmpty() && names.isEmpty() && custom.isEmpty()
 }
@@ -105,7 +106,7 @@ private fun sanitizeTimetable(raw: Map<String, TimetableEdits>): Map<String, Tim
             val periods = item.periods.takeIf { it.size == 2 && it.all { period -> period in 1..14 } && it[0] <= it[1] }
             val weeks = item.weeks.filter { it in 1..30 }.distinct().sorted()
             if (item.name.isBlank() || days.isEmpty() || periods == null || weeks.isEmpty()) null
-            else top.hicancan.studev.timetable.CustomCourse(item.id.take(60), item.name.trim().take(60), days, periods, weeks,
+            else top.hicancan.studev.world.CustomCourse(item.id.take(60), item.name.trim().take(60), days, periods, weeks,
                 item.room?.trim()?.takeIf { it.isNotEmpty() }?.take(60), item.teacher?.trim()?.takeIf { it.isNotEmpty() }?.take(40))
         }
         val next = TimetableEdits(sanitizeIds(edits.hidden), sanitizeIds(edits.added), names, custom)

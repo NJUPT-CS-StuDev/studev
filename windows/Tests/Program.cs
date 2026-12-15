@@ -82,7 +82,7 @@ var basic = new CampusLine(term, periods, meetings, [], [], holidays)
     var custom = new CustomCourse("independent-name", source.Course.Name, [source.Weekday], source.Periods, source.Weeks);
     var named = new CampusLine(term, periods, [source, .. Choices.CustomMeetings(custom)], [], [], holidays)
     {
-        CourseNames = new() { [CourseTones.Identity(source.Course.Code, source.Course.Name)] = "PersonalAlias" },
+        CourseNames = new() { [CourseIdentity.Key(source.Course.Code, source.Course.Name)] = "PersonalAlias" },
         CourseMeetings = [source],
     };
     var first = Clock.Parse(term.Weeks[0].Start); var lastCourseDay = Clock.Parse(term.Weeks[^1].End);
@@ -100,7 +100,7 @@ foreach (var item in golden["edgeCases"]!["names"]!.AsArray())
     Equal("room " + text, Names.Room(text), item["room"]);
 }
 foreach (var item in golden["edgeCases"]!["colours"]!.AsArray())
-    Equal("identity", CourseTones.Identity(item!["course"]!["code"]?.GetValue<string>(), item["course"]!["name"]!.GetValue<string>()), item["identity"]);
+    Equal("identity", CourseIdentity.Key(item!["course"]!["code"]?.GetValue<string>(), item["course"]!["name"]!.GetValue<string>()), item["identity"]);
 {
     // Which exams one attends: every one but those taken away, which stay listed; other courses' exams offered for clean-up.
     var attendanceExams = golden["edgeCases"]!["attendanceExams"]!.AsArray().Select(x => new Exam((string)x!["id"]!, ["A"], new ExamCourse(x["course"]!["code"]?.GetValue<string>(), (string)x["course"]!["name"]!), null, null, "教1-101", null, "2026-11-05", "08:00", "09:00", null, null, "2026-11-04-sheet.xlsx", "event", "exam")).ToList();

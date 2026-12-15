@@ -61,11 +61,11 @@ function DayMarks({ line, date }: { line: Timeline; date: string }) {
     return <span className="marks">{lessons && <i className="lesson" />}{exam && <i className="exam" />}</span>;
 }
 
-export function DayView({ line, day, now, isMe, record, order, onPick, onOpen, onTask }: { line: Timeline; day: string; now: Moment; isMe: boolean; record: ExamRecord | null; order: readonly EventKind[]; onTask: (task: Task) => void; onPick: (date: string) => void; onOpen: (event: CampusEvent) => void }) {
+export function DayView({ line, attending, day, now, isMe, record, order, onPick, onOpen, onTask }: { line: Timeline; attending: Timeline; day: string; now: Moment; isMe: boolean; record: ExamRecord | null; order: readonly EventKind[]; onTask: (task: Task) => void; onPick: (date: string) => void; onOpen: (event: CampusEvent) => void }) {
     const monday = startOfWeek(day);
     const today = day === now.date;
     const events = eventsOn(line, day);
-    const tones = timelineTones(line);
+    const tones = timelineTones(attending);
     const strip = (
         <div className="days">
             {Array.from({ length: 7 }, (_, index) => {

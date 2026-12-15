@@ -48,7 +48,7 @@ public static class Events
     {
         if (mine && e.Meeting is { } ownMeeting && !ownMeeting.TeachingClass.Id.StartsWith("custom:"))
         {
-            var label = Choices.Edits(campus.Preferences, line.Term.Term).Names?.GetValueOrDefault(CourseTones.Identity(ownMeeting.Course.Code, ownMeeting.Course.Name)) ?? Names.Course(ownMeeting.Course.Name);
+            var label = Choices.Edits(campus.Preferences, line.Term.Term).Names?.GetValueOrDefault(CourseIdentity.Key(ownMeeting.Course.Code, ownMeeting.Course.Name)) ?? Names.Course(ownMeeting.Course.Name);
             e = e with { Name = label, Short = label };
         }
         var tones = CourseTones.Of(line);
@@ -199,7 +199,7 @@ public static class Events
         if (!mine) return root;
         if (meeting is not null && !meeting.TeachingClass.Id.StartsWith("custom:"))
         {
-            var identity = CourseTones.Identity(meeting.Course.Code, meeting.Course.Name);
+            var identity = CourseIdentity.Key(meeting.Course.Code, meeting.Course.Name);
             var naming = new Grid { ColumnSpacing = 8, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 10) };
             naming.ColumnDefinitions.Add(new ColumnDefinition()); naming.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var box = Kit.Field(e.Name, "课程名称", "课程名称"); box.MaxLength = 60;

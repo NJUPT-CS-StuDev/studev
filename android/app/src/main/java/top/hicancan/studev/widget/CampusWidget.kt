@@ -39,7 +39,6 @@ import top.hicancan.studev.app.darkTone
 import top.hicancan.studev.app.lightTone
 import top.hicancan.studev.data.AcademicRepository
 import top.hicancan.studev.me.CampusSettings
-import top.hicancan.studev.timetable.TimetablePresentation
 import top.hicancan.studev.world.*
 import java.time.Clock
 import java.time.Instant
@@ -93,7 +92,7 @@ open class CampusWidget : GlanceAppWidget() {
             val json = when {
                 settings.klass == null && line == null -> placeholder("StuDev", "打开 StuDev 选择班级")
                 line == null || unavailable -> placeholder("课表还没下载", "联网打开一次就有了")
-                else -> published(line.visible(settings.hiddenLayers), moment, settings.widgetView, settings.theme, settings.layers)
+                else -> published(line, settings.hiddenLayers, moment, settings.widgetView, settings.theme, settings.layers)
             }.toString()
             if (account.presence.value.owner != settings.owner) return@withContext null
             for ((widget, id) in placed) {
@@ -133,13 +132,14 @@ private fun row(event: LineEvent, tones: Map<String, Int>, meetings: List<top.hi
     val short = event.lab?.let { lab -> lab.room?.let(Names::roomShort) ?: lab.short } ?: event.room?.let(Names::roomShort).orEmpty()
     put("start", event.start); put("end", event.end); put("name", event.short)
     put("room", event.lab?.short ?: event.room?.let(Names::room).orEmpty()); put("place", short)
-    put("tone", TimetablePresentation.toneOf(event, tones, meetings) ?: -1)
+    put("tone", CourseTones.toneOf(event, tones, meetings) ?: -1)
     put("kind", event.kind)
     event.room?.takeIf(Names::placed)?.let { put("nav", it) }
 }
 
-private fun published(line: CampusLine, now: Moment, view: String, theme: String, order: List<String>) = buildJsonObject {
-    val tones = TimetablePresentation.tones(line)
+private fun published(attending: CampusLine, hidden: List<String>, now: Moment, view: String, theme: String, order: List<String>) = buildJsonObject {
+    val line = attending.visible(hidden)
+    val tones = CourseTones.of(attending)
     val due = line.dueOn(now.date).filter { it.done == null }
     val shown = if (due.isEmpty()) Glance.day(line, now).events else line.on(now.date).filter { it.end > now.min && it.task?.done == null }
     put("due", buildJsonArray { due.forEach { add(it.title + (it.due?.time?.let { time -> " ${hm(time)}" } ?: "")) } })

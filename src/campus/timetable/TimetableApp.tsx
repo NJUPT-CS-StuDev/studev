@@ -6,7 +6,7 @@ import { endOf, affected } from './personal/model';
 // The timetable: pick who, unfold along time. Everything on screen is in the address.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { updateExamAttendance, updateRun, updateTimetableEdits, writePreferences } from '@/world/preferences';
-import { courseIdentity } from '@/timetable/model/courseColors';
+import { courseIdentity } from '@/world/courses';
 import { usePreferences } from '@/world/usePreferences';
 import { useTasks } from '@/world/useTasks';
 import { LAYER_ORDER, visibleLine } from '@/world/layers';
@@ -30,7 +30,7 @@ import { TaskSheet } from './TaskSheet';
 import { ListView } from './views/ListView';
 import { courseName } from '@/world/names';
 import type { Task } from '@/world/tasks';
-import { labCourseKey } from './model/labs';
+import { labCourseKey } from '@/world/labs';
 import '../campus.css';
 
 // The list is one's own: tasks by when they are due, exams among them.
@@ -237,7 +237,7 @@ export default function TimetableApp() {
                     action={<Button variant="text" onClick={() => setLayering(true)}>{layerWords.choose}</Button>}>
                     {layerWords.hidden}
                 </Notice>}
-                {!empty && scale === 'day' && <DayView line={display} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
+                {!empty && scale === 'day' && <DayView line={display} attending={line} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
                 {!empty && scale === 'week' && <WeekView onDay={date => set({ scale: 'day', t: date, preview: null }, { push: true })} onLayers={isMe ? () => setLayering(true) : undefined} line={display} attending={line} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} onOpen={openEvent} />}
                 {(scale === 'term' || scale === 'exam') && <TermView display={display} key={scale} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={record} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}

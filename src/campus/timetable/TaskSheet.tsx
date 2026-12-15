@@ -2,7 +2,7 @@
 // when it is due, how important it is and which course it is for sit in one row, each opening its own few choices
 // in place; then its steps and a note. Everything is kept as it is changed.
 import { useEffect, useState, type ReactNode } from 'react';
-import { courseIdentity } from '@/timetable/model/courseColors';
+import { courseIdentity } from '@/world/courses';
 import { nextLesson, type Timeline } from '@/world/events';
 import { courseName, courseShort } from '@/world/names';
 import { DAY_REMINDERS, deleteTask, newTaskId, saveTask, TIMED_REMINDERS, toggleDone, type Task } from '@/world/tasks';

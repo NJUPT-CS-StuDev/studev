@@ -3,7 +3,8 @@
 // is typed. A task is held and dragged to put it elsewhere in its group, or into today, tomorrow or no day at all.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { eventsOn, upcomingExams, type CampusEvent, type Timeline } from '@/world/events';
-import { courseIdentity, courseToneStyle, timelineTones } from '@/timetable/model/courseColors';
+import { courseIdentity } from '@/world/courses';
+import { courseToneStyle, timelineTones } from '@/timetable/model/courseColors';
 import { courseName, courseShort, roomLabel } from '@/world/names';
 import { DROP_GROUPS, moveTask, newTaskId, parseQuickTask, saveTask, saveTasks, taskGroup, taskOrder, TASK_GROUPS, toggleDone, type QuickTask, type Task, type TaskGroup } from '@/world/tasks';
 import { dayWord as dayOf, daysBetween, hm, minutesOf, type Moment } from '@/world/time';

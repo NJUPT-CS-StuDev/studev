@@ -1,5 +1,6 @@
 package top.hicancan.studev.timetable
 
+import top.hicancan.studev.world.Courses
 import top.hicancan.studev.data.CoursePlan
 import top.hicancan.studev.data.Lab
 import top.hicancan.studev.data.TeachingMeeting
@@ -137,7 +138,7 @@ object CourseCatalog {
     }
 
     /**
-     * A person's lab sources, as in src/campus/timetable/model/labs.ts: their own class plus
+     * A person's lab sources: their own class plus
      * explicitly selected extra classes. Lecture attendance never changes these sources.
      */
     fun effectiveLabs(classLabs: List<Lab>, extraClasses: List<String>, allLabs: List<Lab>): List<Lab> {
@@ -148,7 +149,7 @@ object CourseCatalog {
     fun labSheet(lab: Lab) = top.hicancan.studev.world.Exams.sheetName(lab.source)
     fun labCourseKey(lab: Lab) = labSheet(lab) + ":" + Normalizer.normalize(lab.course.name, Normalizer.Form.NFKC).trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
     /**
-     * What a person chose about labs, the same as src/campus/timetable/model/labs.ts: a lab sheet comes from outside the
+     * What a person chose about labs: a lab sheet comes from outside the
      * teaching office, so each is theirs to take or leave whole; then a lab course or a single sitting.
      */
     fun attendingLabs(labs: List<Lab>, choices: top.hicancan.studev.me.LabChoices) =
