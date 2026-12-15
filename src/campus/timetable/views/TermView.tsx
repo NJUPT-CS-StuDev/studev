@@ -1,6 +1,7 @@
 import { schedule as words } from '../../../../design/strings.json';
 import { useEffect, useMemo, useState } from 'react';
-import { eventsOn, examDays, lastLesson, planRuns, runDates, runGone, runTally, toggleRun, type CampusEvent, type RunPlan, type Timeline } from '@/world/events';
+import { layers as layerWords } from '../../../../design/strings.json';
+import { dueOn, eventsOn, examDays, lastLesson, planRuns, runDates, runGone, runTally, toggleRun, type CampusEvent, type RunPlan, type Timeline } from '@/world/events';
 import { updateRun, writePreferences } from '@/world/preferences';
 import { usePreferences } from '@/world/usePreferences';
 import { loadCalendar, type CalendarTerm, type ExamRecord } from '@/world/data';
@@ -81,8 +82,8 @@ function RunPanel({ plan, line, now }: { plan: RunPlan; line: Timeline; now: Mom
     );
 }
 
-export function TermView({ examScope, line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onMode, onExams, onPick, onOpen, onExamChoices }: {
-    examScope?: string; line: Timeline; now: Moment; isMe: boolean; record: ExamRecord | null; practice: Practice[]; examPage: boolean; mode: TermMode;
+export function TermView({ examScope, display, line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onMode, onExams, onPick, onOpen, onExamChoices }: {
+    examScope?: string; display: Timeline; line: Timeline; now: Moment; isMe: boolean; record: ExamRecord | null; practice: Practice[]; examPage: boolean; mode: TermMode;
     recordFailed: boolean; onRecordRetry: () => void;
     onMode: (mode: TermMode) => void; onExams: () => void; onPick: (date: string) => void; onOpen: (event: CampusEvent) => void;
     /** Takes exams away from one's own line (false) or brings them back (true). */
@@ -124,7 +125,7 @@ export function TermView({ examScope, line, now, isMe, record, recordFailed, onR
     const ahead_ = (date: string) => { const days = daysBetween(now.date, date); return days < 0 ? '已过' : lead(days); };
     const runnable = useMemo(() => new Set(plan ? runDates(plan.rule, line.holidays) : []), [plan, line.holidays]);
     const termEnd = calendar?.end ?? line.term.weeks.at(-1)!.end;
-    const last = useMemo(() => lastLesson(line), [line]);
+    const last = useMemo(() => lastLesson(display), [display]);
     const courses = new Set(line.exams.map(exam => exam.course.code ?? exam.course.name)).size;
     const [openPractice, setOpenPractice] = useState<Practice | null>(null);
     const nowWeek = line.term.weeks.find(week => week.start <= now.date && now.date <= week.end)?.week ?? null;
@@ -162,11 +163,11 @@ export function TermView({ examScope, line, now, isMe, record, recordFailed, onR
             present.add(state);
             return <button key={date} className={`dc ${state} ${today}`} aria-label={`${dateLabel(date)} ${state === 'rdone' ? '已跑，点一下去掉' : state === 'rplan' ? '排上了，点一下去掉' : '点一下排上'}`} onClick={() => updateRun(line.term.term, plan.rule, { days: toggleRun(plan.days, date) })}>{label}</button>;
         }
-        const events = eventsOn(line, date);
+        const events = eventsOn(display, date);
         const exam = events.some(event => event.kind === 'exam');
         const holiday = line.holidays.get(date);
         // An exam outranks a lesson: it is rarer, and it matters more. The term is shown whole: a lesson or exam already gone by looks the same as one to come; today is marked on its own.
-        const kind = exam ? 'exam' : holiday ? 'hol' : events.some(event => event.kind === 'class' || event.kind === 'lab') ? 'has' : '';
+        const kind = exam ? 'exam' : holiday ? 'hol' : events.length || dueOn(display, date).length ? 'has' : '';
         if (kind) present.add(kind);
         return <button key={date} className={`dc ${kind} ${today}`} title={holiday ?? undefined} aria-label={`${dateLabel(date)}${holiday ? ` ${holiday}` : ''}${exam ? ' 有考试' : ''}`}
             onClick={() => { const exams = events.filter(event => event.kind === 'exam'); if (exams.length === 1) onOpen(exams[0]!); else onPick(date); }}>{label}</button>;
@@ -181,7 +182,7 @@ export function TermView({ examScope, line, now, isMe, record, recordFailed, onR
     });
     const LEGEND: [string, string, string][] = showing === 'run'
         ? [['rdone', 'k-done', '已跑'], ['rplan', 'k-plan', '排上'], ['ropen', 'k-open', '可跑，点一下排上'], ['today', 'k-today', '今天']]
-        : [['has', 'k-has', '上课'], ['exam', 'k-exam', '考试'], ['hol', 'k-hol', '不上课'], ['today', 'k-today', '今天']];
+        : [['has', 'k-has', layerWords.planned], ['exam', 'k-exam', '考试'], ['hol', 'k-hol', '不上课'], ['today', 'k-today', '今天']];
     const legend = LEGEND.filter(([state]) => present.has(state));
     const grid = (
         <div>

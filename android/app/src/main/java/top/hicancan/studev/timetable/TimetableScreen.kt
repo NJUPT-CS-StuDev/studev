@@ -115,7 +115,11 @@ import java.time.LocalDate
     LaunchedEffect(route.preview) { previewRows = route.preview?.let { id -> model.meetings().filter { it.teaching_class.id == id } }.orEmpty() }
     val scale = route.scale
     // A week opened as "now" shows what is left of this one, or the next one once this is over.
-    val day = route.day ?: if (scale == "week") line.weekShown(now) else now.date
+    val display = remember(line, isMe, settings.hiddenLayers) { if (isMe) line.visible(settings.hiddenLayers) else line }
+    val day = route.day ?: if (scale == "week") display.weekShown(now) else now.date
+    val hidden = isMe && settings.hiddenLayers.containsAll(CampusLine.LAYER_ORDER)
+    var choosingLayers by remember { mutableStateOf(false) }
+    if (choosingLayers) LayerSheet(settings, model) { choosingLayers = false }
     val monday = day.minusDays((day.dayOfWeek.value - 1).toLong())
     val week = line.weekOf(day)
     val ahead = if (route.day == null) CampusLine.daysBetween(now.date.minusDays(now.date.dayOfWeek.value - 1L), monday) / 7 else 0
@@ -130,7 +134,7 @@ import java.time.LocalDate
         scale == "week" -> if (week != null) "第 $week 周" else "假期"
         else -> "${dateLabel(day)} ${WEEKDAYS[day.dayOfWeek.value]}"
     }
-    val lastDay = remember(line) { line.lastLesson() }
+    val lastDay = remember(display) { display.lastLesson() }
     val pending = line.tasks.count { it.parent == null && it.done == null }
     val sub = when (scale) {
         "list" -> if (pending > 0) "$pending 件要做" else "没有要做的事"
@@ -197,13 +201,19 @@ import java.time.LocalDate
         } else {
             Spacer(Modifier.height(12.dp))
         }
-        Box(Modifier.weight(1f)) {
-            val display = remember(line, settings.hiddenLayers) { line.visible(settings.hiddenLayers) }
+        val empty = hidden && (scale == "day" || scale == "week") && previewRows.isEmpty()
+        if (empty || hidden && scale == "term" && route.termMode == "course") {
+            Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Plain(LayersCopy.hidden, 16.sp)
+                TextAction(LayersCopy.choose, { choosingLayers = true })
+            }
+        }
+        if (!empty) Box(Modifier.weight(1f)) {
             views.SaveableStateProvider("${term.term}:${route.whoType}:${route.whoId}:$scale") {
                 when (scale) {
                     "list" -> TaskList(line, now, model.tasks, model.settings) { onEvent(it, line) }
-                    "week" -> WeekView(display, day, now, record, previewRows, settings.layers) { onEvent(it, line) }
-                    "term", "exam" -> TermView(line, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
+                    "week" -> WeekView(display, line, day, now, record, previewRows, settings.layers) { onEvent(it, line) }
+                    "term", "exam" -> TermView(line, display, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
                         { reference = !reference }, { managing = "exams" }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
                     else -> DayView(display, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
                 }
@@ -429,7 +439,7 @@ private fun goneSummary(events: List<LineEvent>): String {
 @Composable private fun Empty(text: String) = Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain(text, 14.sp, Ink.faint) }
 
 
-@Composable private fun WeekView(line: CampusLine, day: LocalDate, now: Moment, record: ExamRecord?, ghosts: List<TeachingMeeting>, order: List<String>, onOpen: (LineEvent) -> Unit) {
+@Composable private fun WeekView(line: CampusLine, attending: CampusLine, day: LocalDate, now: Moment, record: ExamRecord?, ghosts: List<TeachingMeeting>, order: List<String>, onOpen: (LineEvent) -> Unit) {
     val monday = day.minusDays((day.dayOfWeek.value - 1).toLong())
     val days = remember(monday) { (0L until 7L).map { monday.plusDays(it) } }
     val week = line.weekOf(monday)
@@ -514,7 +524,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                         shownGhosts.filter { it.weekday == index + 1 }.forEach { meeting ->
                             val start = period.getValue(meeting.periods.first()).first
                             val end = period.getValue(meeting.periods.last()).second
-                            val busy = events[index].any { it.start < end && start < it.end }
+                            val busy = (if (line === attending) events[index] else attending.on(date)).any { it.meeting?.id != meeting.id && it.start < end && start < it.end }
                             val color = if (busy) mark.danger else mark.free
                             TileBox(Names.courseShort(meeting.course.name), if (busy) "" else Names.roomShort(meeting.room), color.copy(alpha = .09f), color, color,
                                 Modifier.padding(start = if (busy) width * .46f else 2.dp, end = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(y(end) - y(start) - 2.dp), false, null)
@@ -543,7 +553,7 @@ private fun goneSummary(events: List<LineEvent>): String {
 
 /** A term calendar or the exam list, reached from their respective timetable tabs. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable private fun TermView(line: CampusLine, state: AcademicState, model: CampusModel, now: Moment, isMe: Boolean, recordState: ExamRecordState, practice: List<Practice>, settings: PersonalSettings, route: Route, examPage: Boolean,
+@Composable private fun TermView(line: CampusLine, grid: CampusLine, state: AcademicState, model: CampusModel, now: Moment, isMe: Boolean, recordState: ExamRecordState, practice: List<Practice>, settings: PersonalSettings, route: Route, examPage: Boolean,
     onSwitch: () -> Unit, onManage: () -> Unit, onPick: (LocalDate) -> Unit, onOpen: (LineEvent) -> Unit) {
     val record = recordState.record
     val mark = marks()
@@ -581,7 +591,7 @@ private fun goneSummary(events: List<LineEvent>): String {
     val fresh = !examPage && Exams.fresh(record, seen)
     val termStart = LocalDate.parse(line.term.weeks.first().start)
     val termEnd = LocalDate.parse(calendar?.end ?: line.term.weeks.last().end)
-    val last = remember(line) { line.lastLesson() }
+    val last = remember(grid) { grid.lastLesson() }
     val courses = line.exams.map { it.course.code ?: it.course.name }.distinct().size
     val offGrid = practice.filter { it.weeks.isNotEmpty() }.distinctBy { it.name to it.weeks }.sortedWith(compareBy({ it.weeks.first() }, { it.name }))
     var selectedPractice by remember(line.term.term, practice, examPage) { mutableStateOf<Practice?>(null) }
@@ -599,19 +609,19 @@ private fun goneSummary(events: List<LineEvent>): String {
         AheadRow(lead, exam.warning + Names.course(exam.course.name) + if (Exams.wasChanged(record, exam)) " · 改过" else "", (if (lead == exam.start) "到 ${exam.end}" else "${exam.start}–${exam.end}") + " · ${placeOf(exam)}") { eventOf(exam)?.let(onOpen) }
     // What each day is, decided once: an exam outranks a lesson, being rarer and mattering more.
     val dates = remember(line) { line.term.weeks.flatMap { week -> (0L until 7L).map { LocalDate.parse(week.start).plusDays(it) } } }
-    val states = remember(line, now, mode) {
+    val states = remember(grid, run, now.date, now.min, mode) {
         dates.associateWith { date ->
             val past = date < now.date
             when {
                 date < termStart || date > termEnd -> "out"
                 run != null -> if (date !in runnable) "none" else if (date.toString() in run.days) (if (CampusLine.runGone(run.rule, date, now)) "rdone" else "rplan") else if (past) "rgone" else "ropen"
                 else -> {
-                    val events = line.on(date)
+                    val events = grid.on(date)
                     when {
                         // The term is shown whole: what has gone by looks the same as what is to come.
                         events.any { it.kind == "exam" } -> "exam"
                         date in line.holidays -> "hol"
-                        events.any { it.kind == "class" || it.kind == "lab" } -> "has"
+                        events.isNotEmpty() || grid.dueOn(date).isNotEmpty() -> "has"
                         else -> ""
                     }
                 }
@@ -721,7 +731,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                             val ink = when (cell) { "exam" -> mark.onExam; "" -> Ink.faint; "hol" -> mark.holiday; else -> Ink.text }
                             Box(Modifier.weight(1f).height(30.dp).padding(horizontal = 1.5.dp).clip(shape).background(fill)
                                 .then(if (today) Modifier.border(2.dp, mark.now, shape) else Modifier)
-                                .clickable { line.on(date).singleOrNull { it.kind == "exam" }?.let(onOpen) ?: onPick(date) },
+                                .clickable { grid.on(date).singleOrNull { it.kind == "exam" }?.let(onOpen) ?: onPick(date) },
                                 contentAlignment = Alignment.Center) { Plain(dayLabel(date), 12.sp, ink, if (cell == "exam" || cell == "hol") FontWeight.SemiBold else FontWeight.Normal) }
                         }
                     }
@@ -735,7 +745,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                     if ("rplan" in present) Swatch(mark.free.copy(alpha = .22f), mark.free, "排上")
                     if ("ropen" in present) Swatch(Color.Transparent, Ink.faint, "可跑，点一下排上")
                 } else {
-                    if ("has" in present) Swatch(Ink.sunken, hairline, "上课")
+                    if ("has" in present) Swatch(Ink.sunken, hairline, LayersCopy.planned)
                     if ("exam" in present) Swatch(mark.exam, null, "考试")
                     if ("hol" in present) Swatch(Color.Transparent, null, "不上课", "休", mark.holiday)
                 }

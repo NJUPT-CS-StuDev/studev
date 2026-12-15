@@ -64,13 +64,13 @@ abstract class DesignTokensTask : DefaultTask() {
         val copy = JsonSlurper().parse(stringsFile.get().asFile) as Map<*, *>
         kotlinDir.file("top/hicancan/studev/app/Copy.kt").get().asFile.writeText(buildString {
             appendLine("package top.hicancan.studev.app")
-            for (section in listOf("world", "schedule", "importRows")) {
+            for (section in listOf("world", "schedule", "importRows", "layers")) {
                 appendLine("internal object ${section.replaceFirstChar { it.uppercase() }}Copy {")
                 for ((name, value) in copy[section] as Map<*, *>) if (value is String) {
-                    appendLine("const val $name = ${groovy.json.JsonOutput.toJson(value).replace("$", "\\$")}")
+                    appendLine("const val `$name` = ${groovy.json.JsonOutput.toJson(value).replace("$", "\\$")}")
                 }
-                if (section == "importRows") {
-                    val entries = (copy[section] as Map<*, *>).keys.joinToString { name -> groovy.json.JsonOutput.toJson(name) + " to " + name }
+                if (section == "importRows" || section == "layers") {
+                    val entries = (copy[section] as Map<*, *>).keys.joinToString { name -> groovy.json.JsonOutput.toJson(name) + " to `$name`" }
                     appendLine("val labels = mapOf(" + entries + ")")
                 }
                 appendLine("}")

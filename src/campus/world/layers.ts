@@ -34,7 +34,7 @@ export function arrange(events: CampusEvent[], order: readonly EventKind[] = LAY
     };
 }
 
-/** Only day and week views use this projection. Reminders, attendance and planning keep the complete timeline. */
+/** Day, week and term cells share this projection. Reminders, attendance and planning keep the complete timeline. */
 export function visibleLine(line: Timeline, hidden: readonly EventKind[] = []): Timeline {
     if (!hidden.length) return line;
     return {

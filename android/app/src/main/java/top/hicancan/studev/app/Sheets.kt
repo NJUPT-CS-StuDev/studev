@@ -10,6 +10,7 @@ import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
 import dev.linen.ui.Toggle
 import dev.linen.ui.topHairline
+import top.hicancan.studev.timetable.LayerSheet
 import top.hicancan.studev.timetable.personal.*
 import android.app.UiModeManager
 import android.content.Intent
@@ -309,27 +310,6 @@ private fun courseLine(course: top.hicancan.studev.data.Course?, assessment: Boo
     }
 }
 
-private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to "实验", "class" to "课程", "run" to "早锻炼")
-
-/** Which kind shows in front when things overlap. Moving one up a step swaps it with the one before. */
-@Composable fun LayerSheet(settings: PersonalSettings, model: CampusModel, onClose: () -> Unit) {
-    PlainSheet("课表显示", onClose) {
-        Plain("勾选要在日课表和周课表里看到的安排。时间重叠时，排在前面的优先显示。隐藏后仍会按原设置提醒。", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
-        settings.layers.forEachIndexed { at, kind ->
-            KeyRow("${at + 1}", KIND_NAMES.getValue(kind), leading = {
-                androidx.compose.material3.Checkbox(kind !in settings.hiddenLayers, { selected ->
-                    model.settings.update { current -> current.copy(hiddenLayers = CampusLine.LAYER_ORDER.filter {
-                        if (it == kind) !selected else it in current.hiddenLayers
-                    }) }
-                }, modifier = Modifier.semantics { contentDescription = KIND_NAMES.getValue(kind) })
-            }, trailing = if (at > 0) ({ Chip("上移", { model.settings.update { current ->
-                val next = current.layers.toMutableList(); next[at] = next[at - 1].also { next[at - 1] = next[at] }; current.copy(layers = next)
-            } }) }) else null)
-        }
-        if (settings.layers != CampusLine.LAYER_ORDER) KeyRow(null, "恢复默认顺序", onClick = { model.settings.update { it.copy(layers = CampusLine.LAYER_ORDER) } })
-    }
-}
-
 /**
  * Lab sheets come from a college's laboratory centre, not the teaching office: each is the person's to take or leave
  * whole, and what they took off one lab or one sitting at a time comes back from here.
@@ -405,7 +385,7 @@ private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to 
                 val on = state.labs.any { top.hicancan.studev.timetable.CourseCatalog.labSheet(it) !in settings.labs.off }
                 KeyRow(null, "实验安排", if (on) "已显示在课表" else "选择要显示的实验", chevron = true, onClick = { labsOpen = true })
             }
-            KeyRow(null, "课表显示", settings.layers.joinToString(" › ") { KIND_NAMES.getValue(it) }, chevron = true, onClick = { layering = true })
+            KeyRow(null, LayersCopy.title, settings.layers.filterNot { it in settings.hiddenLayers }.joinToString(" › ") { LayersCopy.labels.getValue(it) }.ifEmpty { LayersCopy.hidden }, chevron = true, onClick = { layering = true })
             state.run?.let { rule ->
                 Plain("早锻炼", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                 KeyRow(null, "启用早锻炼计划", if (grade != null && grade <= 2) "本学期需完成 ${rule.required} 次" else "需要补跑时开启", trailing = { Toggle(runOn) { on -> model.setRun { it.copy(runShown = on) } } })

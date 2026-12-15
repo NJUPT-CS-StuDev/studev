@@ -166,7 +166,7 @@ public sealed partial class TimetableScreen : Screen
     private void Shift(int direction)
     {
         if (scale is not ("day" or "week") || (who is null ? campus.Line : others) is not { } line) return;
-        picked = Day(line).AddDays(direction * (scale == "week" ? 7 : 1));
+        picked = Day(line.Visible()).AddDays(direction * (scale == "week" ? 7 : 1));
         Draw();
     }
 
@@ -206,23 +206,19 @@ public sealed partial class TimetableScreen : Screen
         var mine = who is null;
         reference &= mine && scale == "exam" && campus.Selected is { Plan.Exams: not null, Reference.Count: > 0 };
         if (reference) line = new CampusLine(line.Term, line.Periods, [], [], campus.Selected!.Reference, line.Holidays);
-        var previewIds = previewRows?.Select(meeting => meeting.Id).ToHashSet() ?? [];
-        if (mine && previewRows is { Count: > 0 }) line = new CampusLine(line.Term, line.Periods, line.Meetings.Concat(previewRows).DistinctBy(meeting => meeting.Id).ToList(), line.Labs, line.Exams, line.Holidays) {
-            CourseMeetings = line.CourseMeetings.Concat(previewRows).DistinctBy(meeting => meeting.Id).ToList(), Tasks = line.Tasks, CourseNames = line.CourseNames,
-            Preferences = line.Preferences, Order = line.Order, Run = line.Run, RunDays = line.RunDays, RunAdjust = line.RunAdjust,
-        };
+        var display = line.Visible();
         var recordClass = mine ? campus.Preferences.Class : who!.Type == "class" ? who.Id : null;
         if (recordClass is not null && recordKey != (campus.Repository, recordClass)) {
             recordKey = (campus.Repository, recordClass); examRecord = null; recordError = null; examVersion = null;
             _ = GatherRecord(campus.Repository, recordClass);
         }
 
-        var day = Day(line);
+        var day = Day(display);
         var ahead = picked is null ? (Clock.WeekStart(day).DayNumber - Clock.WeekStart(now.Date).DayNumber) / 7 : 0;
         var week = line.WeekOf(day); var nowWeek = line.WeekOf(now.Date);
         var monday = Clock.WeekStart(day);
         var yearName = $"{term.Year}–{term.Year + 1} 学年";
-        var last = scale == "term" ? line.LastLesson() : null;
+        var last = scale == "term" ? display.LastLesson() : null;
         var pending = line.Tasks.Count(t => t.Parent is null && t.Done is null && t.Deleted != true);
         var title = who is { } named ? named.Title : scale switch { "list" => "任务", "exam" => "考试", "term" => yearName, "week" => week is { } w ? $"第 {w} 周" : "假期", _ => $"{Clock.DateLabel(day)} {Clock.Weekdays[Clock.Weekday(day)]}" };
         var examsAhead = line.Exams.Count(exam => string.CompareOrdinal(exam.Date, Clock.Text(now.Date)) >= 0);
@@ -303,14 +299,18 @@ public sealed partial class TimetableScreen : Screen
             } else if (previewError is not null) buttons.Children.Add(Kit.TextAction("重试", () => { previewError = null; _ = GatherPreview(previewId); Draw(); }, Icons.Again));
             previewBar.Children.Add(buttons); previewBar.Margin = new Thickness(0, 0, 0, 18); page.Children.Add(previewBar);
         }
-        void Open(LineEvent e) { if (e.Task is { } task) TaskSheet.Open(campus, task.Id, now); else Events.Open(campus, e, now, !mine || reference || e.Meeting is { } meeting && previewIds.Contains(meeting.Id) ? line : null); }
+        void Open(LineEvent e) { if (e.Task is { } task) TaskSheet.Open(campus, task.Id, now); else Events.Open(campus, e, now, !mine || reference ? line : null); }
         void OpenTask(World.PersonalTask task) => TaskSheet.Open(campus, task.Id, now);
         var record = recordClass is not null ? examRecord : null;
-        page.Children.Add(scale switch
+        var hidden = mine && CampusLine.LayerOrder.All(line.HiddenLayers.Contains);
+        var empty = hidden && scale is ("week" or "day") && previewRows is not { Count: > 0 };
+        if (empty || hidden && scale == "term" && termMode == "course")
+            page.Children.Add(Pages.Empty(Copy.Layer("hidden"), Kit.TextAction(Copy.Layer("choose"), () => LayerSheet.Show(campus))));
+        if (!empty) page.Children.Add(scale switch
         {
-            "week" => WeekView.Make(line.Visible(), day, now, wide, Open, OpenTask),
-            "day" => DayView.Make(line.Visible(), day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
-            "term" or "exam" => TermView.Make(line, recordClass, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
+            "week" => WeekView.Make(display, day, now, wide, Open, OpenTask, line, previewRows ?? []),
+            "day" => DayView.Make(display, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
+            "term" or "exam" => TermView.Make(line, display, recordClass, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
             _ => ListView.Make(campus, line, now, OpenTask, Open, roomy),
         });
         if (scale == "exam" && recordClass is not null && recordError is { } recordMessage) page.Children.Add(Kit.TextAction($"{recordMessage} · 重试", () => { recordError = null; _ = GatherRecord(campus.Repository, recordClass); Draw(); }));

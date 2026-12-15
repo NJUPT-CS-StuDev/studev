@@ -113,6 +113,22 @@
     "game": "Minetest Game 与模组的许可证",
     "notices": "完整许可与高程声明"
   },
+  "layers": {
+    "title": "课表显示与顺序",
+    "help": "勾选想看的安排。时间重叠时，排在上面的优先显示。",
+    "reminders": "隐藏安排不会关闭提醒。",
+    "hidden": "已隐藏所有安排",
+    "choose": "选择要显示的内容",
+    "reset": "恢复默认顺序",
+    "up": "上移",
+    "down": "下移",
+    "exam": "考试",
+    "task": "个人任务",
+    "lab": "实验",
+    "class": "课程",
+    "run": "早锻炼",
+    "planned": "有安排"
+  },
   "importRows": {
     "added": "新增",
     "changed": "有变动",
