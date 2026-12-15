@@ -8,20 +8,20 @@ pub const MAX_FILE: usize = 5 * 1024 * 1024;
 const LARGE: &str = "表格过大，请只导出本人本学期的记录。";
 const BAD: &str = "请选择教务系统导出的个人考表（Excel、TXT 或 DBF）。";
 
+const MAX_EXAMS: usize = 100;
+
 struct Rows<'a> {
     columns: &'a [&'a str],
     positions: Vec<usize>,
     values: Vec<Vec<String>>,
-    limit: usize,
 }
 
 impl<'a> Rows<'a> {
-    fn new(columns: &'a [&'a str], limit: usize) -> Self {
+    fn new(columns: &'a [&'a str]) -> Self {
         Self {
             columns,
             positions: Vec::new(),
             values: Vec::new(),
-            limit,
         }
     }
     fn push(&mut self, fields: Vec<String>) -> Result<()> {
@@ -31,16 +31,18 @@ impl<'a> Rows<'a> {
         if self.positions.is_empty() {
             for name in self.columns {
                 let mut hits = fields.iter().enumerate().filter(|(_, v)| v == name);
-                let (index, _) = hits
-                    .next()
-                    .ok_or_else(|| format!("缺少「{name}」列，请核对文件类型和表头。"))?;
+                let (index, _) = hits.next().ok_or_else(|| {
+                    format!(
+                        "缺少「{name}」列。请在「考试信息查询」里保留默认列，重新导出个人考表。"
+                    )
+                })?;
                 if hits.next().is_some() {
                     return Err(format!("「{name}」列重复，请核对文件。"));
                 }
                 self.positions.push(index);
             }
         } else {
-            if self.values.len() == self.limit {
+            if self.values.len() == MAX_EXAMS {
                 return Err(LARGE.into());
             }
             self.values.push(
@@ -60,20 +62,11 @@ impl<'a> Rows<'a> {
     }
 }
 
-pub fn sheet(bytes: &[u8], columns: &[&str], limit: usize) -> Result<Vec<Vec<String>>> {
-    if bytes.len() > MAX_FILE {
-        return Err(LARGE.into());
-    }
-    let mut rows = Rows::new(columns, limit);
-    xlsx::read(bytes, &mut rows)?;
-    rows.finish()
-}
-
 pub fn exam_export(bytes: &[u8], columns: &[&str]) -> Result<Vec<Vec<String>>> {
     if bytes.len() > MAX_FILE {
         return Err(LARGE.into());
     }
-    let mut rows = Rows::new(columns, 100);
+    let mut rows = Rows::new(columns);
     if bytes.starts_with(b"PK") {
         xlsx::read(bytes, &mut rows)?;
     } else if bytes.first() == Some(&3) {
@@ -121,6 +114,9 @@ mod tests {
                 .len(),
             7
         );
+        let missing = input.replace("考试地点", "其他");
+        let message = exams::parse(missing.as_bytes(), TERM).unwrap_err();
+        assert!(message.contains("考试地点") && message.contains("默认列"));
         for wrong in [
             input.replace("座位号", "课程代码"),
             input.replace("教室甲", ""),

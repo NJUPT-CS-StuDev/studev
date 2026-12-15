@@ -136,29 +136,20 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                     if (at != null) Plain("上次导入于 ${importedAt(at)}", 14.sp)
                     val steps = if (exams) listOf(ScheduleCopy.examStart, ScheduleCopy.exams, ScheduleCopy.examFile)
                         else listOf(ScheduleCopy.courseStart, ScheduleCopy.courses, ScheduleCopy.courseFile)
+                    Registrar()
                     steps.forEachIndexed { i, step ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Plain("${i+1}", 15.sp, Ink.brand)
                             Plain(step, 15.sp, lineHeight = 24.sp)
                         }
                     }
-                    if (!exams) {
-                        var format by remember { mutableStateOf(false) }
-                        TextAction("自备 Excel 课表格式", { format = !format })
-                        if (format) Plain(ScheduleCopy.sheet, 14.sp, Ink.muted)
-                    }
                     Plain(ScheduleCopy.local, 13.sp, Ink.muted)
                     ActionButton((if (at == null) "选择" else "重新导入") + kind, go = true, enabled = !busy) {
                         choosingExams = exams
-                        open.launch(buildList {
-                            if (exams) {
-                                add("text/plain")
-                                add("application/x-dbf")
-                                add("application/dbf")
-                            } else add("application/pdf")
-                            add("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-                            add("application/octet-stream")
-                        }.toTypedArray())
+                        open.launch(if (exams) arrayOf(
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            "text/plain", "application/x-dbf", "application/dbf", "application/octet-stream"
+                        ) else arrayOf("application/pdf"))
                     }
                     if (at != null) TextAction("清除$kind", {
                         confirm = Decision("清除$kind？", "已选班级的同学将恢复查看班级安排，原文件不受影响。") {

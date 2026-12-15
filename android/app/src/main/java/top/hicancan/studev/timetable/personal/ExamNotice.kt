@@ -15,6 +15,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.hicancan.studev.app.*
 
+@Composable internal fun Registrar() {
+    val uri = LocalUriHandler.current
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        TextAction(ScheduleCopy.registrar + " ↗", { uri.openUri(ScheduleCopy.registrarUrl) })
+        TextAction(ScheduleCopy.portal + " ↗", { uri.openUri(ScheduleCopy.portalUrl) })
+    }
+}
+
 @Composable internal fun Announcement(term: String, individual: Boolean) {
     val updated = term == ScheduleCopy.noticeTerm
     val prefs = LocalContext.current.getSharedPreferences("notices", 0)
@@ -33,6 +41,7 @@ import top.hicancan.studev.app.*
             Plain(ScheduleCopy.reference, 14.sp, weight = FontWeight.Medium)
             Plain(ScheduleCopy.check, 14.sp, lineHeight = 22.sp)
         }
+        Registrar()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextAction(if (updated) "具体改了什么？怎么核对？" else "怎样核对个人考试？", { more = true }, Modifier.weight(1f, fill = false))
             if (updated && !individual) TextAction(if (full) "收起" else "展开公告", {
@@ -54,6 +63,7 @@ import top.hicancan.studev.app.*
             }
             Plain("到教务系统逐场核对", weight = FontWeight.SemiBold)
             Plain(ScheduleCopy.path)
+            Registrar()
             Plain(ScheduleCopy.official, 14.sp, Ink.muted)
             if (updated) TextAction("查看 12 月 14 日教务处通知 ↗", { uri.openUri(ScheduleCopy.noticeUrl) })
         }

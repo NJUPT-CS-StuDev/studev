@@ -1,16 +1,13 @@
 //! NJUPT exports only PDF for a student's timetable. The two iText layouts
 //! contain the same UCS-2 text. Read the printed labels, never the student header.
 use crate::courses::Lesson;
-use crate::{
-    table::{self, MAX_FILE},
-    Result,
-};
+use crate::{table::MAX_FILE, Result};
 use flate2::read::ZlibDecoder;
 use regex::{bytes, Regex};
 use std::{collections::BTreeSet, io::Read};
 
 const BAD: &str =
-    "无法完整识别课表。请在本科教务系统的个人课表查询选择本学期，切换到列表，点击「输出PDF」。";
+    "无法完整识别课表。请在「个人课表查询」中选择本学期，点击「输出PDF」，再选择导出的原件。";
 const DAYS: [&str; 7] = [
     "星期一",
     "星期二",
@@ -250,53 +247,8 @@ fn pdf(bytes: &[u8], term: &str) -> Result<Vec<Lesson>> {
     Ok(rows)
 }
 
-// A row in a personal spreadsheet represents a single recurrent lesson.
-// Never interpret an Excel date serial as a weekday or a range of periods.
-fn spreadsheet(bytes: &[u8], term: &str) -> Result<Vec<Lesson>> {
-    let columns = [
-        "学年",
-        "学期",
-        "课程名称",
-        "星期",
-        "节次",
-        "周次",
-        "校区",
-        "上课地点",
-        "教师",
-    ];
-    let rows = table::sheet(bytes, &columns, 240)?;
-    let mut lessons = Vec::with_capacity(rows.len());
-    for (index, row) in rows.into_iter().enumerate() {
-        let n = index + 2;
-        let invalid = || format!("请核对第 {n} 行的课程、星期、节次和周次，节次和周次请设为文本。");
-        if format!("{}-{}", row[0], row[1]) != term {
-            return Err(format!("第 {n} 行与当前学期 {term} 不符，未导入。"));
-        }
-        let weekday = number(&row[3]).map_err(|_| invalid())?;
-        let periods = range(&row[4]).map_err(|_| invalid())?;
-        let weeks = weeks(&row[5]).map_err(|_| invalid())?;
-        if weekday > 7 || periods[1] > 20 || row[2].is_empty() {
-            return Err(invalid());
-        }
-        lessons.push(Lesson {
-            name: row[2].clone(),
-            weekday,
-            periods,
-            weeks,
-            campus: row[6].clone(),
-            location: row[7].clone(),
-            teacher: row[8].clone(),
-        });
-    }
-    Ok(lessons)
-}
-
 pub fn parse(bytes: &[u8], term: &str) -> Result<Vec<Lesson>> {
-    let mut rows = if bytes.starts_with(b"PK") {
-        spreadsheet(bytes, term)?
-    } else {
-        pdf(bytes, term)?
-    };
+    let mut rows = pdf(bytes, term)?;
     for row in &rows {
         for (field, limit) in [
             (&row.name, 120),

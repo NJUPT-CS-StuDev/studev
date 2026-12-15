@@ -10,6 +10,10 @@ internal static class ExamNotice
     private static TextBlock Note(string value, string colour = "muted") => Kit.Text(value, Role.Label, colour, wrap: true);
     private static string Label(Exam e) => $"{e.Course.Name} · {e.Date} {e.Start}–{e.End} · {e.Campus} {e.Location}";
 
+    internal static StackPanel Registrar() => Kit.Line(12,
+        Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))),
+        Kit.TextAction(Copy.Schedule("portal") + " ↗", () => App.OpenLink(Copy.Schedule("portalUrl"))));
+
     internal static void AppendReviews(StackPanel body, Projection rows)
     {
         foreach (var exam in rows.Exams)
@@ -35,6 +39,7 @@ internal static class ExamNotice
         }
         body.Children.Add(Kit.Text("到教务系统逐场核对", Role.Body, bold: true));
         body.Children.Add(Note(Copy.Schedule("path"), "ink"));
+        body.Children.Add(Registrar());
         body.Children.Add(Note(Copy.Schedule("official")));
         if (updated) body.Children.Add(Kit.TextAction("查看 12 月 14 日教务处通知 ↗", () => App.OpenLink(Copy.Schedule("noticeUrl"))));
         App.Window?.Sheet(body, 520);
@@ -60,6 +65,7 @@ internal static class ExamNotice
                 body.Children.Add(Kit.Text(Copy.Schedule("reference"), Role.Label, bold: true, wrap: true));
                 body.Children.Add(Note(Copy.Schedule("check"), "ink"));
             }
+            body.Children.Add(Registrar());
             var links = Kit.Line(12, Kit.TextAction(updated ? "具体改了什么？怎么核对？" : "怎样核对个人考试？", () => Explain(updated)));
             if (updated && !mine) links.Children.Add(Kit.TextAction(expanded ? "收起" : "展开公告", () =>
             {
