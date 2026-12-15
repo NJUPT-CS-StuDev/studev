@@ -28,15 +28,22 @@ export async function offlineRelease() {
     const map = all.filter(file => file.path.startsWith(snapshot.map_base + '/'));
     // A first offline import needs the same catalogues as a later recheck.
     // All of these paths name public facts. Personal documents never enter the cache.
-    const teaching = `teaching/${snapshot.teaching}`;
-    const term = JSON.parse(await readFile(join(publicRoot, snapshot.base, teaching, 'term.json'), 'utf8'));
-    const facts = [
-        'hours.json', 'calendar.json', 'rooms/index.json', 'morning-run.json',
-        `${teaching}/term.json`, `${teaching}/periods.json`,
-        ...(term.observed_at === null ? [] : [`${teaching}/classes.json`, `${teaching}/meetings.json`]),
-        ...(snapshot.exams ? [`exams/${snapshot.exams}/index.json`, `exams/${snapshot.exams}/exams.json`] : []),
-    ].map(name => `${snapshot.base}/${name}`);
-    const missing = facts.filter(path => !data.some(file => file.path === path));
+    const paths = new Set(data.map(file => file.path));
+    const facts = ['hours.json', 'calendar.json', 'rooms/index.json', 'morning-run.json'].map(name => `${snapshot.base}/${name}`);
+    for (const entry of await readdir(join(publicRoot, snapshot.base, 'teaching'), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const teaching = `${snapshot.base}/teaching/${entry.name}`;
+        const term = JSON.parse(await readFile(join(publicRoot, teaching, 'term.json'), 'utf8'));
+        if (term.term !== entry.name) throw new Error(`wrong semester in ${teaching}`);
+        facts.push(`${teaching}/term.json`, `${teaching}/periods.json`);
+        if (term.observed_at !== null) facts.push(`${teaching}/classes.json`, `${teaching}/meetings.json`);
+        for (const kind of ['exams', 'labs']) {
+            const folder = `${snapshot.base}/${kind}/${entry.name}`;
+            if (paths.has(`${folder}/index.json`)) facts.push(`${folder}/index.json`, `${folder}/${kind}.json`);
+        }
+    }
+    if (!facts.includes(`${snapshot.base}/teaching/${snapshot.teaching}/term.json`)) throw new Error('the active semester is missing');
+    const missing = facts.filter(path => !paths.has(path));
     if (missing.length) throw new Error(`missing offline facts: ${missing.join(', ')}`);
     const bundled = {
         ...snapshot, core: [...map.map(file => file.path), ...facts], all: all.map(file => file.path),
