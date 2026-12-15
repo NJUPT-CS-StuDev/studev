@@ -3,12 +3,7 @@
 // kept while its key is the same, so text streaming in redraws only the block being written. Formulas are typeset and
 // Mermaid diagrams laid out by the same kernel, as SVG in the colour of the text around them.
 import { createContext, memo, useContext, useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
-import { diagram, initialize, math, read, Stream, type Block, type Cell, type Inline, type Keyed, type Update } from 'docstream';
-
-let ready: Promise<void> | undefined;
-/** The kernel, loaded once. */
-export const docReady = () => ready ??= initialize().catch(error => { ready = undefined; throw error; });
-export { read as readDoc, Stream as DocStream, type Block, type Cell, type Inline, type Keyed, type Update };
+import { diagram, math, Stream, type Block, type Cell, type Inline, type Keyed } from 'docstream';
 
 /** What the kernel drew, kept by what it was drawn from: a streamed answer draws the same formula many times over. */
 const drawn = new Map<string, string | undefined>();
@@ -45,8 +40,6 @@ export interface DocPlace {
 }
 const Place = createContext<DocPlace | null>(null);
 export const DocPlaceProvider = Place.Provider;
-/** An inline run as plain text, for recognising what a paragraph is. */
-export const plainText = (inlines: Inline[]): string => inlines.map(inline => 'text' in inline ? inline.text : inline.type === 'math' ? inline.tex : inline.type === 'image' ? inline.alt : 'children' in inline ? plainText(inline.children) : inline.type === 'break' ? '\n' : '').join('');
 
 const ALERTS = { note: '说明', tip: '提示', important: '重要', warning: '注意', caution: '小心' } as const;
 

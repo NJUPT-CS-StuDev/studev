@@ -1,3 +1,5 @@
+import { PRODUCT_CONFIG } from './product';
+
 // Dates are plain "YYYY-MM-DD" strings and times are minutes of the day, both in Nanjing.
 const pad = (n: number) => String(n).padStart(2, '0');
 const utc = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -24,12 +26,18 @@ export const durationText = (minutes: number) => minutes >= 60
     : `${minutes} 分钟`;
 
 export interface Moment { date: string; min: number }
+const campusClock = new Intl.DateTimeFormat('en-CA', {
+    timeZone: PRODUCT_CONFIG.TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
 export const momentNow = (now = new Date()): Moment => {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    }).formatToParts(now).map(part => [part.type, part.value]));
+    const parts = Object.fromEntries(campusClock.formatToParts(now).map(part => [part.type, part.value]));
     return { date: `${parts.year}-${parts.month}-${parts.day}`, min: Number(parts.hour) * 60 + Number(parts.minute) };
 };
+export function campusTime(date = new Date()) {
+    const moment = momentNow(date);
+    return { day: weekdayOf(moment.date), hour: Math.floor(moment.min / 60), minute: moment.min % 60 };
+}
+export type CampusTime = ReturnType<typeof campusTime>;
 export const parseMoment = (value: string | null, fallback: Moment): Moment => {
     const match = value ? /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?$/.exec(value) : null;
     return match ? { date: match[1]!, min: match[2] ? minutesOf(match[2]) : fallback.min } : fallback;

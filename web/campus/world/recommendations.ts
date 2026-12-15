@@ -2,17 +2,8 @@ import { PRODUCT_CONFIG } from '@/world/product';
 import type { Place } from './space';
 import type { Position } from 'wayfind';
 
-import { openingStatus } from '@/world/hours';
-export interface CampusTime { day: number; hour: number; minute: number }
-
-/** Campus presentation always uses China time, including visitors abroad. */
-export function campusTime(date = new Date()): CampusTime {
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: PRODUCT_CONFIG.TIME_ZONE, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
-    const get = (type: string) => parts.find(part => part.type === type)!.value;
-    return { day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(get('weekday')) + 1, hour: Number(get('hour')), minute: Number(get('minute')) };
-}
-
-export { openingStatus, openingLabel, type HoursStatus, type OpenState } from '@/world/hours';
+import { openingStatus } from './hours';
+import type { CampusTime } from './time';
 
 /** Where people on campus go at each part of the day, most likely first, as categories of the map's vocabulary. */
 export const momentAt = (hour: number): readonly string[] =>

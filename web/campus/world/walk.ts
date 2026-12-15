@@ -1,6 +1,6 @@
 // How long it takes to walk somewhere from here, asked only once someone has allowed location.
 import { initialize, Router, type Position } from 'wayfind';
-import { loadNetwork, loadSpace } from '@/map/model/space';
+import { loadNetwork, loadSpace } from '@/world/space';
 import { routeContext } from './routes';
 
 let world: Promise<{ space: Awaited<ReturnType<typeof loadSpace>>; router: Router }> | null = null;

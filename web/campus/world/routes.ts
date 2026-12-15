@@ -1,6 +1,6 @@
 // Outdoor routing ends at a published access point; a room's containment describes the rest of the destination.
-import type { Place } from '@/map/model/space';
-import { displayName } from '@/map/model/displayName';
+import type { Place } from '@/world/space';
+import { displayName } from '@/world/displayName';
 import { roomLabel } from './names';
 
 export const placeFloor = (place: Place) => place.floor ?? (place.kind === 'floor' ? place.id.slice(place.id.lastIndexOf('/') + 1) : undefined);

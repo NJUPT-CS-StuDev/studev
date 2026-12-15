@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { catalogScope, courseRelations, type CatalogCurriculum, type KnowledgeCatalog } from './catalog';
-import KnowledgeApp from './KnowledgeApp';
+import { catalogScope, courseRelations, type CatalogCurriculum, type KnowledgeCatalog } from './knowledgeCatalog';
+import KnowledgeApp from '../knowledge/KnowledgeApp';
 
 let curriculum: CatalogCurriculum[];
 let catalog: KnowledgeCatalog;

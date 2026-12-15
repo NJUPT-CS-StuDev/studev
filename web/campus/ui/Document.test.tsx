@@ -3,10 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { diagram, initialize, read, Stream } from 'docstream';
 import { DIAGRAMS } from '../../../server/contract/assistant.mjs';
-import { Doc, DocText } from './doc';
-import { materialParts } from './knowledge';
+import { Doc, DocText } from './Document';
+import { materialParts } from '../world/knowledge';
 
-const fixture = await readFile(new URL('./doc.md', import.meta.url), 'utf8');
+const fixture = await readFile(new URL('./Document.md', import.meta.url), 'utf8');
 beforeAll(async () => {
     await initialize(new Uint8Array(await readFile(new URL('../../../node_modules/docstream/wasm/docstream_wasm_bg.wasm', import.meta.url))));
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { labelRule } from './labels';
-import type { Place } from './space';
+import type { Place } from '../../world/space';
 
 const entity = (id: string, kind: string, extra: Partial<Place> = {}): Place => ({ id, kind, names: [id], sources: ['map'], routing: { type: 'target', id }, ...extra });
 const byId = new Map([entity('仙林', 'campus'), entity('仙林/三食堂', 'building', { parent: '仙林', category: '食堂', tier: 1 })].map(place => [place.id, place]));

@@ -41,7 +41,9 @@ import { projectInstructions, foldPersonalInstructions } from './instructions';
 import { dropFolder, folderAvailable, newProjectFolder, openWorkspace, pickFolder, readProjects, renameWorkspace, saveFolder, saveProjectChat, saveProjects, savedFolder, workspaceRevisions, writeProjectInstructions, writeProjectMemory, type ChatRevision, type Folder, type Project, type Workspace } from './projects';
 import { routeDuration } from '@/world/routes';
 import { MEMORY_LIMIT, readMemory, remembered, writeMemory, type Memory } from './memory';
-import { Doc, DocStream, docReady, DocText, type Update } from '@/world/doc';
+import { Stream as DocStream, type Update } from 'docstream';
+import { docReady } from '@/world/doc';
+import { Doc, DocText } from '@/ui/Document';
 import '../campus.css';
 
 const KEY = 'studev_ai_chats';

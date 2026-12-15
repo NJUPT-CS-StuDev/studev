@@ -2,7 +2,7 @@
 // afar, 2 closer, 3 close up. A building being taught in is named first of all, with its free rooms. A place inside a
 // building is named only once one is close enough to see into it, and a place off the campus a little after one on it.
 // Parking is never named: its lots and entrances would bury everything else. The same rules are android/.../map/Labels.kt.
-import type { Place } from './space';
+import type { Place } from '../../world/space';
 
 export interface LabelRule { minZoom: number; priority: number }
 

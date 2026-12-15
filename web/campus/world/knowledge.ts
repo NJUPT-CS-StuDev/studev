@@ -3,8 +3,9 @@
 // computed there; this only reads them. Every end opens the same three kinds of place by the same paths.
 import { DATA_RELEASE } from '@/world/config';
 import { fetchJson, fetchText } from '@/world/fetch';
-import { plainText, type Inline, type Keyed } from '@/world/doc';
-import type { KnowledgeCatalog } from '@/knowledge/catalog';
+import { type Inline, type Keyed } from 'docstream';
+import { plainText } from '@/world/doc';
+import type { KnowledgeCatalog } from '@/world/knowledgeCatalog';
 import tokens from '../../../design/tokens.json';
 
 /** A subject's outline; codes are the course plans taught now that teach it, former the codes it had before. */

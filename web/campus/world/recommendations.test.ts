@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { campusTime, distance, momentAt, openingStatus, recommendations } from './homePolicy';
+import { distance, momentAt, recommendations } from './recommendations';
+import { openingStatus } from './hours';
+import { campusTime } from './time';
 import type { Place } from './space';
 
 const time = (hour: number, minute = 0, day = 5) => ({ hour, minute, day });
