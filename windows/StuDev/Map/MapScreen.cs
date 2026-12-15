@@ -227,14 +227,14 @@ public sealed partial class MapScreen : Screen
     }
 
     private static string Hex(Windows.UI.Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-    private string Scene(string key) => Hex(Paint.Scene(key, Paint.Dark));
+    private string Scene(string key) => Hex(CampusStyle.Scene(key, Paint.Dark));
 
     private async void Repaint()
     {
         if (!styled) return;
         surface.SetGrade(Paint.Dark);
         foreach (var (el, _, _, _, _) in buildingLabels) Dress((FrameworkElement)((Tap)el).Tag);
-        foreach (var label in contextLabels) label.Repaint(Paint.Scene("label", Paint.Dark), Paint.Scene("halo", Paint.Dark));
+        foreach (var label in contextLabels) label.Repaint(CampusStyle.Scene("label", Paint.Dark), CampusStyle.Scene("halo", Paint.Dark));
         if (openBuilding is not null) await PaintRooms();
     }
 
@@ -288,7 +288,7 @@ public sealed partial class MapScreen : Screen
         foreach (var label in context)
         {
             var text = new ContextText(label);
-            text.Repaint(Paint.Scene("label", Paint.Dark), Paint.Scene("halo", Paint.Dark));
+            text.Repaint(CampusStyle.Scene("label", Paint.Dark), CampusStyle.Scene("halo", Paint.Dark));
             labels.Children.Add(text.View);
             contextLabels.Add(text);
         }

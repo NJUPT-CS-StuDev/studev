@@ -28,7 +28,7 @@ public sealed partial class Surface : Grid
     {
         this.hwnd = hwnd;
         // Clear rather than none, so the empty parts between its rows are the surface too and take the press.
-        Background = StuDev.Ui.Paint.Clear;
+        Background = Linen.UI.Paint.Clear;
         PointerPressed += Pressed;
         PointerMoved += Moved;
         PointerReleased += (_, e) => Let(e.Pointer);

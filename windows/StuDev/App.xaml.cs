@@ -1,3 +1,4 @@
+global using Linen.UI;
 using Microsoft.UI.Xaml;
 
 namespace StuDev;
@@ -73,7 +74,8 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         // The tokens' dictionary is merged once the app is running; merged in the constructor, WinUI fails to start.
-        Resources.MergedDictionaries.Add(Ui.Theme.Build());
+        Paint.Configure(Ui.CampusStyle.Colors);
+        Resources.MergedDictionaries.Add(LinenTheme.Build());
         Window = new Shell();
         Window.AppWindow.Closing += (_, e) => { if (Me.Device.Settings.Tray && !Quitting) { e.Cancel = true; Window.AppWindow.Hide(); } };
         Me.Appearance.Apply();

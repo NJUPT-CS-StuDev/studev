@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import MeApp from '../me/MeApp';
+import { Button } from '@hicancan/linen-ui';
 import tokens from '../../../design/tokens.json';
 
 export const Chevron = () => <svg viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" /></svg>;
@@ -18,7 +19,7 @@ export const Bell = () => <svg viewBox="0 0 16 16"><path d="M4.5 11V7.5a3.5 3.5 
 export const Steps = () => <svg viewBox="0 0 16 16"><path d="m3 4.5 1.2 1.2L6.5 3.5M3 10.5l1.2 1.2 2.3-2.2M9 5h4M9 11h4" /></svg>;
 export const Bars = () => <svg viewBox="0 0 20 20"><path d="M3.5 6h13M3.5 10h13M3.5 14h8" /></svg>;
 export function TextAction({ children, onClick, refresh = false, disabled = false, muted = false }: { children: ReactNode; onClick: () => void; refresh?: boolean; disabled?: boolean; muted?: boolean }) {
-    return <button type="button" className={`text-action${muted ? ' subtle' : ''}`} onClick={onClick} disabled={disabled}>{refresh && <Again />}{children}</button>;
+    return <Button variant="text" className={`text-action${muted ? ' subtle' : ''}`} onClick={onClick} disabled={disabled}>{refresh && <Again />}{children}</Button>;
 }
 export const Dots = () => <svg viewBox="0 0 20 20"><path d="M5 10h.01M10 10h.01M15 10h.01" strokeWidth="2.6" /></svg>;
 export const Magnifier = () => <svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>;

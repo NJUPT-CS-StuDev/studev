@@ -1,5 +1,6 @@
 package top.hicancan.studev.widget
 
+import dev.linen.ui.Linen
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -196,7 +197,7 @@ private fun open(context: Context, path: String) = actionStartActivity(Intent(co
         "dark" -> androidx.glance.unit.ColorProvider(dark)
         else -> ColorProvider(light, dark)
     }
-    val paint = Paint(color(Tokens.Color.Light.ink, Tokens.Color.Dark.ink), color(Tokens.Color.Light.muted, Tokens.Color.Dark.muted), color(Tokens.Color.Light.brand, Tokens.Color.Dark.brand),
+    val paint = Paint(color(Linen.Color.Light.ink, Linen.Color.Dark.ink), color(Linen.Color.Light.muted, Linen.Color.Dark.muted), color(Tokens.Color.Light.brand, Tokens.Color.Dark.brand),
         theme == "dark" || (theme == "system" && (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES))
     val size = LocalSize.current
     val short = size.height < 100.dp
@@ -213,7 +214,7 @@ private fun open(context: Context, path: String) = actionStartActivity(Intent(co
     val due = line["due"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
     val week = line["week"]?.jsonArray?.map { it.jsonObject }.orEmpty()
     val empty = week.isEmpty()
-    Column(GlanceModifier.fillMaxSize().then(shape).background(color(Tokens.Color.Light.paper, Tokens.Color.Dark.paper)).appWidgetBackground()
+    Column(GlanceModifier.fillMaxSize().then(shape).background(color(Linen.Color.Light.paper, Linen.Color.Dark.paper)).appWidgetBackground()
         .clickable(open(context, if (view == "week") "/?scale=week" else "/?scale=day")).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = if (empty || short) Alignment.CenterVertically else Alignment.Top) {
         when {
@@ -247,7 +248,7 @@ private fun examTone(dark: Boolean) = if (dark) Tone(Tokens.Color.Dark.exam, Tok
 /** A course's colour, then its time, name and room; tapping it starts navigation there. */
 @Composable private fun LessonRow(context: Context, row: JsonObject, paint: Paint, headline: Boolean) {
     val index = row.getValue("tone").jsonPrimitive.int
-    val bar = if (row["kind"]?.jsonPrimitive?.content == "exam") examTone(paint.dark).bg else if (index < 0) (if (paint.dark) Tokens.Color.Dark.ink else Tokens.Color.Light.ink) else tone(index, paint.dark).border
+    val bar = if (row["kind"]?.jsonPrimitive?.content == "exam") examTone(paint.dark).bg else if (index < 0) (if (paint.dark) Linen.Color.Dark.ink else Linen.Color.Light.ink) else tone(index, paint.dark).border
     val nav = row["nav"]?.jsonPrimitive?.content
     val tap = if (nav != null) GlanceModifier.clickable(open(context, "/map/?nav=${Uri.encode(nav)}")) else GlanceModifier
     val time = hm(row.getValue("start").jsonPrimitive.int)
@@ -370,15 +371,15 @@ private fun examTone(dark: Boolean) = if (dark) Tone(Tokens.Color.Dark.exam, Tok
     fun color(light: Color, dark: Color): androidx.glance.unit.ColorProvider = when (theme) {
         "light" -> androidx.glance.unit.ColorProvider(light); "dark" -> androidx.glance.unit.ColorProvider(dark); else -> ColorProvider(light, dark)
     }
-    val ink = color(Tokens.Color.Light.ink, Tokens.Color.Dark.ink); val muted = color(Tokens.Color.Light.muted, Tokens.Color.Dark.muted)
-    val brand = color(Tokens.Color.Light.brand, Tokens.Color.Dark.brand); val danger = color(Tokens.Color.Light.danger, Tokens.Color.Dark.danger)
+    val ink = color(Linen.Color.Light.ink, Linen.Color.Dark.ink); val muted = color(Linen.Color.Light.muted, Linen.Color.Dark.muted)
+    val brand = color(Tokens.Color.Light.brand, Tokens.Color.Dark.brand); val danger = color(Linen.Color.Light.danger, Linen.Color.Dark.danger)
     val exam = color(Tokens.Color.Light.exam, Tokens.Color.Dark.exam); val onExam = color(Tokens.Color.Light.onExam, Tokens.Color.Dark.onExam)
-    val ring = listOf(color(Tokens.Color.Light.faint, Tokens.Color.Dark.faint), androidx.glance.unit.ColorProvider(Color(0xFF4F8CFF)), androidx.glance.unit.ColorProvider(Color(0xFFE8A33A)), danger)
+    val ring = listOf(color(Linen.Color.Light.faint, Linen.Color.Dark.faint), androidx.glance.unit.ColorProvider(Color(0xFF4F8CFF)), androidx.glance.unit.ColorProvider(Color(0xFFE8A33A)), danger)
     val shape = if (Build.VERSION.SDK_INT >= 31) GlanceModifier.cornerRadius(android.R.dimen.system_app_widget_background_radius) else GlanceModifier
     val groups = line["list"]?.jsonArray?.map { it.jsonObject }.orEmpty()
     val size = LocalSize.current
     var room = ((size.height.value - 44f) / 30f).toInt().coerceAtLeast(1)
-    Column(GlanceModifier.fillMaxSize().then(shape).background(color(Tokens.Color.Light.paper, Tokens.Color.Dark.paper)).appWidgetBackground().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(GlanceModifier.fillMaxSize().then(shape).background(color(Linen.Color.Light.paper, Linen.Color.Dark.paper)).appWidgetBackground().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(GlanceModifier.fillMaxWidth().padding(bottom = 4.dp).clickable(open(context, "/?scale=list")), verticalAlignment = Alignment.CenterVertically) {
             Text("任务", style = TextStyle(color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
             Text("＋", style = TextStyle(color = muted, fontSize = 18.sp))
@@ -400,7 +401,7 @@ private fun examTone(dark: Boolean) = if (dark) Tone(Tokens.Color.Dark.exam, Tok
                                 val id = item.getValue("id").jsonPrimitive.content
                                 Box(GlanceModifier.size(26.dp).clickable(actionRunCallback<ToggleTask>(actionParametersOf(TASK to id))), contentAlignment = Alignment.Center) {
                                     Box(GlanceModifier.size(16.dp).cornerRadius(4.dp).background(ring[item.getValue("priority").jsonPrimitive.int.coerceIn(0, 3)]).padding(1.5.dp)) {
-                                        Box(GlanceModifier.fillMaxSize().cornerRadius(3.dp).background(color(Tokens.Color.Light.paper, Tokens.Color.Dark.paper))) {}
+                                        Box(GlanceModifier.fillMaxSize().cornerRadius(3.dp).background(color(Linen.Color.Light.paper, Linen.Color.Dark.paper))) {}
                                     }
                                 }
                             }

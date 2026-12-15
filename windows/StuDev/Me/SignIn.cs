@@ -124,28 +124,25 @@ public static class SignIn
         var password = Password("密码", "account-register-password");
         var confirm = Password("确认密码", "account-register-confirm");
         column.Children.Add(Kit.Text("密码需要 12–256 个字符，请勿使用学校统一身份认证密码。", Role.Caption, "muted", wrap: true));
-        var agreed = false; var busy = false; var active = true;
-        var agree = new StackPanel(); column.Children.Add(agree);
-        Tap? submit = null;
-        void Agreement()
+        var busy = false; var active = true;
+        var agree = new CheckBox
         {
-            agree.Children.Clear();
-            var check = Kit.Check(agreed, 0, () => { if (!busy) { agreed = !agreed; Agreement(); } });
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(check, "同意用户协议与隐私政策");
-            var row = new Grid { ColumnSpacing = 8 }; row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.Children.Add(check);
-            var words = Kit.Text("我已阅读并同意《用户协议》与《隐私政策》。", Role.Caption, "muted", wrap: true); Grid.SetColumn(words, 1); row.Children.Add(words); agree.Children.Add(row);
-        }
-        Agreement();
+            Content = Kit.Text("我已阅读并同意《用户协议》与《隐私政策》。", Role.Caption, "muted", wrap: true),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            MinWidth = 0
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(agree, "同意用户协议与隐私政策");
+        column.Children.Add(agree);
+        Tap? submit = null;
         var links = Kit.Line(18, Kit.TextAction("用户协议", async () => await Windows.System.Launcher.LaunchUriAsync(new Uri($"{Repository.Site}/terms/"))), Kit.TextAction("隐私政策", async () => await Windows.System.Launcher.LaunchUriAsync(new Uri($"{Repository.Site}/privacy/"))));
         column.Children.Add(links);
         var status = Kit.Text("", Role.Label, "danger", wrap: true); column.Children.Add(status);
         async void Create()
         {
             if (busy) return;
-            if (!agreed) { status.Text = "请先阅读并同意用户协议与隐私政策。"; return; }
+            if (agree.IsChecked != true) { status.Text = "请先阅读并同意用户协议与隐私政策。"; return; }
             if (password.Password != confirm.Password) { status.Text = "两次输入的密码不一致。"; return; }
-            busy = true; submit!.IsEnabled = false; status.Text = "正在注册…"; status.Foreground = Paint.Brush("muted");
+            busy = true; agree.IsEnabled = submit!.IsEnabled = false; status.Text = "正在注册…"; status.Foreground = Paint.Brush("muted");
             student.IsEnabled = realName.IsEnabled = nickname.IsEnabled = qq.IsEnabled = password.IsEnabled = confirm.IsEnabled = false;
             try
             {
@@ -156,7 +153,7 @@ public static class SignIn
             { status.Text = failure is PlatformFailure platform ? platform.Message : "暂时连不上 StuDev，请检查网络后重试。"; status.Foreground = Paint.Brush("danger"); }
             finally
             {
-                busy = false; submit.IsEnabled = true;
+                busy = false; agree.IsEnabled = submit.IsEnabled = true;
                 student.IsEnabled = realName.IsEnabled = nickname.IsEnabled = qq.IsEnabled = password.IsEnabled = confirm.IsEnabled = true;
             }
         }

@@ -1,5 +1,13 @@
 package top.hicancan.studev.ai
 
+import dev.linen.ui.ActionButton
+import dev.linen.ui.Ink
+import dev.linen.ui.KeyRow
+import dev.linen.ui.Linen
+import dev.linen.ui.Plain
+import dev.linen.ui.PlainSheet
+import dev.linen.ui.TextAction
+import dev.linen.ui.Toggle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,7 +45,7 @@ import java.util.UUID
     var editing by remember { mutableStateOf<ModelService?>(null) }
     val current = editing
     if (current == null) {
-        PlainSheet("模型服务", onBack, back = onBack) {
+        PlainSheet("模型服务", onBack, back = onBack, backLabel = "返回") {
             LazyColumn(Modifier.heightIn(max = 440.dp), contentPadding = PaddingValues(top = 8.dp)) {
                 item {
                     KeyRow(null, "${freeService.providerName} · ${freeService.modelName}", freeService.description,
@@ -102,7 +110,7 @@ import java.util.UUID
             } finally { loading = false }
         }
     }
-    PlainSheet(if (existing) "编辑服务商" else "添加服务商", onBack, back = onBack) {
+    PlainSheet(if (existing) "编辑服务商" else "添加服务商", onBack, back = onBack, backLabel = "返回") {
         LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 6.dp, bottom = 8.dp)) {
             item { ServiceField(service.name, { service = service.copy(name = it) }, "服务商名称") }
             item {
@@ -153,5 +161,5 @@ import java.util.UUID
 
 @Composable private fun ServiceField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, invalid: Boolean = false, password: Boolean = false) {
     OutlinedTextField(value, onChange, modifier.fillMaxWidth(), enabled = enabled, isError = invalid, label = { Text(label) },
-        singleLine = true, shape = RoundedCornerShape(Tokens.Radius.control.dp), visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None)
+        singleLine = true, shape = RoundedCornerShape(Linen.Radius.control.dp), visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None)
 }

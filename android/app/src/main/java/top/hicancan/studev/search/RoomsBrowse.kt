@@ -1,5 +1,9 @@
 package top.hicancan.studev.search
 
+import dev.linen.ui.Chip
+import dev.linen.ui.Ink
+import dev.linen.ui.Plain
+import dev.linen.ui.bottomHairline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

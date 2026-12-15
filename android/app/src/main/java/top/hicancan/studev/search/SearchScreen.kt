@@ -1,5 +1,13 @@
 package top.hicancan.studev.search
 
+import dev.linen.ui.Chip
+import dev.linen.ui.Ink
+import dev.linen.ui.KeyRow
+import dev.linen.ui.Linen
+import dev.linen.ui.Plain
+import dev.linen.ui.PlainSheet
+import dev.linen.ui.TextTabs
+import dev.linen.ui.bottomHairline
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -180,7 +188,7 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
         CampusHeader {
-            SearchField(route.query, "搜索课程、老师、地点、通知、资料", Modifier.focusRequester(searchFocus), height = Tokens.Size.search.dp) { route.query = it; route.searchPage = 1 }
+            SearchField(route.query, "搜索课程、老师、地点、通知、资料", Modifier.focusRequester(searchFocus), height = Linen.Size.search.dp) { route.query = it; route.searchPage = 1 }
         }
         Spacer(Modifier.height(6.dp))
         route.within?.let { place -> Box(Modifier.padding(bottom = 8.dp)) { Chip("在 ${Names.room(place)} 里 ×", { route.within = null; route.searchPage = 1 }) } }

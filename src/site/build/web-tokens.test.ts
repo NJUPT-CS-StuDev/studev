@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import linen from '@hicancan/linen-ui/tokens.json';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import tokens from '../../../design/tokens.json';
 import { renderWebTokens } from './web-tokens.mjs';
 
 describe('web design tokens', () => {
   const css = renderWebTokens(tokens);
+  const shared = readFileSync(createRequire(import.meta.url).resolve('@hicancan/linen-ui/style.css'), 'utf8');
   it('emits every shared palette token for both themes', () => {
     for (const palette of Object.values(tokens.color)) {
       for (const [name, value] of Object.entries(palette)) {
@@ -27,11 +31,14 @@ describe('web design tokens', () => {
     changed.color.light.brand = '#123456';
     expect(renderWebTokens(changed)).toContain('--brand: #123456');
     expect(renderWebTokens(changed)).not.toContain(`--brand: ${tokens.color.light.brand}`);
-    expect(css).toContain('--motion-standard: 280ms');
-    expect(css).toContain('--radius-sheet: 20px');
-    expect(css).toContain('--size-search: 36px');
-    expect(css).toContain('--size-control: 40px');
-    expect(css).toContain('--size-target: 44px');
+    expect(css).toContain('--motion-camera: 900ms');
+    expect(css).toContain('--size-account-name-min: 48px');
+    expect(shared).toContain('--motion-standard: 280ms');
+    expect(shared).toContain('--radius-sheet: 20px');
+    expect(shared).toContain('--size-search: 36px');
+    expect(shared).toContain('--size-control: 40px');
+    expect(shared).toContain('--size-target: 44px');
+    expect(css).toContain('--asset-paper: ' + linen.color.light.paper);
   });
   it('keeps the native palette without adding another set of course identities', () => {
     const slots = Object.keys(tokens.course.light).length;

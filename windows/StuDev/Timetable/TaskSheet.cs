@@ -141,7 +141,7 @@ public static class TaskSheet
         var root = new StackPanel();
         var titleRow = new Grid { ColumnSpacing = 10 };
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); titleRow.ColumnDefinitions.Add(new ColumnDefinition());
-        titleRow.Children.Add(Kit.Check(task.Done is not null, task.Priority ?? 0, () => { campus.Tasks.Toggle(task); Redraw(panel); }));
+        titleRow.Children.Add(TaskMark.Create(task.Done is not null, task.Priority ?? 0, () => { campus.Tasks.Toggle(task); Redraw(panel); }));
         var title = new TextBox { Text = task.Title, FontSize = 20, FontWeight = FontWeights.SemiBold, BorderThickness = new Thickness(0), Background = Paint.Clear, Padding = new Thickness(0, 2, 0, 2), TextWrapping = TextWrapping.Wrap };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(title, "任务");
         title.Resources["TextControlBackgroundFocused"] = Paint.Clear; title.Resources["TextControlBackgroundPointerOver"] = Paint.Clear; title.Resources["TextControlBorderBrushFocused"] = Paint.Clear;
@@ -260,7 +260,7 @@ public static class TaskSheet
             var row = new Grid { ColumnSpacing = 10, MinHeight = 40, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var item = step;
-            row.Children.Add(Kit.Check(step.Done is not null, 0, () => { campus.Tasks.Toggle(item); Redraw(panel); }));
+            row.Children.Add(TaskMark.Create(step.Done is not null, 0, () => { campus.Tasks.Toggle(item); Redraw(panel); }));
             var words = Kit.Text(step.Title, Role.Body, step.Done is null ? "ink" : "faint"); words.VerticalAlignment = VerticalAlignment.Center; if (step.Done is not null) words.TextDecorations = TextDecorations.Strikethrough;
             Grid.SetColumn(words, 1); row.Children.Add(words);
             var drop = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) { Content = Kit.Icon(Icons.Cross, 12, "faint"), Width = 26, Height = 26, CornerRadius = new CornerRadius(6) };

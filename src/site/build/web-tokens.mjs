@@ -1,7 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-
-const kebab = name => name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+import { theme, properties as declarations } from '@hicancan/linen-ui/theme';
 
 /** Platform aliases and tinted surfaces derive from the shared palette. */
 export function renderWebTokens(tokens) {
@@ -29,20 +28,16 @@ export function renderWebTokens(tokens) {
     'color-google-green': 'var(--success)', 'color-google-green-dark': 'var(--success)',
     'color-google-grey': 'var(--muted)', 'color-google-grey-dark': 'var(--muted)',
     'color-google-bg-dark': 'var(--surface)',
-    'asset-paper': tokens.color.light.paper,
+    'asset-paper': theme().color.light.paper,
   };
   // Knowledge and the native clients wear the same twelve authored course tones.
   const courses = scheme => Object.fromEntries(Object.values(tokens.course[scheme]).flatMap((tone, index) => Object.entries(tone).map(([part, value]) => [`course-tone-${index}-${part}`, value])));
-  const declarations = values => Object.entries(values).map(([name, value]) => `  --${kebab(name)}: ${value};`).join('\n');
-  const dimensions = {};
-  for (const section of ['radius', 'size', 'space', 'motion', 'elevation']) {
-    for (const [name, value] of Object.entries(tokens[section])) dimensions[`${section}-${name}`] = `${value}${section === 'motion' ? 'ms' : section === 'elevation' ? '' : 'px'}`;
-  }
-  for (const [name, values] of Object.entries(tokens.type)) {
-    for (const [key, value] of Object.entries(values)) dimensions[`type-${name}-${key}`] = `${value}${key === 'weight' ? '' : 'px'}`;
-  }
+  const overrides = Object.fromEntries([
+    ...Object.entries(tokens.size).map(([name, value]) => ['size-' + name, value + 'px']),
+    ...Object.entries(tokens.motion).map(([name, value]) => ['motion-' + name, value + 'ms']),
+  ]);
   const compactHeader = tokens.size.headerContent + tokens.size.headerGap + tokens.size.accountBase + tokens.size.accountNameMin;
-  return `/* Generated from design/tokens.json. */\n:root {\n${declarations(tokens.color.light)}\n${declarations(aliases)}\n${declarations(courses('light'))}\n${declarations(dimensions)}\n}\n:root[data-theme='dark'] {\n${declarations(tokens.color.dark)}\n${declarations(courses('dark'))}\n}\n@container campus-header (width < ${compactHeader}px) {\n  .sd .campus-account-slot .avatar-name { display: none; }\n  .sd .campus-account-slot .avatar { width: var(--size-target); padding-inline: 4px; gap: 0; }\n}\n`;
+  return `/* Generated from design/tokens.json. */\n:root {\n${declarations(tokens.color.light)}\n${declarations(aliases)}\n${declarations(courses('light'))}\n${declarations(overrides)}\n}\n:root[data-theme='dark'] {\n${declarations(tokens.color.dark)}\n${declarations(courses('dark'))}\n}\n@container campus-header (width < ${compactHeader}px) {\n  .sd .campus-account-slot .avatar-name { display: none; }\n  .sd .campus-account-slot .avatar { width: var(--size-target); padding-inline: 4px; gap: 0; }\n}\n`;
 }
 
 export default function webTokens() {
@@ -54,7 +49,7 @@ export default function webTokens() {
         const target = new URL('tokens.css', createCodegenDir());
         await writeFile(target, renderWebTokens(JSON.parse(await readFile(source, 'utf8'))));
         addWatchFile(source);
-        injectScript('page-ssr', `import ${JSON.stringify(fileURLToPath(target).replaceAll('\\', '/'))};`);
+        injectScript('page-ssr', `import '@hicancan/linen-ui/style.css'; import ${JSON.stringify(fileURLToPath(target).replaceAll('\\', '/'))};`);
       },
     },
   };

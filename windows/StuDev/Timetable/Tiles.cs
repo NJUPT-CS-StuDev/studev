@@ -26,8 +26,8 @@ public static class Tiles
                 : new(Paint.Brush("paper"), Paint.Mix("task.edge", dark => Paint.Blend(Paint.Of("brand", dark), Paint.Of("line", dark), .45)), Paint.Brush("ink"), Paint.Brush("brand"));
         if (e.Kind == "run") return new(Paint.Brush("paper"), Paint.Brush("line"), Paint.Brush("muted"));
         Look look = tone is { } t
-            ? past ? new(Paint.ToneFaded(t, "bg", .75), Paint.ToneFaded(t, "border", .65), Paint.Tone(t, "fg"))
-                   : new(Paint.Tone(t, "bg"), Paint.Tone(t, "border"), Paint.Tone(t, "fg"))
+            ? past ? new(CampusStyle.ToneFaded(t, "bg", .75), CampusStyle.ToneFaded(t, "border", .65), CampusStyle.Tone(t, "fg"))
+                   : new(CampusStyle.Tone(t, "bg"), CampusStyle.Tone(t, "border"), CampusStyle.Tone(t, "fg"))
             : past ? new(Paint.Faded("surfaceSunken", .75), Paint.Faded("line", .65), Paint.Brush("ink")) : new(Paint.Brush("surfaceSunken"), Paint.Brush("line"), Paint.Brush("ink"));
         return e.Kind == "lab" ? look with { Stripe = look.Edge } : look;
     }

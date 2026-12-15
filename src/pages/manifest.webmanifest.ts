@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import tokens from '../../design/tokens.json';
+import tokens from '@hicancan/linen-ui/tokens.json';
 import { PRODUCT_CONFIG } from '../campus/world/product';
 
 export const GET: APIRoute = () => new Response(JSON.stringify({

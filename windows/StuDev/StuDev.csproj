@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- StuDev on Windows, native: WinUI 3 over the same Rust kernels and the same shared contracts as the web and Android. -->
+  <Import Project="..\..\node_modules\@hicancan\linen-ui\windows\Linen.UI.props" />
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>

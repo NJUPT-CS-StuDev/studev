@@ -5,6 +5,7 @@ import { CAMPUS_POINTER_V5_PATH } from '../campus/world/release';
 import { getImage, Image } from 'astro:assets';
 import logo from '../assets/logo.png';
 import policeEmblem from '../assets/police-emblem.png';
+import linen from '@hicancan/linen-ui/tokens.json';
 import tokens from '../../design/tokens.json';
 import strings from '../../design/strings.json';
 import PwaPanel from '../pwa/PwaPanel.astro';
@@ -48,7 +49,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <script is:inline define:vars={{ origin: PRODUCT_CONFIG.ORIGIN }}>
       if (location.origin !== origin && location.hostname.endsWith(new URL(origin).hostname)) location.replace(origin + location.pathname + location.search + location.hash);
     </script>
-    <meta name="theme-color" content={tokens.color.light.paper} data-light={tokens.color.light.paper} data-dark={tokens.color.dark.paper} />
+    <meta name="theme-color" content={linen.color.light.paper} data-light={linen.color.light.paper} data-dark={linen.color.dark.paper} />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="/pwa-icons/180.png" />
     <meta name="mobile-web-app-capable" content="yes" />

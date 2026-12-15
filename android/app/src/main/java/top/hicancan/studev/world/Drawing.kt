@@ -1,5 +1,6 @@
 package top.hicancan.studev.world
 
+import dev.linen.ui.Ink
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
@@ -24,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.PathParser
 import kotlinx.serialization.json.*
-import top.hicancan.studev.app.Ink
 
 /**
  * What docstream draws, drawn: a formula the kernel typeset (glyph outlines, rules, words; in ems, y up from the
@@ -163,7 +163,7 @@ fun DrawScope.drawFormula(f: Drawings.Formula, em: Float, baseline: Float, color
             canvas.restore()
         }
         }
-        if (clipped) top.hicancan.studev.app.Plain("左右滑动查看全图", 11.sp, top.hicancan.studev.app.Ink.faint, modifier = Modifier.padding(top = 4.dp))
+        if (clipped) dev.linen.ui.Plain("左右滑动查看全图", 11.sp, dev.linen.ui.Ink.faint, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

@@ -1,5 +1,7 @@
 package top.hicancan.studev.world
 
+import dev.linen.ui.Ink
+import dev.linen.ui.Plain
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,8 +50,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.flow.filterNotNull
 import kotlin.math.roundToInt
-import top.hicancan.studev.app.Ink
-import top.hicancan.studev.app.Plain
 import top.hicancan.studev.app.marks
 
 /**

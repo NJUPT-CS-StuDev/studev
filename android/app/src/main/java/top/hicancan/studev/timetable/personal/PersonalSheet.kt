@@ -1,5 +1,11 @@
 package top.hicancan.studev.timetable.personal
 
+import dev.linen.ui.ActionButton
+import dev.linen.ui.Ink
+import dev.linen.ui.KeyRow
+import dev.linen.ui.Plain
+import dev.linen.ui.PlainSheet
+import dev.linen.ui.TextAction
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -91,7 +97,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         page == "sync" -> "日程同步"
         else -> "我的日程"
     }
-    PlainSheet(heading, { (goBack ?: close)() }, back = goBack) {
+    PlainSheet(heading, { (goBack ?: close)() }, back = goBack, backLabel = "返回") {
         key(page, draft) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val current = state.term

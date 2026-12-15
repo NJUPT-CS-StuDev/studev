@@ -247,7 +247,7 @@ public abstract partial class DeskWidget : Window
     protected static Border Bar(Brush brush) => new() { Width = 4, Height = 18, CornerRadius = new CornerRadius(2), Background = brush, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(4, 0, 0, 0) };
 
     protected static Brush ToneOf(CampusLine line, LineEvent e) =>
-        e.Kind == "exam" ? Paint.Brush("exam") : Paint.Tone(CourseTones.ToneOf(e, CourseTones.Of(line), line.CourseMeetings) ?? 0, "fg");
+        e.Kind == "exam" ? Paint.Brush("exam") : CampusStyle.Tone(CourseTones.ToneOf(e, CourseTones.Of(line), line.CourseMeetings) ?? 0, "fg");
 
     /** The details beside the widget: when and where, with the way there. */
     protected void EventDetail(LineEvent e, Moment now)

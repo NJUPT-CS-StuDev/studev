@@ -73,7 +73,7 @@ public sealed partial class CalendarWidget : DeskWidget
         {
             if (e.Task is { } task)
             {
-                var box = Kit.Check(false, task.Priority ?? 0, () => campus.Tasks.Toggle(task));
+                var box = TaskMark.Create(false, task.Priority ?? 0, () => campus.Tasks.Toggle(task));
                 box.HorizontalAlignment = HorizontalAlignment.Left; box.Margin = new Thickness(-6, 0, 0, 0);
                 Row(box, task.Title, null, Words(Clock.Hm(e.Start), "muted"), () => TaskDetail(campus, task, now));
                 continue;
@@ -125,10 +125,10 @@ public sealed partial class CalendarWidget : DeskWidget
                 var tone = CourseTones.ToneOf(e, CourseTones.Of(line), line.CourseMeetings) ?? 0;
                 var exam = e.Kind == "exam"; var past = date < now.Date || date == now.Date && run.End <= now.Min;
                 var name = new TextBlock { Text = (e.Short.Length > 0 ? e.Short : e.Name) + (run.Events.Count > 1 ? $" +{run.Events.Count - 1}" : ""), FontSize = 11, TextWrapping = TextWrapping.WrapWholeWords, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 3,
-                    Foreground = exam ? Paint.Brush("onExam") : Paint.Tone(tone, "fg"), Margin = new Thickness(4, 3, 3, 2) };
-                var block = new Tap(exam ? Paint.Brush("exam") : past ? Paint.ToneFaded(tone, "bg", .55) : Paint.Tone(tone, "bg"), null)
+                    Foreground = exam ? Paint.Brush("onExam") : CampusStyle.Tone(tone, "fg"), Margin = new Thickness(4, 3, 3, 2) };
+                var block = new Tap(exam ? Paint.Brush("exam") : past ? CampusStyle.ToneFaded(tone, "bg", .55) : CampusStyle.Tone(tone, "bg"), null)
                 {
-                    Content = name, CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), BorderBrush = exam ? Paint.Brush("exam") : Paint.Tone(tone, "border"),
+                    Content = name, CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), BorderBrush = exam ? Paint.Brush("exam") : CampusStyle.Tone(tone, "border"),
                     Height = Math.Max(18, (run.End - run.Start) * perMinute - 2), Opacity = past ? .6 : 1,
                 };
                 AutomationProperties.SetName(block, $"{Clock.Weekdays[Clock.Weekday(date)]} {Clock.Hm(e.Start)} {e.Name}");
