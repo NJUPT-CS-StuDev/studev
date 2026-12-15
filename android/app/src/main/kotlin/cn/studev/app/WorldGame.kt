@@ -1,5 +1,6 @@
 package cn.studev.app
 
+import cn.studev.design.WorldCopy
 import dev.linen.ui.Ink
 import dev.linen.ui.Plain
 import dev.linen.ui.TextAction

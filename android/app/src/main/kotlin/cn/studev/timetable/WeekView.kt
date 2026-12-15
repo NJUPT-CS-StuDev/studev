@@ -1,5 +1,6 @@
 package cn.studev.timetable
 
+import cn.studev.design.LayersCopy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import dev.linen.ui.bottomHairline
-import cn.studev.app.LayersCopy
 import cn.studev.data.*
 import java.time.LocalDate
 

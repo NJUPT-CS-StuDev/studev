@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using StuDev.Data;
 using StuDev.Ui;
+using StuDev.World;
 
 namespace StuDev.Timetable.Personal;
 
@@ -41,11 +42,10 @@ internal static class ExamNotice
         body.Children.Add(Note(Copy.Schedule("path"), "ink"));
         body.Children.Add(Registrar());
         body.Children.Add(Note(Copy.Schedule("official")));
-        if (updated) body.Children.Add(Kit.TextAction("查看 12 月 14 日教务处通知 ↗", () => App.OpenLink(Copy.Schedule("noticeUrl"))));
         App.Window?.Sheet(body, 520);
     }
 
-    public static Border Announcement(string term, bool mine)
+    public static Border Announcement(string term, bool mine, ExamRecord? record)
     {
         var updated = term == Copy.Schedule("noticeTerm");
         var key = $"exams-{term}.seen";
@@ -65,8 +65,18 @@ internal static class ExamNotice
                 body.Children.Add(Kit.Text(Copy.Schedule("reference"), Role.Label, bold: true, wrap: true));
                 body.Children.Add(Note(Copy.Schedule("check"), "ink"));
             }
-            body.Children.Add(Registrar());
-            var links = Kit.Line(12, Kit.TextAction(updated ? "具体改了什么？怎么核对？" : "怎样核对个人考试？", () => Explain(updated)));
+            var notices = Kit.Line(12, Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))));
+            if (record?.Sources.Max(s => s.Published?[..10]) is { } day)
+            {
+                var urls = record.Sources.Where(s => s.Published?.StartsWith(day, StringComparison.Ordinal) == true).Select(s => s.Notice).Distinct().ToList();
+                foreach (var url in urls)
+                {
+                    var number = urls.Count > 1 ? $" {urls.IndexOf(url) + 1}" : "";
+                    notices.Children.Add(Kit.TextAction(Exams.Time(day) + Copy.Schedule("publicNotice") + number + " ↗", () => App.OpenLink(url)));
+                }
+            }
+            body.Children.Add(notices);
+            var links = Kit.Line(12, Kit.TextAction(Copy.Schedule(updated ? "changesGuide" : "checkGuide"), () => Explain(updated)));
             if (updated && !mine) links.Children.Add(Kit.TextAction(expanded ? "收起" : "展开公告", () =>
             {
                 expanded = !expanded;
@@ -80,7 +90,7 @@ internal static class ExamNotice
             CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 8), Child = body };
     }
 
-    public static StackPanel Make(Selection selected, string term, bool showClass, string? klass, int count, int hidden, Action change)
+    public static StackPanel Make(Selection selected, string term, ExamRecord? record, bool showClass, string? klass, int count, int hidden, Action change)
     {
         var body = Kit.Column(7);
         body.Margin = new Thickness(0, 0, 0, 16);
@@ -96,7 +106,7 @@ internal static class ExamNotice
         actions.Children.Add(Kit.Button(imported == null ? "导入个人考表" : "管理个人考表", PersonalSheet.OpenExams));
         body.Children.Add(actions);
         AppendReviews(body, rows);
-        body.Children.Add(Announcement(term, mine));
+        body.Children.Add(Announcement(term, mine, record));
         var extra = selected.Reference.Where(e => !rows.Matched.Contains(e.Id)).ToList();
         if (imported != null && extra.Count > 0)
         {

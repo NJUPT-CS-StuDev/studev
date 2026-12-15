@@ -53,8 +53,8 @@ public static class TermView
             if (ahead.Count > 0) ((TextBlock)head.Children[0]).FontSize = 22; head.Padding = new Thickness(0, 4, 0, 14);
             var list = new StackPanel();
             list.Loaded += Mark;
-            if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, reference, klass, upcoming.Count, line.SkippedExams.Count, onSwitch));
-            else list.Children.Add(Personal.ExamNotice.Announcement(line.Term.Term, false));
+            if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, record, reference, klass, upcoming.Count, line.SkippedExams.Count, onSwitch));
+            else list.Children.Add(Personal.ExamNotice.Announcement(line.Term.Term, false, record));
             list.Children.Add(head);
             for (var at = 0; at < ahead.Count; at++)
             {
@@ -112,7 +112,7 @@ public static class TermView
                 list.Children.Add(foldHead);
                 list.Children.Add(body);
             }
-            if (record is null) return list;
+            if (record is null || klass is null) return list;
             var history = ExamHistory.Make(record, selectedVersion, selectVersion);
             if (!wide)
             {

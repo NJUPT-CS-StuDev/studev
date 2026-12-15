@@ -1,5 +1,7 @@
 package cn.studev.timetable.personal
 
+import cn.studev.design.ImportRowsCopy
+import cn.studev.design.ScheduleCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow

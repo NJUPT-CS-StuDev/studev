@@ -59,9 +59,9 @@ function classExamFile(id: string) {
     }
     return file;
 }
-export const loadExamRecord = async (id: string): Promise<ExamRecord> => {
+export const loadExamRecord = async (id: string | null): Promise<ExamRecord> => {
     const { classes, sources, checked, history } = await examIndex();
-    if (!classes.includes(id)) return { changes: [], sources, checked, history };
+    if (!id || !classes.includes(id)) return { changes: [], sources, checked, history };
     return { changes: (await classExamFile(id)).changes, sources, checked, history };
 };
 export const loadClassExams = async (id: string): Promise<Exam[]> => {

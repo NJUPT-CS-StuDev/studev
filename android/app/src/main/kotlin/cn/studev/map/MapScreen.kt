@@ -1,5 +1,6 @@
 package cn.studev.map
 
+import cn.studev.design.WorldCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Choice
 import dev.linen.ui.Ink

@@ -1,8 +1,8 @@
 package cn.studev.world
 
+import cn.studev.design.ScheduleCopy
 import kotlinx.serialization.json.*
 import java.time.LocalDate
-import cn.studev.app.ScheduleCopy
 import cn.studev.data.AcademicRepository
 import cn.studev.me.TaskStore
 import cn.studev.navigation.*

@@ -1,5 +1,8 @@
 package cn.studev.timetable.personal
 
+import cn.studev.data.ExamRecord
+import cn.studev.design.ScheduleCopy
+import cn.studev.world.Exams
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
@@ -28,7 +31,7 @@ import cn.studev.app.*
     }
 }
 
-@Composable internal fun Announcement(term: String, individual: Boolean) {
+@Composable internal fun Announcement(term: String, individual: Boolean, record: ExamRecord?) {
     val updated = term == ScheduleCopy.noticeTerm
     val prefs = LocalContext.current.getSharedPreferences("notices", 0)
     var closed by remember(term) { mutableStateOf(prefs.getBoolean("exams-$term", false)) }
@@ -46,9 +49,20 @@ import cn.studev.app.*
             Plain(ScheduleCopy.reference, 14.sp, weight = FontWeight.Medium)
             Plain(ScheduleCopy.check, 14.sp, lineHeight = 22.sp)
         }
-        Registrar()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TextAction(ScheduleCopy.registrar + " ↗", { uri.openUri(ScheduleCopy.registrarUrl) })
+            val sources = record?.sources.orEmpty()
+            val day = sources.mapNotNull { it.published?.take(10) }.maxOrNull()
+            if (day != null) {
+                val notices = sources.filter { it.published?.startsWith(day) == true }.map { it.notice }.distinct()
+                notices.forEachIndexed { i, url ->
+                    val number = if (notices.size > 1) " ${i+1}" else ""
+                    TextAction(Exams.time(day) + ScheduleCopy.publicNotice + number + " ↗", { uri.openUri(url) })
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextAction(if (updated) "具体改了什么？怎么核对？" else "怎样核对个人考试？", { more = true }, Modifier.weight(1f, fill = false))
+            TextAction(if (updated) ScheduleCopy.changesGuide else ScheduleCopy.checkGuide, { more = true }, Modifier.weight(1f, fill = false))
             if (updated && !individual) TextAction(if (full) "收起" else "展开公告", {
                 closed = !closed
                 prefs.edit().putBoolean("exams-$term", closed).apply()
@@ -70,7 +84,6 @@ import cn.studev.app.*
             Plain(ScheduleCopy.path)
             Registrar()
             Plain(ScheduleCopy.official, 14.sp, Ink.muted)
-            if (updated) TextAction("查看 12 月 14 日教务处通知 ↗", { uri.openUri(ScheduleCopy.noticeUrl) })
         }
     }
 }
@@ -91,7 +104,7 @@ import cn.studev.app.*
     }
 }
 
-@Composable fun ExamNotice(state: AcademicState, model: CampusModel, showClass: Boolean, klass: String?, count: Int, hidden: Int, onSwitch: () -> Unit, onManage: () -> Unit) {
+@Composable fun ExamNotice(state: AcademicState, model: CampusModel, record: ExamRecord?, showClass: Boolean, klass: String?, count: Int, hidden: Int, onSwitch: () -> Unit, onManage: () -> Unit) {
     val selection = state.selected
     val plan = selection.plan
     val imported = plan.exams
@@ -111,7 +124,7 @@ import cn.studev.app.*
             TextAction(if (imported == null) "导入个人考表" else "管理个人考表", onManage)
         }
         ExamReviews(rows)
-        Announcement(state.term?.term ?: return@Column, mine)
+        Announcement(state.term?.term ?: return@Column, mine, record)
         if (imported != null && extra.isNotEmpty()) {
             TextAction(if (expanded) "收起班级其他考试" else "班级考表里还有 ${extra.size} 场", { expanded = !expanded })
             if (expanded) extra.forEach { exam ->

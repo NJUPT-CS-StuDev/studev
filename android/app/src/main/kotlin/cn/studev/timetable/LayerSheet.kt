@@ -1,5 +1,6 @@
 package cn.studev.timetable
 
+import cn.studev.design.LayersCopy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.linen.ui.*
 import cn.studev.app.CampusModel
-import cn.studev.app.LayersCopy
 import cn.studev.me.PersonalSettings
 import cn.studev.world.CampusLine
 
