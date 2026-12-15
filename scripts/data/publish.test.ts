@@ -4,8 +4,16 @@ import { tmpdir } from 'node:os';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import { checkProductionWorkflow } from './production-context';
-import { publishFullV5 } from './publish';
+import { deploymentResult, publishFullV5 } from './publish';
 import { v5Fixture } from './test-v5-fixture';
+
+it('reports the failure stage without copying provider output or signed links into the error', () => {
+    const error = '{"status":"error","error":"COS upload failed"}';
+    const privateMessage = 'ETIMEDOUT https://example.test/path?signature=private-stub';
+    expect(() => deploymentResult(1, error, privateMessage)).toThrow(/^Makers did not confirm success \(1, upload, cos, signature, etimedout\)\. Check the project before retrying$/);
+    expect(() => deploymentResult(0, privateMessage, '')).toThrow(/^Makers did not confirm success \(0, signature, etimedout\)\. Check the project before retrying$/);
+    expect(deploymentResult(0, 'loading\n{"status":"success","deploymentId":"dp123"}', '')).toBe('dp123');
+});
 
 async function startSite() {
     const requests: { path: string; encoding?: string; range?: string; cache?: string; live: boolean }[] = [];
