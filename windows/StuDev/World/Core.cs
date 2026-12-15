@@ -4,6 +4,10 @@ namespace StuDev.World;
 
 internal static partial class Core
 {
+    [LibraryImport("studev_core", EntryPoint = "studev_week_frame")]
+    internal static partial int WeekFrame([In, Out] int[] words, int length);
+    [LibraryImport("studev_core", EntryPoint = "studev_week_axis")]
+    internal static partial int WeekAxis([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_room_info")]
     internal static partial int RoomInfo([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_hours")]

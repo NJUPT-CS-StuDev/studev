@@ -7,7 +7,7 @@ namespace StuDev.World;
 public sealed record LineEvent(string Kind, string Id, DateOnly Date, string Name, string Short, int Start, int End, string? Room, List<string> Teachers,
     TeachingMeeting? Meeting = null, Lab? Lab = null, Exam? Exam = null, long Layer = 0, PersonalTask? Task = null, string Avoid = "prefer");
 /** An event as drawn among those it shares a time with: how many lie behind it and how many in front. */
-public sealed record Layered(LineEvent Event, int Under);
+public sealed record Layered(LineEvent Event, int Under, int LabelStart, int LabelEnd);
 public sealed record EventCluster(LineEvent Front, List<LineEvent> Events, int Start, int End);
 
 public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, List<TeachingMeeting> meetings, List<Lab> labs, List<Exam> exams, Dictionary<DateOnly, string> holidays)
@@ -155,12 +155,5 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
                 for (var d = Clock.Parse(item.Start); d <= Clock.Parse(item.End); d = d.AddDays(1))
                     days[d] = days.TryGetValue(d, out var before) ? $"{before}、{item.Name}" : item.Name;
         return days;
-    }
-
-    /** The span of the day a week view shows: from the first start to the last end, at least 08:00–21:08. */
-    public static (int From, int To) TimeBounds(IEnumerable<LineEvent> events)
-    {
-        var list = events.ToList();
-        return (Math.Max(0, Math.Min(480, list.Count > 0 ? list.Min(e => e.Start) : 480) - 4), Math.Min(1440, Math.Max(1268, list.Count > 0 ? list.Max(e => e.End + 4) : 1268)));
     }
 }

@@ -4,24 +4,25 @@ namespace StuDev.World;
 internal sealed class DayLayout
 {
     private readonly List<LineEvent> events;
+    private const int Width = 10;
     private readonly int[] words;
     private readonly int offset;
 
-    public DayLayout(List<LineEvent> events, IReadOnlyList<string>? order = null)
+    public DayLayout(List<LineEvent> events, IReadOnlyList<string>? order = null, LineEvent? selected = null)
     {
         this.events = events;
         order ??= CampusLine.LayerOrder;
         offset = order.Count + 2;
-        words = new int[offset + events.Count * 7];
+        words = new int[offset + events.Count * Width];
         if (events.Count == 0) return;
         var ids = events.Select(e => e.Id).Order(StringComparer.Ordinal).ToList();
         words[0] = order.Count;
-        words[1] = -1;
+        words[1] = selected is null ? -1 : events.FindIndex(e => e.Id == selected.Id);
         for (int i = 0; i < order.Count; i++) words[2 + i] = Array.IndexOf(CampusLine.LayerOrder, order[i]);
         for (int i = 0; i < events.Count; i++)
         {
             var e = events[i];
-            int p = offset + i * 7;
+            int p = offset + i * Width;
             words[p] = Array.IndexOf(CampusLine.LayerOrder, e.Kind);
             words[p + 1] = e.Start;
             words[p + 2] = e.End;
@@ -32,10 +33,11 @@ internal sealed class DayLayout
         if (Core.Layers(words, words.Length) != 1) throw new InvalidDataException("课表图层顺序无效。");
     }
 
-    private int Value(int index, int field) => words[offset + 7 * index + field];
+    private int Value(int index, int field) => words[offset + Width * index + field];
     private LineEvent Item(int index, int field) => events[Value(index, field)];
+    public List<LineEvent> Peers => Enumerable.Range(0, words[1]).Select(i => Item(i, 9)).ToList();
     public List<LineEvent> Time => Enumerable.Range(0, words[0]).Select(i => Item(i, 0)).ToList();
-    public List<Layered> Layers => Enumerable.Range(0, words[0]).Select(i => new Layered(Item(i, 1), Value(i, 2))).ToList();
+    public List<Layered> Layers => Enumerable.Range(0, words[0]).Select(i => new Layered(Item(i, 1), Value(i, 2), Value(i, 7), Value(i, 8))).ToList();
     public List<EventCluster> Clusters
     {
         get

@@ -3,7 +3,7 @@ import type { CampusEvent, EventKind, Timeline } from './events';
 
 /** The order is also the stable encoding of the five kinds at the native boundary. */
 export const LAYER_ORDER: readonly EventKind[] = ['exam', 'task', 'lab', 'class', 'run'];
-const width = 7;
+const width = 10;
 
 /** All projections refer to the same objects. A hidden kind is omitted from 'order'. */
 export function arrange(events: CampusEvent[], order: readonly EventKind[] = LAYER_ORDER, selected?: CampusEvent) {
@@ -12,16 +12,17 @@ export function arrange(events: CampusEvent[], order: readonly EventKind[] = LAY
     const ids = events.map(e => e.id).sort();
     for (const event of events) {
         const pin = event.layer ?? 0;
-        input.push(LAYER_ORDER.indexOf(event.kind), event.start, event.end, Math.floor(pin / 2 ** 32), pin | 0, ids.indexOf(event.id), 0);
+        input.push(LAYER_ORDER.indexOf(event.kind), event.start, event.end, Math.floor(pin / 2 ** 32), pin | 0, ids.indexOf(event.id), 0, 0, 0, 0);
     }
-    const data = events.length ? query('studev_layers', input) : new Int32Array(1);
+    const data = events.length ? query('studev_layers', input) : new Int32Array(2);
     const read = (i: number, field: number) => data[offset + width * i + field]!;
     const eventAt = (i: number, field: number) => events[read(i, field)]!;
     const count = data[0]!;
     return {
         get time() { return Array.from({ length: count }, (_, i) => eventAt(i, 0)); },
+        get peers() { return Array.from({ length: data[1]! }, (_, i) => eventAt(i, 9)); },
         get overlaps() { return this.time.filter((_, i) => read(i, 6)); },
-        get layers() { return Array.from({ length: count }, (_, i) => ({ event: eventAt(i, 1), under: read(i, 2) })); },
+        get layers() { return Array.from({ length: count }, (_, i) => ({ event: eventAt(i, 1), under: read(i, 2), labelStart: read(i, 7), labelEnd: read(i, 8) })); },
         get clusters() {
             const groups: { front: CampusEvent; events: CampusEvent[]; start: number; end: number }[] = [];
             for (let i = 0; i < count; i++) {

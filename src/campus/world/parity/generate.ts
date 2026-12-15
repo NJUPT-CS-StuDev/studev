@@ -16,7 +16,8 @@ import { initialModified } from '@/world/merge.mjs';
 import type { Preferences } from '@/world/preferences';
 import { preferenceKey, type EventPreferences } from '@/world/schedule';
 import { LAYER_ORDER } from '@/world/layers';
-import { dueOn, timeBounds } from '@/world/events';
+import { dueOn } from '@/world/events';
+import { weekFrame } from '@/world/week';
 import { addDays, momentNow } from '@/world/time';
 import { glanceDay, glanceDue, glanceExams, glanceNextChange, glanceTerm, glanceWeek } from '@/world/glance';
 import { readTimeline, schedulingTool, taskProposal, toolArguments } from '@/world/tools';
@@ -248,7 +249,7 @@ const semantics = {
         { title: '仅截止', due_date: '2026-11-14' },
         { id: 'b', title: '标为完成', done: true },
     ].map(args => ({ args, expected: taskProposal(toolArguments('propose_task', args), taskLine) })),
-    frames: [[], [{ id: 'early', title: '早起', date: scheduleDate, start: 0, end: 30, modified: 'm' }, { id: 'late', title: '晚间复习', date: scheduleDate, start: 1410, modified: 'm' }]].map(tasks => ({ tasks, expected: timeBounds(eventsOn({ ...labLine, tasks }, scheduleDate)) })),
+    frames: [[], [{ id: 'early', title: '早起', date: scheduleDate, start: 0, end: 30, modified: 'm' }, { id: 'late', title: '晚间复习', date: scheduleDate, start: 1410, modified: 'm' }]].map(tasks => ({ tasks, expected: weekFrame(eventsOn({ ...labLine, tasks }, scheduleDate), 0, true).bounds })),
     dueReminders: taskList.flatMap(task => (task.due?.remind ?? []).map(remind => ({ id: task.id, remind, at: reminderAt(task, remind, 'due') }))),
     scheduleDate, now: scheduleNow, request: slotRequest,
     cases: ['must', 'prefer', 'allow', 'layer-only'].map(mode => {

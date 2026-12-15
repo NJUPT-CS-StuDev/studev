@@ -9,11 +9,7 @@ import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.SmallTag
 import dev.linen.ui.TextAction
-import dev.linen.ui.TextTabs
-import dev.linen.ui.bottomHairline
 import dev.linen.ui.topHairline
-import androidx.compose.material3.Text
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,20 +28,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,7 +46,6 @@ import top.hicancan.studev.app.CampusModel
 import top.hicancan.studev.data.*
 import top.hicancan.studev.me.PersonalSettings
 import top.hicancan.studev.app.marks
-import top.hicancan.studev.app.tone
 import top.hicancan.studev.timetable.personal.ExamNotice
 import top.hicancan.studev.timetable.personal.PersonalSheet
 import top.hicancan.studev.world.*
@@ -177,30 +167,10 @@ import java.time.LocalDate
                 Plain(" · 更新 ›", 13.5.sp, Ink.brand)
             }
         }
-        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-            // The avatar has its own place beside the title.
-            if (isMe) CampusHeader { Plain(title, 22.sp, weight = FontWeight.SemiBold, maxLines = 1) }
-            else {
-                CampusHeader { Plain("‹ 我的课表", 13.sp, Ink.muted, modifier = Modifier.clickable { route.myTimetable() }.padding(vertical = 10.dp)) }
-                Plain(title, 22.sp, weight = FontWeight.SemiBold, maxLines = 2)
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Plain(sub, 13.5.sp, Ink.muted, modifier = Modifier.weight(1f))
-                if (isMe) TextAction("我的日程", { managing = "schedule" }, modifier = Modifier.heightIn(min = 32.dp))
-                if (isMe && scale != "exam" && scale != "list") TextAction("添加课程", { addingCourse = true }, modifier = Modifier.heightIn(min = 32.dp))
-            }
-        }
-        // The list is one's own: tasks by when they are due, exams among them.
-        TextTabs(listOf("day" to "天", "week" to "周", "term" to "学期", "exam" to "考试") + if (isMe) listOf("list" to "任务") else emptyList(), scale, separateBefore = "list") { route.scale = it; route.termMode = "course" }
-        if (scale == "week") {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).clickable { route.day = day.minusDays(7) }.semantics { contentDescription = "上一周" }, contentAlignment = Alignment.Center) { Plain("‹", 22.sp, Ink.muted) }
-                TextAction("今天", { route.day = if (ahead > 0) now.date else null }, modifier = Modifier.heightIn(min = 36.dp), muted = true)
-                Box(Modifier.size(36.dp).clickable { route.day = day.plusDays(7) }.semantics { contentDescription = "下一周" }, contentAlignment = Alignment.Center) { Plain("›", 22.sp, Ink.muted) }
-            }
-        } else {
-            Spacer(Modifier.height(12.dp))
-        }
+        TimetableHeader(title, sub, scale, isMe,
+            onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" }, onAdd = { addingCourse = true },
+            onSelect = { route.scale = it; route.termMode = "course" },
+            onShift = { route.day = day.plusDays(it) }, onToday = { route.day = if (ahead > 0) now.date else null })
         val empty = hidden && (scale == "day" || scale == "week") && previewRows.isEmpty()
         if (empty || hidden && scale == "term" && route.termMode == "course") {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -208,17 +178,21 @@ import java.time.LocalDate
                 TextAction(LayersCopy.choose, { choosingLayers = true })
             }
         }
-        if (!empty) Box(Modifier.weight(1f)) {
-            views.SaveableStateProvider("${term.term}:${route.whoType}:${route.whoId}:$scale") {
-                when (scale) {
-                    "list" -> TaskList(line, now, model.tasks, model.settings) { onEvent(it, line) }
-                    "week" -> WeekView(display, line, day, now, record, previewRows, settings.layers) { onEvent(it, line) }
-                    "term", "exam" -> TermView(line, display, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
-                        { reference = !reference }, { managing = "exams" }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
-                    else -> DayView(display, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
+        if (!empty) Column(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f)) {
+                views.SaveableStateProvider("${term.term}:${route.whoType}:${route.whoId}:$scale") {
+                    when (scale) {
+                        "list" -> TaskList(line, now, model.tasks, model.settings) { onEvent(it, line) }
+                        "week" -> WeekView(display, line, day, now, record, previewRows, settings.layers,
+                            onDay = { route.day = it; route.scale = "day" },
+                            onLayers = if (isMe) ({ choosingLayers = true }) else null) { onEvent(it, line) }
+                        "term", "exam" -> TermView(line, display, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
+                            { reference = !reference }, { managing = "exams" }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
+                        else -> DayView(display, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
+                    }
                 }
             }
-            if (route.preview != null && previewRows.isNotEmpty()) PreviewDock(previewRows, line.meetings, week, settings.timetableEdits(term.term).added.contains(route.preview), Modifier.align(Alignment.BottomCenter),
+            if (route.preview != null && previewRows.isNotEmpty()) PreviewDock(previewRows, line.meetings, week, settings.timetableEdits(term.term).added.contains(route.preview), Modifier.align(Alignment.CenterHorizontally),
                 onCancel = { route.preview = null },
                 onAdd = { model.addTeachingClass(route.preview!!); route.preview = null })
         }
@@ -270,48 +244,6 @@ data class ExamRecordState(val record: ExamRecord?, val failed: Boolean, val ret
             if (value.isEmpty()) Plain(hint, 14.5.sp, Ink.faint, maxLines = 1)
             inner()
         })
-    }
-}
-
-/** One thing on the line; what lies behind it shows beside it, so it needs no count of its own. */
-@Composable private fun Tile(event: LineEvent, toneIndex: Int?, past: Boolean, modifier: Modifier, big: Boolean, changed: Boolean = false, topInset: Dp = 0.dp, onClick: () -> Unit) {
-    val mark = marks()
-    val tones = toneIndex?.let { tone(it) }
-    val paper = Ink.paper
-    fun faded(color: Color, amount: Float) = if (past) Color(color.red + (paper.red - color.red) * amount, color.green + (paper.green - color.green) * amount, color.blue + (paper.blue - color.blue) * amount) else color
-    val done = event.task?.done != null
-    val bg = when (event.kind) { "exam" -> mark.exam; "run", "task" -> paper; else -> faded(tones?.bg ?: Ink.sunken, .25f) }
-    val fg = when (event.kind) { "exam" -> mark.onExam; "run" -> Ink.muted; "task" -> if (done) Ink.faint else Ink.text; else -> tones?.fg ?: Ink.text }
-    val border = when (event.kind) { "exam" -> mark.exam; "run" -> Ink.line; "task" -> if (done) Ink.line else Ink.brand; else -> faded(tones?.border ?: Ink.line, .35f) }
-    Box(modifier) {
-        val lab = event.lab
-        val note = if (big) "${hm(event.start)}–${hm(event.end)}${if (lab != null) " · ${lab.project}" else ""}${if (event.room != null) " · ${Names.room(event.room)}" else ""}"
-            else if (lab != null) lab.room?.let(Names::roomShort) ?: Names.compactPlace(lab.short) else Names.roomShort(event.room)
-        TileBox(if (big) event.name else event.short, if (event.task != null) (if (big) "${hm(event.start)}–${hm(event.end)}" else "") else note, bg, border, fg, Modifier.fillMaxSize(), big, onClick, strong = lab != null || event.task != null, topInset = topInset)
-        if (changed) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).clip(RoundedCornerShape(3.dp)).background(paper).padding(horizontal = 3.dp)) { Plain("改", 10.sp, mark.warning, FontWeight.SemiBold) }
-    }
-}
-@Composable private fun TileBox(name: String, note: String, bg: Color, border: Color, fg: Color, modifier: Modifier, big: Boolean, onClick: (() -> Unit)?, strong: Boolean = false, topInset: Dp = 0.dp) {
-    // A day reads as an agenda, as on the web: left-aligned on the course's tint with its bar at the edge; a tile on
-    // the paper (a task, 早锻炼) keeps its outline, having no tint to stand on.
-    if (big) {
-        val shape = RoundedCornerShape(10.dp)
-        val tinted = bg != Ink.paper
-        var base = modifier.clip(shape).background(bg)
-        if (!tinted || strong) base = base.border(if (strong) 2.dp else 1.dp, border, shape)
-        Row(if (onClick != null) base.clickable(onClick = onClick) else base) {
-            if (tinted) Box(Modifier.width(4.dp).fillMaxHeight().background(fg.copy(alpha = .6f)))
-            Column(Modifier.fillMaxSize().padding(start = if (tinted) 16.dp else 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalArrangement = Arrangement.Center) {
-                Text(name, color = fg, style = TextStyle(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp), maxLines = 2)
-                if (note.isNotEmpty()) Text(note, color = fg, style = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp), maxLines = 2)
-            }
-        }
-        return
-    }
-    val base = modifier.clip(RoundedCornerShape(8.dp)).background(bg).border(if (strong) 2.dp else 1.dp, border, RoundedCornerShape(8.dp))
-    Column((if (onClick != null) base.clickable(onClick = onClick) else base).padding(start = 2.dp, end = 2.dp, top = maxOf(3.dp, topInset), bottom = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = if (topInset > 0.dp) Arrangement.Top else Arrangement.Center) {
-        Text(name, color = fg, textAlign = TextAlign.Center, style = TextStyle(fontSize = if (big) 14.5.sp else 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = if (big) 19.sp else 14.sp))
-        if (note.isNotEmpty()) Text(note, color = fg, textAlign = TextAlign.Center, style = TextStyle(fontSize = if (big) 12.5.sp else 10.sp, lineHeight = if (big) 17.sp else 13.sp))
     }
 }
 
@@ -387,7 +319,7 @@ private fun goneSummary(events: List<LineEvent>): String {
             if (awake && live.first().start - free >= 45) gap(free, live.first().start, leadNow = free == now.min)
             // Everything on, at its own time, back to front: what is behind shows beside what is in front.
             CampusLine.layers(live, order).forEach { (event, under) ->
-                Tile(event, TimetablePresentation.toneOf(event, tones, line.courseMeetings), false, Modifier.padding(start = 44.dp, end = (under * 8).dp).fillMaxWidth().offset(y = y(event.start) + 1.dp).height(maxOf(40.dp, y(event.end) - y(event.start) - 2.dp)), true,
+                EventTile(event, TimetablePresentation.toneOf(event, tones, line.courseMeetings), false, Modifier.padding(start = 44.dp, end = (under * 8).dp).fillMaxWidth().offset(y = y(event.start) + 1.dp).height(maxOf(40.dp, y(event.end) - y(event.start) - 2.dp)), true,
                     event.exam?.let { Exams.wasChanged(record, it) } == true) { onOpen(event) }
             }
             // Free time is between runs of things that overlap, not between any two of them.
@@ -437,109 +369,6 @@ private fun goneSummary(events: List<LineEvent>): String {
 }
 
 @Composable private fun Empty(text: String) = Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain(text, 14.sp, Ink.faint) }
-
-
-@Composable private fun WeekView(line: CampusLine, attending: CampusLine, day: LocalDate, now: Moment, record: ExamRecord?, ghosts: List<TeachingMeeting>, order: List<String>, onOpen: (LineEvent) -> Unit) {
-    val monday = day.minusDays((day.dayOfWeek.value - 1).toLong())
-    val days = remember(monday) { (0L until 7L).map { monday.plusDays(it) } }
-    val week = line.weekOf(monday)
-    val events = remember(line, monday) { days.map(line::on) }
-    val lineTones = remember(line) { TimetablePresentation.tones(line) }
-    val hints = remember(line, week) { if (week != null) TimetablePresentation.offWeekLessons(line.meetings, week) else emptyList() }
-    val shownGhosts = if (week != null) ghosts.filter { week in it.weeks } else emptyList()
-    var columns = 5
-    days.forEachIndexed { index, date -> if (events[index].isNotEmpty() || line.dueOn(date).isNotEmpty() || hints.any { it.day == index + 1 } || shownGhosts.any { it.weekday == index + 1 }) columns = maxOf(columns, index + 1) }
-    val period = remember(line) { line.periods.associate { it.period to (clock(it.start) to clock(it.end)) } }
-    val (from, until) = CampusLine.timeBounds(events.flatten())
-    fun y(minutes: Int): Dp = ((minutes - from) * .72f).dp
-    val mark = marks()
-    val hairline = Ink.line
-    val soft = hairline.copy(alpha = .65f)
-    val paper = Ink.paper
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Column(Modifier.fillMaxWidth().border(1.dp, hairline, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
-            // The weekend a shade apart, as calendars set it.
-            val weekend = Ink.sunken.copy(alpha = .55f)
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).bottomHairline(hairline)) {
-                Spacer(Modifier.width(38.dp))
-                days.take(columns).forEachIndexed { index, date ->
-                    Column(Modifier.weight(1f).fillMaxHeight().background(if (index >= 5) weekend else Color.Transparent).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        val color = if (date == now.date) Ink.brand else Ink.text
-                        Plain(WEEKDAYS[index + 1], 12.sp, color, FontWeight.SemiBold)
-                        Plain(line.holidays[date] ?: "${date.monthValue}/${date.dayOfMonth}", 11.sp, if (date == now.date) Ink.brand else Ink.muted, maxLines = 1)
-                    }
-                }
-            }
-            // Tasks due by the end of a day, with no time of their own, sit in a row under the day they are due.
-            val dues = days.take(columns).map(line::dueOn)
-            if (dues.any { it.isNotEmpty() }) Row(Modifier.fillMaxWidth().bottomHairline(hairline).padding(vertical = 3.dp)) {
-                Box(Modifier.width(38.dp), contentAlignment = Alignment.Center) { Plain("截止", 10.sp, Ink.muted) }
-                dues.forEachIndexed { index, list ->
-                    Column(Modifier.weight(1f).padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        list.take(3).forEach { task -> Plain(task.title, 10.sp, if (task.done != null) Ink.faint else Ink.text, maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(Ink.brand.copy(alpha = .09f)).clickable { onOpen(taskEvent(task, days[index])) }.padding(horizontal = 3.dp, vertical = 1.dp)) }
-                        if (list.size > 3) Plain("+${list.size - 3}", 9.5.sp, Ink.muted)
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().height(y(until))) {
-                Box(Modifier.width(38.dp).fillMaxHeight().drawBehind { drawLine(hairline, Offset(size.width, 0f), Offset(size.width, size.height), 1f) }) {
-                    // The period, with its start and end beneath, as the school's own timetable shows it.
-                    line.periods.forEach { item ->
-                        val (start, end) = period.getValue(item.period)
-                        Column(Modifier.fillMaxWidth().height(y(end) - y(start)).offset(y = y(start)), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Plain(item.period.toString(), 11.sp, Ink.muted, FontWeight.SemiBold, lineHeight = 12.sp)
-                            Plain(item.start, 8.5.sp, Ink.faint, lineHeight = 10.sp)
-                            Plain(item.end, 8.5.sp, Ink.faint, lineHeight = 10.sp)
-                        }
-                    }
-                    if (now.date in days) Box(Modifier.fillMaxWidth().height(18.dp).offset(y = y(now.min) - 9.dp).background(paper), contentAlignment = Alignment.Center) { Plain(hm(now.min), 10.sp, mark.now, FontWeight.SemiBold) }
-                }
-                days.take(columns).forEachIndexed { index, date ->
-                    val off = date in line.holidays
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().drawBehind {
-                        if (!off && index >= 5) drawRect(weekend)
-                        if (off) { var x = -size.height; while (x < size.width) { drawLine(soft, Offset(x, size.height), Offset(x + size.height, 0f), 1f); x += 16.dp.toPx() } }
-                    }) {
-                        val width = maxWidth
-                        line.periods.forEach { item -> Box(Modifier.fillMaxWidth().height(1.dp).offset(y = y(period.getValue(item.period).first)).background(soft)) }
-                        // A lesson off this week keeps its place in grey, not its course's colour, only where nothing is on that week.
-                        hints.filter { hint -> hint.day == index + 1 && !off }.forEach { hint ->
-                            val start = period[hint.periods.first()]?.first ?: return@forEach
-                            val end = period[hint.periods.last()]?.second ?: return@forEach
-                            if (events[index].any { it.start < end && start < it.end }) return@forEach
-                            val event = line.meetingAround(hint.id, monday)
-                            TileBox(event?.takeIf { it.name != Names.course(hint.course) }?.name ?: Names.courseShort(hint.course), hint.label, Ink.sunken, Ink.line, Ink.faint,
-                                Modifier.padding(horizontal = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(y(end) - y(start) - 2.dp), false, event?.let { found -> { onOpen(found) } })
-                        }
-                        // Everything on, at its own time, back to front: what is behind shows beside what is in front.
-                        val layered = CampusLine.layers(events[index], order)
-                        layered.forEachIndexed { idx, (event, under) ->
-                            val past = event.kind != "exam" && (date < now.date || (date == now.date && event.end <= now.min))
-                            val coverEnd = layered.drop(idx + 1).filter { (upper, _) -> upper.date == event.date && upper.start <= event.start + 12 && upper.end < event.end - 16 }.maxOfOrNull { it.event.end } ?: 0
-                            val pushDown = if (coverEnd > event.start) y(coverEnd) - y(event.start) + 4.dp else 0.dp
-                            Tile(event, TimetablePresentation.toneOf(event, lineTones, line.courseMeetings), past, Modifier.padding(start = 2.dp, end = (2 + under * 5).dp).fillMaxWidth().offset(y = y(event.start) + 1.dp).height(maxOf(22.dp, y(event.end) - y(event.start) - 2.dp)), false,
-                                event.exam?.let { Exams.wasChanged(record, it) } == true, pushDown) { onOpen(event) }
-                        }
-                        shownGhosts.filter { it.weekday == index + 1 }.forEach { meeting ->
-                            val start = period.getValue(meeting.periods.first()).first
-                            val end = period.getValue(meeting.periods.last()).second
-                            val busy = (if (line === attending) events[index] else attending.on(date)).any { it.meeting?.id != meeting.id && it.start < end && start < it.end }
-                            val color = if (busy) mark.danger else mark.free
-                            TileBox(Names.courseShort(meeting.course.name), if (busy) "" else Names.roomShort(meeting.room), color.copy(alpha = .09f), color, color,
-                                Modifier.padding(start = if (busy) width * .46f else 2.dp, end = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(y(end) - y(start) - 2.dp), false, null)
-                        }
-                        if (date == now.date) {
-                            Box(Modifier.fillMaxWidth().height(1.5.dp).offset(y = y(now.min)).background(mark.now))
-                            Box(Modifier.size(8.dp).offset(x = (-1).dp, y = y(now.min) - 3.dp).clip(RoundedCornerShape(4.dp)).background(mark.now))
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(if (ghosts.isNotEmpty()) 90.dp else 24.dp))
-    }
-}
 
 /** Colour swatch of the legend, drawn the way its cell is. */
 @Composable private fun Swatch(fill: Color, edge: Color?, label: String, letter: String? = null, letterColor: Color = Ink.text, edgeWidth: Dp = 1.dp) {

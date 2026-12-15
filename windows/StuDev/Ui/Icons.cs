@@ -9,6 +9,7 @@ public static class Icons
     public const string Bell = "M4.5,11 V7.5 A3.5,3.5 0 0 1 11.5,7.5 V11 L12.5,12.5 H3.5 Z M6.8,14 H9.2";
     public const string Note = "M3.5,4.5 H12.5 M3.5,8 H12.5 M3.5,11.5 H8.5";
     /** 20-unit icons. */
+    public const string Layers = "M1.5,6 L10,2 L18.5,6 L10,10 Z M1.5,10 L10,14 L18.5,10 M1.5,14 L10,18 L18.5,14";
     public const string Tick = "M4.5,10.5 L8,14 L15.5,6";
     public const string Pencil = "M12.5,4.5 L15.5,7.5 L7.5,15.5 H4.5 V12.5 Z M11,6 L14,9";
     public const string Magnifier = "M14.5,9 A5.5,5.5 0 1 1 3.5,9 A5.5,5.5 0 1 1 14.5,9 Z M13.2,13.2 L16.5,16.5";

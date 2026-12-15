@@ -60,8 +60,28 @@ async function openCourses(page) {
     await page.getByRole('button', { name: /^查看课程详情：/ }).first().waitFor({ state: 'visible' });
 }
 async function timetableNavigation(page, name) {
+    await goto(page, '/?scale=week&t=2026-12-15');
+    const dates = page.getByRole('button', { name: /查看当天$/ });
+    await dates.first().waitFor();
+    assert(await dates.count() >= 5);
+    const week = await page.getByRole('region', { name: '周课表' }).boundingBox();
+    const available = page.viewportSize();
+    assert(week && week.x >= 0 && week.x + week.width <= available.width && week.y + week.height <= available.height);
+    await screenshot(page, name + '-week');
+    await page.getByRole('button', { name: '课表显示与顺序' }).click();
+    const labs = page.getByRole('checkbox', { name: '实验' });
+    await labs.uncheck();
+    await page.getByRole('button', { name: '课程上移' }).click();
+    await page.getByRole('button', { name: '恢复默认顺序' }).click();
+    await labs.check();
+    await page.keyboard.press('Escape');
+    await labs.waitFor({ state: 'hidden' });
+    await dates.nth(2).click();
+    await page.waitForURL(/scale=day/);
+    await page.goBack();
+    await dates.first().waitFor();
     await goto(page, '/?scale=term&mode=exam');
-    const views = page.locator('.timetable-page .tabs').getByRole('tab');
+    const views = page.getByRole('tablist', { name: '课表视图' }).getByRole('tab');
     const terms = page.locator('.termmode').getByRole('tab');
     await terms.nth(1).waitFor({ state: 'visible' });
     assert.deepEqual(await views.allTextContents(), ['天', '周', '学期', '考试', '任务']);

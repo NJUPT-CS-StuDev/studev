@@ -159,19 +159,16 @@ private fun courseLine(course: top.hicancan.studev.data.Course?, assessment: Boo
         "run", "task" -> Ink.sunken to Ink.text
         else -> top.hicancan.studev.timetable.TimetablePresentation.toneOf(item, tones, line.courseMeetings)?.let { tone(it) }?.let { it.bg to it.fg } ?: (Ink.sunken to Ink.text)
     }
-    val group = CampusLine.clusters(line.on(date), settings.layers - settings.hiddenLayers.toSet()).firstOrNull { run -> run.events.any { it.id == event.id } }
-    val stacked = group?.events?.takeIf { it.size > 1 }?.let { CampusLine.layers(it, settings.layers).asReversed().map { row -> row.event } }.orEmpty()
-    // An exam also switches among the day's other exams, wherever it was tapped: two exams on one day are seen together.
-    val dayExams = if (event.kind == "exam") line.on(date).filter { it.kind == "exam" } else emptyList()
-    val together = if (dayExams.size > 1) top.hicancan.studev.world.DayLayout((stacked + dayExams).distinctBy { it.id }).time else stacked
+    val order = if (isMe && route.scale !in listOf("exam", "list")) settings.layers - settings.hiddenLayers.toSet() else settings.layers
+    val together = top.hicancan.studev.world.DayLayout(line.on(date), order, event).peers
     val kindNames = mapOf("class" to "课", "lab" to "实验", "exam" to "考试", "run" to "早锻炼", "task" to "任务")
-    val strip: (@Composable () -> Unit)? = if (together.isEmpty()) null else ({
+    val strip: (@Composable () -> Unit)? = if (together.size < 2) null else ({
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             together.forEach { item ->
                 val (bg, fg) = colours(item)
                 val on = item.id == event.id
                 Column(Modifier.clip(RoundedCornerShape(8.dp)).background(bg).border(if (on) 2.dp else 0.dp, if (on) fg.copy(alpha = .5f) else Color.Transparent, RoundedCornerShape(8.dp))
-                    .clickable { onOpen(item) }.padding(horizontal = 10.dp, vertical = 6.dp).alpha(if (on) 1f else .62f)) {
+                    .clickable { onOpen(item) }.semantics { contentDescription = item.name + "，" + hm(item.start) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Plain(item.short, 13.sp, fg, FontWeight.SemiBold, maxLines = 1)
                     Plain("${kindNames[item.kind]} · ${hm(item.start)}", 11.sp, fg.copy(alpha = .85f), maxLines = 1)
                 }

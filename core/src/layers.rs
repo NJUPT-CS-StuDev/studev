@@ -3,7 +3,8 @@
 use std::cmp::Reverse;
 
 pub const KINDS: usize = 5;
-const WIDTH: usize = 7;
+const WIDTH: usize = 10;
+const EXAM: usize = 0;
 
 #[derive(Copy, Clone)]
 struct Event {
@@ -24,10 +25,12 @@ impl Event {
 }
 
 /// Input: visible order length, selected event index (-1 for none), visible kinds front first,
-/// then (kind, start, end, pin high, pin low, ordinal ID rank, spare) per event.
-/// Output: visible count, same header, then parallel projections of the same set. Each row holds
+/// then (kind, start, end, pin high, pin low, ordinal ID rank, four spare words) per event.
+/// Output: visible count, switchable count, visible kinds, then parallel projections of the same set. Each row holds
 /// (time index, drawing index, directly underneath, group member index, group's first event
-/// by priority, group's end minute, whether the time index intersects the selected event).
+/// by priority, group's end minute, whether the time index intersects the selected event,
+/// the start and end of the longest uncovered part of the drawing index, and the index
+/// in the detail switcher. A group may bridge unrelated events; the switcher cannot.
 pub fn arrange(data: &mut [i32]) -> Option<()> {
     let [count, selected, tail @ ..] = data else {
         return None;
@@ -87,6 +90,9 @@ pub fn arrange(data: &mut [i32]) -> Option<()> {
         at = next;
     }
     events.sort_by_key(|e| e.front());
+    // A lower tile retains its full interval. Its label belongs in the longest
+    // remaining gap of the union above it, with the earlier gap winning ties.
+    let mut cover = Vec::new();
     for (i, &event) in events.iter().rev().enumerate() {
         let p = i * WIDTH;
         rows[p + 1] = event.index as i32;
@@ -94,6 +100,43 @@ pub fn arrange(data: &mut [i32]) -> Option<()> {
             .iter()
             .filter(|&&other| event.overlaps(other))
             .count() as i32;
+        cover.clear();
+        cover.extend(
+            events[..events.len() - i - 1]
+                .iter()
+                .filter(|&&e| event.overlaps(e))
+                .map(|e| (e.start.max(event.start), e.end.min(event.end))),
+        );
+        cover.sort_unstable();
+        let mut next = event.start;
+        let mut best = (next, next);
+        for &(start, end) in cover.iter().chain(std::iter::once(&(event.end, event.end))) {
+            if start - next > best.1 - best.0 {
+                best = (next, start);
+            }
+            next = next.max(end);
+        }
+        rows[p + 7] = best.0;
+        rows[p + 8] = best.1;
+    }
+    *selected = 0;
+    let day_exams = reference.is_some_and(|r| r.priority == rank[EXAM])
+        && events.iter().filter(|e| e.priority == rank[EXAM]).count() > 1;
+    // Switch in priority order, except when comparing a day's exams in chronological order.
+    if let Some(r) = reference {
+        let mut peers: Vec<_> = events
+            .iter()
+            .filter(|e| {
+                e.index == r.index || e.overlaps(r) || (day_exams && e.priority == rank[EXAM])
+            })
+            .collect();
+        if day_exams {
+            peers.sort_by_key(|e| e.start);
+        }
+        *selected = peers.len() as i32;
+        for (i, e) in peers.iter().enumerate() {
+            rows[i * WIDTH + 9] = e.index as i32;
+        }
     }
     events.sort_by_key(|e| e.start);
     for (i, &event) in events.iter().enumerate() {
@@ -125,7 +168,7 @@ mod tests {
             input.extend(&visible);
             let offset = input.len();
             for kind in 0..5 {
-                input.extend([kind, 480, 575, 0, 0, kind, 0]);
+                input.extend([kind, 480, 575, 0, 0, kind, 0, 0, 0, 0]);
             }
             let draw = |mut words: Vec<i32>| {
                 arrange(&mut words).unwrap();
@@ -158,22 +201,45 @@ mod tests {
         }
     }
     #[test]
+    fn labels_fit_the_uncovered_part_without_moving_the_event() {
+        let mut input = vec![3, -1, 0, 1, 2];
+        for (i, (start, end)) in [(10, 35), (60, 70), (0, 90)].into_iter().enumerate() {
+            input.extend([i as i32, start, end, 0, 0, i as i32, 0, 0, 0, 0]);
+        }
+        arrange(&mut input).unwrap();
+        assert_eq!(input[6], 2);
+        assert_eq!(&input[12..14], &[35, 60]);
+        assert_eq!(&input[22..24], &[60, 70]);
+    }
+    #[test]
     fn all_visibility_orders_with_pin_and_undo() {
         let mut n = 0;
         check(&mut [0, 1, 2, 3, 4], 0, &mut n);
         assert_eq!(n, 3840);
     }
     #[test]
+    fn selecting_an_exam_also_shows_other_exams_in_time_order() {
+        let mut input = vec![3, 1, 0, 1, 2];
+        for (kind, start) in [(0, 800), (0, 500), (2, 505), (1, 600)] {
+            input.extend([kind, start, start + 45, 0, 0, kind, 0, 0, 0, 0]);
+        }
+        arrange(&mut input).unwrap();
+        assert_eq!(input[1], 3);
+        assert_eq!([input[14], input[24], input[34]], [1, 2, 0]);
+    }
+    #[test]
     fn connected_runs_are_not_pairwise_clashes() {
-        let mut input = vec![1, 0, 0];
+        let mut input = vec![1, 0, 1];
         for (i, (start, end)) in [(0, 30), (20, 50), (30, 60), (60, 90)]
             .into_iter()
             .enumerate()
         {
-            input.extend([0, start, end, 0, 0, i as i32, 0]);
+            input.extend([1, start, end, 0, 0, i as i32, 0, 0, 0, 0]);
         }
         arrange(&mut input).unwrap();
         let rows: Vec<_> = input[3..].chunks_exact(WIDTH).collect();
+        assert_eq!(input[1], 2);
+        assert_eq!([rows[0][9], rows[1][9]], [0, 1]);
         assert_eq!(rows.iter().map(|r| r[6]).collect::<Vec<_>>(), [0, 1, 0, 0]);
         assert_eq!(rows.iter().map(|r| r[4]).collect::<Vec<_>>(), [0, 0, 0, 3]);
         assert_eq!(rows.iter().map(|r| r[2]).collect::<Vec<_>>(), [0, 0, 1, 1]);

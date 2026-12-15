@@ -23,6 +23,27 @@ public static class Events
         App.Window?.Sheet(Make(campus, line, e, now, other is null), 480);
     }
 
+    internal static FrameworkElement? Switcher(CampusLine line, LineEvent e, bool mine, Action<LineEvent> select)
+    {
+        var order = mine && !line.HiddenLayers.Contains(e.Kind) ? line.Order.Except(line.HiddenLayers).ToList() : line.Order;
+        var together = new DayLayout(line.On(e.Date), order, e).Peers;
+        if (together.Count < 2) return null;
+        var tones = CourseTones.Of(line);
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Padding = new Thickness(16, 14, 16, 0) };
+        foreach (var other in together)
+        {
+            var otherLook = Tiles.LookOf(other, CourseTones.ToneOf(other, tones, line.CourseMeetings), false);
+            var on = other.Id == e.Id;
+            var words = Kit.Column(0, new TextBlock { Text = other.Short, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = otherLook.Words, MaxWidth = 120, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = $"{Kinds[other.Kind]} · {Clock.Hm(other.Start)}", FontSize = 11, Foreground = otherLook.Words });
+            var chip = new Tap(otherLook.Ground) { Content = words, Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(8), BorderBrush = on ? Paint.Brush("ink") : otherLook.Edge, BorderThickness = new Thickness(on ? 1.5 : 1), Opacity = 1 };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, $"{other.Name}，{Kinds[other.Kind]}，{Clock.Hm(other.Start)}");
+            var chosen = other; chip.Click += (_, _) => { if (!on) select(chosen); };
+            strip.Children.Add(chip);
+        }
+        return new ScrollViewer { Content = strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled };
+    }
+
     private static FrameworkElement Make(Campus campus, CampusLine line, LineEvent e, Moment now, bool mine)
     {
         if (mine && e.Meeting is { } ownMeeting && !ownMeeting.TeachingClass.Id.StartsWith("custom:"))
@@ -44,28 +65,8 @@ public static class Events
         void See(string type, string id) { Close(); App.Open("timetable", new Who(type, id)); }
 
         var root = new StackPanel();
-        // What else is on at the same time, in the order it is stacked, switched in place.
-        var group = CampusLine.Clusters(line.On(e.Date), line.Order.Except(line.HiddenLayers).ToList()).FirstOrDefault(c => c.Events.Any(o => o.Id == e.Id));
-        var stacked = group is { Events.Count: > 1 } ? CampusLine.Layers(group.Events, line.Order).AsEnumerable().Reverse().Select(row => row.Event).ToList() : [];
-        // An exam also switches among the day's other exams, wherever it was tapped: two exams on one day are seen together.
-        var dayExams = e.Kind == "exam" ? line.On(e.Date).Where(o => o.Kind == "exam").ToList() : [];
-        var together = dayExams.Count > 1 ? new DayLayout(stacked.Concat(dayExams).DistinctBy(o => o.Id).ToList()).Time : stacked;
-        if (together.Count > 1)
-        {
-            var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Padding = new Thickness(16, 14, 16, 0) };
-            foreach (var other in together)
-            {
-                var otherLook = Tiles.LookOf(other, CourseTones.ToneOf(other, tones, line.CourseMeetings), false);
-                var on = other.Id == e.Id;
-                var words = Kit.Column(0, new TextBlock { Text = other.Short, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = otherLook.Words, MaxWidth = 120, TextTrimming = TextTrimming.CharacterEllipsis },
-                    new TextBlock { Text = $"{Kinds[other.Kind]} · {Clock.Hm(other.Start)}", FontSize = 11, Foreground = otherLook.Words });
-                var chip = new Tap(otherLook.Ground) { Content = words, Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(8), BorderBrush = on ? Paint.Brush("ink") : otherLook.Edge, BorderThickness = new Thickness(on ? 1.5 : 1), Opacity = on ? 1 : .8 };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, other.Short);
-                var chosen = other; chip.Click += (_, _) => { if (!on) Again(chosen); };
-                strip.Children.Add(chip);
-            }
-            root.Children.Add(new ScrollViewer { Content = strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled });
-        }
+        var strip = Switcher(line, e, mine, Again);
+        if (strip is not null) root.Children.Add(strip);
 
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (e.Kind is "lab" or "exam")
@@ -77,10 +78,9 @@ public static class Events
         var title = Pages.SheetTitle(e.Name); title.Foreground = look.Words; titleRow.Children.Add(title);
         var head = new Border
         {
-            Background = e.Kind == "run" ? Paint.Brush("paper") : look.Ground, Padding = new Thickness(20, 18, 16, 14), Margin = new Thickness(0, group is { Events.Count: > 1 } ? 12 : 0, 0, 0),
+            Background = e.Kind == "run" ? Paint.Brush("paper") : look.Ground, Padding = new Thickness(20, 18, 16, 14), Margin = new Thickness(0, strip is not null ? 12 : 0, 0, 0),
             BorderBrush = e.Kind == "exam" ? Paint.Clear : look.Edge, BorderThickness = new Thickness(0, 0, 0, 1), Child = Pages.SheetHead(titleRow, Close),
         };
-        if (group is { Events.Count: > 1 }) head.CornerRadius = new CornerRadius(0);
         root.Children.Add(head);
         var body = new StackPanel { Padding = new Thickness(20, 12, 20, 20) };
         root.Children.Add(body);

@@ -6,6 +6,8 @@ import com.sun.jna.Pointer
 
 /** One native library for personal documents and numerical queries. No app object crosses the boundary. */
 internal interface CampusCore : Library {
+    fun studev_week_frame(words: IntArray, length: Int): Int
+    fun studev_week_axis(words: IntArray, length: Int): Int
     fun studev_run(bytes: ByteArray, length: Int): Pointer?
     fun studev_free(ptr: Pointer, length: Int)
     fun studev_room_info(words: IntArray, length: Int): Int

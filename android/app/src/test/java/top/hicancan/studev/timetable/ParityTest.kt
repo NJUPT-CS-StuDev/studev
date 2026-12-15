@@ -132,7 +132,7 @@ class ParityTest {
         s.getValue("frames").jsonArray.forEach { item ->
             val row = item.jsonObject
             val personal = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), labList, listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, json.decodeFromJsonElement(row.getValue("tasks")))
-            val frame = CampusLine.timeBounds(personal.on(LocalDate.parse(s.getValue("scheduleDate").jsonPrimitive.content)))
+            val frame = top.hicancan.studev.world.WeekFrame(personal.on(LocalDate.parse(s.getValue("scheduleDate").jsonPrimitive.content)), 0, true).bounds
             assertEquals(row.getValue("expected").jsonArray.map { it.jsonPrimitive.int }, listOf(frame.first, frame.second))
         }
         val hidden = golden.getValue("courses").jsonObject.getValue("hidden").jsonObject

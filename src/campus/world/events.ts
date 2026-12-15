@@ -108,12 +108,6 @@ function project(line: Timeline, date: string): CampusEvent[] {
 
 /** The tasks due by the end of a day, with no time of their own. */
 export const dueOn = (line: Timeline, date: string) => line.tasks.filter(task => !task.parent && task.due?.date === date);
-/** The school day is the default frame; personal events can extend it through the whole day. */
-export const timeBounds = (events: CampusEvent[]): [number, number] => [
-    Math.max(0, Math.min(480, ...events.map(event => event.start)) - 4),
-    Math.min(1440, Math.max(1268, ...events.map(event => event.end + 4))),
-];
-
 /** What else is on at the same time as an event. */
 export const overlapping = (line: Timeline, event: CampusEvent) => arrange(eventsOn(line, event.date), undefined, event).overlaps;
 

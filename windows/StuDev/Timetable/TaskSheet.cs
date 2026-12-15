@@ -139,6 +139,11 @@ public static class TaskSheet
         var courses = CourseNames(line);
 
         var root = new StackPanel();
+        var planned = task.Date is { } date ? line.On(Clock.Parse(date)).FirstOrDefault(e => e.Task?.Id == task.Id) : null;
+        if (planned is not null && Events.Switcher(line, planned, true, other => {
+            if (other.Task is { } next) Open(campus, next.Id, now);
+            else Events.Open(campus, other, now);
+        }) is { } strip) root.Children.Add(strip);
         var titleRow = new Grid { ColumnSpacing = 10 };
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); titleRow.ColumnDefinitions.Add(new ColumnDefinition());
         titleRow.Children.Add(TaskMark.Create(task.Done is not null, task.Priority ?? 0, () => { campus.Tasks.Toggle(task); Redraw(panel); }));
@@ -272,8 +277,7 @@ public static class TaskSheet
         var next = Bare("+ 添加步骤", "添加步骤");
         next.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter && next.Text.Trim().Length > 0) { campus.Tasks.Put(new PersonalTask { Id = TaskRules.NewId(), Title = next.Text.Trim(), Parent = id, Modified = "" }); Redraw(panel); } };
         body.Children.Add(next);
-        if (task.Start is { } blockStart && task.Date is { } blockDay)
-            body.Children.Add(EventChoices.Make(campus, line, new LineEvent("task", task.Id, Clock.Parse(blockDay), task.Title, task.Title, blockStart, task.End ?? Math.Min(1440,blockStart + 30), null, [], Task: task)));
+        if (planned is not null) body.Children.Add(EventChoices.Make(campus, line, planned));
         var note = Bare("备注", "备注"); note.Text = task.Note ?? ""; note.AcceptsReturn = true; note.TextWrapping = TextWrapping.Wrap; note.MinHeight = 72;
         note.LostFocus += (_, _) => { var text = note.Text.Trim(); if (text != (task.Note ?? "")) campus.Tasks.Put(campus.Tasks.All.First(t => t.Id == id) with { Note = text.Length > 0 ? text : null }); };
         body.Children.Add(new Border { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0), Child = note, Margin = new Thickness(0, 4, 0, 12) });
