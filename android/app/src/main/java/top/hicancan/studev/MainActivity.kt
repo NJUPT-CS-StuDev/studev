@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import top.hicancan.studev.app.CampusModel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,11 +25,13 @@ class MainActivity : ComponentActivity() {
             })
         }
         super.onCreate(savedInstanceState)
+        val holder by viewModels<CampusModel>()
+        val campus = holder
         enableEdgeToEdge()
         if (savedInstanceState == null) readLink(intent) else { place = savedInstanceState.getString("pendingPlace") }
         setContent { StuDevTheme {
             AccountHost(campusLink = place) { onAccount ->
-                CampusApp(place, onDeepLinkHandled = { place = null }, onAccount = onAccount)
+                CampusApp(place, model = campus, onDeepLinkHandled = { place = null }, onAccount = onAccount)
             }
         } }
     }

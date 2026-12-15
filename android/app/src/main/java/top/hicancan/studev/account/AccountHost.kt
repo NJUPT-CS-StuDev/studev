@@ -15,11 +15,12 @@ internal val LocalCampusVisible = compositionLocalOf { true }
 @Composable fun AccountHost(campusLink: String?, content: @Composable (onAccount: () -> Unit) -> Unit) {
     val context = LocalContext.current
     val client = remember { Accounts.get(context) }
-    var open by rememberSaveable { mutableStateOf(false) }
+    val path = campusLink?.let { android.net.Uri.parse(it).path?.trimEnd('/') }
+    val accountLink = path == "/account" || path == "/login"
+    var open by rememberSaveable { mutableStateOf(accountLink) }
     LaunchedEffect(client) { runCatching { if (client.current() != null) client.state() } }
     LaunchedEffect(campusLink) {
-        val path = campusLink?.let { android.net.Uri.parse(it).path?.trimEnd('/') }
-        if (path == "/account" || path == "/login") open = true
+        if (accountLink) open = true
     }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalCampusVisible provides !open) { content { open = true } }

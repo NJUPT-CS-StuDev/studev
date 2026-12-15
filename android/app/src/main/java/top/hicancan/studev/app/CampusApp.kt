@@ -20,7 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import android.os.SystemClock
+import androidx.activity.compose.ReportDrawnWhen
 import android.view.ViewTreeObserver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import top.hicancan.studev.account.LocalCampusVisible
 import top.hicancan.studev.account.PLATFORM_ORIGIN
@@ -74,7 +73,7 @@ import top.hicancan.studev.world.Moment
 }
 
 /** The five campus entries share one shell. */
-@Composable fun CampusApp(deepLink: String?, onDeepLinkHandled: () -> Unit, onAccount: () -> Unit, model: CampusModel = viewModel()) {
+@Composable fun CampusApp(deepLink: String?, onDeepLinkHandled: () -> Unit, onAccount: () -> Unit, model: CampusModel) {
     val context = LocalContext.current
     LifecycleResumeEffect(model) {
         model.resume()
@@ -83,30 +82,46 @@ import top.hicancan.studev.world.Moment
     val state by model.state.collectAsStateWithLifecycle()
     val settings by model.settings.state.collectAsStateWithLifecycle()
     val notice by model.notice.collectAsStateWithLifecycle()
-    val route = remember { Route() }
-    // Skip the transient loading frame on a fast local read. A slow disk or a
-    // download must still let the user see progress and navigate away.
-    if (route.tab == "timetable" && state.term == null && state.busy) {
+    val account by model.presence.collectAsStateWithLifecycle()
+    var initial by remember { mutableStateOf(deepLink) }
+    val route = remember { Route().apply { initial?.let { open(it, PLATFORM_ORIGIN) } } }
+    val personal = route.tab == "timetable" && route.whoType == "me" && LocalCampusVisible.current
+    val ready = state.readyFor(settings) && settings.owner == account.owner
+    // Keep the system starting window only for local reads. The first network request
+    // immediately exposes the navigable shell. A refresh never takes it away.
+    val starting = personal && state.term == null && state.busy && !state.downloading
+    if (starting) {
         val view = LocalView.current
         DisposableEffect(view) {
-            val deadline = SystemClock.uptimeMillis() + 650L
-            val gate = ViewTreeObserver.OnPreDrawListener { SystemClock.uptimeMillis() >= deadline }
-            view.viewTreeObserver.addOnPreDrawListener(gate)
-            onDispose { view.viewTreeObserver.removeOnPreDrawListener(gate) }
+            val gate = ViewTreeObserver.OnPreDrawListener { false }
+            val observer = view.viewTreeObserver
+            observer.addOnPreDrawListener(gate)
+            onDispose { if (observer.isAlive) observer.removeOnPreDrawListener(gate) }
         }
     }
+    ReportDrawnWhen { !personal || ready || state.error != null }
     val snackbar = remember { SnackbarHostState() }
+    val location = remember(context) { CampusLocation.get(context) }
+    val needPlaces = route.tab == "map" || location.fix.value != null
     var campus by remember { mutableStateOf<CampusPackage?>(null) }
-    LaunchedEffect(state.repository?.release?.version) {
-        state.repository?.let { repository ->
-            runCatching { CampusPackage.load(context, repository) }.getOrNull()?.let { campus = it }
+    var placeError by remember(state.repository) { mutableStateOf(false) }
+    LaunchedEffect(state.repository, needPlaces, placeError) {
+        val source = state.repository ?: return@LaunchedEffect
+        if (needPlaces && !placeError && campus?.repository !== source) {
+            try { campus = CampusPackage.load(context, source) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { placeError = true }
         }
     }
     var now by remember { mutableStateOf(Moment.of(CampusDay.now())) }
     LaunchedEffect(Unit) { while (true) { now = Moment.of(CampusDay.now()); delay(30_000) } }
     LaunchedEffect(notice) { notice?.let { snackbar.showSnackbar(it); model.clearNotice() } }
     LaunchedEffect(deepLink) {
-        if (deepLink != null) { route.open(deepLink, PLATFORM_ORIGIN); onDeepLinkHandled() }
+        if (deepLink != null) {
+            if (initial != deepLink) route.open(deepLink, PLATFORM_ORIGIN)
+            initial = null
+            onDeepLinkHandled()
+        }
     }
     val runtime = remember(context) { NavigationRuntime.get(context) }
     val navigation by runtime.state.collectAsStateWithLifecycle()
@@ -118,10 +133,9 @@ import top.hicancan.studev.world.Moment
     if (playing) SideEffect { gameOpened = true }
     var mapOpened by remember { mutableStateOf(false) }
     if (route.tab == "map") mapOpened = true
-    var open by remember { mutableStateOf<Pair<LineEvent, CampusLine>?>(null) }
-    var me by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
-    val location = remember(context) { CampusLocation.get(context) }
+    var open by remember(account.owner, settings.klass, state.repository) { mutableStateOf<Pair<LineEvent, CampusLine>?>(null) }
+    var me by remember(account.owner) { mutableStateOf(false) }
+    var picking by remember(account.owner) { mutableStateOf(false) }
     val walk: suspend (String) -> top.hicancan.studev.navigation.WalkEstimate? = walk@{ target ->
         val fix = location.fix.value ?: return@walk null
         val places = campus?.byId ?: return@walk null
@@ -137,7 +151,7 @@ import top.hicancan.studev.world.Moment
         }
     }
     CompositionLocalProvider(LocalMeAction provides { me = true }) {
-    val views = rememberSaveableStateHolder()
+    val views = key(account.owner) { rememberSaveableStateHolder() }
     Scaffold(containerColor = Ink.paper,
         contentWindowInsets = if (playing) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
@@ -159,6 +173,14 @@ import top.hicancan.studev.world.Moment
         Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))) {
             // The native map keeps its surface while another entry is on top of it.
             if (mapOpened) Box(if (route.tab == "world") Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
+                if (campus == null && route.tab == "map") {
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Plain(state.error ?: if (placeError) "暂时打不开校园地图" else "正在打开校园地图…", 15.sp, Ink.muted)
+                        if (placeError || state.error != null) TextAction("重试", {
+                            if (state.error != null) model.load() else placeError = false
+                        })
+                    }
+                }
                 campus?.let { loaded -> key(loaded.repository.release.map_base) { MapScreen(route, state, settings, loaded, now, runtime, onPick = { route.tab = "map" }, onHinted = { model.settings.update { it.copy(ballHinted = true) } }) } }
             }
             // Keep the retained WebView full size. The embedded page reserves

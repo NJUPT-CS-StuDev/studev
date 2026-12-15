@@ -28,6 +28,9 @@ import top.hicancan.studev.navigation.Wayfind
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
+internal fun DataRelease.newerThan(other: DataRelease) =
+    version != other.version && java.time.Instant.parse(built_at) > java.time.Instant.parse(other.built_at)
+
 /** One immutable release per reader. Files are fetched lazily, then kept for offline reads.
  * A remote release never falls back to a different release's shards. */
 class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (String) -> ByteArray = Companion::download) {
@@ -331,12 +334,18 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         private fun requirePackagedV5(text: String): DataRelease =
             requireNotNull(releaseFromManifest(text)?.takeIf(::readable)) { "缺少可用的 v5 校园数据" }
 
-        suspend fun open(context: Context): AcademicRepository = open(context) { packagedText(context) }
-        internal suspend fun open(context: Context, getPackaged: () -> String): AcademicRepository = withContext(Dispatchers.IO) {
+        suspend fun open(context: Context, onDownload: (() -> Unit)? = null,
+                         getPackaged: () -> String = { packagedText(context) }): AcademicRepository = withContext(Dispatchers.IO) {
+            val packaged = requirePackagedV5(getPackaged())
             val saved = CampusV5Files(context.filesDir).active
-            val release = runCatching { releaseFromManifest(saved.readText())?.takeIf(::readable) }.getOrNull()
-                ?: requirePackagedV5(getPackaged())
-            AcademicRepository(context.applicationContext, release)
+            // An upgrade can carry a more recent complete snapshot than the previous install.
+            val active = runCatching {
+                releaseFromManifest(saved.readText())?.takeIf { readable(it) && it.newerThan(packaged) }
+            }.getOrNull()
+            AcademicRepository(context.applicationContext, active ?: packaged) { address ->
+                onDownload?.invoke()
+                download(address)
+            }
         }
         suspend fun bundled(context: Context): AcademicRepository = withContext(Dispatchers.IO) {
             AcademicRepository(context.applicationContext, requirePackagedV5(packagedText(context)))
@@ -367,6 +376,8 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
             if (text == null) return@coroutineScope runtime?.android?.let { Discovery(it, null, unreadable = false) }
             withContext(Dispatchers.IO) { try {
                 val release = releaseFromManifest(text)?.takeIf(::readable) ?: return@withContext Discovery(app, null, unreadable = true)
+                val current = open(context)
+                if (!release.newerThan(current.release)) return@withContext Discovery(app, current, unreadable = false)
                 val at = URI(entry)
                 Discovery(app, activate(context, release.copy(base = at.resolve(release.base).toString(),
                     map_base = at.resolve(release.map_base).toString(), knowledge_base = at.resolve(release.knowledge_base).toString(),
@@ -407,6 +418,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
                 val classes = async { repository.classes() }
                 awaitAll(async { repository.periods() }, async { repository.rooms() },
                     async { repository.examIndex() }, async { repository.labIndex() },
+                    async { repository.calendar() }, async { repository.runs() },
                     async { repository.coursePlans() }, async { repository.teachingClasses() })
                 map.await()
                 term.await() to classes.await()
@@ -416,8 +428,9 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
                     awaitAll(async {
                         if (classes.any { it.id == klass }) {
                             repository.schedule(klass)
-                            val edits = top.hicancan.studev.me.CampusSettings(context).state.value.timetableEdits(term.term)
-                            if (edits.added.isNotEmpty()) repository.catalog()
+                            val user = top.hicancan.studev.me.CampusSettings(context).state.value
+                            if (user.labs.classes.isNotEmpty()) repository.allLabs()
+                            if (user.timetableEdits(term.term).added.isNotEmpty()) repository.catalog()
                         }
                     }, async { repository.exams(klass) }, async { repository.labs(klass) })
                 }

@@ -12,6 +12,7 @@ import top.hicancan.studev.me.CampusSettings
 class TimetableStartupTest {
     @Test fun firstReadyStateIncludesTheSavedClassAndSurvivesRefresh() = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        top.hicancan.studev.account.Accounts.get(app).current()
         val settings = CampusSettings(app)
         val original = settings.state.value
         settings.update(adopt = true) { it.copy(klass = "B240402") }
@@ -23,6 +24,9 @@ class TimetableStartupTest {
                     assertNull(first.error)
                     assertNotNull(first.term)
                     assertTrue(first.selected.published.isNotEmpty())
+                    assertTrue(first.readyFor(model.settings.state.value))
+                    assertFalse(first.readyFor(model.settings.state.value.copy(owner = "different")))
+                    assertFalse(first.readyFor(model.settings.state.value.copy(klass = "B240401")))
                     model.reloadPersonal()
                     val refreshing = model.state.value
                     assertFalse(refreshing.busy)
@@ -31,6 +35,13 @@ class TimetableStartupTest {
                     model.chooseClass("B240401")
                     assertTrue(model.state.value.busy)
                     assertTrue(model.state.value.selected.published.isEmpty())
+                    val other = withTimeout(45_000) { model.state.first { !it.busy } }
+                    assertNull(other.error)
+                    assertTrue(other.readyFor(model.settings.state.value))
+                    assertEquals("B240401", other.loadedClass)
+                    assertTrue(other.selected.published.isNotEmpty())
+                    assertTrue(other.selected.published.all { "B240401" in it.classes })
+                    assertTrue(other.selected.reference.all { "B240401" in it.classes })
                 } finally {
                     model.viewModelScope.cancel()
                 }

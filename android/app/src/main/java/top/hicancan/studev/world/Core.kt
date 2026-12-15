@@ -2,9 +2,12 @@ package top.hicancan.studev.world
 
 import com.sun.jna.Library
 import com.sun.jna.Native
+import com.sun.jna.Pointer
 
-/** Numerical queries exchange one contiguous buffer. No app object crosses the boundary. */
+/** One native library for personal documents and numerical queries. No app object crosses the boundary. */
 internal interface CampusCore : Library {
+    fun studev_run(bytes: ByteArray, length: Int): Pointer?
+    fun studev_free(ptr: Pointer, length: Int)
     fun studev_room_info(words: IntArray, length: Int): Int
     fun studev_hours(words: IntArray, length: Int): Int
     fun studev_run_scope(words: IntArray, length: Int): Int
