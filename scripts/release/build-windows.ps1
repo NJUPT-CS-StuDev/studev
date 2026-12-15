@@ -18,9 +18,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows parity checks failed' }
 $publish = Join-Path $output 'windows-publish'
 & dotnet publish (Join-Path $windows 'StuDev') -c Release -r win-x64 -p:DebugType=none -p:Version=$versionName -o $publish
 if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
-$scope = @(if ($Conversations) { '-Conversations' })
-& pwsh -NoProfile -File (Join-Path $repo 'scripts/smoke/windows.ps1') -Exe (Join-Path $publish 'StuDev.exe') @scope
-if ($LASTEXITCODE -ne 0) { throw 'Windows smoke test failed' }
 $velopack = Join-Path $output 'windows-releases'
 New-Item -ItemType Directory -Path $velopack -Force | Out-Null
 # Each Windows release provides one full package, usable directly by every installed version.
@@ -30,4 +27,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
 $portable = Join-Path $velopack "$packageId-win-Portable.zip"
 if (-not (Test-Path -LiteralPath $portable)) { throw "Windows portable zip is missing: $portable" }
 if (-not (Test-Path -LiteralPath (Join-Path $velopack "$packageId-$versionName-full.nupkg"))) { throw 'Windows full update package is missing' }
-Copy-Item -LiteralPath $portable -Destination (Join-Path $output "studev-$versionName-windows.zip") -Force
+$zip = Join-Path $output "studev-$versionName-windows.zip"
+Copy-Item -LiteralPath $portable -Destination $zip -Force
+$unpacked = Join-Path $output 'windows-portable'
+Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
+$scope = @(if ($Conversations) { '-Conversations' })
+& pwsh -NoProfile -File (Join-Path $repo 'scripts/smoke/windows.ps1') -Exe (Join-Path $unpacked 'current/StuDev.exe') @scope
+if ($LASTEXITCODE -ne 0) { throw 'Windows portable smoke test failed' }

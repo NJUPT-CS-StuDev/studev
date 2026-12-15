@@ -43,10 +43,15 @@ $apk = Join-Path $output "studev-$($product.version).apk"
 Copy-Item -LiteralPath (Join-Path $android 'app/build/outputs/apk/release/app-release.apk') -Destination $apk -Force
 $badging = (& (Join-Path $sdk 'build-tools/36.1.0/aapt.exe') dump badging $apk 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0 -or $badging -notmatch "package: name='$([regex]::Escape($product.android.applicationId))' versionCode='$($product.android.versionCode)' versionName='$([regex]::Escape($product.version))'") { throw 'Signed APK product metadata is incorrect' }
+if ($badging -notmatch "(?m)^sdkVersion:'$($product.android.minSdk)'") { throw 'Signed APK minimum SDK is incorrect' }
 $certificate = (& (Join-Path $sdk 'build-tools/36.1.0/apksigner.bat') verify --print-certs $apk 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0 -or $certificate -notmatch '(?im)SHA-1 digest:\s*c1026e54') { throw 'Signed APK certificate is incorrect' }
+# Full public signing certificate digest, pinned to the published release key.
+if ($LASTEXITCODE -ne 0 -or $certificate -notmatch '(?im)certificate SHA-256 digest:\s*00963aba80875f31e7cb560531351861db799b5c9c157a714864b3152f546456\s*$') { throw 'Signed APK certificate is incorrect' }
 $archive = [IO.Compression.ZipFile]::OpenRead($apk)
 try {
+    foreach ($path in 'assets/dexopt/baseline.prof', 'assets/dexopt/baseline.profm', 'lib/arm64-v8a/libstudev_core.so') {
+        if (!$archive.GetEntry($path).Length) { throw "Signed APK missing $path" }
+    }
     $reader = [IO.StreamReader]::new($archive.GetEntry('assets/data/release.json').Open())
     try { $release = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
     $reader = [IO.StreamReader]::new($archive.GetEntry('assets/data/version.txt').Open())

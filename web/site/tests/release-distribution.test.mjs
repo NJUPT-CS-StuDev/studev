@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import published from '../../../product.json' with { type: 'json' };
-import { publicRelease, verifyArchive } from '../../../scripts/release/check-public.mjs';
+import { publicRelease, verifyArchive, verifyCopy } from '../../../scripts/release/check-public.mjs';
 import { listDownloadObjects } from '../../../scripts/release/objects.mjs';
 import { archivedAssets, feedObjects, planRetention } from '../../../scripts/release/prune.mjs';
+
+test('publication rejects a changed archive even with the same signature and length', async () => {
+    const url = 'https://downloads.test/test.zip';
+    const file = Buffer.from([0x50, 0x4b, 3, 4, 9]);
+    await verifyCopy(url, file, async () => new Response(file));
+    await assert.rejects(verifyCopy(url, file, async () => new Response(Buffer.from([0x50, 0x4b, 3, 4, 8]))), /does not match/);
+    await assert.rejects(verifyCopy(url, file, async () => new Response(file, { status: 206 })), /does not match/);
+});
 
 const product = { repository: 'example/studev', downloadOrigin: 'https://downloads.test', version: '1.2.3' };
 const apk = { name: 'studev-1.2.3.apk', state: 'uploaded', size: 100 };
