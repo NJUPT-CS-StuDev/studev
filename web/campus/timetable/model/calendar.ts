@@ -3,6 +3,7 @@
 import type { Exam, Lab } from '@/world/facts';
 import type { CalendarTerm } from '@/world/data';
 import type { RunPlan, Timeline } from '@/world/events';
+import { examReminders } from '../../../../design/strings.json';
 import { query } from '@/world/core';
 import { lessons } from '@/world/teaching';
 import { examWarning } from '@/world/exams';
@@ -20,14 +21,8 @@ export const CALENDARS = [
 export type CalendarKind = typeof CALENDARS[number]['kind'];
 
 /** When an exam reminds: a few days to prepare, the evening before to check, an hour or two to leave. */
-export const EXAM_REMINDERS = [
-    { key: 'week', name: '一周前' },
-    { key: 'days', name: '三天前' },
-    { key: 'eve', name: '前一天 20:00' },
-    { key: 'early', name: '两小时前' },
-    { key: 'hour', name: '一小时前' },
-] as const;
-export type ExamReminder = typeof EXAM_REMINDERS[number]['key'];
+export type ExamReminder = keyof typeof examReminders;
+export const EXAM_REMINDERS = (Object.keys(examReminders) as ExamReminder[]).map(key => ({ key, name: examReminders[key] }));
 export const DEFAULT_EXAM_REMINDERS: ExamReminder[] = ['eve', 'hour'];
 /** Minutes before an exam starting at `start` (minutes into its day). */
 export const examReminderMinutes = (key: ExamReminder, start: number): number =>

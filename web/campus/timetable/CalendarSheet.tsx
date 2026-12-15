@@ -14,7 +14,7 @@ export function CalendarSheet({ line, className, calendar, unavailable, loading,
     const reminders = useMemo(() => (prefs.examReminders ?? DEFAULT_EXAM_REMINDERS).filter((key): key is ExamReminder => EXAM_REMINDERS.some(item => item.key === key)), [prefs.examReminders]);
     const toggleReminder = (key: ExamReminder) => writePreferences(current => ({ ...current, examReminders: EXAM_REMINDERS.map(item => item.key).filter(item => (item === key) !== reminders.includes(item)) }));
     const entries = useMemo(() => [
-        ...(picked.includes('lessons') ? [...lessonEntries(line), ...labEntries(line), ...daysOffEntries(calendar)] : []),
+        ...(picked.includes('lessons') ? [...lessonEntries(line), ...labEntries(line), ...daysOffEntries(calendar.filter(term => term.number === line.term.number))] : []),
         ...(picked.includes('exams') ? examEntries(line.exams, reminders, line) : []),
         ...(picked.includes('tasks') ? taskEntries(line) : []),
         ...(picked.includes('run') && line.run ? runEntries(line.run) : []),

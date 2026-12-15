@@ -7,17 +7,27 @@ public sealed record CalendarEntry(string Uid, string Summary, string Date, int?
 /** The person's selected timeline as iCalendar. A deadline marks time without reserving it. */
 public static class Calendar
 {
-    public static List<CalendarEntry> Entries(CampusLine line, IReadOnlySet<string> kinds)
+    public static readonly IReadOnlyList<string> DefaultReminders = ["eve", "hour"];
+
+    private static List<int> Reminders(int start, IReadOnlyCollection<string> chosen)
+    {
+        var minutes = new int[Copy.ExamReminders.Length];
+        minutes[0] = start;
+        if (Core.Reminders(minutes, minutes.Length) != 1) throw new InvalidDataException("考试时间不完整");
+        return minutes.Where((_, i) => chosen.Contains(Copy.ExamReminders[i].Key)).ToList();
+    }
+
+    public static List<CalendarEntry> Entries(CampusLine line, IReadOnlySet<string> kinds, IReadOnlyCollection<string>? reminders = null)
     {
         var entries = new List<CalendarEntry>();
-        var first = Clock.Parse(line.Term.Weeks[0].Start); var last = Clock.Parse(line.Term.Weeks[^1].End);
+        line = line.Full;
         if (kinds.Contains("lessons"))
         {
-            foreach (var meeting in line.Meetings)
+            foreach (var lesson in Teaching.Lessons(line.Term, line.Meetings, line.Holidays.Keys, line.Periods))
             {
-                var dates = new List<DateOnly>();
-                for (var date = first; date <= last; date = date.AddDays(1))
-                    if (line.On(date).Any(e => e.Meeting?.Id == meeting.Id)) dates.Add(date);
+                if (lesson.Start < 0) continue;
+                var meeting = lesson.Meeting;
+                var dates = lesson.Dates.Where(day => day.Status == 1).Select(day => day.Date!.Value).Order().ToList();
                 if (dates.Count == 0) continue;
                 var e = line.On(dates[0]).First(e => e.Meeting?.Id == meeting.Id); var skip = new List<string>();
                 for (var date = dates[0]; date < dates[^1]; date = date.AddDays(7)) if (!dates.Contains(date)) skip.Add(Clock.Text(date));
@@ -28,13 +38,13 @@ public static class Calendar
                 var e = line.On(Clock.Parse(lab.Date)).First(e => e.Lab?.Id == lab.Id);
                 entries.Add(new(e.Id, "实验 · " + e.Name, lab.Date, e.Start, e.End, Names.Room(lab.Room ?? lab.Place), string.Join(" · ", new[] { lab.Project, string.Join("、", lab.Teachers) }.Where(s => !string.IsNullOrEmpty(s))), [15]));
             }
-            foreach (var day in line.Holidays.OrderBy(item => item.Key))
+            foreach (var day in line.Holidays.Where(item => line.WeekOf(item.Key) != null).OrderBy(item => item.Key))
                 entries.Add(new("off-" + Clock.Text(day.Key) + "-" + day.Value, day.Value + " · 不上课", Clock.Text(day.Key)));
         }
         if (kinds.Contains("exams")) foreach (var exam in line.Exams)
         {
             var e = line.On(Clock.Parse(exam.Date)).First(e => e.Exam?.Id == exam.Id);
-            entries.Add(new(e.Id, "考试 · " + e.Name, exam.Date, e.Start, e.End, Names.Room(exam.Room ?? exam.Location), string.Join(" · ", new[] { exam.Teacher is null ? null : "任课老师 " + exam.Teacher, exam.Students is null ? null : $"本考场 {exam.Students} 人" }.Where(s => s is not null)), [e.Start + 240, 60]));
+            entries.Add(new(e.Id, "考试 · " + e.Name, exam.Date, e.Start, e.End, Names.Room(exam.Room ?? exam.Location), string.Join(" · ", new[] { exam.Review is null ? null : exam.Note, exam.Teacher is null ? null : "任课老师 " + exam.Teacher, exam.Students is null ? null : $"本考场 {exam.Students} 人" }.Where(s => s is not null)), Reminders(e.Start, reminders ?? DefaultReminders)));
         }
         if (kinds.Contains("run") && line.Run is { } run) foreach (var date in line.RunDays)
             entries.Add(new("run-" + date, "早锻炼", date, Clock.Minutes(run.Time[0]), Clock.Minutes(run.Time[1]), Reminders: [30]));

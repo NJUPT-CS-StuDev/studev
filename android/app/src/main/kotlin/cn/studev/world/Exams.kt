@@ -43,7 +43,7 @@ object Exams {
     fun versionSeen(version: Version) = version.observed?.let { "${time(it)} 收录" }
     fun fileName(file: String) = file.replace(Regex("^\\d{4}-\\d{2}-\\d{2}-"), "")
     /** When an exam reminds; same keys and minutes as web/campus/timetable/model/calendar.ts. */
-    val REMINDERS = listOf("week" to "一周前", "days" to "三天前", "eve" to "前一天 20:00", "early" to "两小时前", "hour" to "一小时前")
+    val REMINDERS = cn.studev.design.ExamRemindersCopy.labels.toList()
     val DEFAULT_REMINDERS = listOf("eve", "hour")
     /** Minutes before an exam starting at `start` (minutes into its day). */
     fun reminderMinutes(key: String, start: Int): Int {
