@@ -50,15 +50,8 @@ try {
       // viewport. Only the app removes the game/map control.
       assert.equal(await page.locator('.site-header').isVisible(), false, name);
       assert.equal(await page.locator('.phone-tabs').isVisible(), false, name);
-      assert.equal(await page.locator('.world-credit-disclosure summary').isVisible(), true, name);
-      if (embedded) {
-        const button = await page.locator('.world-credit-disclosure summary').boundingBox();
-        assert.ok(button.x > 411 / 2, 'the native map and fullscreen buttons own the left edge');
-      }
-      await page.locator('.world-credit-disclosure summary').click();
-      assert.equal(await page.locator('.world-credits a:visible').count(), 5, name);
-      await page.locator('.world-credit-disclosure summary').click();
-
+      assert.equal(await page.locator('.world-game-pane details').count(), 0);
+      assert.equal(await page.locator('.world-game-pane a:visible').count(), embedded ? 0 : 1);
       for (const height of embedded ? [740, 610, 740] : [740]) {
         await page.setViewportSize({ width: 411, height });
         const actual = await measure();

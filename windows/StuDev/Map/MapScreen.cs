@@ -88,8 +88,6 @@ public sealed partial class MapScreen : Screen
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "搜索地点或教室");
         search.Click += (_, _) => App.OpenLink("/search/?scope=place");
         stage.Children.Add(search);
-        var credit = Kit.Text("© OpenStreetMap 贡献者 · njupt-map", Role.Caption, "faint"); credit.FontSize = 10.5; credit.HorizontalAlignment = HorizontalAlignment.Right; credit.VerticalAlignment = VerticalAlignment.Bottom; credit.Margin = new Thickness(0, 0, 10, 6);
-        stage.Children.Add(credit);
         Grid.SetColumn(stage, 1); Children.Add(stage);
         SizeChanged += (_, e) =>
         {

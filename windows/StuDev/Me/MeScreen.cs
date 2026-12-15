@@ -159,6 +159,7 @@ public sealed partial class MeScreen : Screen
             PersonalMenu.Append(page, "about", new()
             {
                 ["intro"] = new(() => App.OpenLink("/about/")),
+                ["credits"] = new(() => App.OpenLink("/terms/#world-credits")),
                 ["terms"] = new(() => App.OpenLink("/terms/")),
                 ["privacy"] = new(() => App.OpenLink("/privacy/"))
             });

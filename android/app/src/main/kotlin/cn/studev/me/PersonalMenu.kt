@@ -83,6 +83,7 @@ internal class MenuItem(val note: String? = null, val detail: String? = null, va
         13.sp, Ink.muted, modifier = Modifier.padding(vertical = 12.dp))
     MenuRows(Navigation.about, mapOf(
         "intro" to MenuItem { browser.openUri("$PLATFORM_ORIGIN/about/") },
+        "credits" to MenuItem { browser.openUri("$PLATFORM_ORIGIN/terms/#world-credits") },
         "terms" to MenuItem { browser.openUri("$PLATFORM_ORIGIN/terms/") },
         "privacy" to MenuItem { browser.openUri("$PLATFORM_ORIGIN/privacy/") }
     ))

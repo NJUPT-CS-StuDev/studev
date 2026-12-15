@@ -30,20 +30,15 @@ test('desktop and phone open the native map without preloading the experimental 
     }
 });
 
-test('the game mode control and the compact credits disclosure overlay the game pane', async () => {
+test('the game has a single exit to the map and no document controls', async () => {
     const tree = await page('world');
     const pane = find(tree, node => (attr(node, 'class') ?? '').split(' ').includes('world-game-pane')).at(0);
     assert.ok(pane);
-    const tools = find(pane, node => (attr(node, 'class') ?? '').split(' ').includes('world-game-tools')).at(0);
-    assert.ok(tools);
-    const exit = find(tools, node => attr(node, 'href') === '/map/').at(0);
+    const exit = find(pane, node => attr(node, 'href') === '/map/').at(0);
     assert.match(text(exit), /三维地图/);
     assert.notEqual(attr(exit, 'data-astro-reload'), undefined);
-    const details = find(tools, node => node.nodeName === 'details').at(0);
-    assert.ok(details);
-    assert.equal(attr(details, 'open'), undefined);
-    assert.equal(text(find(details, node => node.nodeName === 'summary').at(0)).trim(), '来源与许可');
-    assert.equal(find(details, node => node.nodeName === 'a').length, 5);
+    assert.equal(find(pane, node => node.nodeName === 'details').length, 0);
+    assert.equal(find(pane, node => node.nodeName === 'a').length, 1);
     const map = find(await page('map'), node => (attr(node, 'class') ?? '').split(' ').includes('world-modes')).at(0);
     assert.equal(map, undefined);
 });
@@ -55,11 +50,16 @@ test('the embedded runtime does not preload the website body font', async () => 
     assert.ok(find(home, node => attr(node, 'data-local-font-preload') !== undefined).length > 0);
 });
 
-test('expanded world credits retain OSM attribution and the source release notices', async () => {
-    const tree = await page('world');
-    const credits = find(tree, node => node.nodeName === 'aside' && attr(node, 'class') === 'world-credits').at(0);
+test('world credits in the user agreement retain OSM attribution and the source release notices', async () => {
+    const tree = await page('terms');
+    const credits = find(tree, node => attr(node, 'id') === 'world-credits').at(0);
     assert.ok(credits);
     const links = find(credits, node => node.nodeName === 'a');
+    assert.match(text(credits), /produced using Copernicus WorldDEM-30/);
+    for (const name of ['world', 'world/next', 'map']) {
+        const body = await page(name);
+        assert.doesNotMatch(text(body), /© OpenStreetMap|来源与许可/);
+    }
     assert.ok(links.some(node => attr(node, 'href') === 'https://www.openstreetmap.org/copyright' &&
         text(node).trim() === '© OpenStreetMap contributors'));
     assert.ok(links.some(node => attr(node, 'href') ===

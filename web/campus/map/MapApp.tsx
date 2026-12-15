@@ -548,7 +548,6 @@ export default function MapApp() {
                     {notice && <p className="notice" role="status">{notice}<button aria-label="知道了" onClick={() => setNotice(null)}><Cross /></button></p>}
                 </div>
             </section>
-            <div className="credit">© OpenStreetMap 贡献者 · njupt-map</div>
             {viewsOpen && <Sheet title={view.modeLabel} onClose={() => setViewsOpen(false)}>
                 <button className="kv" onClick={() => setViewsOpen(false)}><span className="v"><b>{view.map}</b><small>地点、空教室和路线</small></span><span className="rnow">当前</span></button>
                 <a className="kv" href={`/world/?${new URLSearchParams({ map: params.toString() })}`} data-astro-reload data-astro-prefetch="false">

@@ -88,13 +88,11 @@ try {
     const box = await page.locator('[data-mode=overview]').boundingBox();
     assert.ok(box && box.height>=44);
     const help = root.locator('[data-world-next-help]');
-    const credits = root.locator('[data-world-next-credits]');
+    assert.equal(await root.locator('a[href*="LICENSES.md"], a[href*="openstreetmap.org/copyright"]').count(),0);
     await help.locator('summary').click();
     assert.equal(await help.locator('p').isVisible(),true);
-    await credits.locator('summary').click();
+    await help.locator('summary').click();
     assert.equal(await help.locator('p').isVisible(),false);
-    assert.equal(await credits.locator('ul a').count(),3);
-    await credits.locator('summary').click();
     const initial = await eye();
     if (mobile) {
       const w = await page.locator('[data-key=w]').boundingBox();
