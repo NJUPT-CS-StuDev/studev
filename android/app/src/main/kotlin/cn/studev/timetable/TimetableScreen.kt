@@ -124,7 +124,7 @@ import java.time.LocalDate
         scale == "week" -> if (week != null) "第 $week 周" else "假期"
         else -> "${dateLabel(day)} ${WEEKDAYS[day.dayOfWeek.value]}"
     }
-    val lastDay = remember(display) { display.lastLesson() }
+    val lastDay = if (scale == "term") remember(display) { display.lastLesson() } else null
     val pending = line.tasks.count { it.parent == null && it.done == null }
     val sub = when (scale) {
         "list" -> if (pending > 0) "$pending 件要做" else "没有要做的事"

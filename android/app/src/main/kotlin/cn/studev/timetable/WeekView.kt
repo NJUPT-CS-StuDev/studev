@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import dev.linen.ui.bottomHairline
@@ -59,6 +60,7 @@ import java.time.LocalDate
         val wide = maxWidth >= 720.dp
         val frame = remember(events, mask, wide) { WeekFrame(events.flatten(), mask, wide) }
         val columns = frame.columns
+        val width = (maxWidth - axisWidth).coerceAtLeast(0.dp) / columns
         val (from, until) = frame.bounds
         val live = now.date in days && now.min in from..until
         val short = maxHeight < 414.dp
@@ -124,12 +126,14 @@ import java.time.LocalDate
                 }
                 days.take(columns).forEachIndexed { index, date ->
                     val off = date in line.holidays
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().drawBehind {
+                    Box(Modifier.weight(1f).fillMaxHeight().drawBehind {
                         if (!off && index >= 5) drawRect(weekend)
                         if (off) { var x = -size.height; while (x < size.width) { drawLine(soft, Offset(x, size.height), Offset(x + size.height, 0f), 1f); x += 16.dp.toPx() } }
+                        val rule = Size(size.width, 1.dp.roundToPx().toFloat())
+                        for ((start, _) in period.values) {
+                            drawRect(soft, Offset(0f, y(start).roundToPx().toFloat()), rule)
+                        }
                     }) {
-                        val width = maxWidth
-                        line.periods.forEach { item -> Box(Modifier.fillMaxWidth().height(1.dp).offset(y = y(period.getValue(item.period).first)).background(soft)) }
                         // A lesson off this week keeps its place in grey, not its course's colour, only where nothing is on that week.
                         hints.filter { hint -> hint.day == index + 1 && !off }.forEach { hint ->
                             val start = period[hint.periods.first()]?.first ?: return@forEach

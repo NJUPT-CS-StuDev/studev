@@ -86,7 +86,7 @@ import cn.studev.world.Moment
     val route = remember { Route().apply { initial?.let { open(it, PLATFORM_ORIGIN) } } }
     val personal = route.tab == "timetable" && route.whoType == "me" && LocalCampusVisible.current
     val ready = state.readyFor(settings) && settings.owner == account.owner
-    // Keep the system starting window only for local reads. The first network request
+    // Draw the first personal timetable atomically. The first network request
     // immediately exposes the navigable shell. A refresh never takes it away.
     if (personal && state.readingLocal) {
         val view = LocalView.current

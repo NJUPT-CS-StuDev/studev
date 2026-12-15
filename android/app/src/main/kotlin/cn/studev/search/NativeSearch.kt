@@ -33,6 +33,9 @@ internal class NativeSearch(
         engine?.takeIf { loaded < BUDGET_BYTES }?.let { return it }
         closeEngine()
         val m = manifest ?: Json.parseToJsonElement(file("manifest.json").decodeToString()).jsonObject.also { manifest = it }
+        require(m.getValue("format").jsonPrimitive.content == top.hicancan.search.bundleFormat()) {
+            "搜索数据与当前版本不匹配"
+        }
         val index = m.getValue("index").jsonObject
         loaded = 0
         val refs = listOf(index) + m["segments"]?.jsonArray.orEmpty().map { it.jsonObject }

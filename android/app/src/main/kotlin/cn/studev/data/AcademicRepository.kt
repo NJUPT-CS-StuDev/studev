@@ -34,14 +34,15 @@ internal fun DataRelease.newerThan(other: DataRelease) =
 
 /** One immutable release per reader. Files are fetched lazily, then kept for offline reads.
  * A remote release never falls back to a different release's shards. */
-class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (String) -> ByteArray = Companion::download) {
-    private val context = context
-    private val fetchBytes = fetchBytes
+class AcademicRepository private constructor(
+    private val context: Context,
+    val release: DataRelease,
+    private val bundled: DataRelease,
+    private val fetchBytes: (String) -> ByteArray = Companion::download,
+) {
     private val campus = CampusV5Files(context.filesDir)
-    val release = release
     private val checkedRetirement = java.util.concurrent.atomic.AtomicBoolean()
     private fun missing() { if (checkedRetirement.compareAndSet(false, true)) retired.tryEmit(release) }
-    private val bundled: DataRelease by lazy { requirePackagedV5(packagedText(context)) }
     private val packagedRows by lazy {
         if (release.version == bundled.version) ClassRows { context.assets.open("data/$it") } else null
     }
@@ -333,7 +334,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         }
         private fun packagedText(context: Context) = context.assets.open("data/release.json").bufferedReader().use { it.readText() }
         private fun requirePackagedV5(text: String): DataRelease =
-            requireNotNull(releaseFromManifest(text)?.takeIf(::readable)) { "缺少可用的 v5 校园数据" }
+            requireNotNull(releaseFromManifest(text)) { "缺少可用的 v5 校园数据" }
 
         suspend fun open(context: Context, onDownload: (() -> Unit)? = null,
                          getPackaged: () -> String = { packagedText(context) }): AcademicRepository = withContext(Dispatchers.IO) {
@@ -341,15 +342,16 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
             val saved = CampusV5Files(context.filesDir).active
             // An upgrade can carry a more recent complete snapshot than the previous install.
             val active = runCatching {
-                releaseFromManifest(saved.readText())?.takeIf { readable(it) && it.newerThan(packaged) }
+                releaseFromManifest(saved.readText())?.takeIf { it.newerThan(packaged) }
             }.getOrNull()
-            AcademicRepository(context.applicationContext, active ?: packaged) { address ->
+            AcademicRepository(context.applicationContext, active ?: packaged, packaged) { address ->
                 onDownload?.invoke()
                 download(address)
             }
         }
         suspend fun bundled(context: Context): AcademicRepository = withContext(Dispatchers.IO) {
-            AcademicRepository(context.applicationContext, requirePackagedV5(packagedText(context)))
+            val release = requirePackagedV5(packagedText(context))
+            AcademicRepository(context.applicationContext, release, release)
         }
         /** Only the campus host selects the active snapshot. An unavailable host leaves local files intact. */
         suspend fun discover(context: Context, klass: String? = null): AcademicRepository? =
@@ -359,11 +361,11 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
             withContext(Dispatchers.IO) {
                 val entry = campusReleaseEntry(BuildConfig.DATA_HOST)
                 val text = try { get(entry, 8_000).decodeToString() } catch (_: IOException) { return@withContext null }
-                val release = requireNotNull(releaseFromManifest(text)?.takeIf(::readable)) { "无法读取当前校园数据" }
+                val release = requireNotNull(releaseFromManifest(text)) { "无法读取当前校园数据" }
                 val current = open(context)
                 if (!release.newerThan(current.release)) return@withContext current
                 val at = URI(entry)
-                activate(context, release.copy(base = at.resolve(release.base).toString(),
+                activate(context, current.bundled, release.copy(base = at.resolve(release.base).toString(),
                     map_base = at.resolve(release.map_base).toString(), knowledge_base = at.resolve(release.knowledge_base).toString(),
                     search_base = at.resolve(release.search_base).toString(),
                     search_stable_base = release.search_stable_base?.let { at.resolve(it).toString() },
@@ -374,19 +376,18 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
             (uri.scheme == null && uri.rawAuthority == null || uri.scheme == "https" && uri.host != null) && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
                 && Regex("/$prefix/v5-[A-Za-z0-9._-]+").matches(uri.path)
         }.getOrDefault(false)
-        /** The exact v5 formats, including the format advertised by the loaded native search kernel. */
-        private fun readable(release: DataRelease) = release.formats.search == top.hicancan.search.bundleFormat()
         private fun validRelease(release: DataRelease) = release.formats.supportsNativeV5()
             && hasV5Address(release.version,release.map_base) && Regex("v5-[A-Za-z0-9._-]+").matches(release.version) && runCatching { val base = URI(release.base); base.path == "/data/${release.version}" && (base.scheme == null || base.scheme == "https") && base.rawUserInfo == null && base.rawQuery == null && base.rawFragment == null }.getOrDefault(false)
             && componentBase(release.map_base, "space") && componentBase(release.knowledge_base, "knowledge")
             && componentBase(release.search_base, "search")
             && (release.search_stable_base?.let { it != release.search_base && componentBase(it, "search") } ?: true) && componentBase(release.texts_base, "texts")
-        private suspend fun activate(context: Context, release: DataRelease, klass: String?, get: (String) -> ByteArray): AcademicRepository {
+        private suspend fun activate(context: Context, bundled: DataRelease, release: DataRelease, klass: String?, get: (String) -> ByteArray): AcademicRepository {
             require(validRelease(release))
-            val repository = AcademicRepository(context.applicationContext, release, get)
+            val repository = AcademicRepository(context.applicationContext, release, bundled, get)
             val (term, classes) = coroutineScope {
                 val map = async {
-                    require(dataJson.decodeFromString<CampusWireFormat>(repository.bytes("search/manifest.json").decodeToString()).format == SEARCH_FORMAT) {
+                    val format = dataJson.decodeFromString<CampusWireFormat>(repository.bytes("search/manifest.json").decodeToString()).format
+                    require(format == release.formats.search && format == top.hicancan.search.bundleFormat()) {
                         "搜索版本与 v5 发布不符"
                     }
                     repository.twinFiles().openPack().use { require(it.length == release.twin.pack.bytes) }

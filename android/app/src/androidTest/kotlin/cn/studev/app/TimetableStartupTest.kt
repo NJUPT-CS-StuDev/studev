@@ -10,6 +10,25 @@ import org.junit.Test
 import cn.studev.me.CampusSettings
 
 class TimetableStartupTest {
+    @Test fun normalLaunchOpensTheWeekAndExplicitLinksKeepTheirDestination() {
+        val route = Route()
+        assertEquals("timetable", route.tab)
+        assertEquals("week", route.scale)
+        assertNull(route.day)
+        val site = cn.studev.BuildConfig.SITE_ORIGIN
+        for (scale in listOf("day", "exam", "list", "term")) {
+            assertTrue(route.open("/?scale=$scale", site))
+            assertEquals(scale, route.scale)
+            route.timetable("class", "B240402")
+            route.myTimetable()
+            assertEquals(scale, route.scale)
+            assertTrue(route.open("/", site))
+            assertEquals("week", route.scale)
+        }
+        assertTrue(route.open("/map/", site))
+        assertEquals("map", route.tab)
+    }
+
     @Test fun firstReadyStateIncludesTheSavedClassAndSurvivesRefresh() = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
         cn.studev.account.Accounts.get(app).current()
