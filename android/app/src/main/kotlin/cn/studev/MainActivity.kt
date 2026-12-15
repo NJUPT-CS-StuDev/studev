@@ -26,7 +26,10 @@ class MainActivity : ComponentActivity() {
                 uiMode = if (theme == "dark") android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO
             })
         }
+        // Keep the launching surface visible only until the actual campus window takes over.
+        setTheme(R.style.Theme_StuDev)
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 30) setTranslucent(false)
         val holder by viewModels<CampusModel>()
         val campus = holder
         enableEdgeToEdge()

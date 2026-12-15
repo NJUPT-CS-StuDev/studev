@@ -76,6 +76,8 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     private var phone: Job? = null
     private var editing: Job? = null
     init {
+        // The first lesson needs this library. Load it alongside the timetable, off the UI thread.
+        viewModelScope.launch(Dispatchers.Default) { core }
         viewModelScope.launch { releases.check() }
         viewModelScope.launch {
             AcademicRepository.retired.collect { retired ->
@@ -101,8 +103,8 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
                 reloadPersonal()
             }
         }
-        DeviceRefreshWorker.schedule(application)
         load()
+        viewModelScope.launch(Dispatchers.IO) { DeviceRefreshWorker.schedule(application) }
     }
     fun clearNotice() { _notice.value = null }
     fun tell(message: String) { _notice.value = message }

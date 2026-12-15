@@ -9,6 +9,8 @@ import java.time.LocalDate
 /** Uri.parse reads anything before the first colon as a scheme, so a site path must gain its origin first. */
 fun absolute(link: String, origin: String) = if (link.startsWith("//")) origin.substringBefore("://") + ":" + link else if (link.startsWith("/")) origin + link else link
 
+private const val INITIAL_SCALE = "week"
+
 /** What is on screen. It has the same shape as the website's address, so a link opens the same thing on either. */
 class Route {
     private data class TimetableView(val scale: String, val day: LocalDate?, val termMode: String)
@@ -16,7 +18,7 @@ class Route {
     var tab by mutableStateOf("timetable")
     var whoType by mutableStateOf("me")
     var whoId by mutableStateOf("")
-    var scale by mutableStateOf("day")
+    var scale by mutableStateOf(INITIAL_SCALE)
     /** The term grid, the other term of the academic year, or morning-run planning. */
     var termMode by mutableStateOf("course")
     var day by mutableStateOf<LocalDate?>(null)
@@ -59,8 +61,8 @@ class Route {
                 whoId = who?.substringAfter(':', "").orEmpty()
                 scale = when (val view = param("scale")) {
                     "day", "week", "term", "exam" -> view
-                    "list" -> if (whoType == "me") view else "day"
-                    else -> "day"
+                    "list" -> if (whoType == "me") view else INITIAL_SCALE
+                    else -> INITIAL_SCALE
                 }
                 termMode = if (scale == "term") when (val mode = param("mode")) {
                     "other", "run" -> mode
@@ -105,12 +107,12 @@ class Route {
     private fun keepMyTimetable() {
         if (whoType == "me") mine = TimetableView(scale, day, termMode)
     }
-    fun timetable(type: String, id: String, newScale: String = "week", at: LocalDate? = null) {
+    fun timetable(type: String, id: String, newScale: String = INITIAL_SCALE, at: LocalDate? = null) {
         if (type != "me") keepMyTimetable()
         whoType = type; whoId = id; scale = newScale; day = at; termMode = "course"; preview = null; tab = "timetable"
     }
     fun myTimetable() {
-        val previous = mine ?: TimetableView("day", null, "course")
+        val previous = mine ?: TimetableView(INITIAL_SCALE, null, "course")
         timetable("me", "", previous.scale, previous.day)
         termMode = previous.termMode
     }

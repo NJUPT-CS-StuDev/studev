@@ -53,6 +53,7 @@
         </receiver>
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.StuDev.Open"
             android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTop"
