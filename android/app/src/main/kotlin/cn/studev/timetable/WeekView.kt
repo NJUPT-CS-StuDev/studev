@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +56,11 @@ import java.time.LocalDate
     val soft = hairline.copy(alpha = .65f)
     val weekend = Ink.sunken.copy(alpha = .55f)
     val density = LocalDensity.current
-    val axisWidth = 36.dp
+    val digitLine = with(density) { 12.sp.toDp() }
+    val stampUnit = with(density) { 11.sp.toDp() }
+    val hasDue = dues.any { it.isNotEmpty() }
+    val axisWidth = maxOf(36.dp, with(density) { 10.sp.toDp() } * 2)
+    val clockFits = axisWidth >= stampUnit * 2.8f
     val shape = RoundedCornerShape(8.dp)
     BoxWithConstraints(Modifier.fillMaxSize().border(1.dp, hairline, shape).clip(shape)) {
         val wide = maxWidth >= 720.dp
@@ -64,9 +70,20 @@ import java.time.LocalDate
         val (from, until) = frame.bounds
         val live = now.date in days && now.min in from..until
         val short = maxHeight < 414.dp
-        val hasDue = dues.any { it.isNotEmpty() }
-        val header = if (short) 54.dp else 62.dp
-        val height = (maxHeight - header).coerceAtLeast(0.dp)
+        // Keep the day number legible even when a full month/day no longer fits.
+        // Wide, shallow cells can put the weekday and date on the same line.
+        val inline = short && width >= stampUnit * 4
+        val fullDate = width >= stampUnit * (if (inline) 5.6f else 2.9f)
+        val dueHeight = if (hasDue) maxOf(22.dp, with(density) { 14.sp.toDp() } + 4.dp) else 0.dp
+        val dateHeight = with(density) { if (inline) 16.sp.toDp() else 16.sp.toDp() + 14.sp.toDp() }
+        val header = maxOf(if (inline) 36.dp else if (short) 54.dp else 62.dp, dateHeight + 6.dp + dueHeight)
+        // One shared scale for the entire week. Keep one readable line in a two-period class
+        // even at accessibility sizes, with the dates pinned while the time grid scrolls.
+        val viewport = (maxHeight - header).coerceAtLeast(0.dp)
+        val shortestPair = remember(axis, period) {
+            period.values.zipWithNext { a, b -> axis[b.second] - axis[a.first] }.minOrNull() ?: 1f
+        }
+        val height = maxOf(viewport, (digitLine + 2.dp) / shortestPair)
         fun y(minutes: Int): Dp = height * axis[minutes]
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(header).bottomHairline(hairline)) {
@@ -75,31 +92,37 @@ import java.time.LocalDate
                         val control = if (onLayers != null) Modifier.clickable(role = Role.Button, onClick = onLayers) else Modifier
                         Column(control.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             if (onLayers != null) Icon(Icons.Outlined.Layers, LayersCopy.title, Modifier.size(18.dp), tint = Ink.muted)
-                            if (live) Plain(hm(now.min), 10.sp, mark.now, FontWeight.SemiBold, lineHeight = 12.sp)
+                            if (live && clockFits) Plain(hm(now.min), 10.sp, mark.now, FontWeight.SemiBold, lineHeight = 12.sp)
                         }
                     }
-                    if (hasDue) Plain("截止", 10.sp, Ink.muted, modifier = Modifier.height(21.dp))
+                    if (hasDue) Plain("截止", 10.sp, Ink.muted, modifier = Modifier.height(dueHeight))
                 }
                 days.take(columns).forEachIndexed { index, date ->
                     val today = date == now.date
                     val tasks = dues[index]
                     val color = if (today) Ink.brand else Ink.text
-                    val stamp = line.holidays[date] ?: if (hasDue && short) date.dayOfMonth.toString() else "${date.monthValue}/${date.dayOfMonth}"
+                    val weekday = WEEKDAYS[index + 1].let { if (width < stampUnit * 2.3f) it.takeLast(1) else it }
+                    val holiday = line.holidays[date]
+                    val stamp = when {
+                        holiday != null && width >= stampUnit * (holiday.length + if (inline) 3 else 0) -> holiday
+                        fullDate -> "${date.monthValue}/${date.dayOfMonth}"
+                        else -> date.dayOfMonth.toString()
+                    }
                     Column(Modifier.weight(1f).fillMaxHeight().background(if (index >= 5) weekend else Color.Transparent)) {
                         val dateButton = Modifier.weight(1f).fillMaxWidth().clickable(role = Role.Button) { onDay(date) }
-                            .semantics { contentDescription = date.toString() + "，查看当天" }
-                        if (hasDue && short) {
-                            Row(dateButton, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                Plain(WEEKDAYS[index + 1], 11.sp, color, FontWeight.SemiBold, maxLines = 1)
-                                Plain(stamp, 10.sp, color, maxLines = 1)
+                            .semantics { contentDescription = listOfNotNull(date.toString(), holiday, "查看当天").joinToString("，") }
+                        if (inline) {
+                            Row(dateButton, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                                Plain(weekday, 11.sp, color, FontWeight.SemiBold, maxLines = 1)
+                                Plain(stamp, 10.sp, if (today) Ink.brand else Ink.muted, maxLines = 1)
                             }
                         } else {
                             Column(dateButton, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Plain(WEEKDAYS[index + 1], 12.sp, color, FontWeight.SemiBold, maxLines = 1)
-                                Plain(stamp, 11.sp, if (today) Ink.brand else Ink.muted, maxLines = 1)
+                                Plain(weekday, 12.sp, color, FontWeight.SemiBold, maxLines = 1, lineHeight = 16.sp)
+                                Plain(stamp, 11.sp, if (today) Ink.brand else Ink.muted, maxLines = 1, lineHeight = 14.sp)
                             }
                         }
-                        if (hasDue) Row(Modifier.height(22.dp).padding(horizontal = 1.dp)) {
+                        if (hasDue) Row(Modifier.height(dueHeight).padding(horizontal = 1.dp)) {
                             tasks.firstOrNull()?.let { task ->
                                 if (tasks.size == 1 || wide) Plain((if (task.done != null) "✓ " else "") + task.title, 10.sp, if (task.done != null) Ink.muted else Ink.text, maxLines = 1,
                                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(Ink.brand.copy(alpha = .09f))
@@ -111,13 +134,20 @@ import java.time.LocalDate
                     }
                 }
             }
-            Row(Modifier.fillMaxSize()) {
+            val grid = if (height > viewport) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            Row(grid.fillMaxWidth().height(height)) {
                 Box(Modifier.width(axisWidth).fillMaxHeight().drawBehind { drawLine(hairline, Offset(size.width, 0f), Offset(size.width, size.height), 1f) }) {
+                    var labelEnd = 0.dp
                     for (item in line.periods) {
                         val (start, end) = period.getValue(item.period)
                         val slot = y(end) - y(start)
-                        val available = slot.value / density.fontScale
-                        Column(Modifier.fillMaxWidth().height(slot).offset(y = y(start)), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        // Skip crowded ruler labels without shifting any period or event.
+                        val labelHeight = maxOf(slot, digitLine)
+                        val top = y(start) + (slot - labelHeight) / 2
+                        if (top < labelEnd || top + labelHeight > height) continue
+                        labelEnd = top + labelHeight
+                        val available = if (clockFits) slot.value / density.fontScale else 0f
+                        Column(Modifier.fillMaxWidth().height(labelHeight).offset(y = top), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                             Plain(item.period.toString(), 11.sp, Ink.muted, FontWeight.SemiBold, lineHeight = 12.sp)
                             if (available >= 25) Plain(item.start, 10.sp, Ink.muted, lineHeight = 11.sp)
                             if (available >= 37) Plain(item.end, 10.sp, Ink.muted, lineHeight = 11.sp)
@@ -140,8 +170,11 @@ import java.time.LocalDate
                             val end = period[hint.periods.last()]?.second ?: return@forEach
                             if (events[index].any { it.start < end && start < it.end }) return@forEach
                             val event = line.meetingAround(hint.id, monday)
+                            val space = y(end) - y(start) - 2.dp
                             TileBox(event?.takeIf { it.name != Names.course(hint.course) }?.name ?: Names.courseShort(hint.course), hint.label, Ink.sunken, Ink.line, Ink.faint,
-                                Modifier.padding(horizontal = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(y(end) - y(start) - 2.dp), false, event?.let { found -> { onOpen(found) } })
+                                Modifier.padding(horizontal = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(space)
+                                    .semantics { contentDescription = "${hint.course}，${hint.label}" },
+                                false, event?.let { found -> { onOpen(found) } }, labelHeight = space)
                         }
                         // Everything on, at its own time, back to front: what is behind shows beside what is in front.
                         val layered = remember(events[index], order) { CampusLine.layers(events[index], order) }
@@ -158,8 +191,11 @@ import java.time.LocalDate
                             val end = period.getValue(meeting.periods.last()).second
                             val busy = (if (line === attending) events[index] else attending.on(date)).any { it.meeting?.id != meeting.id && it.start < end && start < it.end }
                             val color = if (busy) mark.danger else mark.free
+                            val space = y(end) - y(start) - 2.dp
                             TileBox(Names.courseShort(meeting.course.name), if (busy) "" else Names.roomShort(meeting.room), color.copy(alpha = .09f), color, color,
-                                Modifier.padding(start = if (busy) width * .46f else 2.dp, end = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(y(end) - y(start) - 2.dp), false, null)
+                                Modifier.padding(start = if (busy) width * .46f else 2.dp, end = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(space)
+                                    .semantics { contentDescription = meeting.course.name + if (busy) "，时间冲突" else "，课程预览" },
+                                false, null, labelHeight = space)
                         }
                         if (live && date == now.date) {
                             val busy = events[index].any { it.start <= now.min && now.min < it.end }

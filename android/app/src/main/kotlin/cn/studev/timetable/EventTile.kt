@@ -67,9 +67,10 @@ import cn.studev.app.tone
     val cell = modifier.clip(shape).background(bg).border(if (strong) 2.dp else 1.dp, border, shape)
     val body = if (onClick != null) cell.clickable(onClick = onClick) else cell
     Box(body, contentAlignment = Alignment.TopCenter) {
-        if (labelHeight != null && labelHeight <= 0.dp) return@Box
-        val sp = LocalDensity.current.fontScale
-        val room = labelHeight?.value?.div(sp) ?: 80f
+        // A tiny block still opens the event and keeps its full accessible name.
+        val density = LocalDensity.current
+        if (labelHeight != null && labelHeight < with(density) { 12.sp.toDp() }) return@Box
+        val room = labelHeight?.value?.div(density.fontScale) ?: 80f
         val lines = when {
             note.isEmpty() || room < 29 -> 0
             room >= 67 && note.length > 5 -> 2
@@ -78,7 +79,7 @@ import cn.studev.app.tone
         val nameLines = ((room - lines * 12 - 2) / 14).toInt().coerceIn(1, 3)
         val bounds = labelHeight?.let { Modifier.offset(y = labelTop).height(it).clearAndSetSemantics { } } ?: Modifier.fillMaxHeight()
         Column(bounds.fillMaxWidth().padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(name, color = fg, textAlign = TextAlign.Center, style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp), overflow = TextOverflow.Ellipsis, maxLines = nameLines)
+            Text(name, color = fg, textAlign = TextAlign.Center, style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = if (room < 14) 12.sp else 14.sp), overflow = TextOverflow.Ellipsis, maxLines = nameLines)
             if (lines > 0) Text(note, color = fg, textAlign = TextAlign.Center, style = TextStyle(fontSize = 10.sp, lineHeight = 12.sp), overflow = TextOverflow.Ellipsis, maxLines = lines)
         }
     }
