@@ -1,5 +1,8 @@
 package top.hicancan.studev.app
 
+import dev.linen.ui.Ink
+import dev.linen.ui.Linen
+import dev.linen.ui.Plain
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +77,7 @@ import top.hicancan.studev.account.qqNumber
             .semantics { stateDescription = label },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        QqAvatarImage(user?.qq.orEmpty(), Modifier.size((Tokens.Size.search - 8).dp)) {
+        QqAvatarImage(user?.qq.orEmpty(), Modifier.size((Linen.Size.search - 8).dp)) {
             when {
                 user != null -> Plain(avatarLetter(user.nickname), 12.5.sp, ink, FontWeight.SemiBold)
                 presence != AccountPresence.SignedOut -> Box(Modifier.size(18.dp).background(Ink.line, CircleShape))

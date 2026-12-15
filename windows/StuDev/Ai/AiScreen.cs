@@ -785,7 +785,7 @@ public sealed partial class AiScreen : Screen
                 var questions = new WrapRow { Gap = 8, HorizontalAlignment = HorizontalAlignment.Center };
                 foreach (var suggestion in assistant.Suggestions)
                 {
-                    var words = Kit.Line(6, Kit.Icon(Paint.Glyph(suggestion.Entry), 16, "muted", 24, 1.8),
+                    var words = Kit.Line(6, Kit.Icon(CampusStyle.Glyph(suggestion.Entry), 16, "muted", 24, 1.8),
                         Kit.Text(suggestion.Label, Role.Caption, "muted"));
                     words.VerticalAlignment = VerticalAlignment.Center;
                     var action = new Tap(Paint.Brush("paper"), Paint.Brush("surfaceSunken"))
@@ -1333,7 +1333,7 @@ public sealed partial class AiScreen : Screen
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(Kit.Icon(Paint.Glyph(item.Kind), 15, "muted", 24, 1.8));
+            row.Children.Add(Kit.Icon(CampusStyle.Glyph(item.Kind), 15, "muted", 24, 1.8));
             Grid.SetColumn(title, 1); row.Children.Add(title);
             Grid.SetColumn(detail, 2); row.Children.Add(detail);
             var arrow = item.Href.StartsWith('/') ? Kit.Icon(Icons.Chevron, 12, "muted") : Kit.Text("↗", Role.Caption, "muted");
@@ -1384,15 +1384,15 @@ public sealed partial class AiScreen : Screen
             var d = drafts[i]; var t = d.Task;
             var row = new Grid { ColumnSpacing = 12, MinHeight = 48, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            if (d.Saved) row.Children.Add(Kit.Check(true, 0, () => { }));
-            else
+            var check = new CheckBox { IsChecked = true, IsEnabled = !d.Saved, MinWidth = 0 };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(check, (d.Saved ? "已添加 " : "选择任务 ") + t.Title);
+            check.Click += (_, _) =>
             {
-                var key = d.Key; var on = true; Tap? check = null;
-                check = Kit.Check(false, 0, () => { });
-                void Turn() { on = !on; if (on) picked.Add(key); else picked.Remove(key); var fresh = Kit.Check(on, 0, Turn); Grid.SetColumn(fresh, 0); row.Children.Remove(check); row.Children.Insert(0, fresh); check = fresh; Count(); }
-                check = Kit.Check(true, 0, Turn);
-                row.Children.Add(check);
-            }
+                if (check.IsChecked == true) picked.Add(d.Key);
+                else picked.Remove(d.Key);
+                Count();
+            };
+            row.Children.Add(check);
             var when = string.Join(" · ", new[] { t.Date is { } date ? $"{Clock.DayWord(date, today)} {Clock.Hm(t.Start!.Value)}{(t.End is { } e ? $"–{Clock.Hm(e)}" : "")}" : null, t.Due is { } due ? $"{Clock.DayWord(due.Date, today)}{(due.Time is { } dt ? $" {Clock.Hm(dt)}" : "")} 截止" : null }.Where(s => s is not null));
             var main = Kit.Column(1, Kit.Text($"{(d.Id is not null ? "改成 · " : "")}{t.Title}", Role.Body, d.Saved ? "muted" : "ink"), Kit.Text(when, Role.Caption, "muted"));
             main.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(main, 1); row.Children.Add(main);

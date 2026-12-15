@@ -1,5 +1,8 @@
 package top.hicancan.studev.app
 
+import dev.linen.ui.Ink
+import dev.linen.ui.Plain
+import dev.linen.ui.TextAction
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent

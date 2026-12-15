@@ -1,5 +1,9 @@
 package top.hicancan.studev.account
 
+import dev.linen.ui.Choice
+import dev.linen.ui.KeyRow
+import dev.linen.ui.Linen
+import dev.linen.ui.TextAction
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -31,11 +35,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
-import top.hicancan.studev.app.Tokens
-import top.hicancan.studev.app.KeyRow
 import top.hicancan.studev.app.QqAvatarImage
-import top.hicancan.studev.app.TextAction
-import top.hicancan.studev.app.Choice
 import top.hicancan.studev.world.CampusDay
 
 /** The avatar Tencent shows for this QQ number, for checking it really is yours before registering. */
@@ -152,7 +152,7 @@ import top.hicancan.studev.world.CampusDay
     }
     LaunchedEffect(section, user?.id) { if (section == "devices" && user != null && devicesFor != user?.id) loadDevices() }
     Scaffold(topBar = { TopAppBar(title = { Text("账号") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(Tokens.Space.xl.dp), verticalArrangement = Arrangement.spacedBy(Tokens.Space.l.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(Linen.Space.xl.dp), verticalArrangement = Arrangement.spacedBy(Linen.Space.l.dp)) {
             if (!loaded) { Text("正在打开账号页…", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
             Text(if (user == null) if (register) "注册 StuDev" else "登录 StuDev" else user!!.nickname, style = MaterialTheme.typography.headlineMedium)
             Text(if (user == null) "每位同学都可以注册，网页与 App 共用一个账号。" else "学号 ${user!!.studentId}", color = MaterialTheme.colorScheme.onSurfaceVariant)

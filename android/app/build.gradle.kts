@@ -29,6 +29,7 @@ val campusReleases = providers.gradleProperty("studev.campusRoot")
 abstract class DesignTokensTask : DefaultTask() {
     @get:InputFile abstract val navigationFile: RegularFileProperty
     @get:InputFile abstract val stringsFile: RegularFileProperty
+    @get:InputFile abstract val linenFile: RegularFileProperty
     @get:InputFile abstract val tokensFile: RegularFileProperty
     @get:InputFile abstract val freeServiceAvatar: RegularFileProperty
     @get:OutputDirectory abstract val kotlinDir: DirectoryProperty
@@ -92,12 +93,14 @@ abstract class DesignTokensTask : DefaultTask() {
             }
             appendLine("}")
         })
+        val linen = JsonSlurper().parse(linenFile.get().asFile) as Map<*, *>
         val colors = tokens["color"] as Map<*, *>
         for ((theme, folder) in listOf("light" to "values", "dark" to "values-night")) {
+            val neutrals = (linen["color"] as Map<*, *>)[theme] as Map<*, *>
             val palette = colors[theme] as Map<*, *>
             resourceDir.file("$folder/colors.xml").get().asFile.apply {
                 parentFile.mkdirs()
-                writeText("<resources><color name=\"studev_paper\">${palette["paper"]}</color><color name=\"studev_brand\">${palette["brand"]}</color><color name=\"studev_on_brand\">${palette["onBrand"]}</color></resources>")
+                writeText("<resources><color name=\"studev_paper\">${neutrals["paper"]}</color><color name=\"studev_brand\">${palette["brand"]}</color><color name=\"studev_on_brand\">${palette["onBrand"]}</color></resources>")
             }
         }
         freeServiceAvatar.get().asFile.copyTo(resourceDir.file("drawable-nodpi/hicancan_avatar.png").get().asFile, overwrite = true)
@@ -221,9 +224,11 @@ abstract class VerifyNativeInputsTask : DefaultTask() {
         }
     }
 }
+val linen = rootProject.file("../node_modules/@hicancan/linen-ui")
 val generateDesignTokens = tasks.register<DesignTokensTask>("generateDesignTokens") {
     navigationFile.set(rootProject.layout.projectDirectory.file("../design/navigation.json"))
     stringsFile.set(rootProject.layout.projectDirectory.file("../design/strings.json"))
+    linenFile.set(linen.resolve("tokens/values.json"))
     tokensFile.set(rootProject.layout.projectDirectory.file("../design/tokens.json"))
     freeServiceAvatar.set(rootProject.layout.projectDirectory.file("../public/assets/hicancan-avatar.png"))
     kotlinDir.set(layout.buildDirectory.dir("generated/design/kotlin"))
@@ -348,8 +353,10 @@ android {
     androidResources { noCompress += "pack" }
     sourceSets {
         getByName("main") {
+            kotlin.directories.add(linen.resolve("android/ui/src/main/kotlin").absolutePath)
+            kotlin.directories.add(linen.resolve("dist/android").absolutePath)
             // Only the generated campus and world assets belong in the app.
-            assets.setSrcDirs(emptyList<String>())
+            assets.directories.clear()
             for (root in listOf("kernels","kernels/twin")) {
                 kotlin.directories.add(rootProject.file("$root/kotlin").absolutePath)
                 jniLibs.directories.add(rootProject.file("$root/jniLibs").absolutePath)

@@ -66,7 +66,7 @@ public sealed partial class Shell : Window
         themeToggle.Ground(Paint.Clear, Paint.Brush("surfaceSunken"));
         themeToggle.Click += (_, _) => Me.Appearance.Set((Me.Appearance.Current + 1) % 3);
         Grid.SetColumn(themeToggle, 3); bar.Children.Add(themeToggle);
-        var shareIcon = Kit.Icon(Paint.Glyph("share"), 17, "muted", 24, 1.8); shareIcon.Margin = new Thickness(0, 1, 0, 0);
+        var shareIcon = Kit.Icon(CampusStyle.Glyph("share"), 17, "muted", 24, 1.8); shareIcon.Margin = new Thickness(0, 1, 0, 0);
         var shareRow = Kit.Line(5, shareIcon, shareLabel);
         shareRow.VerticalAlignment = shareLabel.VerticalAlignment = VerticalAlignment.Center;
         share.Content = shareRow; share.Height = 34; share.MinWidth = 36; share.CornerRadius = new CornerRadius(8);
@@ -212,10 +212,10 @@ public sealed partial class Shell : Window
         foreach (var tap in nav.Children.OfType<Tap>()) tap.Padding = new Thickness(root.ActualWidth < 800 ? 8 : 12, 0, root.ActualWidth < 800 ? 8 : 12, 0);
         // Navigation and a usable title-bar drag area precede the optional nickname.
         var markWidth = wordmark?.Visibility == Visibility.Visible ? wordmark.ActualWidth + 28 : 0;
-        var remaining = root.ActualWidth - inset.Width.Value - 20 - markWidth - nav.ActualWidth - themeToggle.ActualWidth - 2 - share.ActualWidth - 5 - 60 - 8 - Paint.Number("size", "accountBase");
-        var compact = remaining < Paint.Number("size", "accountNameMin");
+        var remaining = root.ActualWidth - inset.Width.Value - 20 - markWidth - nav.ActualWidth - themeToggle.ActualWidth - 2 - share.ActualWidth - 5 - 60 - 8 - CampusStyle.Number("size", "accountBase");
+        var compact = remaining < CampusStyle.Number("size", "accountNameMin");
         faceName.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        faceName.MaxWidth = Math.Max(0, Math.Min(remaining, Paint.Number("size", "accountNameMax")));
+        faceName.MaxWidth = Math.Max(0, Math.Min(remaining, CampusStyle.Number("size", "accountNameMax")));
         faceRow.Spacing = compact ? 0 : 6;
         me.Padding = compact ? new Thickness(4, 0, 4, 0) : new Thickness(4, 0, 12, 0);
     }
@@ -278,7 +278,7 @@ public sealed partial class Shell : Window
             var on = key == shown;
             var tone = on ? "brand" : "muted";
             var words = Kit.Text(label, Role.Label, tone, bold: on); words.FontSize = 14; words.VerticalAlignment = VerticalAlignment.Center;
-            var glyph = Kit.Icon(Paint.Glyph(key), 17, tone, 24, 1.8); glyph.Margin = new Thickness(0, 1, 0, 0);
+            var glyph = Kit.Icon(CampusStyle.Glyph(key), 17, tone, 24, 1.8); glyph.Margin = new Thickness(0, 1, 0, 0);
             var content = Kit.Line(6, glyph, words);
             content.VerticalAlignment = VerticalAlignment.Center;
             var tap = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) { Content = content, Padding = new Thickness(12, 0, 12, 0), Height = 34, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Center };

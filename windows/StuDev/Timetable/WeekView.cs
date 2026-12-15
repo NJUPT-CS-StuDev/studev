@@ -124,8 +124,8 @@ public static class WeekView
                     if (today.Any(e => e.Start < b.End && a.Start < e.End)) continue;
                     var around = line.Around(hint.Id, monday);
                     var tone = around is null ? null : CourseTones.ToneOf(around, tones, line.CourseMeetings);
-                    var look = new Tiles.Look(tone is { } t ? Paint.ToneFaded(t, "bg", .4) : Paint.Faded("surfaceSunken", .5), tone is { } t2 ? Paint.ToneFaded(t2, "border", .6) : Paint.Brush("line"),
-                        tone is { } t3 ? Paint.ToneFaded(t3, "fg", .55) : Paint.Brush("faint"), Dashed: true);
+                    var look = new Tiles.Look(tone is { } t ? CampusStyle.ToneFaded(t, "bg", .4) : Paint.Faded("surfaceSunken", .5), tone is { } t2 ? CampusStyle.ToneFaded(t2, "border", .6) : Paint.Brush("line"),
+                        tone is { } t3 ? CampusStyle.ToneFaded(t3, "fg", .55) : Paint.Brush("faint"), Dashed: true);
                     var label = wide ? Names.Course(hint.Course.Name) : Names.CourseShort(hint.Course.Name);
                     var tile = Tiles.Make(look, around is not null && around.Name != Names.Course(hint.Course.Name) ? around.Name : label, Lessons.WeeksText(hint.Weeks), wide ? 12.5 : 11, wide ? 11 : 10, () => { if (around is not null) open(around); });
                     lane.Put(tile, Y(a.Start) + 1, Y(b.End) - Y(a.Start) - 2);

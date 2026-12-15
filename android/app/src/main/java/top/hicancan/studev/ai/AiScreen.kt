@@ -1,5 +1,10 @@
 package top.hicancan.studev.ai
 
+import dev.linen.ui.Chip
+import dev.linen.ui.Ink
+import dev.linen.ui.Plain
+import dev.linen.ui.PlainSheet
+import dev.linen.ui.topHairline
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,13 +52,8 @@ import top.hicancan.studev.account.AccountPresence
 import top.hicancan.studev.app.CampusModel
 import top.hicancan.studev.app.CampusHeader
 import top.hicancan.studev.app.CampusGlyph
-import top.hicancan.studev.app.Chip
-import top.hicancan.studev.app.Ink
-import top.hicancan.studev.app.Plain
-import top.hicancan.studev.app.PlainSheet
 import top.hicancan.studev.app.Route
 import top.hicancan.studev.app.marks
-import top.hicancan.studev.app.topHairline
 import top.hicancan.studev.world.Names
 import top.hicancan.studev.world.TaskProposal
 import top.hicancan.studev.world.hm
@@ -361,7 +361,7 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
                 if (last) {
                     if (view.error.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Plain(view.error, 14.sp, marks().danger, modifier = Modifier.weight(1f))
-                        top.hicancan.studev.app.TextAction("重试", { if (!busy) conversations.start(current, activeProject, thread, question.id, view) }, refresh = true)
+                        dev.linen.ui.TextAction("重试", { if (!busy) conversations.start(current, activeProject, thread, question.id, view) }, refresh = true)
                     }
                     Spacer(Modifier.height(1.dp).onGloballyPositioned { end ->
                         viewport?.takeIf { it.isAttached }?.let { box ->
@@ -530,7 +530,7 @@ private data class OfferedService(val id: String?, val name: String, val models:
         val ink = Ink.text
         androidx.compose.foundation.text.BasicTextField(value, { value = it.copy(text = it.text.take(4000)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 240.dp).focusRequester(focus), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 26.sp, color = ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(ink))
         Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            top.hicancan.studev.app.TextAction("取消", onCancel)
+            dev.linen.ui.TextAction("取消", onCancel)
             Button(onClick = { onSend(value.text.trim()) }, enabled = value.text.isNotBlank(), shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Ink.paper)) { Text("发送") }
         }
     }

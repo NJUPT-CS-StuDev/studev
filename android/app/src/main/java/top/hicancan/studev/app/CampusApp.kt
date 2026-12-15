@@ -1,5 +1,11 @@
 package top.hicancan.studev.app
 
+import dev.linen.ui.ActionButton
+import dev.linen.ui.Chip
+import dev.linen.ui.Ink
+import dev.linen.ui.Plain
+import dev.linen.ui.TextAction
+import dev.linen.ui.topHairline
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler

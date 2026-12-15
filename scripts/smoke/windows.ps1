@@ -149,7 +149,16 @@ function Capture([string]$name) {
 $Prop = [System.Windows.Automation.PropertyCondition]
 function Is($property, $value) { $Prop::new($property, $value) }
 function Both($a, $b) { [System.Windows.Automation.AndCondition]::new($a, $b) }
-$Pressable = Is $A::IsInvokePatternAvailableProperty $true
+$Pressable = [System.Windows.Automation.OrCondition]::new(
+    (Is $A::IsInvokePatternAvailableProperty $true), (Is $A::IsTogglePatternAvailableProperty $true))
+function Invoke-Control($element) {
+    $pattern = $null
+    if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+        $pattern.Invoke()
+    } else {
+        $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    }
+}
 $Editable = Both (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Edit)) (Is $A::IsValuePatternAvailableProperty $true)
 # The search is the provider's own: a condition goes to the app, not every element through this script.
 function Find($root, $condition, [scriptblock]$match, [string]$step, [int]$seconds = 20) {
@@ -164,7 +173,7 @@ function Find($root, $condition, [scriptblock]$match, [string]$step, [int]$secon
 }
 function Press($root, $what, [string]$step, [int]$seconds = 20) {
     $e = if ($what -is [string]) { Find $root (Both $Pressable (Is $A::NameProperty $what)) $null $step $seconds } else { Find $root $Pressable $what $step $seconds }
-    $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Invoke-Control $e
     Start-Sleep -Milliseconds 900
     Alive $step
 }
@@ -190,8 +199,8 @@ function PressText($root, [string]$text, [string]$step) {
         foreach ($e in $root.FindAll($Tree::Descendants, (Is $A::NameProperty $text))) {
             $parent = $e
             for ($depth = 0; $parent -and $depth -lt 4; $depth++) {
-                if ($parent.GetCurrentPropertyValue($A::IsInvokePatternAvailableProperty)) {
-                    $parent.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                if ($parent.GetCurrentPropertyValue($A::IsInvokePatternAvailableProperty) -or $parent.GetCurrentPropertyValue($A::IsTogglePatternAvailableProperty)) {
+                    Invoke-Control $parent
                     Start-Sleep -Milliseconds 900
                     Alive $step
                     return

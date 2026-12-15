@@ -1,5 +1,10 @@
 package top.hicancan.studev.timetable
 
+import dev.linen.ui.Ink
+import dev.linen.ui.Linen
+import dev.linen.ui.Plain
+import dev.linen.ui.SmallTag
+import dev.linen.ui.topHairline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +37,7 @@ import top.hicancan.studev.world.Names
         val first = adopted.first()
         val attachments = adopted.filter { it.url.isNotBlank() && it.url != notice }.groupingBy { it.url }.eachCount()
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-            Column(Modifier.fillMaxWidth().semantics { contentDescription = "官方公告：${first.title.ifBlank { "考试安排" }}" }.clickable(role = Role.Button) { links.openUri(notice) }.heightIn(min = Tokens.Size.target.dp).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().semantics { contentDescription = "官方公告：${first.title.ifBlank { "考试安排" }}" }.clickable(role = Role.Button) { links.openUri(notice) }.heightIn(min = Linen.Size.target.dp).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Plain("${first.title.ifBlank { "官方公告" }} ↗", 13.5.sp, weight = FontWeight.Medium)
                 first.published?.let { Plain("${Exams.time(it.take(10))} 官方发布", 12.sp, Ink.muted) }
             }
@@ -41,10 +46,10 @@ import top.hicancan.studev.world.Names
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     adopted.forEach { source ->
                         val name = Exams.fileName(source.file)
-                        if (attachments[source.url] == 1) Plain("$name ↗", 13.sp, Ink.brand, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "官方附件：$name" }.clickable(role = Role.Button) { links.openUri(source.url) }.heightIn(min = Tokens.Size.target.dp).padding(vertical = 8.dp))
+                        if (attachments[source.url] == 1) Plain("$name ↗", 13.sp, Ink.brand, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "官方附件：$name" }.clickable(role = Role.Button) { links.openUri(source.url) }.heightIn(min = Linen.Size.target.dp).padding(vertical = 8.dp))
                         else Plain(name, 13.sp, modifier = Modifier.padding(vertical = 8.dp))
                     }
-                    attachments.filterValues { it > 1 }.keys.forEach { url -> Plain("官方附件 ↗", 13.sp, Ink.brand, modifier = Modifier.clickable { links.openUri(url) }.heightIn(min = Tokens.Size.target.dp).padding(vertical = 8.dp)) }
+                    attachments.filterValues { it > 1 }.keys.forEach { url -> Plain("官方附件 ↗", 13.sp, Ink.brand, modifier = Modifier.clickable { links.openUri(url) }.heightIn(min = Linen.Size.target.dp).padding(vertical = 8.dp)) }
                 }
             }
         }
@@ -67,7 +72,7 @@ import top.hicancan.studev.world.Names
         versions.forEachIndexed { index, version -> key(version.id) {
             val current = index == 0
             val open = chosen == version.id
-            val shape = RoundedCornerShape(Tokens.Radius.card.dp)
+            val shape = RoundedCornerShape(Linen.Radius.card.dp)
             val colors = MaterialTheme.colorScheme
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.width(16.dp).fillMaxHeight()) {

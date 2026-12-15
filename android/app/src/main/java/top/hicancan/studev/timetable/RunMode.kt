@@ -1,5 +1,10 @@
 package top.hicancan.studev.timetable
 
+import dev.linen.ui.ActionButton
+import dev.linen.ui.Chip
+import dev.linen.ui.Ink
+import dev.linen.ui.KeyRow
+import dev.linen.ui.Plain
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

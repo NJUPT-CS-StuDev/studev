@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GET } from '../pages/manifest.webmanifest';
-import tokens from '../../design/tokens.json';
+import tokens from '@hicancan/linen-ui/tokens.json';
 
 describe('install manifest', () => {
     it('has a stable identity, standalone launch and both install icon sizes', async () => {

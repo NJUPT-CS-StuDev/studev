@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import sharp from 'sharp';
 import { readFile } from 'node:fs/promises';
-import tokens from '../../../design/tokens.json';
+import tokens from '@hicancan/linen-ui/tokens.json';
 
 export const getStaticPaths = () => ['180', '192', '512', '512-maskable'].map(icon => ({ params: { icon } }));
 export const GET: APIRoute = async ({ params }) => {

@@ -1,5 +1,15 @@
 package top.hicancan.studev.app
 
+import dev.linen.ui.ActionButton
+import dev.linen.ui.Chip
+import dev.linen.ui.Choice
+import dev.linen.ui.Ink
+import dev.linen.ui.KeyRow
+import dev.linen.ui.Plain
+import dev.linen.ui.PlainSheet
+import dev.linen.ui.TextAction
+import dev.linen.ui.Toggle
+import dev.linen.ui.topHairline
 import top.hicancan.studev.timetable.personal.*
 import android.app.UiModeManager
 import android.content.Intent
@@ -383,7 +393,7 @@ private val KIND_NAMES = mapOf("exam" to "考试", "task" to "任务", "lab" to 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { background = top.hicancan.studev.device.BackgroundSettings.status(context) }
     val title = when (section) { "timetable" -> "课表设置"; "widgets" -> "桌面小组件"; "appearance" -> "外观"; "permissions" -> "提醒与权限"; "about" -> "关于 StuDev"; else -> "个人中心" }
     key(section) {
-    PlainSheet(title, { if (section == "home") onClose() else section = "home" }, back = if (section == "home") null else ({ section = "home" })) {
+    PlainSheet(title, { if (section == "home") onClose() else section = "home" }, back = if (section == "home") null else ({ section = "home" }), backLabel = "返回") {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (section == "home") ProfileMenu(state, settings, model, { section = it }) { onClose(); onAccount() }
             if (section == "timetable") {

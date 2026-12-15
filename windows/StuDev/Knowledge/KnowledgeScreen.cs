@@ -146,7 +146,7 @@ public sealed partial class KnowledgeScreen : Screen
     {
         uint hash = 0;
         foreach (var rune in id.EnumerateRunes()) hash = unchecked(hash * 31u + (uint)rune.Value);
-        return (int)(hash % (uint)Paint.ToneCount);
+        return (int)(hash % (uint)CampusStyle.ToneCount);
     }
 
     private static string SafeMermaidLabel(string text)
@@ -345,12 +345,12 @@ public sealed partial class KnowledgeScreen : Screen
                     foreach (var c in linkedCourses)
                     {
                         var t = ToneOf(c.Id);
-                        var pill = new Tap(Paint.Tone(t, "bg"), Paint.ToneFaded(t, "bg", .85))
+                        var pill = new Tap(CampusStyle.Tone(t, "bg"), CampusStyle.ToneFaded(t, "bg", .85))
                         {
-                            MinHeight = 32, CornerRadius = Kit.Capsule(32), BorderBrush = Paint.Tone(t, "border"), BorderThickness = new Thickness(1),
+                            MinHeight = 32, CornerRadius = Kit.Capsule(32), BorderBrush = CampusStyle.Tone(t, "border"), BorderThickness = new Thickness(1),
                             Padding = new Thickness(11, 5, 11, 5), Content = Kit.Text(c.Name, Role.Label),
                         };
-                        ((TextBlock)pill.Content).Foreground = Paint.Tone(t, "fg");
+                        ((TextBlock)pill.Content).Foreground = CampusStyle.Tone(t, "fg");
                         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pill, c.Name);
                         pill.Click += (_, _) => Open(course: c.Id);
                         pills.Children.Add(pill);
@@ -395,14 +395,14 @@ public sealed partial class KnowledgeScreen : Screen
                         var codeLabel = c.Codes.Count > 1 ? $"{c.Codes[0]} +{c.Codes.Count - 1}" : c.Codes.FirstOrDefault() ?? "培养方案课程";
                         var sub = string.Join(" · ", new[] { codeLabel, meta.Cats.FirstOrDefault(), meta.Nats.Count > 0 ? string.Join("/", meta.Nats) : null, meta.Cred is { } cr ? $"{cr} 学分" : null }.Where(s => !string.IsNullOrEmpty(s)));
                         var stack = new StackPanel { Spacing = 4, Width = 310 };
-                        var title = Kit.Text(c.Name, Role.Body, bold: true); title.Foreground = Paint.Tone(t, "fg");
+                        var title = Kit.Text(c.Name, Role.Body, bold: true); title.Foreground = CampusStyle.Tone(t, "fg");
                         stack.Children.Add(title);
                         stack.Children.Add(Kit.Text(sub, Role.Caption, "muted", wrap: true));
                         stack.Children.Add(Kit.Text($"{chCount} 章 · {topicsCount} 个知识点 · {matsCount} 份资料", Role.Caption, "muted"));
                         var card = new Grid();
-                        card.Children.Add(new Border { Width = 5, Background = Paint.Tone(t, "fg"), HorizontalAlignment = HorizontalAlignment.Left });
+                        card.Children.Add(new Border { Width = 5, Background = CampusStyle.Tone(t, "fg"), HorizontalAlignment = HorizontalAlignment.Left });
                         stack.Margin = new Thickness(16, 14, 16, 14); card.Children.Add(stack);
-                        var tap = new Tap(Paint.Mix($"knowledge.card:{t}", dark => Paint.Blend(Paint.ToneOf(t, "bg", dark), Paint.Of("surfaceRaised", dark), .35)), Paint.Brush("surfaceSunken"))
+                        var tap = new Tap(Paint.Mix($"knowledge.card:{t}", dark => Paint.Blend(CampusStyle.ToneOf(t, "bg", dark), Paint.Of("surfaceRaised", dark), .35)), Paint.Brush("surfaceSunken"))
                         {
                             CornerRadius = new CornerRadius(Paint.Number("radius", "card")), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(1),
                             Content = card,
@@ -438,8 +438,8 @@ public sealed partial class KnowledgeScreen : Screen
         {
             void Navigate(Action open) { if (inSheet) App.Window?.Close(); open(); }
             var tree = new StackPanel { Spacing = 12 };
-            var courseHead = new Tap(courseHome ? Paint.Tone(t, "bg") : Paint.Clear, Paint.Brush("surface")) { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 7, 10, 7) };
-            var courseTitle = Kit.Text(course.Name, Role.Body, bold: true); courseTitle.Foreground = Paint.Tone(t, "fg");
+            var courseHead = new Tap(courseHome ? CampusStyle.Tone(t, "bg") : Paint.Clear, Paint.Brush("surface")) { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 7, 10, 7) };
+            var courseTitle = Kit.Text(course.Name, Role.Body, bold: true); courseTitle.Foreground = CampusStyle.Tone(t, "fg");
             courseHead.Content = courseTitle;
             courseHead.Click += (_, _) => Navigate(() => Open(course: course.Id));
             tree.Children.Add(courseHead);
@@ -447,14 +447,14 @@ public sealed partial class KnowledgeScreen : Screen
             foreach (var ch in course.Chapters)
             {
                 var sec = new StackPanel { Spacing = 2 };
-                var chHead = Kit.Text(ch.Title, Role.Caption); chHead.Foreground = Paint.Tone(t, "fg");
+                var chHead = Kit.Text(ch.Title, Role.Caption); chHead.Foreground = CampusStyle.Tone(t, "fg");
                 sec.Children.Add(chHead);
                 foreach (var tid in ch.Topics)
                 {
                     var label = idx.Topics.FirstOrDefault(x => x.Id == tid)?.Title ?? tid;
                     var on = topic?.Id == tid;
-                    var btn = new Tap(on ? Paint.Tone(t, "bg") : Paint.Clear, Paint.Brush("surface")) { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 5, 8, 5) };
-                    var tb = Kit.Text(label, Role.Label, bold: on, wrap: true); if (on) tb.Foreground = Paint.Tone(t, "fg");
+                    var btn = new Tap(on ? CampusStyle.Tone(t, "bg") : Paint.Clear, Paint.Brush("surface")) { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 5, 8, 5) };
+                    var tb = Kit.Text(label, Role.Label, bold: on, wrap: true); if (on) tb.Foreground = CampusStyle.Tone(t, "fg");
                     btn.Content = tb;
                     btn.Click += (_, _) => Navigate(() => Open(course: course.Id, topic: tid));
                     sec.Children.Add(btn);
@@ -464,13 +464,13 @@ public sealed partial class KnowledgeScreen : Screen
             if (courseMats.Count > 0)
             {
                 var msec = new StackPanel { Spacing = 2 };
-                var mHead = Kit.Text("资料", Role.Caption); mHead.Foreground = Paint.Tone(t, "fg");
+                var mHead = Kit.Text("资料", Role.Caption); mHead.Foreground = CampusStyle.Tone(t, "fg");
                 msec.Children.Add(mHead);
                 foreach (var m in courseMats)
                 {
                     var on = material?.Path == m.Path;
-                    var btn = new Tap(on ? Paint.Tone(t, "bg") : Paint.Clear, Paint.Brush("surface")) { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 5, 8, 5) };
-                    var tb = Kit.Text(m.Title, Role.Label, bold: on, wrap: true); if (on) tb.Foreground = Paint.Tone(t, "fg");
+                    var btn = new Tap(on ? CampusStyle.Tone(t, "bg") : Paint.Clear, Paint.Brush("surface")) { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 5, 8, 5) };
+                    var tb = Kit.Text(m.Title, Role.Label, bold: on, wrap: true); if (on) tb.Foreground = CampusStyle.Tone(t, "fg");
                     btn.Content = tb;
                     btn.Click += (_, _) => Navigate(() => Open(course: course.Id, material: m.Path));
                     msec.Children.Add(btn);
@@ -490,7 +490,7 @@ public sealed partial class KnowledgeScreen : Screen
         detailHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         detailHead.ColumnDefinitions.Add(new ColumnDefinition());
         detailHead.Children.Add(backBtn);
-        var outlineWords = Kit.Text(course.Name, Role.Label, bold: true); outlineWords.Foreground = Paint.Tone(t, "fg");
+        var outlineWords = Kit.Text(course.Name, Role.Label, bold: true); outlineWords.Foreground = CampusStyle.Tone(t, "fg");
         var outlineContent = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
         outlineContent.ColumnDefinitions.Add(new ColumnDefinition()); outlineContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         outlineContent.Children.Add(outlineWords);
@@ -537,7 +537,7 @@ public sealed partial class KnowledgeScreen : Screen
                     mini.AppendLine($"  CUR --> L{i}");
                 }
                 mini.AppendLine("```");
-                var rHead = Kit.Text("相关知识点", Role.Caption); rHead.Foreground = Paint.Tone(t, "fg");
+                var rHead = Kit.Text("相关知识点", Role.Caption); rHead.Foreground = CampusStyle.Tone(t, "fg");
                 rightStack.Children.Add(rHead);
                 var gCard = new Border { Background = Paint.Brush("paper"), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Paint.Number("radius", "card")), Padding = new Thickness(8) };
                 gCard.Child = Doc.Make(Doc.Read(mini.ToString()));
@@ -547,7 +547,7 @@ public sealed partial class KnowledgeScreen : Screen
             {
                 if (ids.Count == 0) return;
                 var section = new StackPanel { Spacing = 3 };
-                var heading = Kit.Text(label, Role.Caption); heading.Foreground = Paint.Tone(t, "fg"); section.Children.Add(heading);
+                var heading = Kit.Text(label, Role.Caption); heading.Foreground = CampusStyle.Tone(t, "fg"); section.Children.Add(heading);
                 var links = new StackPanel(); section.Children.Add(links);
                 var expanded = false;
                 Tap? toggle = null;
@@ -568,21 +568,21 @@ public sealed partial class KnowledgeScreen : Screen
             Related("后续知识点", topic.LeadsTo);
             if (topic.Requires.Count == 0 && topic.LeadsTo.Count == 0)
             {
-                var rHead = Kit.Text("相关知识点", Role.Caption); rHead.Foreground = Paint.Tone(t, "fg");
+                var rHead = Kit.Text("相关知识点", Role.Caption); rHead.Foreground = CampusStyle.Tone(t, "fg");
                 rightStack.Children.Add(rHead);
                 rightStack.Children.Add(Kit.Text("暂未收录相关知识点", Role.Label, "muted"));
             }
         }
         else if (material is not null)
         {
-            var rHead = Kit.Text("资料中的知识点", Role.Caption); rHead.Foreground = Paint.Tone(t, "fg");
+            var rHead = Kit.Text("资料中的知识点", Role.Caption); rHead.Foreground = CampusStyle.Tone(t, "fg");
             rightStack.Children.Add(rHead);
             var counts = idx.Topics.Select(tp => (Topic: tp, N: tp.References.Count(r => r.Material == material.Path))).Where(x => x.N > 0).OrderByDescending(x => x.N).ToList();
             foreach (var (tp, n) in counts) rightStack.Children.Add(RelLink($"{tp.Title} · {n} 处", () => Open(course: course.Id, topic: tp.Id)));
         }
         else
         {
-            var rHead = Kit.Text("资料", Role.Caption); rHead.Foreground = Paint.Tone(t, "fg");
+            var rHead = Kit.Text("资料", Role.Caption); rHead.Foreground = CampusStyle.Tone(t, "fg");
             rightStack.Children.Add(rHead);
             foreach (var m in courseMats) rightStack.Children.Add(RelLink($"{m.Title} ({(m.Sections > 0 ? $"{m.Sections} 处关联" : m.Kind)})", () => Open(course: course.Id, material: m.Path)));
         }
@@ -694,7 +694,7 @@ public sealed partial class KnowledgeScreen : Screen
                 previews.TryGetValue(reference.Anchor, out var preview);
                 var name = preview is null ? reference.Heading : string.Join(" · ", new[] { preview.Context, preview.Title }.Where(value => value.Length > 0));
                 var content = new StackPanel { Spacing = 4 };
-                var heading = Kit.Text(name, Role.Label, wrap: true); heading.Foreground = Paint.Tone(tone, "fg"); content.Children.Add(heading);
+                var heading = Kit.Text(name, Role.Label, wrap: true); heading.Foreground = CampusStyle.Tone(tone, "fg"); content.Children.Add(heading);
                 if (preview?.Excerpt is { Length: > 0 } excerpt) content.Children.Add(Kit.Text(excerpt, Role.Caption, "muted", wrap: true));
                 var row = new Tap(Paint.Clear, Paint.Brush("surface")) { Padding = new Thickness(8, 8, 8, 8), CornerRadius = new CornerRadius(6), Content = content };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, $"{name}{(preview?.Excerpt is { Length: > 0 } brief ? $" · {brief}" : "")}");
@@ -772,13 +772,13 @@ public sealed partial class KnowledgeScreen : Screen
         {
             var matCount = topic.References.Select(r => r.Material).Distinct().Count();
             var info = Kit.Text(topic.References.Count > 0 ? $"{matCount} 份资料 · {topic.References.Count} 处引用" : "暂无相关资料", Role.Label);
-            info.Foreground = Paint.Tone(toneIdx, "fg");
+            info.Foreground = CampusStyle.Tone(toneIdx, "fg");
             container.Children.Add(info);
             container.Children.Add(Doc.Make(blocks, link: onLink, image: imgLoader));
 
             // Below middle explanation: tested past-exam question links
             container.Children.Add(Kit.Hairline());
-            var qHead = Kit.Text("关联资料", Role.Heading); qHead.Foreground = Paint.Tone(toneIdx, "fg");
+            var qHead = Kit.Text("关联资料", Role.Heading); qHead.Foreground = CampusStyle.Tone(toneIdx, "fg");
             container.Children.Add(qHead);
             var byMat = topic.References.GroupBy(r => r.Material).ToList();
             if (byMat.Count == 0)

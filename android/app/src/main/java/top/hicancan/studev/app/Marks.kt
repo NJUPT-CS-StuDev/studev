@@ -1,5 +1,6 @@
 package top.hicancan.studev.app
 
+import dev.linen.ui.Linen
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -7,8 +8,8 @@ import androidx.compose.ui.graphics.Color
 /** The states that have their own colour: blue is now, teal is free, amber is an exam, red is a day off
  *  (as on a Chinese calendar) and red is also what cannot be undone. */
 data class Marks(val now: Color, val free: Color, val exam: Color, val onExam: Color, val holiday: Color, val danger: Color, val warning: Color)
-@Composable fun marks() = if (isSystemInDarkTheme()) Tokens.Color.Dark.let { Marks(it.now, it.free, it.exam, it.onExam, it.holiday, it.danger, it.warning) }
-    else Tokens.Color.Light.let { Marks(it.now, it.free, it.exam, it.onExam, it.holiday, it.danger, it.warning) }
+@Composable fun marks() = if (isSystemInDarkTheme()) Tokens.Color.Dark.let { Marks(it.now, it.free, it.exam, it.onExam, it.holiday, Linen.Color.Dark.danger, Linen.Color.Dark.warning) }
+    else Tokens.Color.Light.let { Marks(it.now, it.free, it.exam, it.onExam, it.holiday, Linen.Color.Light.danger, Linen.Color.Light.warning) }
 
 /** One course keeps one tone everywhere. */
 data class Tone(val bg: Color, val border: Color, val fg: Color)

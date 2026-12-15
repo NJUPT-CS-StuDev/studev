@@ -51,7 +51,7 @@ public static class ListView
         var campus = Campus.Shared;
         var row = new Grid { ColumnSpacing = 10, MinHeight = 46, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.Children.Add(Kit.Check(task.Done is not null, task.Priority ?? 0, () => campus.Tasks.Toggle(task)));
+        row.Children.Add(TaskMark.Create(task.Done is not null, task.Priority ?? 0, () => campus.Tasks.Toggle(task)));
         var main = new Grid { ColumnSpacing = 10, Padding = new Thickness(0, 11, 4, 11) };
         main.ColumnDefinitions.Add(new ColumnDefinition()); main.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var title = Kit.Text(task.Title, Role.Body, task.Done is null ? "ink" : "faint"); if (task.Done is not null) title.TextDecorations = TextDecorations.Strikethrough;
@@ -60,8 +60,8 @@ public static class ListView
         if (task.Course is { } c && courses?.GetValueOrDefault(c) is { } name)
         {
             var tone = tones is not null && tones.TryGetValue(c, out var t) ? t : (int?)null;
-            meta.Children.Add(new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Background = tone is { } a ? Paint.Tone(a, "bg") : Paint.Brush("surfaceSunken"),
-                Child = new TextBlock { Text = Names.CourseShort(name), FontSize = 12, Foreground = tone is { } b ? Paint.Tone(b, "fg") : Paint.Brush("muted") } });
+            meta.Children.Add(new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Background = tone is { } a ? CampusStyle.Tone(a, "bg") : Paint.Brush("surfaceSunken"),
+                Child = new TextBlock { Text = Names.CourseShort(name), FontSize = 12, Foreground = tone is { } b ? CampusStyle.Tone(b, "fg") : Paint.Brush("muted") } });
         }
         var steps = campus.Tasks.Live.Where(s => s.Parent == task.Id).ToList();
         if (steps.Count > 0) meta.Children.Add(Kit.Line(3, Kit.Icon("M3,4.5 L4.2,5.7 L6.5,3.5 M3,10.5 L4.2,11.7 L6.5,9.5 M9,5 H13 M9,11 H13", 13, "faint"), Kit.Text($"{steps.Count(s => s.Done is not null)}/{steps.Count}", Role.Caption, "faint")));
@@ -114,8 +114,8 @@ public static class ListView
                 var key = name is null ? null : courses.FirstOrDefault(p => p.Value == name).Key;
                 var tone = key is not null && tones.TryGetValue(key, out var t) ? t : (int?)null;
                 var text = new TextBlock { Text = label, FontSize = 13, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
-                    Foreground = !on ? Paint.Brush("muted") : name is null ? Paint.Brush("paper") : tone is { } f ? Paint.Tone(f, "fg") : Paint.Brush("ink") };
-                var chip = new Tap(!on ? Paint.Brush("surfaceSunken") : name is null ? Paint.Brush("ink") : tone is { } b ? Paint.Tone(b, "bg") : Paint.Brush("surfaceSunken"), Paint.Brush("line"))
+                    Foreground = !on ? Paint.Brush("muted") : name is null ? Paint.Brush("paper") : tone is { } f ? CampusStyle.Tone(f, "fg") : Paint.Brush("ink") };
+                var chip = new Tap(!on ? Paint.Brush("surfaceSunken") : name is null ? Paint.Brush("ink") : tone is { } b ? CampusStyle.Tone(b, "bg") : Paint.Brush("surfaceSunken"), Paint.Brush("line"))
                     { Content = text, Padding = new Thickness(11, 4, 11, 5), CornerRadius = new CornerRadius(13) };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, label);
                 chip.Click += (_, _) => { only = on ? null : name; Redraw(); };
@@ -144,8 +144,8 @@ public static class ListView
                 if (task.Course is { } c && courses.GetValueOrDefault(c) is { } courseName)
                 {
                     var tone = tones.TryGetValue(c, out var t) ? t : (int?)null;
-                    meta.Children.Add(new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Background = tone is { } a ? Paint.Tone(a, "bg") : Paint.Brush("surfaceSunken"),
-                        Child = new TextBlock { Text = Names.CourseShort(courseName), FontSize = 12, Foreground = tone is { } b ? Paint.Tone(b, "fg") : Paint.Brush("muted") } });
+                    meta.Children.Add(new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Background = tone is { } a ? CampusStyle.Tone(a, "bg") : Paint.Brush("surfaceSunken"),
+                        Child = new TextBlock { Text = Names.CourseShort(courseName), FontSize = 12, Foreground = tone is { } b ? CampusStyle.Tone(b, "fg") : Paint.Brush("muted") } });
                 }
                 var due = Kit.Text($"{Clock.DayWord(task.Due!.Date, now.Date)} 截止", Role.Label, "faint"); due.FontSize = 13; meta.Children.Add(due);
                 Grid.SetColumn(meta, 2); row.Children.Add(meta);

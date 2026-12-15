@@ -1,5 +1,12 @@
 package top.hicancan.studev.timetable
 
+import dev.linen.ui.Chip
+import dev.linen.ui.Ink
+import dev.linen.ui.KeyRow
+import dev.linen.ui.Plain
+import dev.linen.ui.PlainSheet
+import dev.linen.ui.TextAction
+import dev.linen.ui.Toggle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll

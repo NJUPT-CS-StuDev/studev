@@ -1,5 +1,16 @@
 package top.hicancan.studev.knowledge
 
+import dev.linen.ui.ActionButton
+import dev.linen.ui.Choice
+import dev.linen.ui.Ink
+import dev.linen.ui.KeyRow
+import dev.linen.ui.Linen
+import dev.linen.ui.Plain
+import dev.linen.ui.PlainSheet
+import dev.linen.ui.SmallTag
+import dev.linen.ui.TextAction
+import dev.linen.ui.bottomHairline
+import dev.linen.ui.topHairline
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -461,7 +472,7 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         linked.forEach { c ->
                             val ct = tone(toneIndex(c.id))
-                            Surface({ onOpen(c.id) }, shape = RoundedCornerShape(Tokens.Radius.pill.dp), color = ct.bg, border = BorderStroke(1.dp, ct.border)) {
+                            Surface({ onOpen(c.id) }, shape = RoundedCornerShape(Linen.Radius.pill.dp), color = ct.bg, border = BorderStroke(1.dp, ct.border)) {
                                 Plain(c.name, 13.sp, ct.fg, FontWeight.Medium, Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                             }
                         }
@@ -495,7 +506,7 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
                         val subtitle = listOfNotNull(primaryCodeLabel(course.codes), cats.firstOrNull(), nats.takeIf { it.isNotEmpty() }?.joinToString("/"), credits?.let { "$it 学分" }).joinToString(" · ")
                         Surface(
                             onClick = { onOpen(course.id) },
-                            shape = RoundedCornerShape(Tokens.Radius.card.dp),
+                            shape = RoundedCornerShape(Linen.Radius.card.dp),
                             color = Ink.paper,
                             border = BorderStroke(1.dp, Ink.line),
                         ) {
@@ -558,7 +569,7 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Plain(label, 11.sp, Ink.muted)
         Box {
-            Surface(onClick = { expanded = true }, modifier = Modifier.semantics { contentDescription = "$label：$selectedLabel" }, shape = RoundedCornerShape(Tokens.Radius.control.dp), color = Ink.paper, border = BorderStroke(1.dp, Ink.line)) {
+            Surface(onClick = { expanded = true }, modifier = Modifier.semantics { contentDescription = "$label：$selectedLabel" }, shape = RoundedCornerShape(Linen.Radius.control.dp), color = Ink.paper, border = BorderStroke(1.dp, Ink.line)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Plain(selectedLabel, 13.sp, Ink.text, modifier = Modifier.weight(1f), maxLines = 1)
                     Plain("▾", 12.sp, Ink.muted)
@@ -763,7 +774,7 @@ private fun referencePreviews(blocks: List<JsonObject>): Map<String, ReferencePr
                 val open = part.anchor in shown
                 val here = anchor == part.anchor
                 DocAnchor(part.anchor) { Surface(
-                    shape = RoundedCornerShape(Tokens.Radius.card.dp),
+                    shape = RoundedCornerShape(Linen.Radius.card.dp),
                     color = Ink.paper,
                     border = BorderStroke(if (here) 1.5.dp else 1.dp, if (here) Ink.brand else ct.border),
                 ) {

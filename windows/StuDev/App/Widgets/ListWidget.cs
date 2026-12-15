@@ -69,7 +69,7 @@ public sealed partial class ListWidget(string id) : DeskWidget(id)
 
     private void TaskRow(Campus campus, PersonalTask task, Moment now)
     {
-        var box = Kit.Check(false, task.Priority ?? 0, () => campus.Tasks.Toggle(task));
+        var box = TaskMark.Create(false, task.Priority ?? 0, () => campus.Tasks.Toggle(task));
         box.HorizontalAlignment = HorizontalAlignment.Left; box.Margin = new Thickness(-6, 0, 0, 0);
         TextBlock? when = null;
         if (TaskRules.When(task) is { } at)
