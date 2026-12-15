@@ -4,8 +4,28 @@ import cn.studev.data.*
 import cn.studev.design.ScheduleCopy
 import java.time.LocalDate
 
-/** What is known about exams beyond the timetable; same answers as web/campus/world/exams.ts. */
+/** Exam dates, official history and per-class changes. */
 object Exams {
+    data class Agenda(val upcoming: List<Exam>, val ended: List<Exam>) {
+        fun days(today: LocalDate) = upcoming.groupBy { it.date }.map { (date, list) ->
+            val day = LocalDate.parse(date)
+            Triple(day, CampusLine.daysBetween(today, day), list)
+        }
+    }
+
+    fun agenda(exams: List<Exam>, now: Moment): Agenda {
+        val input = IntArray(2 + 3 * exams.size)
+        input[0] = now.min
+        exams.forEachIndexed { i, exam ->
+            input[2 + 3 * i] = CampusLine.daysBetween(now.date, LocalDate.parse(exam.date))
+            input[3 + 3 * i] = clock(exam.start)
+            input[4 + 3 * i] = clock(exam.end)
+        }
+        require(core.studev_exam_agenda(input, input.size) == 1)
+        val order = List(exams.size) { exams[input[it + 2]] }
+        return Agenda(order.take(input[0]), order.drop(input[0]))
+    }
+
     fun place(exam: Exam) = (exam.room?.let(Names::room) ?: exam.location).ifBlank { ScheduleCopy.examPlacePending }
     fun writtenPlace(campus: String?, location: String) =
         listOfNotNull(campus?.takeIf { it.isNotBlank() }, location.ifBlank { ScheduleCopy.examPlacePending }).joinToString(" ")

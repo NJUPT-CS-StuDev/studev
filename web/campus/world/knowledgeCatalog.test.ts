@@ -1,3 +1,4 @@
+import { timetablePublished } from './data';
 import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
@@ -31,7 +32,7 @@ describe('released course relations', () => {
         expect(html).not.toContain('正在加载课程');
         expect(html).not.toContain('已编译');
     });
-    it('takes the actual class cohort and major, while an explicit shared link wins', async () => {
+    it.runIf(timetablePublished)('takes the actual class cohort and major, while an explicit shared link wins', async () => {
         const release = JSON.parse(await readFile('.data/campus-release.json', 'utf8'));
         const classes = JSON.parse(await readFile(`public${release.base}/teaching/${release.teaching}/classes.json`, 'utf8')) as { id: string; grade: string; major: string }[];
         const person = classes.find(item => item.id === 'B240402')!;

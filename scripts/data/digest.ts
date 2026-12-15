@@ -694,7 +694,6 @@ async function main() {
     const previousMapPath = previous?.map_base;
     const mapPath = previous?.map_version === map.version && previousMapPath && await equalTrees(join(out, 'space'), join(root, 'public', previousMapPath))
         ? previousMapPath : `/space/${V5_PATH_PREFIX}${map.version}__${version}`;
-    const teachingDir = join(out, 'teaching', terms.teaching);
     const examRows = terms.exams ? await read<Exam[]>(join(data.dir, 'exams', terms.exams, 'exams.json')) : [];
     const searchablePlaces = places.map(place => {
         const fact = roomFacts.get(place.id);
@@ -711,15 +710,15 @@ async function main() {
         };
     });
     await compileBundle(courseSearch, { aliases: [] }, join(out, 'entities', 'course-search'));
-    const docs: SearchDocument[] = entityDocuments(await read<TeachingMeeting[]>(join(teachingDir, 'meetings.json')), await read<TeachingClass[]>(join(teachingDir, 'classes.json')), examRows, searchablePlaces, (await read<{ rooms: Room[] }>(join(out, 'rooms', 'index.json'))).rooms, coursePlans);
+    const docs: SearchDocument[] = entityDocuments(terms.meetings, terms.classes, examRows, searchablePlaces, (await read<{ rooms: Room[] }>(join(out, 'rooms', 'index.json'))).rooms, coursePlans);
     for await (const doc of searchDocuments(data.dir)) {
         docs.push(doc);
     }
-    // The knowledge names its courses by the codes taught now; one that is not stops the build.
+    // An unavailable timetable cannot disprove the knowledge catalogue’s course codes.
     const taught = new Set(coursePlans.map(item => item.id));
     for (const course of knowledgeIndex.courses) {
         const gone = course.codes.filter(code => !taught.has(`information/course-plan/${code}`));
-        if (gone.length) throw new Error(`knowledge course ${course.name} names codes not taught this term: ${gone.join(', ')}`);
+        if (terms.meetings.length && gone.length) throw new Error(`knowledge course ${course.name} names codes not taught this term: ${gone.join(', ')}`);
     }
     // The knowledge release is text; its pictures are named by full address on the knowledge's own static hosts.
     if (!knowledgeIndex.media?.length) throw new Error('the knowledge release names no media hosts');

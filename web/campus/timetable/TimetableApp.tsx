@@ -13,6 +13,7 @@ import { usePreferences } from '@/app/usePreferences';
 import { useTasks } from '@/app/useTasks';
 import { LAYER_ORDER, visibleLine } from '@/world/layers';
 import { eventsOn, lastLesson, toggleRun, weekOfDate, weekShown, type CampusEvent } from '@/world/events';
+import { examAgenda } from '@/world/exams';
 import { loadExamRecord, type ExamRecord } from '@/world/data';
 import { roomLabel } from '@/world/names';
 import { addDays, dateLabel, daysBetween, momentNow, startOfWeek, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
@@ -157,7 +158,7 @@ export default function TimetableApp() {
     const yearName = `${term.year}–${term.year + 1} 学年`;
     const title = !isMe ? whoTitle(who) : scale === 'list' ? '任务' : scale === 'exam' ? '考试' : scale === 'term' ? yearName : scale === 'week' ? (week ? `第 ${week} 周` : '假期') : `${dateLabel(day)} ${WEEKDAYS[weekdayOf(day)]}`;
     const pending = line.tasks.filter(task => !task.parent && !task.done).length;
-    const upcoming = line.exams.filter(exam => exam.date >= now.date);
+    const { upcoming } = examAgenda(line.exams, now);
     const examsAhead = upcoming.length;
     // The list's subtitle counts what is on it: things to do, and exams still ahead.
     const subtitle = scale === 'list' ? [pending ? `${pending} 件要做` : '没有待办', examsAhead ? `${examsAhead} 场考试待考` : ''].filter(Boolean).join(' · ')

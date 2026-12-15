@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TeachingMeeting } from '@/world/facts';
+import { timetablePublished } from '@/world/data';
 import { selected, remember, selectGroup } from './selected';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('remembers whole public teaching groups locally, including when a directory disappears between sessions', async () => {
+it.runIf(timetablePublished)('remembers whole public teaching groups locally, including when a directory disappears between sessions', async () => {
     const release = JSON.parse(await readFile('.data/campus-release.json', 'utf8'));
     const term = release.teaching;
     const all: TeachingMeeting[] = JSON.parse(await readFile('public' + release.base + '/teaching/' + term + '/meetings.json', 'utf8'));

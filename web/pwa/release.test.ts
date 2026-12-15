@@ -5,14 +5,16 @@ vi.mock('../../.data/campus-release.json', async () => {
     return { default: v5Fixture('offline').snapshot };
 });
 
+const semester = vi.hoisted(() => ({ timetable: true, published: true }));
 vi.mock('node:fs/promises', () => ({
+    readFile: vi.fn(async () => JSON.stringify({ observed_at: semester.timetable ? '2026-12-15T09:02:42Z' : null })),
     readdir: vi.fn(async (input: string) => {
         const path = input.replaceAll('\\', '/');
         const entry = (name: string, directory = false) => ({ name, isDirectory: () => directory });
         if (path.endsWith('/data/v5-offline')) return [entry('calendar.json'), entry('hours.json'), entry('morning-run.json'), entry('rooms', true), entry('teaching', true), entry('knowledge', true)];
         if (path.endsWith('/data/v5-offline/rooms')) return [entry('index.json')];
         if (path.endsWith('/data/v5-offline/teaching')) return [entry('fall', true)];
-        if (path.endsWith('/teaching/fall')) return ['classes.json', 'meetings.json', 'periods.json', 'term.json'].map(name => entry(name));
+        if (path.endsWith('/teaching/fall')) return [...(semester.published ? ['classes.json', 'meetings.json'] : []), 'periods.json', 'term.json'].map(name => entry(name));
         if (path.endsWith('/knowledge')) return [entry('duplicate.md')];
         if (path.endsWith('/space/v5-map-offline')) return [entry('仙林', true)];
         if (path.endsWith('/仙林')) return ['entities.json', 'model.json', 'network.json'].map(name => entry(name)).concat(entry('twin', true));
@@ -44,4 +46,20 @@ it('names separate immutable component files, with the offline map and timetable
     expect(result.bytes).toBe(160);
     expect(result).not.toHaveProperty('android');
     expect(result.all.some(path => path.includes('duplicate'))).toBe(false);
+});
+
+
+it('requires both roster files for an observed timetable and only the clock when no roster was published', async () => {
+    semester.published = false;
+    try {
+        await expect(offlineRelease()).rejects.toThrow('missing offline facts');
+        semester.timetable = false;
+        const { core } = await offlineRelease();
+        expect(core.filter(path => path.includes('/teaching/'))).toEqual([
+            '/data/v5-offline/teaching/fall/term.json', '/data/v5-offline/teaching/fall/periods.json',
+        ]);
+    } finally {
+        semester.timetable = true;
+        semester.published = true;
+    }
 });

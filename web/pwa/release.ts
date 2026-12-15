@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import release from '../../.data/campus-release.json' with { type: 'json' };
 import { bundledComponents, validV5Release, v5ResourcePaths } from '../campus/world/release.ts';
@@ -29,9 +29,11 @@ export async function offlineRelease() {
     // A first offline import needs the same catalogues as a later recheck.
     // All of these paths name public facts. Personal documents never enter the cache.
     const teaching = `teaching/${snapshot.teaching}`;
+    const term = JSON.parse(await readFile(join(publicRoot, snapshot.base, teaching, 'term.json'), 'utf8'));
     const facts = [
         'hours.json', 'calendar.json', 'rooms/index.json', 'morning-run.json',
-        `${teaching}/term.json`, `${teaching}/periods.json`, `${teaching}/classes.json`, `${teaching}/meetings.json`,
+        `${teaching}/term.json`, `${teaching}/periods.json`,
+        ...(term.observed_at === null ? [] : [`${teaching}/classes.json`, `${teaching}/meetings.json`]),
         ...(snapshot.exams ? [`exams/${snapshot.exams}/index.json`, `exams/${snapshot.exams}/exams.json`] : []),
     ].map(name => `${snapshot.base}/${name}`);
     const missing = facts.filter(path => !data.some(file => file.path === path));

@@ -216,9 +216,14 @@ class AcademicRepository internal constructor(
     }
 
     suspend inline fun <reified T> read(path: String): T = decode(path) { dataJson.decodeFromString<T>(it) }
-    suspend fun term() = read<TeachingTerm>("teaching/${release.teaching}/term.json")
+    @Volatile private var semester: TeachingTerm? = null
+    suspend fun term() = semester ?: read<TeachingTerm>("teaching/${release.teaching}/term.json").also { semester = it }
+    internal suspend fun timetableRoot(): String {
+        require(term().observed_at != null) { "本学期暂无班级课表" }
+        return "teaching/${release.teaching}"
+    }
     suspend fun periods() = read<List<TeachingPeriod>>("teaching/${release.teaching}/periods.json")
-    suspend fun classes() = read<List<TeachingClass>>("teaching/${release.teaching}/classes.json")
+    suspend fun classes() = read<List<TeachingClass>>("${timetableRoot()}/classes.json")
     suspend fun coursePlans() = withContext(Dispatchers.Default) { read<InformationEntityFile>("entities/information.json").items
         .filter { it["subtype"]?.jsonPrimitive?.content == "information:course-plan" }
         .map { Json.decodeFromJsonElement<CoursePlan>(it) } }
@@ -230,18 +235,19 @@ class AcademicRepository internal constructor(
             } ?: meeting
         }
     suspend fun meetings(): List<TeachingMeeting> = withContext(Dispatchers.Default) {
+        val term = timetableRoot()
         val groups = ScheduleReads().read(ScheduleSource.CourseLinks) { teachingClasses() }.orEmpty().associateBy { it.id }
-        enrichMeetings(read<List<TeachingMeeting>>("teaching/${release.teaching}/meetings.json"), groups)
+        enrichMeetings(read<List<TeachingMeeting>>("$term/meetings.json"), groups)
     }
     suspend fun catalog(): List<cn.studev.timetable.CatalogCourse> =
         withContext(Dispatchers.Default) { cn.studev.timetable.CourseCatalog.groupCatalog(meetings(), ScheduleReads().read(ScheduleSource.CourseLinks) { coursePlans() }.orEmpty()) }
     suspend fun schedule(id: String): List<TeachingMeeting> = withContext(Dispatchers.Default) {
+        val term = timetableRoot()
         val local = packagedRows
         val groups = async {
             ScheduleReads().read(ScheduleSource.CourseLinks) { local?.read<AgentEntity>("entities/agent", id)?.filter { it.subtype == "agent:teaching-class" }
                 ?: teachingClasses() }.orEmpty().associateBy { it.id }
         }
-        val term = "teaching/${release.teaching}"
         val meetings = local?.read<TeachingMeeting>("$term/meetings", id)
             ?: decode("$term/classes/$id.json") { text ->
                 dataJson.decodeFromString<ClassSchedule>(text).also { require(it.klass.id == id) }.meetings

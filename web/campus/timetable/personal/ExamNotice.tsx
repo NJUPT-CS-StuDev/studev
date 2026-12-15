@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { AddSitting, RelatedExams } from './RelatedExams';
 import type { Timeline } from '@/world/events';
 import type { Exam, TeachingMeeting } from '@/world/facts';
-import type { ExamRecord } from '@/world/data';
+import { examsPublished, type ExamRecord } from '@/world/data';
 import { examTime, writtenPlace } from '@/world/exams';
 import { ExamReviews } from './ExamReviews';
 import { seatOf, when } from './model';
@@ -69,7 +69,10 @@ export function ExamNotice({ courses, known, onAdd, personal, term, record, refe
     const { plan, rows } = personal;
     const imported = plan.exams;
     const mine = imported && !showClass;
-    const mixed = mine && !imported.at && Boolean(classId);
+    const mixed = mine && !imported.at && rows.retained.length > 0;
+    const prompt = mine || reference.length ? null
+        : !examsPublished ? words.examNoPublic : !classId ? words.examStartLocal
+        : record ? words.examNoReference : words.examCheckClass;
     const count = upcoming.length;
     const manual = mixed ? upcoming.filter(e => rows.exams.some(x => x.id === e.id)).length : 0;
     const recorded = useMemo(() => [...known.exams, ...known.skippedExams ?? []], [known]);
@@ -77,8 +80,10 @@ export function ExamNotice({ courses, known, onAdd, personal, term, record, refe
     return <section className="exam-source">
         <div className="exam-scope">
             <div>
-                <h2>{mixed ? words.examMixed : mine ? `我的考试 · ${count} 场待考` : `班级参考 · 显示 ${count} 场`}</h2>
-                <small>{mine ? imported.at ? when(imported.at) + ' 导入' : mixed ? `${words.examManual} ${manual} 场 · ${words.examClass} ${count - manual} 场` : words.examManual : classId || '尚未选择班级'}
+                <h2>{mixed ? words.examMixed : mine || prompt ? words.examMine : words.examClass}
+                    {!prompt && !mixed && (count > 0 || !hidden) && <> · {count ? `${count} 场待考` : words.examNoneAhead}</>}</h2>
+                <small>{prompt ?? (!mine ? classId : imported.at ? when(imported.at) + ' 导入' : mixed
+                    ? !count ? words.examNoneAhead : `${words.examManual} ${manual} 场 · ${words.examClass} ${count - manual} 场` : words.examManual)}
                     {hidden > 0 && ` · 另有 ${hidden} 场已隐藏`}{showClass && ' · 个人提醒不变'}</small>
             </div>
             <div className="personal-actions">

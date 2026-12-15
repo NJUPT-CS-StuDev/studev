@@ -113,13 +113,33 @@ import cn.studev.app.*
     Confirm(decision) { decision = null }
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         val mine = imported != null && !showClass
-        val mixed = mine && imported.at == null && klass != null
+        val mixed = mine && imported.at == null && rows.retained.isNotEmpty()
+        val prompt = when {
+            mine || selection.reference.isNotEmpty() -> null
+            state.repository?.examTerm == null -> ScheduleCopy.examNoPublic
+            klass == null -> ScheduleCopy.examStartLocal
+            record == null -> ScheduleCopy.examCheckClass
+            else -> ScheduleCopy.examNoReference
+        }
         val count = upcoming.size
         val manual = if (mixed) upcoming.count { e -> rows.exams.any { it.id == e.id } } else 0
-        Plain(if (mixed) ScheduleCopy.examMixed else if (mine) "我的考试 · $count 场待考" else "班级参考 · 显示 $count 场", 18.sp, weight = FontWeight.SemiBold)
+        val title = when {
+            mixed -> ScheduleCopy.examMixed
+            mine || prompt != null -> ScheduleCopy.examMine
+            else -> ScheduleCopy.examClass
+        }
+        val status = when {
+            prompt != null || mixed -> ""
+            count > 0 -> " · $count 场待考"
+            hidden > 0 -> ""
+            else -> " · ${ScheduleCopy.examNoneAhead}"
+        }
+        Plain(title + status, 18.sp, weight = FontWeight.SemiBold)
         val source = when {
-            !mine -> klass ?: "尚未选择班级"
+            prompt != null -> prompt
+            !mine -> klass.orEmpty()
             imported.at != null -> importedAt(imported.at) + " 导入"
+            mixed && count == 0 -> ScheduleCopy.examNoneAhead
             mixed -> "${ScheduleCopy.examManual} $manual 场 · ${ScheduleCopy.examClass} ${count - manual} 场"
             else -> ScheduleCopy.examManual
         }

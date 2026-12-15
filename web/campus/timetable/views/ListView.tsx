@@ -2,10 +2,10 @@
 // hardest deadline there is. A task is added here in one line, what it says of its day, time and course shown as it
 // is typed. A task is held and dragged to put it elsewhere in its group, or into today, tomorrow or no day at all.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { eventsOn, upcomingExams, type CampusEvent, type Timeline } from '@/world/events';
+import { eventsOn, type CampusEvent, type Timeline } from '@/world/events';
 import { courseIdentity } from '@/world/courses';
 import { courseToneStyle, timelineTones } from '@/timetable/model/courseColors';
-import { examPlace } from '@/world/exams';
+import { examAgenda, examPlace } from '@/world/exams';
 import { courseName, courseShort } from '@/world/names';
 import { DROP_GROUPS, moveTask, newTaskId, parseQuickTask, saveTask, saveTasks, taskGroup, taskOrder, TASK_GROUPS, toggleDone, type QuickTask, type Task, type TaskGroup } from '@/world/tasks';
 import { dayWord as dayOf, daysBetween, hm, minutesOf, type Moment } from '@/world/time';
@@ -52,7 +52,7 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
     const hold = useRef<{ timer: number; pointer: number; x: number; y: number; id: string; row: HTMLElement } | null>(null);
     const nameOf = (task: Task) => task.course ? courses.get(task.course) ?? null : null;
     const allTop = line.tasks.filter(task => !task.parent);
-    const allExams = upcomingExams(line, now.date).map(({ exam }) => exam);
+    const allExams = examAgenda(line.exams, now).upcoming;
     // The courses there is something open for, in the order they first come up.
     const filters = [...new Set([...allTop.filter(task => !task.done).map(nameOf), ...allExams.map(exam => courseName(exam.course.name))].filter((name): name is string => name !== null))];
     const shown = only !== null && filters.includes(only) ? only : null;

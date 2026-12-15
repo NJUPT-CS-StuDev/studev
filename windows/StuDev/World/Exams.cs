@@ -2,9 +2,22 @@ using StuDev.Data;
 
 namespace StuDev.World;
 
-/** Public exam versions and their selected class's impact; the TypeScript implementation owns the answers. */
+/** Exam dates, official history and per-class changes. */
 public static class Exams
 {
+    public static (List<Exam> Upcoming, List<Exam> Ended, int Next) Agenda(IReadOnlyList<Exam> exams, Moment now)
+    {
+        var input = new int[2 + 3 * exams.Count];
+        input[0] = now.Min;
+        for (var i = 0; i < exams.Count; i++) {
+            input[2 + i * 3] = Clock.Parse(exams[i].Date).DayNumber - now.Date.DayNumber;
+            input[3 + i * 3] = Clock.Minutes(exams[i].Start);
+            input[4 + i * 3] = Clock.Minutes(exams[i].End);
+        }
+        if (Core.ExamAgenda(input, input.Length) != 1) throw new InvalidDataException("考试时间不完整");
+        var order = input.Skip(2).Take(exams.Count).Select(i => exams[i]).ToList();
+        return (order[..input[0]], order[input[0]..], input[1]);
+    }
     public static string Place(Exam exam) => exam.Room is not null ? Names.Room(exam.Room) : WrittenPlace(null, exam.Location);
     public static string WrittenPlace(string? campus, string location) =>
         (string.IsNullOrWhiteSpace(campus) ? "" : campus + " ") + (string.IsNullOrWhiteSpace(location) ? Copy.Schedule("examPlacePending") : location);

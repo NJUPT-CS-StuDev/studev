@@ -1,6 +1,6 @@
 // Everything the three entries read from one campus release, fetched once per page.
 import type { Exam, ExamChange, ExamSource, ExamVersion, Lab, Room, RoomDay, TeachingClass, TeachingMeeting, TeachingPeriod, TeachingWeek } from '@/world/facts';
-import { DATA_RELEASE } from '@/world/config';
+import { DATA_RELEASE, SEMESTER } from '@/world/config';
 import { validDay, validTime } from './semester';
 import { fetchJson } from '@/world/fetch';
 import type { CourseMaterials } from '@/world/materials';
@@ -9,7 +9,11 @@ const base = () => DATA_RELEASE.base;
 // A public sheet, even if it is the newest online, only describes its own term.
 export const examsPublished = DATA_RELEASE.exams === DATA_RELEASE.teaching;
 const labsPublished = DATA_RELEASE.labs === DATA_RELEASE.teaching;
-const teaching = () => `${base()}/teaching/${DATA_RELEASE.teaching}`;
+export const timetablePublished = SEMESTER.term.observed_at !== null;
+function teaching() {
+    if (!timetablePublished) throw new Error('本学期暂无班级课表');
+    return `${base()}/teaching/${DATA_RELEASE.teaching}`;
+}
 const once = <T>(load: () => Promise<T>) => {
     let value: Promise<T> | null = null;
     return () => value ??= load().catch(error => { value = null; throw error; });
@@ -44,9 +48,9 @@ export const meetings = (values: TeachingMeeting[]) => rows(values, m => named(m
 const exams = (values: Exam[]) => rows<Exam>(values, dated);
 const labs = (values: Lab[]) => rows(values, l => dated(l) && Array.isArray(l.teachers) && Array.isArray(l.periods));
 
-export const loadClasses = once(() => fetchJson<TeachingClass[]>(`${teaching()}/classes.json`).then(values =>
+export const loadClasses = once(async () => fetchJson<TeachingClass[]>(`${teaching()}/classes.json`).then(values =>
     rows(values, c => typeof c?.id === 'string' && typeof c.name === 'string' && Array.isArray(c.practice))));
-export const loadMeetings = once(() => fetchJson<TeachingMeeting[]>(`${teaching()}/meetings.json`).then(meetings));
+export const loadMeetings = once(async () => fetchJson<TeachingMeeting[]>(`${teaching()}/meetings.json`).then(meetings));
 export const loadCalendar = once(async () => rows((await fetchJson<{ terms: CalendarTerm[] }>(`${base()}/calendar.json`)).terms, term =>
     Array.isArray(term?.holidays) && Array.isArray(term.events) && [...term.holidays, ...term.events].every(day => {
         const span = Date.parse(day.end) - Date.parse(day.start);

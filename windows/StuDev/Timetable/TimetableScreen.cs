@@ -17,6 +17,7 @@ public sealed partial class TimetableScreen : Screen
     private string scale = "week";
     private DateOnly? picked;
     private Moment now = Moment.Now();
+    private int examBoundary = 1440;
     private bool wide = true;
     /** Room for a task open beside the list. */
     private bool roomy = true;
@@ -46,9 +47,8 @@ public sealed partial class TimetableScreen : Screen
         {
             var next = Moment.Now();
             if (next == now) return;
-            // Exam groups and countdowns change by day. Rebuilding on minute ticks
-            // loses expanded rooms, focus and a student's pending confirmation.
-            var redraw = scale != "exam" || next.Date != now.Date;
+            // Preserve a pending confirmation while the list stays unchanged.
+            var redraw = scale != "exam" || next.Date != now.Date || next.Min >= examBoundary || next.Min < now.Min;
             now = next;
             if (redraw) Draw();
         };
@@ -216,7 +216,9 @@ public sealed partial class TimetableScreen : Screen
         var last = scale == "term" ? display.LastLesson() : null;
         var pending = line.Tasks.Count(t => t.Parent is null && t.Done is null && t.Deleted != true);
         var title = who is { } named ? named.Title : scale switch { "list" => "任务", "exam" => "考试", "term" => yearName, "week" => week is { } w ? $"第 {w} 周" : "假期", _ => $"{Clock.DateLabel(day)} {Clock.Weekdays[Clock.Weekday(day)]}" };
-        var examsAhead = line.Exams.Count(exam => string.CompareOrdinal(exam.Date, Clock.Text(now.Date)) >= 0);
+        var agenda = Exams.Agenda(line.Exams, now);
+        examBoundary = agenda.Next;
+        var examsAhead = agenda.Upcoming.Count;
         var subtitle = scale switch
         {
             "list" => pending > 0 ? $"{pending} 项待办" : "暂无待办任务",

@@ -5,7 +5,14 @@ import { roomLabel } from './names';
 import { query } from './core';
 import type { ExamRecord } from './data';
 import type { Exam, ExamChange, ExamSlot, ExamVersion, TeachingMeeting, TeachingTerm } from './facts';
-import { addDays, weekdayOf, type Moment } from './time';
+import { addDays, daysBetween, minutesOf, weekdayOf, type Moment } from './time';
+
+export function examAgenda(exams: Exam[], now: Moment) {
+    const order = query('studev_exam_agenda', [now.min, 0, ...exams.flatMap(exam =>
+        [daysBetween(now.date, exam.date), minutesOf(exam.start), minutesOf(exam.end)])]);
+    const sorted = Array.from(order.subarray(2, exams.length + 2), i => exams[i]!);
+    return { upcoming: sorted.slice(0, order[0]), ended: sorted.slice(order[0]) };
+}
 
 export const examPlace = (exam: Exam) => (exam.room ? roomLabel(exam.room) : exam.location) || words.examPlacePending;
 export const writtenPlace = (row: { campus?: string | null; location: string }) =>

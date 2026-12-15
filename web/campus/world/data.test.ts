@@ -1,18 +1,25 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { loadClassExams, loadExamRecord, loadRoomDay } from './data';
+import { examsPublished, loadClasses, loadClassExams, loadClassMeetings, loadExamRecord, loadExams, loadMeetings, loadRoomDay, timetablePublished } from './data';
 import { fetchJson } from './fetch';
 
 it('retries a failed room-day read and retains the real published result', async () => {
     const release = JSON.parse(await readFile('.data/campus-release.json', 'utf8'));
     const folder = join('public', release.base, 'rooms', release.rooms);
-    const date = (await readdir(folder)).find(file => file.endsWith('.json'))!.slice(0, -5);
-    const actual = JSON.parse(await readFile(join(folder, `${date}.json`), 'utf8'));
+    const day = (await readdir(folder).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+    })).find(file => file.endsWith('.json'));
+    const date = day ? day.slice(0, -5) : (JSON.parse(await readFile(join(folder, '..', 'index.json'), 'utf8'))).weeks[0].start;
+    const actual = day ? JSON.parse(await readFile(join(folder, day), 'utf8')) : null;
     let attempts = 0;
     const fetch = vi.fn(async (input: string) => {
         const path = new URL(input, 'https://data.example').pathname;
-        if (path.endsWith(`/${date}.json`) && attempts++ === 0) return new Response(null, { status: 503 });
+        if (path.endsWith(`/${date}.json`)) {
+            if (attempts++ === 0) return new Response(null, { status: 503 });
+            if (!day) return new Response(null, { status: 404 });
+        }
         return new Response(await readFile(join('public', decodeURIComponent(path)), 'utf8'));
     });
     vi.stubGlobal('fetch', fetch);
@@ -39,9 +46,20 @@ it('keeps caller cancellation when a bounded fact request is in flight', async (
 
 it('shares each class exam file between the calendar and change log, retrying a failed read', async () => {
     const release = JSON.parse(await readFile('.data/campus-release.json', 'utf8'));
+    if (!examsPublished) {
+        expect(await loadExams()).toEqual([]);
+        expect((await loadExamRecord(null)).checked).toBeNull();
+        return;
+    }
     const root = `${release.base}/exams/${release.exams}`;
     const index = JSON.parse(await readFile(join('public', root, 'index.json'), 'utf8'));
-    const [id, other] = index.classes;
+    const [id, other = id] = index.classes;
+    if (!id) {
+        vi.stubGlobal('fetch', async () => Response.json(index));
+        try { expect(await loadClassExams('UNLISTED-CLASS')).toEqual([]); }
+        finally { vi.unstubAllGlobals(); }
+        return;
+    }
     const path = (value: string) => `${root}/classes/${encodeURIComponent(value)}.json`;
     const attempts = new Map<string, number>();
     vi.stubGlobal('fetch', async (input: string) => {
@@ -63,7 +81,18 @@ it('shares each class exam file between the calendar and change log, retrying a 
         expect(await loadClassExams('UNLISTED-CLASS')).toEqual([]);
         expect((await loadExamRecord('UNLISTED-CLASS')).changes).toEqual([]);
         expect(attempts.get(path(id))).toBe(2);
-        expect(attempts.get(path(other))).toBe(1);
+        if (id !== other) expect(attempts.get(path(other))).toBe(1);
         expect(attempts.get(path('UNLISTED-CLASS'))).toBeUndefined();
+    } finally { vi.unstubAllGlobals(); }
+});
+
+it.runIf(!timetablePublished)('does not request unpublished timetable paths or present them as empty', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    try {
+        for (const read of [loadClasses, loadMeetings, () => loadClassMeetings('B240402')]) {
+            await expect(read()).rejects.toThrow('班级课表');
+        }
+        expect(fetch).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); }
 });

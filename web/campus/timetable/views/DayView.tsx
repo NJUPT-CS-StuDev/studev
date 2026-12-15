@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { clusters, dueOn, eventsOn, examDays, layers, nextEvent, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
 import { toggleDone, type Task } from '@/world/tasks';
 import type { ExamRecord } from '@/world/data';
-import { wasChanged } from '@/world/exams';
+import { examAgenda, wasChanged } from '@/world/exams';
 import { buildingOf, courseName, roomLabel, unplaced } from '@/world/names';
 import { addDays, daysBetween, dateLabel, durationText, hm, minutesOf, momentText, startOfWeek, WEEKDAYS, type Moment } from '@/world/time';
 import { walkTo, type WalkEstimate } from '@/world/walk';
@@ -38,7 +38,7 @@ function NextBlock({ line, now }: { line: Timeline; now: Moment }) {
     const during = today && event.start <= now.min;
     const caption = during ? `进行中，至 ${hm(event.end)}` : today ? `下一项 · 还有 ${durationText(event.start - now.min)}`
         : `下一项 · ${daysBetween(now.date, event.date) === 1 ? '明天' : dateLabel(event.date)}`;
-    const exam = examDays(line, now.date)[0];
+    const exam = examDays(examAgenda(line.exams, now).upcoming, now.date)[0];
     return (
         <section className="next">
             <div className="l">

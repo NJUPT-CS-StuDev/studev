@@ -41,20 +41,23 @@ public static class TermView
         }
         var page = new StackPanel();
         page.Loaded += Mark;
-        var upcoming = line.Exams.Where(x => string.CompareOrdinal(x.Date, Clock.Text(now.Date)) >= 0).OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal).ToList();
+        var (upcoming, taken, _) = Exams.Agenda(line.Exams, now);
         var ahead = upcoming.GroupBy(x => x.Date).Select(g => (Date: Clock.Parse(g.Key), Days: Clock.Parse(g.Key).DayNumber - now.Date.DayNumber, Exams: g.ToList())).ToList();
         LineEvent? EventOf(Exam exam) => line.On(Clock.Parse(exam.Date)).FirstOrDefault(e => e.Exam?.Id == exam.Id);
 
         if (examPage)
         {
-            var head = ahead.Count > 0 ? Kit.Column(2, Kit.Text($"{Lead(ahead[0].Days)}考试", Role.Heading), Kit.Text(string.Join("、", ahead[0].Exams.Select(x => Names.CourseShort(x.Course.Name))), Role.Body, "muted", wrap: true))
-                : Kit.Column(0, Kit.Text(Copy.Schedule("empty"), Role.Label, wrap: true));
-            if (ahead.Count > 0) ((TextBlock)head.Children[0]).FontSize = 22; head.Padding = new Thickness(0, 4, 0, 14);
             var list = new StackPanel();
             list.Loaded += Mark;
-            if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, record, reference, klass, upcoming, line.SkippedExams.Count, onSwitch));
+            if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, record, campus.Repository?.ExamTerm != null, reference, klass, upcoming, line.SkippedExams.Count, onSwitch));
             else list.Children.Add(Personal.ExamNotice.Announcement(line.Term.Term, false, record));
-            list.Children.Add(head);
+            if (ahead.Count > 0) {
+                var head = Kit.Column(2, Kit.Text($"{Lead(ahead[0].Days)}考试", Role.Heading),
+                    Kit.Text(string.Join("、", ahead[0].Exams.Select(x => Names.CourseShort(x.Course.Name))), Role.Body, "muted", wrap: true));
+                ((TextBlock)head.Children[0]).FontSize = 22;
+                head.Padding = new Thickness(0, 4, 0, 14);
+                list.Children.Add(head);
+            }
             for (var at = 0; at < ahead.Count; at++)
             {
                 var (date, _, exams) = ahead[at];
@@ -82,10 +85,9 @@ public static class TermView
             }
             list.Children.Add(Kit.Text(Copy.Schedule("official"), Role.Caption, "muted", wrap: true));
             var skippedExams = mine ? line.SkippedExams.OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal).ToList() : [];
-            var taken = line.Exams.Where(x => string.CompareOrdinal(x.Date, Clock.Text(now.Date)) < 0).OrderByDescending(x => x.Date, StringComparer.Ordinal).ToList();
             if (taken.Count > 0)
             {
-                list.Children.Add(Pages.Section($"已考 {taken.Count} 场"));
+                list.Children.Add(Pages.Section($"{Copy.Schedule("examEnded")} {taken.Count} 场"));
                 foreach (var exam in taken) list.Children.Add(Row(Clock.DateLabel(Clock.Parse(exam.Date)), exam.Warning + Names.Course(exam.Course.Name), $"{exam.Start}–{exam.End} · {Exams.Place(exam)}", () => { if (EventOf(exam) is { } e) open(e); }));
             }
             if (skippedExams.Count > 0)

@@ -1,17 +1,20 @@
 import { readFile } from 'node:fs/promises';
+import { timetablePublished } from './data';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { TeachingMeeting } from '@/world/facts';
 import { customMeetings, managedCourses, personalCourseName, type CustomCourse } from './courses';
 
 let own: TeachingMeeting[], all: TeachingMeeting[];
 beforeAll(async () => {
+    if (!timetablePublished) return;
     const release = JSON.parse(await readFile('.data/campus-release.json', 'utf8'));
     const base = `public${release.base}/teaching/${release.teaching}`;
-    own = JSON.parse(await readFile(`${base}/classes/B240402.json`, 'utf8')).meetings;
     all = JSON.parse(await readFile(`${base}/meetings.json`, 'utf8'));
+    const id = all.find(m => m.classes.length)?.classes[0];
+    own = JSON.parse(await readFile(`${base}/classes/${id}.json`, 'utf8')).meetings;
 });
 
-describe('a person manages the same courses the timetable draws', () => {
+describe.runIf(timetablePublished)('a person manages the same courses the timetable draws', () => {
     it('keeps all released arrangements together by teaching class, including hidden courses', () => {
         const hidden = own[0]!.teaching_class.id;
         const groups = managedCourses(own, [], { hidden: [hidden], added: [] });
@@ -34,4 +37,9 @@ describe('a person manages the same courses the timetable draws', () => {
         expect(next.find(group => group.id === 'custom:personal-course')?.meetings[0]).toMatchObject({ weekday: 5, periods: [6, 7], room: '仙林/教1-102', course: { name: '调整后的课程' } });
         expect(next.find(group => group.id === own[0]!.teaching_class.id)?.meetings).toEqual(groups.find(group => group.id === own[0]!.teaching_class.id)?.meetings);
     });
+});
+
+it('keeps custom courses editable with no class or catalogue', () => {
+    const course: CustomCourse = { id: 'solo', name: '读书课', days: [1], periods: [2, 3], weeks: [1, 2] };
+    expect(managedCourses([], [], { hidden: [], added: [], custom: [course] })[0]?.meetings).toEqual(customMeetings(course));
 });

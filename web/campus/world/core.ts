@@ -8,6 +8,7 @@ interface Runtime {
     studev_hours(ptr: number, length: number): number;
     studev_run_scope(ptr: number, length: number): number;
     studev_mornings(ptr: number, length: number): number;
+    studev_exam_agenda(ptr: number, length: number): number;
     studev_visits(ptr: number, length: number): number;
     studev_reminders(ptr: number, length: number): number;
     studev_layers(ptr: number, length: number): number;
@@ -29,7 +30,7 @@ function instance(): Runtime {
 }
 
 /** In-place numeric queries. The document parser is loaded separately in a worker. */
-export function query(name: 'studev_tones' | 'studev_week_frame' | 'studev_week_axis' | 'studev_room_info' | 'studev_hours' | 'studev_run_scope' | 'studev_mornings' | 'studev_visits' | 'studev_reminders' | 'studev_layers' | 'studev_rooms' | 'studev_calendar' | 'studev_lessons', values: number[]) {
+export function query(name: Exclude<keyof Runtime, 'memory' | 'studev_words' | 'studev_drop_words'>, values: number[]) {
     const kernel = instance();
     const ptr = kernel.studev_words(values.length);
     if (!ptr) throw new RangeError('校园数据超出可读取的范围。');

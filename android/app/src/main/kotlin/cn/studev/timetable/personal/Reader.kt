@@ -113,7 +113,7 @@ suspend fun AcademicRepository.project(plan: Plan, reads: ScheduleReads = Schedu
     } else null
     val checked = if (exams != null) reads.read(ScheduleSource.ExamLinks) { examIndex()?.checked } else null
     val meetings = if (plan.courses != null)
-        reads.read(ScheduleSource.CourseLinks) { records("teaching/${release.teaching}/meetings.json") }
+        reads.read(ScheduleSource.CourseLinks) { records("${timetableRoot()}/meetings.json") }
     else null
     val personal = plan.exams ?: ExamPlan(rows = emptyList())
     val request = """{"kind":"project","personal":${dataJson.encodeToString(personal)},"reference":${dataJson.encodeToString(reference)},"lessons":${dataJson.encodeToString(plan.courses?.rows.orEmpty())},"exams":$exams,"meetings":${meetings ?: "[]"}}"""

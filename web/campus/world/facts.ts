@@ -1,6 +1,6 @@
 // Current campus facts, shared by the packager and the web client.
 export interface TeachingWeek { week: number; start: string; end: string }
-export interface TeachingTerm { term: string; year: number; number: number; weeks: TeachingWeek[]; observed_at: string }
+export interface TeachingTerm { term: string; year: number; number: number; weeks: TeachingWeek[]; observed_at: string | null }
 export interface TeachingPeriod { period: number; start: string; end: string; part: string | null }
 export interface TeachingClass { id: string; name: string; grade: string | null; college: string | null; major: string | null; campus: string | null; students: number | null; practice: Practice[] }
 /** Coursework off the timetable (课程设计, 实践): its weeks, and its name as far as the data proves it. */

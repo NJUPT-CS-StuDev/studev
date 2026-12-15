@@ -22,7 +22,7 @@ internal fun hasV5Address(version: String, mapBase: String): Boolean = version.s
 @Serializable data class TwinRelease(val manifest: TwinResource, val pack: TwinResource)
 @Serializable data class TwinResource(val url: String, val bytes: Long, val sha256: String)
 @Serializable data class TeachingWeek(val week: Int, val start: String, val end: String)
-@Serializable data class TeachingTerm(val term: String, val year: Int, val number: Int, val weeks: List<TeachingWeek>, val observed_at: String)
+@Serializable data class TeachingTerm(val term: String, val year: Int, val number: Int, val weeks: List<TeachingWeek>, val observed_at: String?)
 @Serializable data class TeachingPeriod(val period: Int, val start: String, val end: String, val part: String?)
 @Serializable data class TeachingClass(val id: String, val name: String, val grade: String?, val college: String?, val major: String?, val campus: String?, val students: Int?, val practice: List<Practice>)
 /** Coursework off the timetable (课程设计, 实践): its weeks, and its name as far as the data proves it. */

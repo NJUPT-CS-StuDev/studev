@@ -90,6 +90,7 @@ query!(studev_rooms, crate::rooms::batch);
 query!(studev_calendar, crate::teaching::calendar);
 query!(studev_lessons, crate::teaching::lessons);
 query!(studev_layers, crate::layers::arrange);
+query!(studev_exam_agenda, crate::exams::agenda);
 query!(studev_visits, crate::changes::visits);
 query!(studev_reminders, crate::changes::reminders);
 query!(studev_mornings, crate::mornings::evaluate);
