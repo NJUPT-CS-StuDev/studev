@@ -120,12 +120,12 @@ async function seedRelease() {
     adb('shell', 'mkdir', '-p', facts);
     for (const entry of readdirSync(data)) {
         if (['space', 'knowledge', 'search', 'search-base', 'texts'].includes(entry)) continue;
-        execFileSync(adbPath, ['-s', serial, 'push', join(data, entry), facts], { stdio: 'ignore', timeout: 120_000 });
+        adb('push', join(data, entry), facts);
     }
     for (const base of [release.map_base, release.knowledge_base, release.search_base, release.texts_base, release.search_stable_base].filter(Boolean)) {
         const parent = `${cache}${base.slice(0, base.lastIndexOf('/'))}`;
         adb('shell', 'mkdir', '-p', parent);
-        execFileSync(adbPath, ['-s', serial, 'push', join(root, 'public', base), parent], { stdio: 'ignore', timeout: 120_000 });
+        adb('push', join(root, 'public', base), parent);
     }
     adb('push', join(root, '.data/campus-release.json'), `${cache}/release.json`);
     adb('shell', 'chown', '-R', owner, cache);
@@ -628,8 +628,8 @@ async function personalViews() {
     await find(node => answers.includes(node.text), 'the update check answers over 我');
     await tap(node => node.text === '好' || node.text === '稍后', 'close the update answer');
     await scrollTap('关于 StuDev', 'open About from the profile');
-    const currentRelease = JSON.parse(adb('exec-out', 'cat', `/data/user/0/${app}/files/campus-v5/release.json`));
-    await find(node => node.text.includes(`App ${product.version} · 数据 ${currentRelease.data_version}`), 'the installed app and current cached campus data versions');
+    // A fresh install already on the published snapshot has no separate update manifest.
+    await find(node => node.text.includes(`App ${product.version} · 数据 ${release.data_version}`), 'the installed app and expected campus data versions');
     await healthy('personal settings show the selected class, account and released version');
     await capture('personal-settings');
     adb('shell', 'input', 'keyevent', '4');
