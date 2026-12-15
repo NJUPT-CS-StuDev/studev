@@ -40,6 +40,7 @@ public sealed partial class FactsJson : JsonSerializerContext;
 [JsonSerializable(typeof(LocalPlan))]
 [JsonSerializable(typeof(Remote))]
 [JsonSerializable(typeof(Plan))]
+[JsonSerializable(typeof(ImportDraft))]
 [JsonSerializable(typeof(List<PersonalTask>))]
 [JsonSerializable(typeof(PersonalTask))]
 [JsonSerializable(typeof(Dictionary<string, TimetableEdits>))]

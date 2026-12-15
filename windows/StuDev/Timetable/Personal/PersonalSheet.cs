@@ -149,19 +149,26 @@ internal static class PersonalSheet
                 if (!exams) picker.FileTypeFilter.Add(".pdf");
                 picker.FileTypeFilter.Add(".xlsx");
                 if (await picker.PickSingleFileAsync() is not { } file) return;
-                var next = await Reader.Open(file.Path, exams, term.Term, plan);
+                var draft = await Reader.Open(file.Path, exams, term.Term, plan);
+                var next = draft.Next;
                 var projection = await Reader.Project(repo, next);
                 if (!body.IsLoaded || campus.Selected != selection) return;
                 var preview = Card("核对导入内容");
-                var before = Labels(plan, exams).ToHashSet();
-                var after = Labels(next, exams).ToHashSet();
+                var before = Labels(plan, exams).ToList();
+                var after = Labels(next, exams).ToList();
                 preview.Children.Add(Note(exams
                     ? $"共 {after.Count} 场考试，{projection.Matched.Count} 场与公开表一致，{projection.Exams.Count - projection.Matched.Count} 场需要核对。"
                     : $"个人课表 {after.Count} 行 · {projection.Local} 条只按个人记录显示。原有课程调整和结课标记保留。"));
-                if (exams && before.Count > 0) preview.Children.Add(Note("确认后将替换原考表，手动添加和隐藏的场次会重置。", "danger"));
+                if (before.Count > 0) preview.Children.Add(Note(Copy.Schedule(exams ? "examReplace" : "courseReplace")));
                 if (exams) ExamNotice.AppendReviews(preview, projection);
-                foreach (var item in before.Except(after)) preview.Children.Add(Note("移除 · " + item, "danger"));
-                foreach (var item in after) preview.Children.Add(Note((before.Contains(item) ? "保留 · " : "新增 · ") + item, "ink"));
+                foreach (var row in draft.Changes)
+                {
+                    if (before.Count > 0) preview.Children.Add(Note(Copy.ImportRow(row.Kind) + (row.Hidden ? " · " + Copy.Schedule("stillHidden") : ""),
+                        row.Recheck || row.Kind == "removed" ? "danger" : "muted"));
+                    preview.Children.Add(Note(row.After is { } i ? after[i] : before[row.Before!.Value], "ink"));
+                    if (row.Kind == "changed") preview.Children.Add(Note(Copy.Schedule("priorTime") + " · " + before[row.Before!.Value]));
+                    if (row.Recheck) preview.Children.Add(Note(Copy.Schedule(row.Kind == "manual" ? "checkManual" : "checkChange"), "danger"));
+                }
                 preview.Children.Add(Kit.Line(14, Kit.TextAction("取消", () => Show(page, direct)),
                     Kit.Action(exams ? "确认导入个人考表" : "确认导入个人课表", () => Save(selection, next), true)));
                 window.Sheet(preview, 600);

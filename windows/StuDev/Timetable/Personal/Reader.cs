@@ -45,20 +45,21 @@ public static partial class Reader
         finally { Free(output, size + 4); }
     }
 
-    public static Plan Parse(byte[] bytes, bool exams, string term, Plan before)
+    public static ImportDraft Parse(byte[] bytes, bool exams, string term, Plan before)
     {
         var now = DateTime.UtcNow.ToString("O");
         void Request(Utf8JsonWriter writer)
         {
             writer.WriteString("kind", exams ? "exams" : "courses");
             writer.WriteString("term", term);
+            writer.WriteString("at", now);
+            writer.WritePropertyName("previous");
+            JsonSerializer.Serialize(writer, before, StorageJson.Default.Plan);
         }
-        return exams
-            ? before with { Exams = new(now, Read(StorageJson.Default.ListSeat, Request, bytes)) }
-            : before with { Courses = new(now, Read(StorageJson.Default.ListLesson, Request, bytes)) };
+        return Read(StorageJson.Default.ImportDraft, Request, bytes);
     }
 
-    public static async Task<Plan> Open(string path, bool exams, string term, Plan before)
+    public static async Task<ImportDraft> Open(string path, bool exams, string term, Plan before)
     {
         await using var file = File.OpenRead(path);
         if (file.Length > 5 * 1024 * 1024) throw new InvalidDataException("文件过大，请只导出本人的单学期记录。");

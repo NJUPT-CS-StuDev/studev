@@ -1,6 +1,6 @@
 import { DATA_RELEASE } from '@/world/config';
 import { loadExamRecord, loadExams, loadMeetings } from '@/world/data';
-import { empty, type Plan, type Projection, type Lesson, type Seat } from './model';
+import { empty, type Plan, type Projection } from './model';
 
 function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
     return new Promise((resolve, reject) => {
@@ -18,13 +18,17 @@ function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
 }
 
 export type Kind = 'courses' | 'exams';
-export async function parse(kind: Kind, file: File, term: string, plan: Plan): Promise<Plan> {
+export interface ImportChange {
+    kind: 'added' | 'changed' | 'removed' | 'manual' | 'merged' | 'kept';
+    before: number | null; after: number | null; hidden: boolean; recheck: boolean;
+}
+export interface ImportDraft { next: Plan; changes: ImportChange[] }
+
+export async function parse(kind: Kind, file: File, term: string, plan: Plan): Promise<ImportDraft> {
     if (!file.size || file.size > 5 * 1024 * 1024) throw new Error('请选择不超过 5 MB 的教务原文件。');
     const bytes = await file.arrayBuffer();
     const at = new Date().toISOString();
-    return kind === 'courses'
-        ? { ...plan, courses: { at, rows: await read<Lesson[]>({ kind, term }, bytes) } }
-        : { ...plan, exams: { at, rows: await read<Seat[]>({ kind, term }, bytes) } };
+    return read<ImportDraft>({ kind, term, at, previous: plan }, bytes);
 }
 
 export async function project({ courses, exams }: Plan): Promise<Projection> {

@@ -1,13 +1,13 @@
 import { BookOpen, CalendarMinus, Cloud, FileSpreadsheet, LockKeyhole, Plus } from 'lucide-react';
 import { Menu } from '@/me/Menu';
 import { DATA_RELEASE } from '@/world/config';
-import { schedule as words } from '../../../../design/strings.json';
+import { schedule as words, importRows } from '../../../../design/strings.json';
 import { useState } from 'react';
 import { Sheet } from '@/world/ui';
 import { dateLabel, WEEKDAYS } from '@/world/time';
 import { type Plan, type Projection, type Seat, type Lesson, hasPlan, when } from './model';
 import { ExamReviews } from './ExamNotice';
-import { parse, project, type Kind } from './reader';
+import { parse, project, type Kind, type ImportChange } from './reader';
 import { usePersonal, type Personal } from './usePersonal';
 
 function labels(plan: Plan, kind: Kind) {
@@ -23,11 +23,10 @@ function description(plan: Plan | null) {
     ].filter(Boolean).join(' · ') : '暂无个人日程';
 }
 
-interface Preview { before: Plan; after: Plan; kind: Kind; result: Projection }
+interface Preview { before: Plan; after: Plan; changes: ImportChange[]; kind: Kind; result: Projection }
 function Changes({ preview }: { preview: Preview }) {
-    const { before, after, kind, result } = preview;
+    const { before, after, changes, kind, result } = preview;
     const previous = labels(before, kind), next = labels(after, kind);
-    const removed = previous.filter(x => !next.includes(x));
     return <>
         <p><b>{title[kind]} · {next.length} {kind === 'exams' ? '场' : '行'}</b></p>
         <p>{kind === 'exams'
@@ -35,10 +34,15 @@ function Changes({ preview }: { preview: Preview }) {
             : `共 ${result.meetings.length} 条上课安排，${result.local} 条仅使用个人记录。未排时间的「其他课程」不生成日程。`}</p>
         {kind === 'courses' && result.coursesPending && <p role="status">暂时无法读取全校课表，可先保存个人记录。联网后会重新核对教学班。</p>}
         {kind === 'exams' && <ExamReviews rows={result} />}
-        {previous.length > 0 && <p className="danger">确认后将替换这份{title[kind]}。{kind === 'exams' ? '之前手动添加或隐藏的考试会重置。' : '手动增删课程和已设结课时间会保留。'}</p>}
-        {removed.length > 0 && <div role="alert"><b>新文件不再包含以下 {removed.length} 项，请确认导出完整</b>
-            {removed.map((label, i) => <p key={i} className="danger">{label}</p>)}</div>}
-        <div className="personal-list">{next.map((label, i) => <p key={i}>{previous.length > 0 && !previous.includes(label) && <b>新增 · </b>}{label}</p>)}</div>
+        {previous.length > 0 && <p className="fine lead">{kind === 'exams' ? words.examReplace : words.courseReplace}</p>}
+        <div className="personal-list">{changes.map((row, index) => <div key={index} className="import-row">
+            {previous.length > 0 && <b className={row.recheck || row.kind === 'removed' ? 'danger' : undefined}>
+                {importRows[row.kind]}{row.hidden && ' · ' + words.stillHidden}
+            </b>}
+            <p>{row.after === null ? previous[row.before!] : next[row.after]}</p>
+            {row.kind === 'changed' && <small>{words.priorTime} · {previous[row.before!]}</small>}
+            {row.recheck && <p role="alert" className="danger">{row.kind === 'manual' ? words.checkManual : words.checkChange}</p>}
+        </div>)}</div>
     </>;
 }
 
@@ -78,8 +82,8 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
         finally { setBusy(false); }
     };
     const choose = (kind: Kind, file: File) => run(async () => {
-        const after = await parse(kind, file, term, plan);
-        setPreview({ before: plan, after, kind, result: await project(after) });
+        const { next: after, changes } = await parse(kind, file, term, plan);
+        setPreview({ before: plan, after, changes, kind, result: await project(after) });
     });
     const save = (next: Plan) => { personal.save(next); onClose(); };
     const imported = page === 'exams' || page === 'courses' ? plan[page] : undefined;

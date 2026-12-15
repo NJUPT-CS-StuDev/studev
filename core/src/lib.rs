@@ -3,6 +3,7 @@
 pub mod changes;
 mod courses;
 mod exams;
+mod import;
 pub mod layers;
 pub mod mornings;
 pub mod public;
@@ -11,7 +12,7 @@ pub mod teaching;
 mod timetable;
 mod wire;
 mod workbook;
-use serde_json::{json, Value};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, String>;
@@ -40,9 +41,13 @@ fn key(kind: &str, parts: &[&str]) -> String {
 enum Request {
     Exams {
         term: String,
+        at: String,
+        previous: Value,
     },
     Courses {
         term: String,
+        at: String,
+        previous: Value,
     },
     Project {
         #[serde(default)]
@@ -59,8 +64,12 @@ pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
     let req: Request =
         serde_json::from_slice(request).map_err(|_| "个人日程格式有误，请重新导入。")?;
     match req {
-        Request::Exams { term } => Ok(json!(exams::parse(file, &term)?)),
-        Request::Courses { term } => Ok(json!(timetable::parse(file, &term)?)),
+        Request::Exams { term, at, previous } => {
+            import::exams(previous, at, exams::parse(file, &term)?)
+        }
+        Request::Courses { term, at, previous } => {
+            import::courses(previous, at, timetable::parse(file, &term)?)
+        }
         Request::Project {
             seats,
             exams,
