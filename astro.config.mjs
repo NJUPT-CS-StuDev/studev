@@ -4,10 +4,10 @@ import product from './product.json' with { type: 'json' };
 import sitemap from '@astrojs/sitemap';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
-import localFonts from './src/site/build/local-fonts.mjs';
-import webTokens from './src/site/build/web-tokens.mjs';
-import searchPreload from './src/site/build/search-preload.mjs';
-import modulePreload from './src/site/build/module-preload.mjs';
+import localFonts from './web/site/build/local-fonts.mjs';
+import webTokens from './web/site/build/web-tokens.mjs';
+import searchPreload from './web/site/build/search-preload.mjs';
+import modulePreload from './web/site/build/module-preload.mjs';
 import { copyFile, readdir, rm } from 'node:fs/promises';
 
 const excludedSitemapPaths = new Set([
@@ -27,6 +27,7 @@ const excludedSitemapPaths = new Set([
 
 export default defineConfig({
   site: product.origin,
+  srcDir: './web',
   prefetch: {
     prefetchAll: true,
     defaultStrategy: 'hover',

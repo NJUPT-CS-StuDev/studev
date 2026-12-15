@@ -1,4 +1,4 @@
-// Where the sun is over the campus at a moment, as src/campus/map/model/sun.ts and Android's Sun say it: the scene's
+// Where the sun is over the campus at a moment, as web/campus/map/model/sun.ts and Android's Sun say it: the scene's
 // light and the buildings' shadows on the map follow it.
 namespace StuDev.World;
 

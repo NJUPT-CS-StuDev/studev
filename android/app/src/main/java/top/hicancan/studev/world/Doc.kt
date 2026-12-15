@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
 import top.hicancan.studev.app.marks
 
 /**
- * A document as docstream reads it, drawn as Compose: the same reading of Markdown as the web's (src/campus/world/doc.tsx);
+ * A document as docstream reads it, drawn as Compose: the same reading of Markdown as the web's (web/campus/world/doc.tsx);
  * the kernel is Rust (hicancan/docstream). Each top-level block is keyed, so streaming text redraws only the
  * block being written. A link without a scheme (a site path, or a knowledge path like topics/…) is opened by `onLink`;
  * one with a scheme in the browser.

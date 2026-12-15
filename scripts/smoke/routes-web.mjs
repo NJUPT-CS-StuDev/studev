@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
-import { CAMPUS_POINTER_V5_PATH, V5_BROWSER_RELEASE_CACHE, campusPointer } from '../../src/campus/world/release.ts';
+import { CAMPUS_POINTER_V5_PATH, V5_BROWSER_RELEASE_CACHE, campusPointer } from '../../web/campus/world/release.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const origin = process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4324';
 const output = process.env.STUDEV_ROUTES_SMOKE_DIR || 'D:/Temp/codex/studev-design-lrmcp/routes-web';
-const release = JSON.parse(await readFile(join(root, 'src/data/campus-release.json'), 'utf8'));
+const release = JSON.parse(await readFile(join(root, '.data/campus-release.json'), 'utf8'));
 const pointer = campusPointer(release);
 const product = JSON.parse(await readFile(join(root, 'product.json'), 'utf8'));
 const dataOrigin = new URL(product.campusOrigin).origin;

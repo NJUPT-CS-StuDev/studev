@@ -1,5 +1,5 @@
 // The tools the AI calls, run on this device over the same interpreters and Rust kernels as the visual entries:
-// src/campus/world/campusTools.ts and tools.ts, Android's CampusTools.kt.
+// web/campus/world/campusTools.ts and tools.ts, Android's CampusTools.kt.
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using StuDev.Data;

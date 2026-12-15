@@ -13,12 +13,12 @@ import { campusConfig } from '../../campus.config.ts';
 import { packageFacts } from './package-facts.ts';
 import { SPACE_FILES, checkedWayfindFormat } from './space-contract.ts';
 import { readTwinArchive, stageTwin, twinRelease, type TwinSource } from './twin.ts';
-import type { Exam, Room, TeachingClass, TeachingMeeting } from '../../src/campus/world/facts.ts';
-import { displayName } from '../../src/campus/map/model/displayName.ts';
-import { textKey } from '../../src/campus/world/texts.ts';
-import { knowledgeCatalog } from '../../src/campus/knowledge/catalog.ts';
-import type { CurriculumCourse } from '../../src/campus/world/knowledge.ts';
-import { CAMPUS_MAP_ID, TWIN_FORMAT, V5_PATH_PREFIX, WAYFIND_FORMAT, isAssetReceipt, validV5Release, type CampusRelease } from '../../src/campus/world/release.ts';
+import type { Exam, Room, TeachingClass, TeachingMeeting } from '../../web/campus/world/facts.ts';
+import { displayName } from '../../web/campus/map/model/displayName.ts';
+import { textKey } from '../../web/campus/world/texts.ts';
+import { knowledgeCatalog } from '../../web/campus/knowledge/catalog.ts';
+import type { CurriculumCourse } from '../../web/campus/world/knowledge.ts';
+import { CAMPUS_MAP_ID, TWIN_FORMAT, V5_PATH_PREFIX, WAYFIND_FORMAT, isAssetReceipt, validV5Release, type CampusRelease } from '../../web/campus/world/release.ts';
 import { requireInstalledWayfindV5, verifyInstalledGraphV5 } from './wayfind-v5.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -638,7 +638,7 @@ async function main() {
     await requireInstalledWayfindV5();
     console.log('campus: locating the pinned upstream inputs');
     let previous: CampusRelease | undefined;
-    try { const value: unknown = await read(join(root, 'src/data/campus-release.json')); if (validV5Release(value)) previous = value; } catch { /* first build */ }
+    try { const value: unknown = await read(join(root, '.data/campus-release.json')); if (validV5Release(value)) previous = value; } catch { /* first build */ }
     const map = await locateMap();
     const data = await locateData();
     const mapSpaceRoot = join(map.dir, 'space');
@@ -753,7 +753,7 @@ async function main() {
         await installImmutableComponent(join(out, folder!), join(root, 'public', target!));
     }
     if (search.base) await installImmutableComponent(join(out, 'search-base'), join(root, 'public', search.base));
-    await write(join(root, 'src', 'data', 'campus-release.json'), {
+    await write(join(root, '.data', 'campus-release.json'), {
         map_version: map.version,
         data_version: data.version,
         knowledge_version: knowledge.version,

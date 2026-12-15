@@ -3,7 +3,7 @@ package top.hicancan.studev.world
 import java.time.LocalDate
 
 /**
- * What a person's own line suggests they write down, as src/campus/world/suggestions.ts: to revise the day before each
+ * What a person's own line suggests they write down, as web/campus/world/suggestions.ts: to revise the day before each
  * exam, and to hand in the report a week after each lab. Offered until taken or put aside; nothing is added unasked.
  */
 object Suggestions {

@@ -223,7 +223,7 @@ foreach (var test in semantics["cases"]!.AsArray())
     Equal("available slots", Planning.Available(line, semantics["request"]!.Deserialize<SlotRequest>(storageJson)!, new(Clock.Parse((string)semantics["now"]!["date"]!), (int)semantics["now"]!["min"]!)).Take(4), test["slots"]);
 }
 var repositoryRoot = new DirectoryInfo(AppContext.BaseDirectory);
-while (repositoryRoot is not null && !Directory.Exists(Path.Combine(repositoryRoot.FullName, "src", "campus"))) repositoryRoot = repositoryRoot.Parent;
+while (repositoryRoot is not null && !Directory.Exists(Path.Combine(repositoryRoot.FullName, "web"))) repositoryRoot = repositoryRoot.Parent;
 if (repositoryRoot is null) throw new InvalidOperationException("Run verification from its source checkout.");
 var roomReader = new Rooms(periods);
 var roomDays = Read<List<RoomDay>>(golden["rooms"]!["days"]!);
@@ -233,7 +233,7 @@ foreach (var test in golden["rooms"]!["cases"]!.AsArray())
     Equal("room state", new { tier = state.Tier, busy = state.Busy, until = state.Until, minutes = state.Minutes }, new JsonObject { ["tier"] = test["tier"]!.DeepClone(), ["busy"] = test["busy"]!.DeepClone(), ["until"] = test["until"]!.DeepClone(), ["minutes"] = test["minutes"]!.DeepClone() });
 }
 Equal("Windows 5 reads only its own campus entry", StuDev.Data.Repository.CampusEntry.AbsolutePath, JsonValue.Create("/campus-release-v5.json"));
-var nativeRelease = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(repositoryRoot.FullName, "src", "data", "campus-release.json")), StuDev.Data.FactsJson.Default.DataRelease)!;
+var nativeRelease = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(repositoryRoot.FullName, ".data", "campus-release.json")), StuDev.Data.FactsJson.Default.DataRelease)!;
 Equal("native route graph pin", nativeRelease.Formats.Wayfind, JsonValue.Create("wayfind-graph/2"));
 Equal("native bundle has v5 data and mandatory formats", Repository.Valid(nativeRelease), JsonValue.Create(true));
 var wrongCampusReceipts = new (string, DataRelease)[]

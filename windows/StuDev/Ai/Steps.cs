@@ -1,4 +1,4 @@
-// What the AI looked up, as src/campus/ai/steps.ts says it: one line for the whole (搜索资料 ×2 · 读原文), and each step
+// What the AI looked up, as web/campus/ai/steps.ts says it: one line for the whole (搜索资料 ×2 · 读原文), and each step
 // with what it asked and what came back, including failed attempts and retries.
 using System.Text.Json.Nodes;
 using StuDev.World;

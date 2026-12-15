@@ -12,7 +12,7 @@ import top.hicancan.studev.map.Find
 data class TaskProposal(val task: Task, val id: String? = null, val expected: String? = null, val key: String = java.util.UUID.randomUUID().toString(), val call: String = "")
 
 /** Device-local tools over the same interpreters and immutable kernels as the visual entries. */
-/** A building as said, as the room data writes it: 教三楼 → 教3, as buildingWord in src/campus/world/campusTools.ts. */
+/** A building as said, as the room data writes it: 教三楼 → 教3, as buildingWord in web/campus/world/campusTools.ts. */
 fun buildingWord(said: String): String = said.trim().map { c -> "一二三四五六七八九".indexOf(c).let { if (it >= 0) ('1' + it) else c } }.joinToString("").let { if (it.length > 1 && it.endsWith("楼")) it.dropLast(1) else it }
 
 /** Where a search looks, by the name a person gives it: the search page's channels, design/channels.json. */
@@ -165,10 +165,10 @@ class CampusTools(private val context: android.content.Context, private val repo
     }
     override fun close() { wayfind?.close() }
     companion object {
-        /** How much of an article the model reads at once, as READ in src/campus/world/campusTools.ts. */
+        /** How much of an article the model reads at once, as READ in web/campus/world/campusTools.ts. */
         private const val READ = 8000
         fun date(value: String): LocalDate { require(Regex("\\d{4}-\\d{2}-\\d{2}").matches(value)) { "日期无效。" }; return LocalDate.parse(value) }
-        /** Said as people say it, as toolDay in src/campus/world/tools.ts: 11月16日 周一, 08:00–09:35. */
+        /** Said as people say it, as toolDay in web/campus/world/tools.ts: 11月16日 周一, 08:00–09:35. */
         private fun toolDay(day: LocalDate) = "${dateLabel(day)} ${WEEKDAYS[day.dayOfWeek.value]}"
         private val KINDS = mapOf("class" to "课", "lab" to "实验", "exam" to "考试", "run" to "早锻炼", "task" to "任务")
         private val AVOID = mapOf("must" to "必须避开", "prefer" to "尽量避开", "allow" to "可以重叠")
@@ -181,7 +181,7 @@ class CampusTools(private val context: android.content.Context, private val repo
                 put("due", JsonArray(line.dueOn(day).map { task -> val due = task.due!!; buildJsonObject { put("task", task.id); put("title", task.title); put("when", "${toolDay(LocalDate.parse(due.date))} ${due.time?.let(::hm) ?: "当天"}"); put("done", task.done != null) } }))
             } })
         }
-        /** Class reference only, as readExams in src/campus/world/tools.ts. */
+        /** Class reference only, as readExams in web/campus/world/tools.ts. */
         fun exams(line: CampusLine, today: LocalDate): JsonObject {
             val exams = line.exams.sortedWith(compareBy({ it.date }, { it.start })).map { exam -> buildJsonObject {
                 put("course", exam.course.name); put("day", toolDay(LocalDate.parse(exam.date))); put("time", "${exam.start}–${exam.end}"); put("room", exam.location)

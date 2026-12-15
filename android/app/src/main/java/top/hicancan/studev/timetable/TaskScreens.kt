@@ -96,9 +96,9 @@ private val PRIORITY_COLORS = listOf(Color.Unspecified, Color(0xFF4F8CFF), Color
     }
 }
 
-/** One's own task: everything about it changed in place and kept at once. The same as src/campus/timetable/TaskSheet.tsx. */
+/** One's own task: everything about it changed in place and kept at once. The same as web/campus/timetable/TaskSheet.tsx. */
 @OptIn(ExperimentalLayoutApi::class)
-/** The days most often meant, as quickDays in src/campus/timetable/TaskSheet.tsx: today, tomorrow, the day after, this Friday, next Monday. */
+/** The days most often meant, as quickDays in web/campus/timetable/TaskSheet.tsx: today, tomorrow, the day after, this Friday, next Monday. */
 private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
     val weekday = today.dayOfWeek.value
     val friday = today.plusDays(((5 - weekday + 7) % 7).toLong())
@@ -106,7 +106,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
 }
 
 /**
- * One's own task, as src/campus/timetable/TaskSheet.tsx: its title edited where it stands; when it is planned, when it
+ * One's own task, as web/campus/timetable/TaskSheet.tsx: its title edited where it stands; when it is planned, when it
  * is due, how important it is and its course in one row, each opening its own few choices in place; then its steps
  * and a note. Everything is kept as it is changed.
  */
@@ -248,7 +248,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
 private data class Slot(val group: String, val index: Int, val top: Float, val bottom: Float, val empty: Boolean)
 
 /**
- * The line as a list, as src/campus/timetable/views/ListView.tsx: one's tasks by when they are due, the exams among
+ * The line as a list, as web/campus/timetable/views/ListView.tsx: one's tasks by when they are due, the exams among
  * them. A task is added in one line, what it says read back as it is typed; a task held a moment is dragged
  * elsewhere in its group, or into today, tomorrow or no day at all.
  */
@@ -275,7 +275,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
     val exams = if (picked == null) allExams else allExams.filter { Names.course(it.course.name) == picked }
     val quickCourses = remember(line.meetings) { line.meetings.distinctBy { Courses.identity(it) }.map { Tasks.QuickCourse(Courses.identity(it), listOf(Names.course(it.course.name), Names.courseShort(it.course.name))) } }
     val quick = if (draft.isNotBlank()) Tasks.parse(draft, now, quickCourses) else null
-    // What the list was told to stop offering, kept in one's settings and going with one, as readHints in src/campus/world/suggestions.ts.
+    // What the list was told to stop offering, kept in one's settings and going with one, as readHints in web/campus/world/suggestions.ts.
     val hints = settings.state.collectAsState().value.hints
     val setAside = hints.setAside
     val dragTold = hints.dragTold

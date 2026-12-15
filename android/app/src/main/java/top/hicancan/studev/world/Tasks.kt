@@ -5,7 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
- * One's own task, the same as src/campus/world/tasks.ts. Planned execution occupies time; its deadline is independent.
+ * One's own task, the same as web/campus/world/tasks.ts. Planned execution occupies time; its deadline is independent.
  */
 @Serializable data class TaskDeadline(val date: String, val time: Int? = null, val remind: List<Int>? = null)
 
@@ -40,7 +40,7 @@ object Tasks {
     private val STAMP = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(java.time.ZoneOffset.UTC)
     /** When something changed, written as the web writes it (Date.toISOString): later changes compare later as text. */
     fun stamp(at: Instant): String = STAMP.format(at)
-    /** Of two versions of a task the later change wins, a deletion included, as mergeTasks in src/campus/world/sync.ts. */
+    /** Of two versions of a task the later change wins, a deletion included, as mergeTasks in web/campus/world/sync.ts. */
     fun merge(mine: List<Task>, theirs: List<Task>): List<Task> {
         val merged = LinkedHashMap<String, Task>().apply { mine.forEach { put(it.id, it) } }
         for (task in theirs) { val kept = merged[task.id]; if (kept == null || task.modified > kept.modified) merged[task.id] = task }

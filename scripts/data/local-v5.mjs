@@ -4,7 +4,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { CAMPUS_RELEASE_V5_PATH as entry } from '../../src/campus/world/release.ts';
+import { CAMPUS_RELEASE_V5_PATH as entry } from '../../web/campus/world/release.ts';
 import { pullSnapshot } from './pull.ts';
 import { v5Inventory } from './channel-v5.ts';
 import { verifyGraphFiles } from './space-contract.ts';

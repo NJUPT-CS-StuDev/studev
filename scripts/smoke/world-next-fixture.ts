@@ -1,4 +1,4 @@
-import { createPreviewRuntime } from '../../src/campus/game-next/runtime';
+import { createPreviewRuntime } from '../../web/campus/game-next/runtime';
 
 async function run() {
   if (crossOriginIsolated || typeof SharedArrayBuffer !== 'undefined') {

@@ -1,4 +1,4 @@
-// The campus facts as the data release writes them, read the same way the web (src/campus/world/facts.ts) and Android
+// The campus facts as the data release writes them, read the same way the web (web/campus/world/facts.ts) and Android
 // (data/AcademicFacts.kt) read them. Names follow the files: snake_case on disk, PascalCase here.
 using System.Text.Json;
 using System.Text.Json.Serialization;

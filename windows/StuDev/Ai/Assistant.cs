@@ -198,7 +198,7 @@ public sealed class Assistant(JsonObject contract, List<JsonObject> tools)
 /** One's own provider: where, which model, and the key, which never leaves this device. */
 public sealed record Own(string Base, string Model, string Key, bool Runtime = false);
 
-/** Which model answers, as src/campus/ai/model.ts. */
+/** Which model answers, as web/campus/ai/model.ts. */
 public static class Models
 {
     public static readonly Own Starting = new("https://api.deepseek.com", "deepseek-chat", "");

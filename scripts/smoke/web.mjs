@@ -4,13 +4,13 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { inspectAiTrace } from './ai-web.mjs';
-import { V5_DATA_CACHE } from '../../src/campus/world/release.ts';
+import { V5_DATA_CACHE } from '../../web/campus/world/release.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const origin = new URL(process.env.STUDEV_WEB_URL || 'http://127.0.0.1:4322');
 const output = process.env.STUDEV_WEB_SMOKE_DIR || 'D:\\Temp\\codex\\studev-web-experience';
 await mkdir(output, { recursive: true });
-const release = JSON.parse(await readFile(join(root, 'src/data/campus-release.json'), 'utf8'));
+const release = JSON.parse(await readFile(join(root, '.data/campus-release.json'), 'utf8'));
 const product = JSON.parse(await readFile(join(root, 'product.json'), 'utf8'));
 const dataOrigin = new URL(product.campusOrigin);
 const knowledge = JSON.parse(await readFile(join(root, `public${release.base}/knowledge/knowledge.json`), 'utf8'));

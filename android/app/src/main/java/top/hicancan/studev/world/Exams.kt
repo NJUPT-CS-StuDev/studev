@@ -3,7 +3,7 @@ package top.hicancan.studev.world
 import top.hicancan.studev.data.*
 import java.time.LocalDate
 
-/** What is known about exams beyond the timetable; same answers as src/campus/world/exams.ts. */
+/** What is known about exams beyond the timetable; same answers as web/campus/world/exams.ts. */
 object Exams {
     data class Version(val id: String, val observed: String?, val published: String, val baseline: Boolean, val files: List<ExamSource>, val changes: List<ExamChange>)
     fun history(record: ExamRecord) = record.history.map { Version(it.id, it.observed, it.published, it.baseline, it.files, record.changes.filter { change -> change.version == it.id }) }.reversed()
@@ -18,7 +18,7 @@ object Exams {
     fun versionTime(version: Version) = "${time(version.published)} 官方发布"
     fun versionSeen(version: Version) = version.observed?.let { "${time(it)} 收录" }
     fun fileName(file: String) = file.replace(Regex("^\\d{4}-\\d{2}-\\d{2}-"), "")
-    /** When an exam reminds; same keys and minutes as src/campus/timetable/model/calendar.ts. */
+    /** When an exam reminds; same keys and minutes as web/campus/timetable/model/calendar.ts. */
     val REMINDERS = listOf("week" to "一周前", "days" to "三天前", "eve" to "前一天 20:00", "early" to "两小时前", "hour" to "一小时前")
     val DEFAULT_REMINDERS = listOf("eve", "hour")
     /** Minutes before an exam starting at `start` (minutes into its day). */

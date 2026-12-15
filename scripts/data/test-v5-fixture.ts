@@ -1,6 +1,6 @@
 import { deflateRawSync } from 'node:zlib';
-import { FORMATS } from '../../src/campus/world/formats.ts';
-import { TWIN_FORMAT, v5MapFiles, type CampusRelease } from '../../src/campus/world/release.ts';
+import { FORMATS } from '../../web/campus/world/formats.ts';
+import { TWIN_FORMAT, v5MapFiles, type CampusRelease } from '../../web/campus/world/release.ts';
 import { TWIN_ARCHIVE_BASE, assetReceipt, twinRelease } from './twin.ts';
 
 export function twinFixture() {

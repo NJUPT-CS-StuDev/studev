@@ -1,4 +1,4 @@
-// A conversation as a tree, as src/campus/ai/thread.ts: a question changed, or an answer asked again, grows a new
+// A conversation as a tree, as web/campus/ai/thread.ts: a question changed, or an answer asked again, grows a new
 // branch beside the old one; what is shown, and what the model is given, is the path the chosen branches make.
 using System.Text.Json.Nodes;
 

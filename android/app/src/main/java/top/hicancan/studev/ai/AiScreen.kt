@@ -81,7 +81,7 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
 
 
 /**
- * The fourth entry beside the timetable, the map and search, as src/campus/ai/AiApp.tsx: one conversation over the
+ * The fourth entry beside the timetable, the map and search, as web/campus/ai/AiApp.tsx: one conversation over the
  * same tools as the other three, run on this device. The answer shows as it comes and can be stopped; what was looked
  * up shows as steps; rooms and routes found are things to tap; a drafted task is added only when confirmed. A question
  * can be changed where it stands and an answer asked again: each grows a branch beside the old one (Thread.kt), and

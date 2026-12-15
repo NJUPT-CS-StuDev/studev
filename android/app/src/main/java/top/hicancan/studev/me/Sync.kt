@@ -14,7 +14,7 @@ import top.hicancan.studev.world.Tasks
 
 /**
  * One's tasks and timetable settings kept in step with one's other devices while signed in, as startSync in
- * src/campus/world/sync.ts: on opening, on signing in, and shortly after any change here, merged by the same rules
+ * web/campus/world/sync.ts: on opening, on signing in, and shortly after any change here, merged by the same rules
  * (merge.mjs; Sync.mergeSettings here). Signed out, they stay on this device; AI conversations never leave it.
  */
 @OptIn(FlowPreview::class)

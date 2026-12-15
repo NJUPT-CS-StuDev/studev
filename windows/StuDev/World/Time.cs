@@ -1,4 +1,4 @@
-// Time on campus, as src/campus/world/time.ts and android world/CampusLine.kt say it: China time, a date and the minute
+// Time on campus, as web/campus/world/time.ts and android world/CampusLine.kt say it: China time, a date and the minute
 // of the day, 11月16日, 周一, 08:00.
 namespace StuDev.World;
 

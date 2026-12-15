@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { serveWorld } from './world-origin.mjs';
-import { CAMPUS_POINTER_V5_PATH, campusPointer } from '../../src/campus/world/release.ts';
+import { CAMPUS_POINTER_V5_PATH, campusPointer } from '../../web/campus/world/release.ts';
 
 const site = await serveWorld('dist', 'edgeone.json');
 let data, browser;
 try {
     data = await serveWorld('public', 'edgeone.json');
-    const campus = JSON.parse(await readFile('src/data/campus-release.json'));
+    const campus = JSON.parse(await readFile('.data/campus-release.json'));
     const product = JSON.parse(await readFile('product.json'));
     const release = JSON.parse(await readFile('dist/world/release.json'));
     const index = JSON.parse(await readFile(`dist/world/assets/${release.places}/places.json`));

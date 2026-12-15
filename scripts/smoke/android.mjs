@@ -21,7 +21,7 @@ const app = /package: name='([^']+)'/.exec(badging)?.[1] ?? (() => { throw new E
 if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(app)) throw new Error(`invalid package identity: ${app}`);
 const product = JSON.parse(readFileSync(join(root, 'product.json'), 'utf8'));
 const origin = product.origin;
-const release = JSON.parse(readFileSync(join(root, 'src/data/campus-release.json'), 'utf8'));
+const release = JSON.parse(readFileSync(join(root, '.data/campus-release.json'), 'utf8'));
 const data = join(root, 'public/data', release.version);
 const knowledge = JSON.parse(readFileSync(join(data, 'knowledge/knowledge.json'), 'utf8'));
 const ownSchedule = JSON.parse(readFileSync(join(data, `teaching/${release.teaching}/classes/B240402.json`), 'utf8')).meetings;
@@ -124,7 +124,7 @@ async function seedRelease() {
         adb('shell', 'mkdir', '-p', parent);
         execFileSync(adbPath, ['-s', serial, 'push', join(root, 'public', base), parent], { stdio: 'ignore', timeout: 120_000 });
     }
-    adb('push', join(root, 'src/data/campus-release.json'), `${cache}/release.json`);
+    adb('push', join(root, '.data/campus-release.json'), `${cache}/release.json`);
     adb('shell', 'chown', '-R', owner, cache);
     console.log(`seeded the real compiled release in the emulator cache: ${release.version}`);
 }

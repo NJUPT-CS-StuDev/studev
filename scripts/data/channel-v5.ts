@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
-import { readsV5Formats } from '../../src/campus/world/formats.ts';
-import { CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, campusPointer, resourceAt, validV5Release, v5ResourcePaths, type CampusRelease } from '../../src/campus/world/release.ts';
+import { readsV5Formats } from '../../web/campus/world/formats.ts';
+import { CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, campusPointer, resourceAt, validV5Release, v5ResourcePaths, type CampusRelease } from '../../web/campus/world/release.ts';
 
 export function v5Inventory(snapshot: CampusRelease): string[] {
     if (!validV5Release(snapshot) || !readsV5Formats(snapshot.formats)) throw new Error('v5 requires search, graph/2 and twin v2');

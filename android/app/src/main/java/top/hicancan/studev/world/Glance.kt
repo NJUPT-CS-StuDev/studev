@@ -5,7 +5,7 @@ import java.time.temporal.ChronoUnit
 
 /**
  * What a glance outside the app shows: the home-screen widgets here and the desktop widgets on Windows read the same
- * line through the same rules as src/campus/world/glance.ts, locked by the parity golden. The calendar glance shows a
+ * line through the same rules as web/campus/world/glance.ts, locked by the parity golden. The calendar glance shows a
  * day, a week or the term; the list glance shows what is due and the exams ahead.
  */
 object Glance {

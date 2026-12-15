@@ -75,7 +75,7 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import {readFileSync,appendFileSync} from 'node:fs';
-          const release=JSON.parse(readFileSync('src/data/campus-release.json','utf8'));
+          const release=JSON.parse(readFileSync('.data/campus-release.json','utf8'));
           for (const [key,value] of Object.entries({map:release.map_base.split('/').at(-1),search:release.search_base.split('/').at(-1)})) appendFileSync(process.env.GITHUB_OUTPUT,`${key}=${value}\n`);
           JS
       - uses: actions/cache/save@v5

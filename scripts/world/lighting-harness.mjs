@@ -55,7 +55,7 @@ const oldTail = cameraSource.includes('"bake": bake}))') ? '"bake": bake}))' : '
 const capture = patchOnce(cameraSource, oldTail, oldTail.slice(0, -3) + ', "look": os.getenv("WORLD_LIGHT_LOOK", "daylight"), "ao": os.getenv("WORLD_LIGHT_AO", "on"), "baked": os.getenv("WORLD_LIGHT_BAKED", "off"), **{key: os.environ["WORLD_LIGHT_" + key.upper()] for key in ("fill", "sun", "exposure") if "WORLD_LIGHT_" + key.upper() in os.environ}}))');
 
 for (const file of ['lighting.ts','sun.ts','post.ts']) {
-  await copyFile(new URL('../../src/campus/game-next/' + file, import.meta.url), resolve(runtime, file));
+  await copyFile(new URL('../../web/campus/game-next/' + file, import.meta.url), resolve(runtime, file));
 }
 await writeFile(main, code);
 await writeFile(cam, capture);

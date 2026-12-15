@@ -6,7 +6,7 @@ import { identityResponse } from './channel-v5.ts';
 import {
     isAssetReceipt, TWIN_CAMPUS_PATH, TWIN_FILES, TWIN_FORMAT, resourceAt, twinAssetPath,
     type AssetReceipt, type TwinRelease,
-} from '../../src/campus/world/release.ts';
+} from '../../web/campus/world/release.ts';
 
 export const TWIN_ARCHIVE_BASE = `space/${TWIN_CAMPUS_PATH}`;
 const roles = ['manifest', 'pack'] as const;

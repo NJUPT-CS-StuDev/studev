@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 /**
- * What students have shared for a course, as src/campus/world/materials.ts: a course on the timetable finds its
+ * What students have shared for a course, as web/campus/world/materials.ts: a course on the timetable finds its
  * materials by its name, written the same way (高等数学A(上) is 高等数学A（上）); a course whose name matches none has none.
  */
 @Serializable data class Material(val title: String, val url: String, val kind: String, val term: String? = null, val ext: String? = null)

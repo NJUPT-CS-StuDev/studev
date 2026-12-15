@@ -1,5 +1,5 @@
 // One's tasks and timetable settings kept in step with one's other devices while signed in, as startSync in
-// src/campus/world/sync.ts and Android's Sync.kt: on opening, on signing in, and shortly after any change here,
+// web/campus/world/sync.ts and Android's Sync.kt: on opening, on signing in, and shortly after any change here,
 // merged by the same rules (the later change of each task and of each part of the settings wins). Signed out, they
 // stay on this device; AI conversations never leave it.
 using System.Text.Json;

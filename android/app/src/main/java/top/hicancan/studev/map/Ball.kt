@@ -19,7 +19,7 @@ import kotlin.math.sin
 private const val RAD = Math.PI / 180
 
 /**
- * The ball that turns the map, the same as the web's (src/campus/map/ball.ts): a solid sphere seen under the
+ * The ball that turns the map, the same as the web's (web/campus/map/ball.ts): a solid sphere seen under the
  * map's own bearing and pitch. Its equator turns and flattens with the map and a red mark on its rim points
  * north. No meridians: those would make it a globe, the sign for "world" or "language". Drawn on a 44-unit
  * square with the ball 15 units across its radius, leaving room for the turning arrows shown while it turns.

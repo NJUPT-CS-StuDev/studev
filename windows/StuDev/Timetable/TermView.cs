@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 // A term calendar or the exam list, reached from their respective timetable tabs.
-// src/campus/timetable/views/TermView.tsx, natively.
+// web/campus/timetable/views/TermView.tsx, natively.
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;

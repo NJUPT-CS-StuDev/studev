@@ -7,7 +7,7 @@ import { v5PublishMode } from './channel-v5';
 import {
     CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH,
     campusPointer, validV5Release,
-} from '../../src/campus/world/release';
+} from '../../web/campus/world/release';
 import { v5Fixture } from './test-v5-fixture';
 
 const workspaces: string[] = [];

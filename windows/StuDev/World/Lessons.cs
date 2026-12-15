@@ -1,5 +1,5 @@
 // What a sheet says of a lesson, a lab or an exam: its weeks, how often it still meets, the lessons sharing its slot
-// on other weeks, and what students have shared for the course. src/campus/world/exams.ts, events.ts, materials.ts.
+// on other weeks, and what students have shared for the course. web/campus/world/exams.ts, events.ts, materials.ts.
 using StuDev.Data;
 
 namespace StuDev.World;

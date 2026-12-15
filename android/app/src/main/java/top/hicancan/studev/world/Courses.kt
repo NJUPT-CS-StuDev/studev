@@ -9,7 +9,7 @@ import top.hicancan.studev.data.Teacher
 import java.util.Locale
 
 /**
- * A course of one's own, the same as src/campus/world/courses.ts: an elective, a lab the sheets miss, a
+ * A course of one's own, the same as web/campus/world/courses.ts: an elective, a lab the sheets miss, a
  * practical that takes the week. It becomes ordinary meetings, so everything a timetable does works on it unchanged.
  */
 @Serializable data class CustomCourse(

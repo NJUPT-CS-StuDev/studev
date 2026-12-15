@@ -4,8 +4,8 @@
         "./**/*.ts",
         "./**/*.mjs",
         "../../.astro/types.d.ts",
-        "../../src/pwa/**/*.ts",
-        "../../src/campus/world/formats.ts",
-        "../../src/campus/world/release.ts"
+        "../../web/pwa/**/*.ts",
+        "../../web/campus/world/formats.ts",
+        "../../web/campus/world/release.ts"
     ]
 }

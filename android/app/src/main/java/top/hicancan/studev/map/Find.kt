@@ -3,7 +3,7 @@ package top.hicancan.studev.map
 import top.hicancan.studev.data.Place
 
 /**
- * Finding a place by what someone calls it, as src/campus/map/model/find.ts: 教三 is 教3, 三食堂门口 is 三食堂, 教3-301 is
+ * Finding a place by what someone calls it, as web/campus/map/model/find.ts: 教三 is 教3, 三食堂门口 is 三食堂, 教3-301 is
  * that room. The best match first; a place on the campus and a more prominent one before others as good.
  */
 object Find {
@@ -47,7 +47,7 @@ object Find {
         return top.first
     }
 
-    /** Metres between two points, on the sphere, as distance in src/campus/map/model/homePolicy.ts. */
+    /** Metres between two points, on the sphere, as distance in web/campus/map/model/homePolicy.ts. */
     fun metres(a: List<Double>, b: List<Double>): Double {
         val rad = Math.PI / 180
         val h = Math.sin((b[1] - a[1]) * rad / 2).let { it * it } + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin((b[0] - a[0]) * rad / 2).let { it * it }

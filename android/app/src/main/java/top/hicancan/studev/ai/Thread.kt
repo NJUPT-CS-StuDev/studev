@@ -3,7 +3,7 @@ package top.hicancan.studev.ai
 import kotlinx.serialization.json.*
 
 /**
- * A conversation as a tree, as src/campus/ai/thread.ts: a question changed, or an answer asked again, grows a new branch
+ * A conversation as a tree, as web/campus/ai/thread.ts: a question changed, or an answer asked again, grows a new branch
  * beside the old one instead of replacing it, and one goes back and forth between them. What is shown, and what the
  * model is given, is the path the chosen branches make from the start.
  */
