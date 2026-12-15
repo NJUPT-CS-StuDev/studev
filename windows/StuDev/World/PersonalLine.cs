@@ -14,7 +14,7 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
         var exams = klass == null ? Task.FromResult<List<Exam>?>([]) : reads.Read(ScheduleSource.Exams, () => repo.Exams(klass));
         var labs = klass == null ? Task.FromResult<List<Lab>?>([]) : reads.Read(ScheduleSource.Labs, () => repo.Labs(klass));
         var runs = reads.Read(ScheduleSource.Runs, repo.Runs);
-        var projected = Reader.Project(repo, local.Plan, reads);
+        var projected = Reader.Project(repo, local.Plan, reads, local.Plan.Exams?.Added is { Count: > 0 } ? await exams : null);
         await Task.WhenAll(schedule, exams, labs, runs, projected);
         var rows = projected.Result;
         var basis = local.Plan.Courses == null ? schedule.Result?.Meetings ?? [] : rows.Meetings;
@@ -29,10 +29,10 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
         var labChoices = preferences.Get("labs", StorageJson.Default.LabChoices);
         var personalLabs = classLabs.Concat(labChoices?.Classes is { Count: > 0 } extra
             ? (await reads.Read(ScheduleSource.Labs, repo.AllLabs) ?? []).Where(l => l.Classes.Any(extra.Contains)) : []).DistinctBy(l => l.Id).OrderBy(l => l.Date).ThenBy(l => l.Start).ToList();
-        var candidates = local.Plan.Exams == null ? reference : rows.Exams;
-        var examChoices = local.Plan.Exams is { } personal
-            ? personal.Skip?.Distinct().ToDictionary(id => id, _ => false)
-            : preferences.Get("examAttendance", StorageJson.Default.DictionaryStringDictionaryStringBoolean)?.GetValueOrDefault($"{term.Term}:{klass}");
+        var selected = new Selection(local, rows, uncut, reference);
+        var candidates = selected.Candidates;
+        var examChoices = preferences.Get("examAttendance", StorageJson.Default.DictionaryStringDictionaryStringBoolean)?.GetValueOrDefault($"{term.Term}:{klass}") ?? [];
+        foreach (var id in local.Plan.Exams?.Skip ?? []) examChoices[id] = false;
         var attendingExams = ExamAttendance.Select(candidates, examChoices);
         var runRule = runs.Result?.GetValueOrDefault(term.Term);
         var run = RunSettings.For(preferences, term.Term, runRule);
@@ -49,6 +49,6 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
             RunDays = run.Days,
             RunAdjust = run.Adjust,
         };
-        return new(line, basis, classLabs, personalLabs, runRule, new(local, rows, uncut, reference));
+        return new(line, basis, classLabs, personalLabs, runRule, selected);
     }
 }

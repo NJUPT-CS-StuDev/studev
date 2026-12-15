@@ -189,7 +189,7 @@ import java.time.LocalDate
                             onDay = { route.day = it; route.scale = "day" },
                             onLayers = if (isMe) ({ choosingLayers = true }) else null) { onEvent(it, line) }
                         "term", "exam" -> TermView(line, display, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
-                            { reference = !reference }, { managing = "exams" }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
+                            { reference = !reference }, { managing = it }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
                         else -> DayView(display, line, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
                     }
                 }
@@ -362,7 +362,7 @@ private fun goneSummary(events: List<LineEvent>): String {
 /** A term calendar or the exam list, reached from their respective timetable tabs. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable private fun TermView(line: CampusLine, grid: CampusLine, state: AcademicState, model: CampusModel, now: Moment, isMe: Boolean, recordState: ExamRecordState, practice: List<Practice>, settings: PersonalSettings, route: Route, examPage: Boolean,
-    onSwitch: () -> Unit, onManage: () -> Unit, onPick: (LocalDate) -> Unit, onOpen: (LineEvent) -> Unit) {
+    onSwitch: () -> Unit, onManage: (String) -> Unit, onPick: (LocalDate) -> Unit, onOpen: (LineEvent) -> Unit) {
     val record = recordState.record
     val mark = marks()
     val hairline = Ink.line
@@ -411,10 +411,9 @@ private fun goneSummary(events: List<LineEvent>): String {
     val skipped = if (isMe && !line.reference) model.skippedExams(state).sortedWith(compareBy({ it.date }, { it.start })) else emptyList()
     fun lead(days: Int) = when (days) { 0 -> "今天"; 1 -> "明天"; else -> "$days 天后" }
     fun dayHead(date: LocalDate) = "${dateLabel(date)} ${WEEKDAYS[date.dayOfWeek.value]}"
-    fun placeOf(exam: Exam) = exam.room?.let(Names::room) ?: exam.location
     fun eventOf(exam: Exam) = line.on(LocalDate.parse(exam.date)).firstOrNull { it.exam?.id == exam.id }
     @Composable fun examRow(exam: Exam, lead: String) =
-        AheadRow(lead, exam.warning + Names.course(exam.course.name) + if (Exams.wasChanged(record, exam)) " · 改过" else "", (if (lead == exam.start) "到 ${exam.end}" else "${exam.start}–${exam.end}") + " · ${placeOf(exam)}") { eventOf(exam)?.let(onOpen) }
+        AheadRow(lead, exam.warning + Names.course(exam.course.name) + if (Exams.wasChanged(record, exam)) " · 改过" else "", (if (lead == exam.start) "到 ${exam.end}" else "${exam.start}–${exam.end}") + " · ${Exams.place(exam)}") { eventOf(exam)?.let(onOpen) }
     // What each day is, decided once: an exam outranks a lesson, being rarer and mattering more.
     val dates = remember(line) { line.term.weeks.flatMap { week -> (0L until 7L).map { LocalDate.parse(week.start).plusDays(it) } } }
     val states = remember(grid, run, now.date, now.min, mode) {
@@ -453,7 +452,7 @@ private fun goneSummary(events: List<LineEvent>): String {
         }
         if (examPage) {
             item {
-                if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, ahead.sumOf { it.third.size }, skipped.size, onSwitch, onManage)
+                if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, ahead.flatMap { it.third }, skipped.size, onSwitch, onManage)
                 else cn.studev.timetable.personal.Announcement(line.term.term, false, record)
             }
             item {
@@ -483,7 +482,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                                             Plain(exam.warning + Names.course(exam.course.name), 16.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
                                             if (Exams.wasChanged(record, exam)) Plain("有调整", 11.5.sp, mark.warning, FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
                                         }
-                                        Plain("${exam.start}–${exam.end} · ${placeOf(exam)}", 13.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
+                                        Plain("${exam.start}–${exam.end} · ${Exams.place(exam)}", 13.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
                                     }
                                     Plain("›", 16.sp, Ink.faint)
                                 }
@@ -507,7 +506,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                             Plain(dateLabel(LocalDate.parse(exam.date)), 13.sp, Ink.faint, modifier = Modifier.width(52.dp))
                             Column(Modifier.weight(1f)) {
                                 Plain(exam.warning + Names.course(exam.course.name), 15.sp, Ink.faint, maxLines = 1)
-                                Plain("${exam.start}–${exam.end} · ${placeOf(exam)}", 12.5.sp, Ink.faint)
+                                Plain("${exam.start}–${exam.end} · ${Exams.place(exam)}", 12.5.sp, Ink.faint)
                             }
                             TextAction("恢复", onClick = { model.examAttendance(exam.id, true) })
                         }
@@ -583,7 +582,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                     first.third.forEach { exam ->
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Plain(exam.warning + Names.course(exam.course.name), 13.5.sp, Ink.muted, modifier = Modifier.weight(1f), maxLines = 1)
-                            Plain("${exam.start} · ${placeOf(exam)}", 13.5.sp, Ink.muted)
+                            Plain("${exam.start} · ${Exams.place(exam)}", 13.5.sp, Ink.muted)
                         }
                     }
                 }

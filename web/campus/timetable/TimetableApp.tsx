@@ -56,14 +56,14 @@ export default function TimetableApp() {
     const picked = /^\d{4}-\d{2}-\d{2}$/.test(params.get('t') ?? '') ? params.get('t')! : null;
     const preview = params.get('preview');
     const tasks = useTasks();
-    const personal = usePersonal(who.type === 'me' ? DATA_RELEASE.teaching : '');
+    const personal = usePersonal(who.type === 'me' ? DATA_RELEASE.teaching : '', prefs.class);
     const [selectionFailed, setSelectionFailed] = useState(false);
     const [layering, setLayering] = useState(false);
     const [setup, setSetup] = useState<'class' | 'course'>();
     const [manage, setManage] = useState<SchedulePage>();
     const [reference, setReference] = useState(false);
     const { loaded, error, previewRows } = useTimeline(who, prefs, ready, preview, tasks, personal);
-    const reviewCount = personal.rows.exams.length - personal.rows.matched.length;
+    const reviewCount = personal.rows.exams.filter(exam => exam.review).length;
     const manager = manage && <PersonalSheet key={personal.account} start={manage} personal={personal} term={DATA_RELEASE.teaching} onClose={() => setManage(undefined)} />;
     const [open, setOpen] = useState<CampusEvent | null>(null);
     useEffect(() => { setOpen(null); setReference(false); }, [personal.account, personal.plan.exams]);
@@ -155,7 +155,8 @@ export default function TimetableApp() {
     const yearName = `${term.year}–${term.year + 1} 学年`;
     const title = !isMe ? whoTitle(who) : scale === 'list' ? '任务' : scale === 'exam' ? '考试' : scale === 'term' ? yearName : scale === 'week' ? (week ? `第 ${week} 周` : '假期') : `${dateLabel(day)} ${WEEKDAYS[weekdayOf(day)]}`;
     const pending = line.tasks.filter(task => !task.parent && !task.done).length;
-    const examsAhead = line.exams.filter(exam => exam.date >= now.date).length;
+    const upcoming = line.exams.filter(exam => exam.date >= now.date);
+    const examsAhead = upcoming.length;
     // The list's subtitle counts what is on it: things to do, and exams still ahead.
     const subtitle = scale === 'list' ? [pending ? `${pending} 件要做` : '没有待办', examsAhead ? `${examsAhead} 场考试待考` : ''].filter(Boolean).join(' · ')
         : scale === 'exam' ? (isMe ? `${yearName} · 第${term.term.endsWith('-1') ? '一' : '二'}学期` : `公开考表 · 显示 ${examsAhead} 场`) : scale === 'term'
@@ -172,11 +173,17 @@ export default function TimetableApp() {
         hideCourse: (id: string) => id.startsWith('custom:') ? updateTimetableEdits(term.term, edits => ({ ...edits, custom: (edits.custom ?? []).filter(course => `custom:${course.id}` !== id) })) : updateTimetableEdits(term.term, edits => edits.added.includes(id)
             ? { ...edits, added: edits.added.filter(item => item !== id) } : { ...edits, hidden: [...edits.hidden, id] }),
         examChoices: (choices: Record<string, boolean>) => {
-            const imported = personal.plan.exams;
-            if (!imported) { if (prefs.class) updateExamAttendance(term.term, prefs.class, choices); return; }
-            const skip = new Set(imported.skip);
-            for (const [id, attend] of Object.entries(choices)) if (attend) skip.delete(id); else skip.add(id);
-            personal.save({ ...personal.plan, exams: { ...imported, skip: [...skip] } });
+            const owned = personal.plan.exams;
+            const skip = new Set(owned?.skip);
+            const shared: Record<string, boolean> = {};
+            for (const [id, attend] of Object.entries(choices)) {
+                if (personal.rows.exams.some(exam => exam.id === id)) {
+                    if (attend) skip.delete(id); else skip.add(id);
+                } else if (loaded.reference.some(exam => exam.id === id)) shared[id] = attend;
+            }
+            if (owned && JSON.stringify([...skip]) !== JSON.stringify(owned.skip ?? []))
+                personal.save({ ...personal.plan, exams: { ...owned, skip: [...skip] } });
+            if (prefs.class && Object.keys(shared).length) updateExamAttendance(term.term, prefs.class, shared);
         },
         labs: (key: 'skip' | 'drop', value: string) => writePreferences(current => ({ ...current, labs: { ...current.labs, [key]: [...new Set([...(current.labs?.[key] ?? []), value])] } })),
     };
@@ -244,7 +251,7 @@ export default function TimetableApp() {
                 {error && <p role="status" className="fine">{error} <button className="text-action" onClick={loaded.retry}>{words.retry}</button></p>}
                 {isMe && personal.rows.coursesPending && <p role="status">全校课表暂时无法读取，正在使用你导入的课表。</p>}
                 {isMe && personal.issue && <button className="text-action" onClick={() => setManage('sync')}>{personal.issue}</button>}
-                {isMe && scale === 'exam' && <ExamNotice record={record} personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} count={examsAhead} hidden={line.skippedExams?.length ?? 0} classId={classId} onManage={() => setManage('exams')} />}
+                {isMe && scale === 'exam' && <ExamNotice courses={loaded.uncut} known={loaded.line} onAdd={() => setManage('manual')} record={record} personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} upcoming={upcoming} hidden={line.skippedExams?.length ?? 0} classId={classId} onManage={() => setManage('exams')} />}
                 {!isMe && scale === 'exam' && <ExamAnnouncement record={record} term={term.term} />}
                 {isMe && scale !== 'exam' && reviewCount > 0 && <button className="text-action danger" onClick={() => set({ scale: 'exam' })}>有 {reviewCount} 场考试待核对</button>}
                 {layering && <LayerSheet prefs={prefs} onClose={() => setLayering(false)} />}

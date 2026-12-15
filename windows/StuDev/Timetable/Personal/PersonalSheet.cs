@@ -10,11 +10,17 @@ namespace StuDev.Timetable.Personal;
 internal static class PersonalSheet
 {
     internal static string When(string at) => DateTimeOffset.Parse(at).ToOffset(TimeSpan.FromHours(8)).ToString("M月d日 HH:mm");
+    private static string ExamCount(ExamPlan exams) => string.Join(" · ", new[]
+    {
+        exams.At == null ? null : $"{When(exams.At)} 导入 {exams.Rows.Count} 场",
+        exams.Added is { Count: > 0 } extra ? $"手动添加 {extra.Count} 场" : null
+    }.Where(x => x != null));
+
     private static string Describe(Plan? plan)
     {
         if (plan == null || plan.Empty) return "暂无个人日程";
         List<string> parts = [];
-        if (plan.Exams is { } exams) parts.Add($"考表 {exams.Rows.Count} 场 · {When(exams.At)} 导入");
+        if (plan.Exams is { } exams) parts.Add("考表 " + ExamCount(exams));
         if (plan.Courses is { } courses) parts.Add($"课表 {courses.Rows.Count} 行 · {When(courses.At)} 导入");
         if (plan.Last is { Count: > 0 } last) parts.Add($"{last.Count} 门提前结课");
         return string.Join("\n", parts);
@@ -25,7 +31,7 @@ internal static class PersonalSheet
         : (plan.Courses?.Rows ?? []).Select(x => $"{x.Name} · {Clock.Weekdays[x.Weekday]} {string.Join("–", x.Periods)} 节 · {x.Location} · 第 {string.Join("、", x.Weeks)} 周 · {x.Teacher}");
 
     private static TextBlock Note(string text, string colour = "muted") => Kit.Text(text, Role.Label, colour, wrap: true);
-    private static StackPanel Card(string title)
+    internal static StackPanel Card(string title)
     {
         var body = Kit.Column(12, Pages.SheetHead(Kit.Text(title, Role.Heading, wrap: true), () => App.Window?.Close()));
         body.Padding = new Thickness(24);
@@ -40,7 +46,7 @@ internal static class PersonalSheet
         App.Window?.Sheet(body, 480);
     }
 
-    private static void Error(Exception e)
+    internal static void Error(Exception e)
     {
         var body = Card("操作未完成");
         body.Children.Add(Note(e is InvalidDataException or PlatformFailure or InvalidOperationException ? e.Message : "请检查文件、网络与本机存储，然后重试。", "danger"));
@@ -60,10 +66,13 @@ internal static class PersonalSheet
     {
         var campus = Campus.Shared;
         if (campus.Selected is not { } selected || campus.Term is not { } term) return;
-        if (selected.Plan.Exams != null) Save(selected, selected.Plan.Attending(ids, attending));
-        else if (campus.Preferences.Class is { } klass)
+        var keys = ids.ToHashSet();
+        var mine = selected.Rows.Exams.Where(e => keys.Contains(e.Id)).Select(e => e.Id).ToList();
+        if (mine.Count > 0) Save(selected, selected.Plan.Attending(mine, attending));
+        var shared = selected.Reference.Where(e => keys.Contains(e.Id)).ToDictionary(e => e.Id, _ => attending);
+        if (shared.Count > 0 && campus.Preferences.Class is { } klass)
         {
-            Choices.ExamChoices(campus.Preferences, term.Term, klass, ids.ToDictionary(id => id, _ => attending));
+            Choices.ExamChoices(campus.Preferences, term.Term, klass, shared);
             App.Window?.Close();
         }
     }
@@ -85,7 +94,7 @@ internal static class PersonalSheet
         var kind = exams ? "个人考表" : "个人课表";
         var title = page switch {
             "sync" => "日程同步", "last" => "提前结课",
-            "exams" or "courses" => (stamp == null ? "导入" : "管理") + kind,
+            "exams" or "courses" => (exams ? plan.Exams != null : plan.Courses != null) ? "管理" + kind : "导入" + kind,
             _ => "我的日程"
         };
         var body = Card(title);
@@ -97,7 +106,7 @@ internal static class PersonalSheet
             var status = local.Revision == null ? "仅本机" : local.Dirty ? "等待同步" : "已开启";
             PersonalMenu.Append(body, "schedule", new()
             {
-                ["exams"] = new(() => Show("exams"), plan.Exams is { } test ? $"{When(test.At)} 导入 · {test.Rows.Count} 场" : Copy.Schedule("examHint"), plan.Exams == null ? "导入" : "管理"),
+                ["exams"] = new(() => Show("exams"), plan.Exams is { } test ? ExamCount(test) : Copy.Schedule("examHint"), plan.Exams == null ? "导入" : "管理"),
                 ["courses"] = new(() => Show("courses"), plan.Courses is { } courses ? $"{When(courses.At)} 导入" : Copy.Schedule("courseHint"), plan.Courses == null ? "导入" : "管理"),
                 ["add"] = new(() => { window.Close(); App.Open("search", "course"); }),
                 ["last"] = new(() => Show("last"), Detail: plan.Last is { Count: > 0 } ends ? $"{ends.Count} 门" : "未设置"),
@@ -107,6 +116,12 @@ internal static class PersonalSheet
         }
         else if (page is "courses" or "exams")
         {
+            if (exams)
+            {
+                foreach (var (row, index) in (plan.Exams?.Added ?? []).Select((row, i) => (row, i)))
+                    body.Children.Add(Kit.Row("编辑", Note(row.Describe(), "ink"), () => ManualExam.Open(term.Term, selection, index)));
+                body.Children.Add(Kit.TextAction(Copy.Schedule("addExam"), () => ManualExam.Open(term.Term, selection)));
+            }
             if (stamp != null) body.Children.Add(Note($"上次导入于 {When(stamp)}"));
             body.Children.Add(ExamNotice.Registrar());
             string[] steps = exams ? ["examStart", "exams", "examFile"] : ["courseStart", "courses", "courseFile"];
@@ -114,8 +129,10 @@ internal static class PersonalSheet
             body.Children.Add(Note(Copy.Schedule("local")));
             body.Children.Add(Kit.Action((stamp == null ? "选择" : "重新导入") + kind, () => Pick(exams), true));
             if (stamp != null) body.Children.Add(Kit.TextAction("清除" + kind, () =>
-                Confirm($"清除{kind}？", "已选班级的同学将恢复查看班级安排，原文件不受影响。", () =>
-                    Save(selection, exams ? plan with { Exams = null } : plan with { Courses = null })), colour: "danger"));
+                Confirm($"清除{kind}？", "手动添加的安排和原文件都会保留。", () =>
+                    Save(selection, exams ? plan with { Exams = plan.Exams is { Added.Count: > 0 } own
+                        ? new(null, [], own.Added, own.Skip?.Where(id => selection.Rows.Exams.Skip(own.Rows.Count).Any(e => e.Id == id)).ToList()) : null }
+                        : plan with { Courses = null })), colour: "danger"));
         }
         else if (page == "last")
         {
@@ -157,7 +174,7 @@ internal static class PersonalSheet
                 var before = Labels(plan, exams).ToList();
                 var after = Labels(next, exams).ToList();
                 preview.Children.Add(Note(exams
-                    ? $"共 {after.Count} 场考试，{projection.Matched.Count} 场与公开表一致，{projection.Exams.Count - projection.Matched.Count} 场需要核对。"
+                    ? projection.Unavailable ? "请逐场核对科目、时间和考场。" : $"共 {after.Count} 场考试，{projection.Matched.Count} 场与公开表一致，{projection.Exams.Count(e => e.Review != null)} 场需要核对。"
                     : $"个人课表 {after.Count} 行 · {projection.Local} 条只按个人记录显示。原有课程调整和结课标记保留。"));
                 if (before.Count > 0) preview.Children.Add(Note(Copy.Schedule(exams ? "examReplace" : "courseReplace")));
                 if (exams) ExamNotice.AppendReviews(preview, projection);

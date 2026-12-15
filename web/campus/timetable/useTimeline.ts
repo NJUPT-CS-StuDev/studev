@@ -97,9 +97,12 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
         const plain = distinct([...own, ...added, ...(edits.custom ?? []).flatMap(customMeetings)]);
         const finished = finish(base.term, plain, plan?.last);
         const classInfo = classId ? base.classes.find(item => item.id === classId || item.name === classId) ?? null : null;
-        const candidates = plan?.exams && rows ? rows.exams : reference;
-        const choices = plan?.exams ? Object.fromEntries((plan.exams.skip ?? []).map(id => [id, false]))
-            : classId ? prefs.examAttendance?.[examAttendanceScope(base.term.term, classId)] ?? {} : {};
+        const retained = plan?.exams && rows ? reference.filter(e => !rows.covered.includes(e.id) && !rows.matched.includes(e.id)) : reference;
+        const candidates = plan?.exams && rows ? [...rows.exams, ...(plan.exams.rows.length ? [] : retained)] : reference;
+        const choices = {
+            ...(classId ? prefs.examAttendance?.[examAttendanceScope(base.term.term, classId)] : undefined),
+            ...Object.fromEntries((plan?.exams?.skip ?? []).map(id => [id, false])),
+        };
         const selected = who.type === 'me' ? attendingExams(candidates, choices) : reference;
         const grade = gradeOf(classInfo?.grade, base.term);
         const planRun = base.run && scopedRun(prefs.run, base.term.term, base.run);

@@ -95,7 +95,7 @@ public static class Events
         void Meta(string text, bool strong = false) { var t = Kit.Text(text, Role.Label, strong ? "ink" : "muted", bold: strong, wrap: true); t.FontSize = strong ? 14 : 13.5; t.Margin = new Thickness(0, 0, 0, 4); body.Children.Add(t); }
         void Row(string key, UIElement value, Action? open = null) => body.Children.Add(Kit.Row(key, value, open));
         var when = $"{Clock.Weekdays[Clock.Weekday(e.Date)]} {Clock.DateLabel(e.Date)} · {Clock.Hm(e.Start)}–{Clock.Hm(e.End)}";
-        var place = e.Room is not null ? Names.Room(e.Room) : null;
+        var place = string.IsNullOrWhiteSpace(e.Room) ? null : Names.Room(e.Room);
 
         void Go()
         {
@@ -166,7 +166,7 @@ public static class Events
         if (e.Exam is { } x)
         {
             if (Lessons.CourseOf(line.CourseMeetings, x.Course) is { } facts) Meta(Lessons.CourseLine(facts.Credits, facts.Nature));
-            Meta($"{when} · {place ?? x.Location}{(x.Campus is not null && x.Campus != campus.Preferences.Campus ? $" · {x.Campus}校区" : "")}", true);
+            Meta($"{when} · {place ?? Exams.Place(x)}{(x.Campus is { Length: > 0 } && x.Campus != campus.Preferences.Campus ? $" · {x.Campus}校区" : "")}", true);
             Go();
             if (campus.Repository is { } repository)
             {
@@ -182,7 +182,7 @@ public static class Events
             Row("考试", Value($"全部考试 · {line.Exams.Select(o => o.Course.Code ?? o.Course.Name).Distinct().Count()} 门"), mine ? () => { Close(); App.Open("timetable", "exams"); } : null);
             Planning();
             if (mine) Danger("不参加这场考试", () => Personal.PersonalSheet.Confirm("确认不参加这场考试？",
-                $"{x.Course.Name} · {x.Date} {x.Start}–{x.End} · {x.Location}\n将从我的日程和提醒中移除，可在考试页恢复。",
+                $"{x.Course.Name} · {x.Date} {x.Start}–{x.End} · {Exams.WrittenPlace(x.Campus, x.Location)}\n将从我的日程和提醒中移除，可在考试页恢复。",
                 () => Personal.PersonalSheet.Attend([x.Id], false)));
             return root;
         }
@@ -203,9 +203,17 @@ public static class Events
         Materials(courseName);
         foreach (var other in Lessons.SharingSlot(line, e))
             Row("同时段", Value(Names.Course(other.Course.Name), $"{Lessons.WeeksText(other.Weeks)} · 本周不上"), () => { if (line.Around(other.Id, e.Date) is { } found) Again(found); });
-        if (meeting is not null && line.Exams.Where(o => (o.Course.Code ?? o.Course.Name) == (meeting.Course.Code ?? meeting.Course.Name)).OrderBy(o => o.Date, StringComparer.Ordinal).FirstOrDefault() is { } next
-            && line.On(Clock.Parse(next.Date)).FirstOrDefault(o => o.Exam?.Id == next.Id) is { } examEvent)
-            Row("考试", Value($"{Clock.DateLabel(Clock.Parse(next.Date))} {Clock.Weekdays[Clock.Weekday(Clock.Parse(next.Date))]} {next.Start}"), () => Again(examEvent));
+        if (meeting != null && line.Exams.Count > 0)
+        {
+            var links = Personal.Reader.Related([meeting], line.Exams).Links.ToDictionary(x => x.Exam);
+            foreach (var next in line.Exams.OrderBy(x => x.Date).ThenBy(x => x.Start))
+            {
+                if (!links.TryGetValue(next.Id, out var match) ||
+                    line.On(Clock.Parse(next.Date)).FirstOrDefault(o => o.Exam?.Id == next.Id) is not { } examEvent) continue;
+                var detail = Exams.Place(next) + (match.Basis == "code" ? "" : " · " + Personal.RelatedExams.Basis(match.Basis));
+                Row(match.Basis == "code" ? "考试" : "相关考试", Value($"{next.Date} {next.Start}–{next.End}", detail), () => Again(examEvent));
+            }
+        }
         if (!mine) return root;
         if (meeting is not null && !meeting.TeachingClass.Id.StartsWith("custom:"))
         {

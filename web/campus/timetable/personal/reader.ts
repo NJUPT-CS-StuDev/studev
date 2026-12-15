@@ -1,5 +1,5 @@
 import type { Exam, TeachingMeeting } from '@/world/facts';
-import { empty, type Plan, type Projection } from './model';
+import { empty, type Plan, type Projection, type Seat, type Related } from './model';
 
 function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
     return new Promise((resolve, reject) => {
@@ -31,8 +31,16 @@ export async function parse(kind: Kind, file: File, term: string, plan: Plan): P
 }
 
 /** All optional comparisons use inputs already present on this device. */
-export function project({ courses, exams }: Plan, meetings: TeachingMeeting[], catalog: Exam[] | null): Promise<Projection> {
+export function project({ courses, exams }: Plan, meetings: TeachingMeeting[], catalog: Exam[] | null, reference: Exam[] = []): Promise<Projection> {
     if (!courses && !exams) return Promise.resolve(empty);
     return read<Projection>({ kind: 'project', meetings, exams: catalog,
-        seats: [...(exams?.rows ?? []), ...(exams?.added ?? [])], lessons: courses?.rows ?? [] });
+        seats: exams?.rows ?? [], manual: exams?.added ?? [], reference, lessons: courses?.rows ?? [] });
+}
+
+export function manual(term: string, previous: Plan, index?: number, seat?: Seat) {
+    return read<Plan>({ kind: 'manual', term, previous, index, seat });
+}
+
+export function related(meetings: TeachingMeeting[], exams: Exam[], catalog?: Exam[]) {
+    return read<Related>({ kind: 'related', meetings, exams, catalog });
 }

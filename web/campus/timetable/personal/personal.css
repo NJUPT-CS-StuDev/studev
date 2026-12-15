@@ -38,6 +38,14 @@
   .exam-explanation .local-tip p+p { margin-top:8px; }
   .exam-explanation .text-action { margin-top:12px; }
   .exam-disclaimer { margin:12px 0 18px; color:var(--muted); font-size:13px; line-height:1.6; }
+  .manual-exams { margin:0 0 16px; }
+  .manual-exams>.text-action { margin:10px 0; }
+  .exam-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+  .exam-editor .full { grid-column:1/-1; }
+  .exam-editor label { color:var(--muted); font-size:14px; }
+  .exam-editor input { display:block; width:100%; min-width:0; margin-top:6px; min-height:44px; font:inherit; font-size:16px;
+      color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:9px 10px; background:var(--paper); }
+  .exam-editor input:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
   .review-alert { margin-block:12px; padding:14px; background:color-mix(in srgb,var(--danger) 7%,var(--paper)); border-radius:12px; }
   @media (min-width:1000px) { .sheet.personal-sheet { width:490px; } }
   @media (max-width:600px) { .exam-advice { padding:12px 13px 8px; } .exam-advice>svg { display:none; } .exam-scope h2 { font-size:16px; } .exam-advice .text-action { min-height:40px; } }

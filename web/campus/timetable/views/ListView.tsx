@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { eventsOn, upcomingExams, type CampusEvent, type Timeline } from '@/world/events';
 import { courseIdentity } from '@/world/courses';
 import { courseToneStyle, timelineTones } from '@/timetable/model/courseColors';
-import { courseName, courseShort, roomLabel } from '@/world/names';
+import { examPlace } from '@/world/exams';
+import { courseName, courseShort } from '@/world/names';
 import { DROP_GROUPS, moveTask, newTaskId, parseQuickTask, saveTask, saveTasks, taskGroup, taskOrder, TASK_GROUPS, toggleDone, type QuickTask, type Task, type TaskGroup } from '@/world/tasks';
 import { dayWord as dayOf, daysBetween, hm, minutesOf, type Moment } from '@/world/time';
 import { Bell, Chevron, Note, Steps } from '@/ui/Icons';
@@ -203,7 +204,7 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
                             const event = eventsOn(line, exam.date).find(item => item.exam?.id === exam.id);
                             return <button key={exam.id} className="trow-i exam" onClick={() => event && onOpen(event)}>
                                 <span className="tag">考试</span>
-                                <span className="tmain"><b>{courseName(exam.course.name)}</b><span className="tmeta"><em className={key === 'today' ? 'today' : ''}>{dayWord(exam.date, now)} {hm(minutesOf(exam.start))} · {roomLabel(exam.room ?? exam.location)}</em></span></span>
+                                <span className="tmain"><b>{courseName(exam.course.name)}</b><span className="tmeta"><em className={key === 'today' ? 'today' : ''}>{dayWord(exam.date, now)} {hm(minutesOf(exam.start))} · {examPlace(exam)}</em></span></span>
                             </button>;
                         })}
                         {tasks.flatMap((task, index) => [dropLine(key, index), row(task, { group: key, index })])}

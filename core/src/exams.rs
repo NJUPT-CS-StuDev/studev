@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Only data printed on the student's own exam timetable. Never retain a
+/// A single sitting, imported or confirmed by the student. Never retain a
 /// filename, student identity, seat number, teaching group roster or notes.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -23,7 +23,7 @@ impl Seat {
         key(
             "exam",
             &[
-                &self.code,
+                &self.subject(),
                 &self.date,
                 &self.start,
                 &self.end,
@@ -31,6 +31,57 @@ impl Seat {
                 &normalize(&self.location),
             ],
         )
+    }
+    pub(crate) fn subject(&self) -> String {
+        if self.code.is_empty() {
+            format!("name/{}", normalize(&self.name))
+        } else {
+            self.code.to_ascii_uppercase()
+        }
+    }
+
+    pub(crate) fn valid_time(&self) -> bool {
+        NaiveDate::parse_from_str(&self.date, "%Y-%m-%d").is_ok()
+            && matches!((NaiveTime::parse_from_str(&self.start,"%H:%M"),NaiveTime::parse_from_str(&self.end,"%H:%M")), (Ok(a), Ok(b)) if a < b)
+    }
+    pub(crate) fn manual(mut self, term: &str) -> Result<Self> {
+        self.name = self.name.trim().to_owned();
+        self.code = self.code.trim().to_ascii_uppercase();
+        self.location = self.location.trim().to_owned();
+        self.campus = self.campus.trim().to_owned();
+        if self.name.is_empty() {
+            return Err("请填写考试科目。".into());
+        }
+        for (field, limit) in [
+            (&self.name, 120),
+            (&self.code, 40),
+            (&self.campus, 40),
+            (&self.location, 120),
+        ] {
+            if field.encode_utf16().count() > limit || field.chars().any(char::is_control) {
+                return Err("请检查科目、课程代码、校区和考场的长度与格式。".into());
+            }
+        }
+        let day = NaiveDate::parse_from_str(&self.date, "%Y-%m-%d")
+            .map_err(|_| "请输入有效的考试日期，例如 2027-01-06。")?;
+        if !term
+            .split('-')
+            .take(2)
+            .any(|s| s == day.format("%Y").to_string())
+        {
+            return Err("考试日期和当前学年不符，请核对年份。".into());
+        }
+        let time = |s: &str| {
+            NaiveTime::parse_from_str(s, "%H:%M").map_err(|_| "请输入有效的考试时间，例如 09:00。")
+        };
+        let (from, to) = (time(&self.start)?, time(&self.end)?);
+        if from >= to {
+            return Err("结束时间需要晚于开始时间。".into());
+        }
+        self.date = day.to_string();
+        self.start = from.format("%H:%M").to_string();
+        self.end = to.format("%H:%M").to_string();
+        Ok(self)
     }
     fn matches(&self, row: &Value) -> bool {
         row["date"] == self.date
@@ -44,7 +95,7 @@ impl Seat {
                 .is_some_and(|s| normalize(s) == normalize(&self.campus))
     }
     fn exam(&self) -> Value {
-        json!({"id":self.id(),"classes":[],"course":{"code":self.code,"name":self.name},
+        json!({"id":self.id(),"classes":[],"course":{"code":(!self.code.is_empty()).then_some(&self.code),"name":self.name},
         "teacher":null,"campus":self.campus,"location":self.location,"room":null,
         "date":self.date,"start":self.start,"end":self.end,"students":null,"note":null,
         "source":"个人考表","kind":"event","subtype":"exam"})
@@ -116,7 +167,12 @@ pub fn parse(bytes: &[u8], term: &str) -> Result<Vec<Seat>> {
 
 /// Code identifies a subject, never a sitting or a student. A new time or
 /// another room is evidence for review, not evidence of personal attendance.
-pub fn project(seats: &[Seat], catalog: Option<&[Value]>) -> Result<Value> {
+pub fn project(
+    seats: &[Seat],
+    manual: &[Seat],
+    catalog: Option<&[Value]>,
+    reference: &[Value],
+) -> Result<Value> {
     let mut by_code: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
     for e in catalog.unwrap_or_default() {
         if let Some(code) = e["course"]["code"].as_str() {
@@ -126,7 +182,9 @@ pub fn project(seats: &[Seat], catalog: Option<&[Value]>) -> Result<Value> {
     let mut unique = BTreeSet::new();
     let mut exams = Vec::new();
     let mut matched = Vec::new();
-    for seat in seats {
+    let mut covered = BTreeSet::new();
+    for (index, seat) in seats.iter().chain(manual).enumerate() {
+        let added = index >= seats.len();
         if !unique.insert(seat.id()) {
             return Err("这场考试已在个人考表中，请勿重复添加。".into());
         }
@@ -139,17 +197,28 @@ pub fn project(seats: &[Seat], catalog: Option<&[Value]>) -> Result<Value> {
             .copied()
             .filter(|e| seat.matches(e))
             .collect();
+        if added && !seat.code.is_empty() {
+            for row in reference
+                .iter()
+                .filter(|e| e["course"]["code"] == seat.code && seat.matches(e))
+            {
+                if let Some(id) = row["id"].as_str() {
+                    covered.insert(id);
+                }
+            }
+        }
         let mut row = seat.exam();
+        if added {
+            row["source"] = json!("手动添加");
+        }
         if let [one] = same.as_slice() {
             matched.push(&one["id"]);
             // Attendance choices are scoped to the printed sitting, even when
             // a release renumbers it or temporarily omits its public row.
             row = (*one).clone();
             row["id"] = json!(seat.id());
-        } else {
-            let reason = if catalog.is_none() {
-                "unavailable"
-            } else if candidates.is_empty() {
+        } else if catalog.is_some() && (!added || !candidates.is_empty()) {
+            let reason = if candidates.is_empty() {
                 "unlisted"
             } else if same.is_empty() {
                 "different"
@@ -172,17 +241,20 @@ pub fn project(seats: &[Seat], catalog: Option<&[Value]>) -> Result<Value> {
             options.sort();
             options.dedup();
             row["review"] = json!({"reason":reason,"options":options});
-            row["note"] = json!("个人考表待核对，请立即查看教务系统最新安排。");
         }
         exams.push(row);
     }
-    Ok(json!({"exams":exams,"matched":matched}))
+    Ok(json!({"exams":exams,"matched":matched,"covered":covered,
+        "unavailable":(!seats.is_empty() || !manual.is_empty()) && catalog.is_none()}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn project(seats: &[Seat], catalog: Option<&[Value]>) -> Result<Value> {
+        super::project(seats, &[], catalog, &[])
+    }
     fn record() -> Seat {
         Seat {
             code: "C01".into(),
@@ -196,7 +268,22 @@ mod tests {
     }
 
     #[test]
-    fn only_a_unique_exact_sitting_confirms_attendance() {
+    fn manual_addition_replaces_only_its_exact_class_copy_even_without_the_full_sheet() {
+        let own = record();
+        let mut entry = own.exam();
+        entry["id"] = json!("same");
+        let mut other = own.exam();
+        other["location"] = json!("另一间");
+        other["id"] = json!("different");
+        let result =
+            super::project(&[], std::slice::from_ref(&own), None, &[entry, other]).unwrap();
+        assert_eq!(result["covered"], json!(["same"]));
+        assert_eq!(result["exams"][0]["source"], "手动添加");
+        assert!(result["exams"][0]["review"].is_null());
+    }
+
+    #[test]
+    fn only_a_unique_exact_sitting_matches_public_details() {
         let seat = record();
         let mut entry = seat.exam();
         entry["id"] = json!("one");
@@ -207,7 +294,8 @@ mod tests {
         assert_eq!(actual["exams"][0]["room"], "building/101");
         assert!(actual["exams"][0].get("review").is_none());
         let offline = project(seats, None).unwrap();
-        assert_eq!(offline["exams"][0]["review"]["reason"], "unavailable");
+        assert_eq!(offline["unavailable"], true);
+        assert!(offline["exams"][0]["review"].is_null());
         assert_eq!(offline["exams"][0]["date"], seat.date);
         assert_eq!(offline["exams"][0]["location"], seat.location);
         assert_eq!(actual["exams"][0]["id"], seat.id());

@@ -14,11 +14,11 @@ import cn.studev.timetable.ExamAttendance
 @Serializable data class Lesson(val name: String, val campus: String, val location: String, val teacher: String,
     val weekday: Int, val periods: List<Int>, val weeks: List<Int>)
 @Serializable data class CoursesFile(val at: String, val rows: List<Lesson>)
-@Serializable data class ExamsFile(val at: String, val rows: List<Seat>, val added: List<Seat> = emptyList(), val skip: List<String> = emptyList())
+@Serializable data class ExamPlan(val at: String? = null, val rows: List<Seat>, val added: List<Seat> = emptyList(), val skip: List<String> = emptyList())
 @Serializable data class ImportChange(val kind: String, val before: Int? = null, val after: Int? = null, val hidden: Boolean, val recheck: Boolean)
 @Serializable data class ImportDraft(val next: Plan, val changes: List<ImportChange>)
 @Serializable data class End(val date: String, val period: Int, val name: String)
-@Serializable data class Plan(val courses: CoursesFile? = null, val exams: ExamsFile? = null, val last: Map<String, End> = emptyMap()) {
+@Serializable data class Plan(val courses: CoursesFile? = null, val exams: ExamPlan? = null, val last: Map<String, End> = emptyMap()) {
     val imported get() = courses != null || exams != null
     val empty get() = !imported && last.isEmpty()
     fun attending(changes: Map<String, Boolean>): Plan {
@@ -29,11 +29,17 @@ import cn.studev.timetable.ExamAttendance
     }
 }
 @Serializable data class Projection(val meetings: List<TeachingMeeting> = emptyList(), val local: Int = 0,
-    val exams: List<Exam> = emptyList(), val matched: List<String> = emptyList(), val checked: String? = null)
+    val exams: List<Exam> = emptyList(), val matched: List<String> = emptyList(), val checked: String? = null,
+    val covered: List<String> = emptyList(), val unavailable: Boolean = false)
+
+@Serializable data class ExamLink(val group: String, val exam: String, val basis: String)
+@Serializable data class Suggestion(val name: String, val code: String, val campus: String, val basis: String,
+    val sessions: Int, val options: List<Seat>)
+@Serializable data class Related(val links: List<ExamLink>, val suggestions: List<Suggestion>)
 
 fun Exam.seat(): Seat? { return Seat(course.code ?: return null, course.name, campus ?: return null, location, date, start, end) }
-fun Exam.label() = "${course.name} · $date $start–$end · ${campus.orEmpty()} $location"
-fun Seat.label() = "$name · $date $start–$end · $campus $location"
+fun Exam.label() = "${course.name} · $date $start–$end · ${Exams.writtenPlace(campus, location)}"
+fun Seat.label() = "$name · $date $start–$end · ${Exams.writtenPlace(campus, location)}"
 
 fun finish(term: TeachingTerm, rows: List<TeachingMeeting>, last: Map<String, End>): List<TeachingMeeting> =
     if (last.isEmpty()) rows else lessons(term, rows) { key -> last[key]?.let { it.date to it.period } }.mapNotNull { lesson ->
@@ -61,9 +67,13 @@ data class Selection(val local: LocalPlan = LocalPlan(), val rows: Projection = 
             courseMeetings = (base + uncut).distinctBy { it.id }), settings.timetableEdits(term.term).names, settings.events)
 
     val plan get() = local.plan
-    val candidates get() = if (plan.exams == null) reference else rows.exams
-    private fun choices(settings: PersonalSettings, term: String?) = plan.exams?.skip?.associateWith { false }
-        ?: settings.examChoices(term, settings.klass)
+    val candidates get() = when {
+        plan.exams == null -> reference
+        plan.exams?.at != null -> rows.exams
+        else -> rows.exams + reference.filterNot { it.id in rows.covered || it.id in rows.matched }
+    }
+    private fun choices(settings: PersonalSettings, term: String?) = settings.examChoices(term, settings.klass) +
+        plan.exams?.skip.orEmpty().associateWith { false }
     fun attending(settings: PersonalSettings, term: String?) = ExamAttendance.select(candidates, choices(settings, term))
     fun skipped(settings: PersonalSettings, term: String?) = ExamAttendance.skipped(candidates, choices(settings, term))
     /** Build from published records. Never reuse an imported meeting, exam, skip, or end marker. */

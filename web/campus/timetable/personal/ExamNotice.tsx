@@ -3,15 +3,17 @@ import { Info } from 'lucide-react';
 import { Chevron } from '@/ui/Icons';
 import { Sheet } from '@/ui/Sheet';
 import { schedule as words } from '../../../../design/strings.json';
-import { useState } from 'react';
-import type { Exam } from '@/world/facts';
+import { useMemo, useState } from 'react';
+import { AddSitting, RelatedExams } from './RelatedExams';
+import type { Timeline } from '@/world/events';
+import type { Exam, TeachingMeeting } from '@/world/facts';
 import type { ExamRecord } from '@/world/data';
-import { examTime } from '@/world/exams';
+import { examTime, writtenPlace } from '@/world/exams';
 import { seatOf, when, type Projection } from './model';
 import type { Personal } from './usePersonal';
 
 const announcement = `studev:exam-notice:${words.noticeTerm}`;
-const label = (e: Exam) => `${e.course.name} · ${e.date} ${e.start}–${e.end} · ${e.campus ?? ''} ${e.location}`;
+const label = (e: Exam) => `${e.course.name} · ${e.date} ${e.start}–${e.end} · ${writtenPlace(e)}`;
 
 export function Registrar({ record }: { record?: ExamRecord | null }) {
     const sources = record?.sources ?? [];
@@ -28,6 +30,7 @@ export function Registrar({ record }: { record?: ExamRecord | null }) {
 
 export function ExamReviews({ rows }: { rows: Projection }) {
     return <>
+        {rows.unavailable && <p role="status" className="fine">{words.unavailable}</p>}
         {rows.exams.map(exam => {
             const review = exam.review;
             return review && <div className="review-alert" role="alert" key={exam.id}>
@@ -71,36 +74,41 @@ export function ExamAnnouncement({ term, record, individual = false }: { term: s
     </aside>;
 }
 
-export function ExamNotice({ personal, term, record, reference, showClass, onSwitch, onManage, count, hidden, classId }: {
+export function ExamNotice({ courses, known, onAdd, personal, term, record, reference, showClass, onSwitch, onManage, upcoming, hidden, classId }: {
+    courses: TeachingMeeting[]; known: Timeline; onAdd: () => void;
     personal: Personal; term: string; record: ExamRecord | null; reference: Exam[]; showClass: boolean; onSwitch: () => void; onManage: () => void;
-    count: number; hidden: number; classId: string | null;
+    upcoming: Exam[]; hidden: number; classId: string | null;
 }) {
     const { plan, rows } = personal;
     const imported = plan.exams;
     const mine = imported && !showClass;
+    const mixed = mine && !imported.at && Boolean(classId);
+    const count = upcoming.length;
+    const manual = mixed ? upcoming.filter(e => rows.exams.some(x => x.id === e.id)).length : 0;
+    const recorded = useMemo(() => [...known.exams, ...known.skippedExams ?? []], [known]);
     const extra = reference.filter(exam => !rows.matched.includes(exam.id));
     return <section className="exam-source">
         <div className="exam-scope">
             <div>
-                <h2>{mine ? `我的考试 · ${count} 场待考` : `班级参考 · 显示 ${count} 场`}</h2>
-                <small>{mine ? `${when(imported.at)} 导入` : classId || '尚未选择班级'}
+                <h2>{mixed ? words.examMixed : mine ? `我的考试 · ${count} 场待考` : `班级参考 · 显示 ${count} 场`}</h2>
+                <small>{mine ? imported.at ? when(imported.at) + ' 导入' : mixed ? `${words.examManual} ${manual} 场 · ${words.examClass} ${count - manual} 场` : words.examManual : classId || '尚未选择班级'}
                     {hidden > 0 && ` · 另有 ${hidden} 场已隐藏`}{showClass && ' · 个人提醒不变'}</small>
             </div>
             <div className="personal-actions">
                 {imported && reference.length > 0 && <button className="text-action" onClick={onSwitch}>{showClass ? '回到我的考试' : '查看班级参考'}</button>}
+                {!showClass && <button className="text-action" onClick={onAdd}>{words.addExam}</button>}
                 <button className="ib" onClick={onManage}>{imported ? '管理个人考表' : '导入个人考表'}</button>
             </div>
         </div>
         <ExamReviews rows={rows} />
-        <ExamAnnouncement term={term} record={record} individual={Boolean(mine)} />
-        {imported && extra.length > 0 && <details>
+        <ExamAnnouncement term={term} record={record} individual={Boolean(mine && imported.at)} />
+        {!showClass && <RelatedExams courses={courses} exams={recorded} term={term} personal={personal} />}
+        {imported?.at && extra.length > 0 && <details>
             <summary>班级考表里还有 {extra.length} 场</summary>
             {extra.map(exam => {
                 const row = seatOf(exam);
                 return <div className="kv" key={exam.id}><span className="v">{label(exam)}</span>
-                    {row && (rows.exams.some(other => other.course.code === row.code) ? <small>{words.sameCourse}</small> : <button className="ib" onClick={() => {
-                        if (window.confirm(`已在教务系统确认参加？\n${label(exam)}`)) personal.save({ ...plan, exams: { ...imported, added: [...(imported.added ?? []), row] } });
-                    }}>加入</button>)}</div>;
+                    {row && (rows.exams.some(other => other.course.code === row.code) ? <small>{words.sameCourse}</small> : <AddSitting term={term} seat={row} personal={personal} />)}</div>;
             })}
         </details>}
     </section>;

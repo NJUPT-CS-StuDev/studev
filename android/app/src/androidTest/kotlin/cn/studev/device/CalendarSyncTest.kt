@@ -9,7 +9,7 @@ import cn.studev.BuildConfig
 import cn.studev.data.AcademicRepository
 import cn.studev.data.ScheduleSource
 import cn.studev.me.PersonalSettings
-import cn.studev.timetable.personal.Plan
+import cn.studev.timetable.personal.*
 import cn.studev.world.LineEvent
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
@@ -20,10 +20,14 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CalendarSyncTest {
+    // The maintenance worker can run while a test is driving the platform provider.
+    private val account = InstrumentationRegistry.getInstrumentation().context.packageName
+    private val books = TimetableCalendar(account)
+
     private fun entries(ctx: Context): List<String> {
         val calendars = mutableListOf<Long>()
         ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf("_id"),
-            "account_name = ? AND account_type = ?", arrayOf(BuildConfig.APPLICATION_ID, CalendarContract.ACCOUNT_TYPE_LOCAL), null)!!
+            "account_name = ? AND account_type = ?", arrayOf(account, CalendarContract.ACCOUNT_TYPE_LOCAL), null)!!
             .use { while (it.moveToNext()) calendars.add(it.getLong(0)) }
         return calendars.flatMap { id ->
             ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf("title"),
@@ -36,15 +40,16 @@ class CalendarSyncTest {
     @Test fun unavailableFeedPreservesOnlyItsOwnCalendarEntries() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(BuildConfig.DEBUG && Build.HARDWARE == "ranchu" && TimetableCalendar.permitted(ctx))
-        assumeTrue(entries(ctx).isEmpty())
+        assertNotEquals(BuildConfig.APPLICATION_ID, account)
+        assertTrue(entries(ctx).isEmpty())
         val repo = AcademicRepository.bundled(ctx)
         val day = LocalDate.parse(repo.term().weeks.first().start)
         fun entry(kind: String) = LineEvent(kind, kind, day, kind, kind, 480, 525, null, emptyList())
         val settings = PersonalSettings(klass = "B240402", calendar = true, calendarExams = true, owner = "")
-        suspend fun write(rows: List<LineEvent>, gaps: Set<ScheduleSource> = emptySet(), prefs: PersonalSettings = settings) {
-            val facts = PhoneFacts(emptyList(), null, repo.release.teaching, Plan(), gaps)
+        suspend fun write(rows: List<LineEvent>, gaps: Set<ScheduleSource> = emptySet(), prefs: PersonalSettings = settings, plan: Plan = Plan()) {
+            val facts = PhoneFacts(emptyList(), null, repo.release.teaching, plan, gaps)
             val scope = CalendarScope(prefs, facts)
-            TimetableCalendar.sync(ctx, rows.map(scope::identify), facts, scope, prefs)
+            books.sync(ctx, rows.map(scope::identify), facts, scope, prefs)
         }
         try {
             val all = listOf(entry("class"), entry("lab"), entry("exam"))
@@ -62,6 +67,20 @@ class CalendarSyncTest {
             write(emptyList())
             assertTrue(entries(ctx).isEmpty())
             write(all)
+            val seat = Seat("", "自行考试", "", "", "2026-12-18", "08:00", "10:00")
+            val plan = manual(repo.release.teaching, Plan(), seat = seat)
+            val own = repo.project(plan).exams.single()
+            val extra = entry("exam").copy(id = own.id, date = LocalDate.parse(own.date), name = own.course.name, exam = own)
+            write(listOf(extra), missing, plan = plan)
+            assertEquals(3, entries(ctx).size)
+            assertTrue(entries(ctx).any { it.endsWith(seat.name) })
+            write(emptyList(), missing, plan = plan.attending(mapOf(own.id to false)))
+            assertEquals(2, entries(ctx).size)
+            assertTrue(entries(ctx).none { it.endsWith(seat.name) })
+            write(listOf(extra), missing, plan = plan)
+            assertEquals(3, entries(ctx).size)
+            write(emptyList(), missing, plan = manual(repo.release.teaching, plan, 0))
+            assertEquals(seen.sorted(), entries(ctx).sorted())
             write(emptyList(), missing, settings.copy(klass = "B240401"))
             assertTrue(entries(ctx).isEmpty())
         } finally {

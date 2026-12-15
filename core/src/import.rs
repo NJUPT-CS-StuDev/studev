@@ -102,6 +102,57 @@ fn preview(next: Value, mut changes: Vec<Change>) -> Value {
     json!({"next":next,"changes":changes})
 }
 
+/// Editing a sitting never mutates a row of the originating file. In
+/// particular, an empty set of file rows does not pretend to be an import.
+pub fn manual(
+    mut previous: Value,
+    term: &str,
+    index: Option<usize>,
+    seat: Option<Seat>,
+) -> Result<Value> {
+    let mut plan = if previous["exams"].is_null() {
+        Previous::default()
+    } else {
+        serde_json::from_value::<Previous>(previous["exams"].clone())
+            .map_err(|_| "本机考表无法读取。")?
+    };
+    let row = seat.map(|s| s.manual(term)).transpose()?;
+    if let Some(i) = index {
+        if i >= plan.added.len() {
+            return Err("这场考试已变化，请重新打开。".into());
+        }
+        let old = plan.added.remove(i).id();
+        if row.as_ref().map(Seat::id).as_ref() != Some(&old) {
+            plan.skip.retain(|key| *key != old);
+        }
+    } else if row.is_none() {
+        return Err("请选择要删除的考试。".into());
+    }
+    if let Some(row) = row {
+        if plan.added.len() >= 100 {
+            return Err("本学期手动添加的考试已达 100 场。".into());
+        }
+        let key = row.id();
+        if plan.rows.iter().chain(&plan.added).any(|s| s.id() == key) {
+            return Err("这场考试已经在你的考表里了。".into());
+        }
+        plan.added.insert(index.unwrap_or(plan.added.len()), row);
+    }
+    if plan.rows.is_empty() && plan.added.is_empty() {
+        previous
+            .as_object_mut()
+            .ok_or("本机考表无法读取。")?
+            .remove("exams");
+    } else {
+        let mut exams = json!({"rows":plan.rows,"added":plan.added,"skip":plan.skip});
+        if let Some(stamp) = previous["exams"]["at"].as_str() {
+            exams["at"] = json!(stamp);
+        }
+        previous["exams"] = exams;
+    }
+    Ok(previous)
+}
+
 pub fn exams(mut previous: Value, at: String, rows: Vec<Seat>) -> Result<Value> {
     let prior: Previous = if previous["exams"].is_null() {
         Previous::default()
@@ -112,7 +163,7 @@ pub fn exams(mut previous: Value, at: String, rows: Vec<Seat>) -> Result<Value> 
     let hidden: BTreeSet<_> = prior.skip.into_iter().collect();
     let file_rows = prior.rows.len();
     let all: Vec<_> = prior.rows.into_iter().chain(prior.added).collect();
-    let mut changes = compare(&all, &rows, file_rows, Seat::id, |s| s.code.clone());
+    let mut changes = compare(&all, &rows, file_rows, Seat::id, Seat::subject);
     let mut skip = BTreeSet::new();
     let mut added = Vec::new();
     for change in &mut changes {
@@ -124,7 +175,7 @@ pub fn exams(mut previous: Value, at: String, rows: Vec<Seat>) -> Result<Value> 
             } else {
                 change.kind = "manual";
                 change.after = Some(rows.len() + added.len());
-                change.recheck = rows.iter().any(|row| row.code == prior.code);
+                change.recheck = rows.iter().any(|row| row.subject() == prior.subject());
                 added.push(prior);
             }
         }
@@ -174,6 +225,60 @@ mod tests {
             end: "09:50".into(),
         }
     }
+    #[test]
+    fn manual_sittings_are_independent_and_an_edit_resets_only_its_own_choice() {
+        let term = "2026-2027-1";
+        let standalone = |name: &str| Seat {
+            name: name.into(),
+            campus: "".into(),
+            ..seat("", "")
+        };
+        let draft = manual(json!({}), term, None, Some(standalone("写作"))).unwrap();
+        assert!(draft["exams"].get("at").is_none());
+        assert_eq!(draft["exams"]["rows"], json!([]));
+        assert!(manual(draft.clone(), term, None, Some(standalone("写作"))).is_err());
+        let mut two = manual(draft, term, None, Some(standalone("课设"))).unwrap();
+        let a = standalone("写作").id();
+        let b = standalone("课设").id();
+        assert_ne!(a, b);
+        two["exams"]["skip"] = json!([a, b]);
+        let next = manual(two, term, Some(0), Some(seat("A", "101"))).unwrap();
+        assert_eq!(next["exams"]["skip"], json!([b]));
+        let imported = exams(next, "t".into(), vec![seat("A", "101")]).unwrap();
+        assert_eq!(
+            imported["next"]["exams"]["added"],
+            json!([standalone("课设")])
+        );
+        let one = manual(imported["next"].clone(), term, Some(0), None).unwrap();
+        assert_eq!(one["exams"]["rows"], json!([seat("A", "101")]));
+        assert_eq!(one["exams"]["at"], "t");
+        let last = manual(
+            json!({"exams":{"rows":[],"added":[standalone("课设")]}, "last":{"id":{}}}),
+            term,
+            Some(0),
+            None,
+        )
+        .unwrap();
+        assert_eq!(last, json!({"last":{"id":{}}}));
+        for (day, end) in [
+            ("2026-02-29", "09:30"),
+            ("2025-12-01", "09:30"),
+            ("2026-12-01", "08:00"),
+        ] {
+            assert!(manual(
+                json!({}),
+                term,
+                None,
+                Some(Seat {
+                    date: day.into(),
+                    end: end.into(),
+                    ..seat("C", "101")
+                })
+            )
+            .is_err());
+        }
+    }
+
     #[test]
     fn reimport_keeps_only_sitting_specific_choices() {
         let a = seat("A", "教4－312");

@@ -1,11 +1,15 @@
 // What is known about exams beyond the timetable: how each came to be and which published sheet it
 // is from. Nothing about an exam moves silently.
 import { schedule as words } from '../../../design/strings.json';
+import { roomLabel } from './names';
 import { query } from './core';
 import type { ExamRecord } from './data';
 import type { Exam, ExamChange, ExamSlot, ExamVersion, TeachingMeeting, TeachingTerm } from './facts';
 import { addDays, weekdayOf, type Moment } from './time';
 
+export const examPlace = (exam: Exam) => (exam.room ? roomLabel(exam.room) : exam.location) || words.examPlacePending;
+export const writtenPlace = (row: { campus?: string | null; location: string }) =>
+    [row.campus, row.location || words.examPlacePending].filter(Boolean).join(' ');
 export const examWarning = (exam?: Exam) => exam?.review ? '待核对 · ' : '';
 
 /** Version ids are opaque. Only the publication history establishes order, including same-day edits. */

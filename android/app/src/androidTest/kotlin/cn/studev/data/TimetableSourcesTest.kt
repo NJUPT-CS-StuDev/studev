@@ -112,7 +112,7 @@ class TimetableSourcesTest {
                 for (personal in 0..3) {
                     val plan = Plan(
                         courses = if (personal and 1 != 0) CoursesFile(stamp, listOf(lesson)) else null,
-                        exams = if (personal and 2 != 0) ExamsFile(stamp, listOf(exam.seat()!!)) else null)
+                        exams = if (personal and 2 != 0) ExamPlan(stamp, listOf(exam.seat()!!)) else null)
                     store.save(store.read(), plan)
                     val result = repo.timetable(settings)
                     val students = result.line
@@ -130,6 +130,30 @@ class TimetableSourcesTest {
                     assertEquals(where, if (plan.exams != null) 1 else 0, withoutClass.exams.size)
                     assertEquals(where, if (plan.courses != null) 2 else 1, withoutClass.meetings.size)
                     assertEquals(where, students.exams.map { it.id }, repo.stored.timetable(settings).line.exams.map { it.id })
+
+                    val added = Seat("", "自行安排", "", "", "2026-12-18", "08:00", "10:00")
+                    val combined = manual(term, plan, seat = added)
+                    store.save(store.read(), combined)
+                    val mixed = repo.stored.timetable(settings).line
+                    assertEquals(where, students.exams.size + 1, mixed.exams.size)
+                    val sitting = mixed.exams.single { it.course.name == added.name }
+                    assertTrue(where, mixed.lessonsAndExams().any { it.exam?.id == sitting.id })
+                    val link = related(mixed.meetings, mixed.exams).links.single { it.exam == sitting.id }
+                    assertEquals(where, "name", link.basis)
+                    assertEquals(where, withoutClass.exams.size + 1, repo.timetable(settings.copy(klass = null)).line.exams.size)
+                    val hidden = combined.attending(mapOf(sitting.id to false))
+                    store.save(store.read(), hidden)
+                    val reduced = repo.timetable(settings).line
+                    assertEquals(where, students.exams.map { it.id }, reduced.exams.map { it.id })
+                    assertFalse(where, reduced.lessonsAndExams().any { it.exam?.id == sitting.id })
+                    val movedExam = manual(term, hidden, 0, added.copy(location = "A101"))
+                    store.save(store.read(), movedExam)
+                    val changed = repo.timetable(settings).line.exams.single { it.course.name == added.name }
+                    assertNotEquals(where, sitting.id, changed.id)
+                    assertEquals(where, "A101", changed.location)
+                    val remaining = manual(term, movedExam, 0)
+                    assertEquals(where, plan, remaining)
+                    store.save(store.read(), remaining)
                 }
                 val saved = store.read()
                 val before = repo.timetable(settings).line

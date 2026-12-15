@@ -6,11 +6,11 @@ import { updateRun, writePreferences } from '@/world/preferences';
 import { usePreferences } from '@/app/usePreferences';
 import type { CalendarTerm, ExamRecord } from '@/world/data';
 import type { Exam, Practice } from '@/world/facts';
-import { examVisit, examWarning, wasChanged, weeksText } from '@/world/exams';
+import { examPlace, examVisit, examWarning, wasChanged, weeksText } from '@/world/exams';
 import { practiceName, practiceProgress } from '@/world/practice';
 import { PracticeSheet } from '../PracticeSheet';
 import { ExamHistory } from '../ExamHistory';
-import { courseName, courseShort, roomLabel } from '@/world/names';
+import { courseName, courseShort } from '@/world/names';
 import { addDays, dateLabel, daysBetween, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
 import { Chevron } from '@/ui/Icons';
 import { TextAction } from '@/ui/Controls';
@@ -67,7 +67,6 @@ const ICONS = {
     calendar: <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /></svg>,
     practice: <svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h10l-2 4 2 4H6" /></svg>,
 };
-const placeOf = (exam: Exam) => exam.room ? roomLabel(exam.room) : exam.location;
 
 function RunPanel({ plan, line, now }: { plan: RunPlan; line: Timeline; now: Moment }) {
     const { rule, adjust } = plan;
@@ -145,7 +144,7 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
     const examRow = (exam: Exam, lead: string) => (
         <button key={exam.id} className="xrow" onClick={() => { const event = eventOf(exam); if (event) onOpen(event); }}>
             <span className="cd">{lead}</span>
-            <span className="m">{examWarning(exam) + courseName(exam.course.name)}{wasChanged(record, exam) && <span className="xk changed">有调整</span>}<small>{lead === exam.start ? `到 ${exam.end}` : `${exam.start}–${exam.end}`} · {placeOf(exam)}</small></span>
+            <span className="m">{examWarning(exam) + courseName(exam.course.name)}{wasChanged(record, exam) && <span className="xk changed">有调整</span>}<small>{lead === exam.start ? `到 ${exam.end}` : `${exam.start}–${exam.end}`} · {examPlace(exam)}</small></span>
             <Chevron />
         </button>
     );
@@ -251,7 +250,7 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                     <div className={`xdate ${at === 0 ? 'next' : ''}`}><small>{Number(day.date.slice(5, 7))}月</small><b>{Number(day.date.slice(8))}</b><small>{WEEKDAYS[weekdayOf(day.date)]}</small></div>
                     <div className="xitems">{day.exams.map(exam => (
                         <button key={exam.id} className="xitem" onClick={() => { const event = eventOf(exam); if (event) onOpen(event); }}>
-                            <span className="m"><b>{examWarning(exam) + courseName(exam.course.name)}</b>{wasChanged(record, exam) && <span className="xk changed">改过</span>}<small>{exam.start}–{exam.end} · {placeOf(exam)}</small></span>
+                            <span className="m"><b>{examWarning(exam) + courseName(exam.course.name)}</b>{wasChanged(record, exam) && <span className="xk changed">改过</span>}<small>{exam.start}–{exam.end} · {examPlace(exam)}</small></span>
                             <Chevron />
                         </button>
                     ))}</div>
@@ -264,7 +263,7 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                     <div className="xtidy"><button onClick={() => onExamChoices(Object.fromEntries(skipped.map(exam => [exam.id, true])))}>全部恢复</button></div>
                     {skipped.map(exam => <div key={exam.id} className="xrow off">
                         <span className="cd">{dateLabel(exam.date)}</span>
-                        <span className="m">{examWarning(exam) + courseName(exam.course.name)}<small>{exam.start}–{exam.end} · {placeOf(exam)}</small></span>
+                        <span className="m">{examWarning(exam) + courseName(exam.course.name)}<small>{exam.start}–{exam.end} · {examPlace(exam)}</small></span>
                         <button className="ib" onClick={() => onExamChoices({ [exam.id]: true })}>恢复</button>
                     </div>)}
                 </details>}
@@ -293,7 +292,7 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                             <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.exam}</i><b>考试</b><span className="tcard-meta">{courses ? `${courses} 门` : '更新记录'}{fresh && <i className="dot" aria-label="有新变动" />}<Chevron /></span></span>
                             {ahead[0] ? <>
                                 <span className="tcard-lead"><b>{dayHead(ahead[0].date)}</b><span className="tcard-pill">{lead(ahead[0].days)}</span></span>
-                                {ahead[0].exams.map(exam => <span key={exam.id} className="tcard-row"><span>{examWarning(exam) + courseName(exam.course.name)}</span><small>{exam.start} · {placeOf(exam)}</small></span>)}
+                                {ahead[0].exams.map(exam => <span key={exam.id} className="tcard-row"><span>{examWarning(exam) + courseName(exam.course.name)}</span><small>{exam.start} · {examPlace(exam)}</small></span>)}
                             </> : <span className="tcard-row"><span className="faint">查看考试安排</span></span>}
                         </button>}
                         {offGrid.length > 0 && <section className="tcard practice">

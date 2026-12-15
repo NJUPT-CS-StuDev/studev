@@ -22,7 +22,7 @@ class DeviceRefreshWorker(context: Context, parameters: WorkerParameters) : Coro
         val repo = AcademicRepository.open(applicationContext)
         val snapshot = repo.timetable(settings)
         val facts = PhoneFacts(snapshot.calendar, snapshot.rule, snapshot.line.term.term, snapshot.plan, snapshot.missing)
-        DeviceSchedule.update(applicationContext, snapshot.line.lessonsAndExams(), settings.klass, settings, facts)
+        DeviceSchedule.update(applicationContext, snapshot.line.lessonsAndExams(), settings, facts)
         CampusWidget.refreshAll(applicationContext)
         Result.success()
     } catch (e: CancellationException) { throw e } catch (_: Exception) {

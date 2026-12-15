@@ -21,7 +21,7 @@ class CalendarScope(settings: PersonalSettings, private val facts: PhoneFacts) {
     ).take(12).joinToString("") { "%02x".format(it) }
     private val retain = buildSet {
         if (ScheduleSource.Courses in facts.missing && facts.plan.courses == null) add("course")
-        if (ScheduleSource.Exams in facts.missing && facts.plan.exams == null) add("exam")
+        if (ScheduleSource.Exams in facts.missing && facts.plan.exams?.at == null) add("exam")
         if (ScheduleSource.Labs in facts.missing) add("lab")
         if (ScheduleSource.Calendar in facts.missing) add("off")
         if (ScheduleSource.Added in facts.missing) edits.added.forEach { add("added/$it") }
@@ -33,7 +33,7 @@ class CalendarScope(settings: PersonalSettings, private val facts: PhoneFacts) {
         val group = event.meeting?.teaching_class?.id
         val origin = when {
             event.kind == "lab" -> "lab"
-            event.kind == "exam" -> if (facts.plan.exams == null) "exam" else "personal"
+            event.kind == "exam" -> if (event.exam?.id?.startsWith("personal/exam/") == true) "personal" else "exam"
             group != null && Courses.isCustom(group) -> "custom"
             group != null && group in edits.added -> "added/$group"
             facts.plan.courses != null -> "personal"

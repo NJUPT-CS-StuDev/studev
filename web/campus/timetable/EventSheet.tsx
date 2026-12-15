@@ -1,3 +1,4 @@
+import { CourseExams } from './personal/RelatedExams';
 import { useEffect, useRef, useState } from 'react';
 import { schedule as copy } from '../../../design/strings.json';
 import { loadMaterials } from '@/world/data';
@@ -8,7 +9,7 @@ import { eventsOn, meetingAround, runTally, sharingSlot, type CampusEvent, type 
 import { courseIdentity } from '@/world/courses';
 import { courseToneStyle, eventTone, timelineTones } from '@/timetable/model/courseColors';
 import type { ExamRecord } from '@/world/data';
-import { changeLines, changesOf, courseOf, examFileName, examTime, examVersionTime, lessonsLeft, publishedOn, sheetName, weeksText } from '@/world/exams';
+import { changeLines, changesOf, courseOf, examPlace, examFileName, examTime, examVersionTime, lessonsLeft, publishedOn, sheetName, weeksText } from '@/world/exams';
 import { courseName, isRoom, roomLabel, unplaced } from '@/world/names';
 import { dateLabel, hm, momentText, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
 import { Chevron } from '@/ui/Icons';
@@ -193,7 +194,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
         return (
             <Sheet title={<><span className="tag">考试</span>{event.name}</>} {...dress} onClose={onClose}>
                 {facts && <div className="meta">{courseLine({ credits: facts.credits, nature: facts.nature })}</div>}
-                <div className="meta strong">{when} · {name ?? exam.location}{exam.campus && campus && exam.campus !== campus ? ` · ${exam.campus}校区` : ''}</div>
+                <div className="meta strong">{when} · {name || examPlace(exam)}{exam.campus && campus && exam.campus !== campus ? ` · ${exam.campus}校区` : ''}</div>
                 {go}
                 {changes.map(change => <div key={change.version} className="kv"><span className="k">{change.change === 'added' ? '新发布' : '改过'}</span><span className="v">{examVersionTime(record!.history.find(version => version.id === change.version)!)}{change.change === 'changed' && changeLines(change).map(text => <small key={text}>{text}</small>)}</span></div>)}
                 <Together label="同考场" classes={exam.classes} people={exam.students} />
@@ -215,8 +216,6 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
     }
 
     const meeting = event.meeting;
-    const exam = meeting && line.exams.filter(item => (item.course.code ?? item.course.name) === (meeting.course.code ?? meeting.course.name)).sort((left, right) => left.date.localeCompare(right.date))[0];
-    const examEvent = exam && eventsOn(line, exam.date).find(item => item.exam?.id === exam.id);
     const left = meeting ? lessonsLeft(line.term, meeting, line.holidays, now, event.end) : 0;
     return (
         <Sheet title={event.name} {...dress} onClose={onClose}>
@@ -233,7 +232,10 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
                     <span className="k">同时段</span><span className="v">{courseName(other.course.name)}<small>{weeksText(other.weeks)} · 本周不上</small></span><Chevron />
                 </button>
             ))}
-            {examEvent && <button className="kv" onClick={() => onOpen(examEvent)}><span className="k">考试</span><span className="v">{dateLabel(exam.date)} {WEEKDAYS[weekdayOf(exam.date)]} {exam.start}</span><Chevron /></button>}
+            {meeting && <CourseExams meeting={meeting} exams={line.exams} onOpen={exam => {
+                const sitting = eventsOn(line, exam.date).find(item => item.exam?.id === exam.id);
+                if (sitting) onOpen(sitting);
+            }} />}
             {/* A name of one's own for the course: 板块课 becomes the sport actually taken. One's own course is named where it was added. */}
             {isMe && meeting && !meeting.teaching_class.id.startsWith('custom:') && (naming === null
                 ? <button className="kv" onClick={() => setNaming(event.name)}><span className="k">名称</span><span className="v">{event.name}</span><span className="text-action">编辑名称</span></button>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { empty, hasPlan, type Plan, type Projection } from './model';
 import { project } from './reader';
 import { useSource } from '@/app/useSource';
-import { examsPublished, loadExamRecord, loadExams, loadMeetings } from '@/world/data';
+import { examsPublished, loadClassExams, loadExamRecord, loadExams, loadMeetings } from '@/world/data';
 
 interface Remote { revision: number; plan: Plan | null }
 const parts = ['courses', 'exams', 'last'] as const;
@@ -48,11 +48,12 @@ function sync(key: string, account: string, data: Local, exchange: (edit?: { rev
 
 /** The local projection is immediately available. A catalog arriving later
  * can improve a match but cannot replace another user's data or block import. */
-export function useProjection(plan?: Plan) {
+export function useProjection(plan?: Plan, classId?: string) {
     const catalog = useSource(plan?.courses ? loadMeetings : undefined);
     const compare = plan?.exams && examsPublished;
     const exams = useSource(compare ? loadExams : undefined);
     const record = useSource(compare ? loadExamRecord : undefined);
+    const reference = useSource(classId && plan?.exams && !plan.exams.rows.length ? loadClassExams : undefined, classId);
     const [resolved, setResolved] = useState<{ source: string; rows: Projection; error?: string }>();
     const source = useMemo(() => JSON.stringify({ courses: plan?.courses, exams: plan?.exams }), [plan]);
     const present = Boolean(plan?.courses || plan?.exams);
@@ -60,14 +61,14 @@ export function useProjection(plan?: Plan) {
         if (!present) return;
         let live = true;
         const records: Plan = JSON.parse(source);
-        project(records, catalog.state === 'available' ? catalog.value : [], exams.state === 'available' ? exams.value : null)
+        project(records, catalog.state === 'available' ? catalog.value : [], exams.state === 'available' ? exams.value : null, reference.state === 'available' ? reference.value : [])
             .then(rows => {
                 if (live) setResolved({ source, rows });
             }, reason => {
                 if (live) setResolved({ source, rows: empty, error: reason instanceof Error ? reason.message : '个人日程暂时无法读取。' });
             });
         return () => { live = false; };
-    }, [present, source, catalog, exams]);
+    }, [present, source, catalog, exams, reference]);
     const current = present && resolved?.source === source ? resolved : undefined;
     const rows = useMemo(() => current ? {
         ...current.rows, coursesPending: catalog.state === 'unavailable',
@@ -76,7 +77,7 @@ export function useProjection(plan?: Plan) {
     return { rows, ready: !present || Boolean(current), error: current?.error ?? '' };
 }
 
-export function usePersonal(term: string) {
+export function usePersonal(term: string, classId?: string) {
     const [current, setCurrent] = useState({ key: '', account: '', data: blank });
     const [issue, setIssue] = useState('');
     const [storageFault, setStorageFault] = useState('');
@@ -104,7 +105,7 @@ export function usePersonal(term: string) {
 
     useEffect(() => { setIssue(''); }, [key]);
 
-    const projection = useProjection(plan);
+    const projection = useProjection(plan, classId);
 
     const replace = useCallback((next: Local) => {
         if (!ready || account !== owner() || JSON.stringify(read(key)) !== JSON.stringify(data)) throw new Error('日程已变更，请重新核对。');
@@ -120,7 +121,7 @@ export function usePersonal(term: string) {
 
     const syncIssue = (e: unknown) => setIssue(e instanceof Error ? e.message : '同步失败，已保留本机日程。');
     const save = (plan: Plan) => {
-        const pending = parts.filter(key => data.pending?.includes(key) || plan[key] !== data.plan[key]);
+        const pending = parts.filter(key => data.pending?.includes(key) || JSON.stringify(plan[key]) !== JSON.stringify(data.plan[key]));
         const next = data.revision === undefined ? { plan } : { plan, revision: data.revision, pending };
         replace(next);
         void sync(key, account, next, exchange).catch(syncIssue);

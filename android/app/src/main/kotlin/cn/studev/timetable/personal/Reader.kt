@@ -10,6 +10,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import cn.studev.data.AcademicRepository
+import cn.studev.data.TeachingMeeting
+import cn.studev.data.Exam
 import cn.studev.data.ScheduleReads
 import cn.studev.data.ScheduleSource
 import cn.studev.data.dataJson
@@ -46,7 +48,27 @@ suspend fun parse(resolver: ContentResolver, uri: Uri, exams: Boolean, term: Str
     runSchedule<ImportDraft>(request, file.toByteArray())
 }
 
-suspend fun AcademicRepository.project(plan: Plan, reads: ScheduleReads = ScheduleReads()): Projection = withContext(Dispatchers.Default) {
+suspend fun manual(term: String, previous: Plan, index: Int? = null, seat: Seat? = null): Plan = withContext(Dispatchers.Default) {
+    runSchedule(buildJsonObject {
+        put("kind", "manual")
+        put("term", term)
+        put("previous", Json.encodeToJsonElement(previous))
+        index?.let { put("index", it) }
+        seat?.let { put("seat", Json.encodeToJsonElement(it)) }
+    }.toString())
+}
+
+suspend fun related(meetings: List<TeachingMeeting>, exams: List<Exam>, catalog: List<Exam>? = null): Related =
+    withContext(Dispatchers.Default) {
+        runSchedule(buildJsonObject {
+            put("kind", "related")
+            put("meetings", dataJson.encodeToJsonElement(meetings))
+            put("exams", dataJson.encodeToJsonElement(exams))
+            catalog?.let { put("catalog", dataJson.encodeToJsonElement(it)) }
+        }.toString())
+    }
+
+suspend fun AcademicRepository.project(plan: Plan, reads: ScheduleReads = ScheduleReads(), reference: List<Exam> = emptyList()): Projection = withContext(Dispatchers.Default) {
     if (!plan.imported) return@withContext Projection()
     suspend fun records(path: String) = decode(path) { body ->
         require(body.trimStart().startsWith('['))
@@ -59,7 +81,8 @@ suspend fun AcademicRepository.project(plan: Plan, reads: ScheduleReads = Schedu
     val meetings = if (plan.courses != null)
         reads.read(ScheduleSource.CourseLinks) { records("teaching/${release.teaching}/meetings.json") }
     else null
-    val rows = plan.exams?.let { it.rows + it.added }.orEmpty()
-    val request = """{"kind":"project","seats":${dataJson.encodeToString(rows)},"lessons":${dataJson.encodeToString(plan.courses?.rows.orEmpty())},"exams":$exams,"meetings":${meetings ?: "[]"}}"""
+    val seats = dataJson.encodeToString(plan.exams?.rows.orEmpty())
+    val manual = dataJson.encodeToString(plan.exams?.added.orEmpty())
+    val request = """{"kind":"project","seats":$seats,"manual":$manual,"reference":${dataJson.encodeToString(reference)},"lessons":${dataJson.encodeToString(plan.courses?.rows.orEmpty())},"exams":$exams,"meetings":${meetings ?: "[]"}}"""
     runSchedule<Projection>(request).copy(checked = checked)
 }

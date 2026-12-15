@@ -1,5 +1,7 @@
+import { ManualExam } from './ManualExam';
 import { BookOpen, CalendarMinus, Cloud, FileSpreadsheet, LockKeyhole, Plus } from 'lucide-react';
 import { Menu } from '@/me/Menu';
+import { writtenPlace } from '@/world/exams';
 import { DATA_RELEASE } from '@/world/config';
 import { schedule as words, importRows } from '../../../../design/strings.json';
 import { useState } from 'react';
@@ -11,13 +13,16 @@ import { parse, type Kind, type ImportChange } from './reader';
 import { usePersonal, useProjection, type Personal } from './usePersonal';
 
 function labels(plan: Plan, kind: Kind) {
-    const exam = (r: Seat) => `${r.date} ${r.start}–${r.end} · ${r.name} · ${r.campus} ${r.location}`;
+    const exam = (r: Seat) => `${r.date} ${r.start}–${r.end} · ${r.name} · ${writtenPlace(r)}`;
     const course = (r: Lesson) => `${r.name} · ${WEEKDAYS[r.weekday]} ${r.periods.join('–')} 节 · ${r.location} · 第 ${r.weeks.join('、')} 周 · ${r.teacher}`;
     return kind === 'exams' ? [...(plan.exams?.rows ?? []), ...(plan.exams?.added ?? [])].map(exam) : (plan.courses?.rows ?? []).map(course);
 }
+function examCount(exams: NonNullable<Plan['exams']>) {
+    return [exams.at && when(exams.at) + ' 导入 ' + exams.rows.length + ' 场', exams.added?.length && '手动添加 ' + exams.added.length + ' 场'].filter(Boolean).join(' · ');
+}
 function description(plan: Plan | null) {
     return plan && hasPlan(plan) ? [
-        plan.exams && `考表 ${plan.exams.rows.length} 场（${when(plan.exams.at)} 导入）`,
+        plan.exams && '考表 ' + examCount(plan.exams),
         plan.courses && `课表 ${plan.courses.rows.length} 行（${when(plan.courses.at)} 导入）`,
         Object.keys(plan.last ?? {}).length ? `${Object.keys(plan.last!).length} 门提前结课` : null,
     ].filter(Boolean).join(' · ') : '暂无个人日程';
@@ -30,7 +35,7 @@ function Changes({ preview, result }: { preview: Preview; result: Projection }) 
     return <>
         <p><b>{title[kind]} · {next.length} {kind === 'exams' ? '场' : '行'}</b></p>
         <p>{kind === 'exams'
-            ? `${result.matched.length} 场与公开表一致，${result.exams.length - result.matched.length} 场需要核对。请逐项核实考试时间和考场。`
+            ? result.unavailable ? '请逐场核对科目、时间和考场。' : result.matched.length + ' 场与公开表一致，' + result.exams.filter(e => e.review).length + ' 场需要核对。'
             : `共 ${result.meetings.length} 条上课安排，${result.local} 条仅使用个人记录。未排时间的「其他课程」不生成日程。`}</p>
         {kind === 'courses' && result.coursesPending && <p role="status">暂时无法读取全校课表，可先保存个人记录。联网后会重新核对教学班。</p>}
         {kind === 'exams' && <ExamReviews rows={result} />}
@@ -46,8 +51,8 @@ function Changes({ preview, result }: { preview: Preview; result: Projection }) 
     </>;
 }
 
-export type SchedulePage = 'schedule' | Kind | 'last' | 'sync';
-const title = { exams: '个人考表', courses: '个人课表', schedule: '我的日程', last: '提前结课', sync: '日程同步' };
+export type SchedulePage = 'schedule' | Kind | 'last' | 'sync' | 'manual';
+const title = { manual: words.addExam, exams: '个人考表', courses: '个人课表', schedule: '我的日程', last: '提前结课', sync: '日程同步' };
 
 export function ScheduleFromMenu({ onClose, onBack }: { onClose: () => void; onBack: () => void }) {
     const term = DATA_RELEASE.teaching;
@@ -73,6 +78,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
 }) {
     const { plan, enabled, account } = personal;
     const [page, setPage] = useState<SchedulePage>(start);
+    const [index, setIndex] = useState<number>();
     const [preview, setPreview] = useState<Preview>();
     const draft = useProjection(preview?.after);
     const [error, setError] = useState(''), [busy, setBusy] = useState(false);
@@ -90,8 +96,8 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
     const imported = page === 'exams' || page === 'courses' ? plan[page] : undefined;
     const ends = Object.entries(plan.last ?? {});
     const status = !enabled ? '仅本机' : personal.pending ? '等待同步' : '已开启';
-    const back = preview ? () => setPreview(undefined) : page !== start ? () => setPage('schedule') : onBack;
-    const heading = preview ? '核对导入内容' : page === 'courses' || page === 'exams'
+    const back = preview ? () => setPreview(undefined) : page === 'manual' && start !== 'manual' ? () => setPage('exams') : page !== start ? () => setPage('schedule') : onBack;
+    const heading = page === 'manual' && index !== undefined ? words.editExam : preview ? '核对导入内容' : page === 'courses' || page === 'exams'
         ? (imported ? '管理' : '导入') + title[page] : title[page];
     const [year, next, part] = term.split('-');
     return <Sheet key={preview ? 'preview' : page} title={heading} onClose={onClose} className="personal-sheet"
@@ -99,7 +105,8 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
         <p className="term-label">{year}–{next} 学年 · 第{part === '1' ? '一' : '二'}学期</p>
         {error && <p className="danger" role="alert">{error}</p>}
         {busy && <p role="status">处理中…</p>}
-        {preview ? <>
+        {page === 'manual' ? <ManualExam term={term} plan={plan} index={index} busy={busy}
+            onSave={next => void run(async () => save(await next))} /> : preview ? <>
             {draft.error ? <p role="alert">{draft.error}</p> : draft.ready
                 ? <Changes preview={preview} result={draft.rows} /> : <p role="status">正在读取个人日程…</p>}
             <div className="personal-actions"><button className="ib" onClick={() => { setPreview(undefined); setError(''); }}>取消</button>
@@ -109,7 +116,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
                 })}>确认导入{title[preview.kind]}</button></div>
         </> : page === 'schedule' ? <>
             <Menu page="schedule" actions={{
-                exams: { icon: FileSpreadsheet, open: () => setPage('exams'), note: plan.exams ? `${when(plan.exams.at)} 导入 · ${plan.exams.rows.length} 场` : words.examHint, detail: plan.exams ? '管理' : '导入' },
+                exams: { icon: FileSpreadsheet, open: () => setPage('exams'), note: plan.exams ? examCount(plan.exams) : words.examHint, detail: plan.exams ? '管理' : '导入' },
                 courses: { icon: BookOpen, open: () => setPage('courses'), note: plan.courses ? `${when(plan.courses.at)} 导入` : words.courseHint, detail: plan.courses ? '管理' : '导入' },
                 add: { icon: Plus, href: '/search/?scope=course' },
                 last: { icon: CalendarMinus, open: () => setPage('last'), detail: ends.length ? `${ends.length} 门` : '未设置' },
@@ -117,15 +124,26 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
             }} />
             <p className="local-tip"><LockKeyhole size={16} aria-hidden />原文件只在本机读取。{!enabled && '清除浏览器数据会丢失仅保存在本机的日程。'}</p>
         </> : page === 'courses' || page === 'exams' ? <>
-            {imported && <p>上次导入于 {when(imported.at)} · {imported.rows.length} {page === 'exams' ? '场考试' : '条上课安排'}</p>}
+            {page === 'exams' && <div className="manual-exams">
+                {(plan.exams?.added ?? []).map((row, i) => <button key={i} className="kv" onClick={() => { setIndex(i); setPage('manual'); }}>
+                    <span className="v">{row.name}<small>{row.date} {row.start}–{row.end} · {writtenPlace(row)}</small></span>
+                    <span className="text-action">编辑</span>
+                </button>)}
+                <button className="text-action" onClick={() => { setIndex(undefined); setPage('manual'); }}>{words.addExam}</button>
+            </div>}
+            {imported?.at && <p>上次导入于 {when(imported.at)} · {imported.rows.length} {page === 'exams' ? '场考试' : '条上课安排'}</p>}
             <Guide kind={page} />
             <div className="personal-actions">
-                <label className="ib primary">{imported ? '重新导入' : '选择'}{title[page]}
+                <label className="ib primary">{imported?.at ? '重新导入' : '选择'}{title[page]}
                     <input type="file" disabled={busy} accept={page === 'exams' ? '.xlsx,.txt,.dbf' : '.pdf'} onChange={e => {
                         const file = e.target.files?.[0]; e.target.value = ''; if (file) void choose(page, file);
                     }} /></label>
-                {imported && <button className="text-action danger" disabled={busy} onClick={() => {
-                    if (window.confirm(`清除${title[page]}？已选班级的同学将恢复查看班级安排，原文件不受影响。`)) void run(() => save({ ...plan, [page]: undefined }));
+                {imported?.at && <button className="text-action danger" disabled={busy} onClick={() => {
+                    if (!window.confirm('移除导入的' + title[page] + '？手动添加的安排和原文件都会保留。')) return;
+                    const extra = plan.exams?.added;
+                    const manualIds = new Set(personal.rows.exams.slice(plan.exams?.rows.length).map(e => e.id));
+                    const retained = page === 'exams' && extra?.length ? { rows: [], added: extra, skip: plan.exams?.skip?.filter(id => manualIds.has(id)) } : undefined;
+                    void run(() => save({ ...plan, [page]: retained }));
                 }}>清除{title[page]}</button>}
             </div>
         </> : page === 'last' ? <>

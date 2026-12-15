@@ -203,11 +203,11 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
     val kinds = mapOf("class" to "课", "lab" to "实验", "exam" to "考试")
     PlainSheet(if (exam != null) "考试 · ${event.name}" else if (lab != null) "实验 · ${event.name}" else currentCourseName, onClose, strip, head) {
         val placed = Names.placed(event.room)
-        val roomName = event.room?.let(Names::room)
+        val roomName = event.room?.let(Names::room)?.takeIf { it.isNotBlank() }
         val facts = if (exam != null) Exams.courseOf(line.courseMeetings, exam.course) else if (lab != null) Exams.courseOf(line.courseMeetings, lab.course) else event.meeting?.course
         courseLine(facts, exam == null && lab == null).takeIf { it.isNotEmpty() }?.let { Plain(it, 13.5.sp, Ink.muted) }
         val campus = state.classes.firstOrNull { it.id == classId }?.campus
-        Plain(whenText + " · " + (roomName ?: exam?.location ?: "课表没写地点") + (exam?.campus?.takeIf { campus != null && it != campus }?.let { " · ${it}校区" } ?: ""), 13.5.sp, modifier = Modifier.padding(top = 2.dp))
+        Plain(whenText + " · " + (roomName ?: exam?.let(Exams::place) ?: "课表没写地点") + (exam?.campus?.takeIf { it.isNotBlank() && campus != null && it != campus }?.let { " · ${it}校区" } ?: ""), 13.5.sp, modifier = Modifier.padding(top = 2.dp))
         if (placed) Row(Modifier.padding(top = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton("在地图上看", modifier = Modifier.weight(1f)) { onClose(); route.map(place = event.room, at = date to event.start) }
             ActionButton("去这里", go = true, modifier = Modifier.weight(1f)) { onClose(); route.map(nav = event.room) }
@@ -254,10 +254,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             }
             if (recordState.failed) KeyRow("来源", "暂时无法加载 · 重试", onClick = recordState.retry)
         } else if (meeting != null) {
-            val own = line.exams.filter { (it.course.code ?: it.course.name) == (meeting.course.code ?: meeting.course.name) }.minByOrNull { it.date }
-            own?.let { found -> line.on(java.time.LocalDate.parse(found.date)).firstOrNull { it.exam?.id == found.id } }?.let { examEvent ->
-                KeyRow("考试", "${dateLabel(examEvent.date)} ${WEEKDAYS[examEvent.date.dayOfWeek.value]} ${hm(examEvent.start)}", chevron = true, onClick = { onOpen(examEvent) })
-            }
+            cn.studev.timetable.personal.CourseExams(meeting, line, onOpen)
         }
         // A name of one's own for the course: 板块课 becomes the sport actually taken. One's own course is named where it was added.
         if (isMe && meeting != null && !cn.studev.world.Courses.isCustom(meeting.teaching_class.id)) {

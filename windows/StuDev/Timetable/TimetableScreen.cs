@@ -295,7 +295,7 @@ public sealed partial class TimetableScreen : Screen
             var missing = campus.Missing;
             List<string> gaps = [];
             if (missing.Contains(Data.ScheduleSource.Courses) && enrollment.Plan.Courses is null) gaps.Add("课表");
-            if (missing.Contains(Data.ScheduleSource.Exams) && enrollment.Plan.Exams is null) gaps.Add("考试");
+            if (missing.Contains(Data.ScheduleSource.Exams) && enrollment.Plan.Exams?.At is null) gaps.Add("考试");
             if (missing.Contains(Data.ScheduleSource.Labs)) gaps.Add("实验");
             var notice = gaps.Count > 0 ? string.Join("、", gaps) + Copy.Schedule("unread")
                 : missing.Contains(Data.ScheduleSource.Added) ? Copy.Schedule("missingCourse")

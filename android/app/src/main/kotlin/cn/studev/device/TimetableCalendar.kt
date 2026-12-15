@@ -20,22 +20,23 @@ import java.time.ZoneOffset
 private class Entry(val id: String, val title: String, val start: Long, val end: Long, val room: String, val description: String, val allDay: Boolean, val reminders: List<Int>, val transparent: Boolean = false)
 
 /** Each kind of thing has its own local calendar, so each can be switched off in the system calendar too. */
-object TimetableCalendar {
-    private val ACCOUNT = cn.studev.BuildConfig.APPLICATION_ID
+class TimetableCalendar(private val account: String) {
     private data class Book(val name: String, val title: String)
     private val lessons = Book("studev", "StuDev 课程")
     private val exams = Book("studev-exams", "StuDev 考试")
     private val runs = Book("studev-run", "StuDev 早锻炼")
     private val tasks = Book("studev-tasks", "StuDev 任务")
     private fun adapter(uri: android.net.Uri) = uri.buildUpon().appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
-        .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, ACCOUNT)
+        .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, account)
         .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build()
-    fun permitted(context: Context) = listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR).all {
-        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    companion object {
+        fun permitted(context: Context) = listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR).all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
     }
     private fun find(context: Context, book: Book): Long? = context.contentResolver.query(CalendarContract.Calendars.CONTENT_URI,
         arrayOf(CalendarContract.Calendars._ID), "account_name=? AND account_type=? AND name=?",
-        arrayOf(ACCOUNT, CalendarContract.ACCOUNT_TYPE_LOCAL, book.name), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
+        arrayOf(account, CalendarContract.ACCOUNT_TYPE_LOCAL, book.name), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
     private fun remove(context: Context, book: Book) {
         find(context, book)?.let { context.contentResolver.delete(adapter(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, it)), null, null) }
     }
@@ -44,11 +45,11 @@ object TimetableCalendar {
         val id = find(context, book)?.also { found ->
             resolver.update(adapter(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, found)), ContentValues().apply { put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, book.title) }, null, null)
         } ?: resolver.insert(adapter(CalendarContract.Calendars.CONTENT_URI), ContentValues().apply {
-            put(CalendarContract.Calendars.ACCOUNT_NAME, ACCOUNT); put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+            put(CalendarContract.Calendars.ACCOUNT_NAME, account); put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
             put(CalendarContract.Calendars.NAME, book.name); put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, book.title)
             put(CalendarContract.Calendars.CALENDAR_COLOR, Tokens.Color.Light.brand.toArgb())
             put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER)
-            put(CalendarContract.Calendars.OWNER_ACCOUNT, ACCOUNT); put(CalendarContract.Calendars.VISIBLE, 1)
+            put(CalendarContract.Calendars.OWNER_ACCOUNT, account); put(CalendarContract.Calendars.VISIBLE, 1)
             put(CalendarContract.Calendars.SYNC_EVENTS, 1); put(CalendarContract.Calendars.CALENDAR_TIME_ZONE, CampusDay.zone.id)
         })?.let(ContentUris::parseId) ?: error("设备未提供本地日历")
         val existing = mutableMapOf<String, Long>()

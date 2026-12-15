@@ -12,6 +12,7 @@ namespace StuDev.Data;
 [JsonSerializable(typeof(DataRelease))]
 [JsonSerializable(typeof(TeachingTerm))]
 [JsonSerializable(typeof(Projection))]
+[JsonSerializable(typeof(Related))]
 [JsonSerializable(typeof(List<TeachingPeriod>))]
 [JsonSerializable(typeof(List<TeachingClass>))]
 [JsonSerializable(typeof(ClassSchedule))]
