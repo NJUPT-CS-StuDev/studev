@@ -53,7 +53,7 @@ private val KEY = stringPreferencesKey("line")
  * Both read the same published line, made with the shared glance rules.
  */
 open class CampusWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 40.dp), DpSize(250.dp, 40.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp), DpSize(250.dp, 250.dp), DpSize(320.dp, 330.dp)))
+    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 40.dp), DpSize(250.dp, 40.dp), DpSize(250.dp, 80.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp), DpSize(250.dp, 250.dp), DpSize(320.dp, 330.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
         val state = currentState<Preferences>()
@@ -188,6 +188,7 @@ private fun open(context: Context, path: String) = actionStartActivity(Intent(co
     val paint = Paint(color(Linen.Color.Light.ink, Linen.Color.Dark.ink), color(Linen.Color.Light.muted, Linen.Color.Dark.muted), color(Tokens.Color.Light.brand, Tokens.Color.Dark.brand),
         theme == "dark" || (theme == "system" && (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES))
     val size = LocalSize.current
+    val strip = size.height < 80.dp
     val short = size.height < 100.dp
     // A preference decides what is shown; the size decides how much of it fits.
     val view = when (line.getValue("view").jsonPrimitive.content) {
@@ -203,13 +204,17 @@ private fun open(context: Context, path: String) = actionStartActivity(Intent(co
     val week = line["week"]?.jsonArray?.map { it.jsonObject }.orEmpty()
     val empty = week.isEmpty()
     Column(GlanceModifier.fillMaxSize().then(shape).background(color(Linen.Color.Light.paper, Linen.Color.Dark.paper)).appWidgetBackground()
-        .clickable(open(context, if (view == "week") "/?scale=week" else "/?scale=day")).padding(horizontal = 14.dp, vertical = 10.dp),
+        .clickable(open(context, if (view == "week") "/?scale=week" else "/?scale=day")).padding(horizontal = if (strip) 8.dp else 14.dp, vertical = if (strip) 0.dp else 10.dp),
         verticalAlignment = if (empty || short) Alignment.CenterVertically else Alignment.Top) {
         when {
             empty || (rows.isEmpty() && view != "week") -> {
                 Text(line.getValue("title").jsonPrimitive.content, style = TextStyle(color = paint.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                 val hint = line.getValue("hint").jsonPrimitive.content
-                if (hint.isNotEmpty()) Text(hint, style = TextStyle(color = paint.muted, fontSize = 12.sp), maxLines = 1)
+                if (!strip && hint.isNotEmpty()) Text(hint, style = TextStyle(color = paint.muted, fontSize = 12.sp), maxLines = 1)
+            }
+            strip -> {
+                val day = line.getValue("title").jsonPrimitive.content.substringBefore(' ')
+                LessonRow(context, rows.first(), paint, headline = false, day = day)
             }
             view == "next" -> {
                 Text(line.getValue("title").jsonPrimitive.content, style = TextStyle(color = paint.muted, fontSize = 11.sp), maxLines = 1)
@@ -234,7 +239,7 @@ private fun tone(index: Int, dark: Boolean) = if (dark) darkTone(index) else lig
 private fun examTone(dark: Boolean) = if (dark) Tone(Tokens.Color.Dark.exam, Tokens.Color.Dark.exam, Tokens.Color.Dark.onExam) else Tone(Tokens.Color.Light.exam, Tokens.Color.Light.exam, Tokens.Color.Light.onExam)
 
 /** A course's colour, then its time, name and room; tapping it starts navigation there. */
-@Composable private fun LessonRow(context: Context, row: JsonObject, paint: Paint, headline: Boolean) {
+@Composable private fun LessonRow(context: Context, row: JsonObject, paint: Paint, headline: Boolean, day: String? = null) {
     val index = row.getValue("tone").jsonPrimitive.int
     val bar = if (row["kind"]?.jsonPrimitive?.content == "exam") examTone(paint.dark).bg else if (index < 0) (if (paint.dark) Linen.Color.Dark.ink else Linen.Color.Light.ink) else tone(index, paint.dark).border
     val nav = row["nav"]?.jsonPrimitive?.content
@@ -242,15 +247,21 @@ private fun examTone(dark: Boolean) = if (dark) Tone(Tokens.Color.Dark.exam, Tok
     val time = hm(row.getValue("start").jsonPrimitive.int)
     val name = row.getValue("name").jsonPrimitive.content
     val room = row.getValue("room").jsonPrimitive.content
-    Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).then(tap), verticalAlignment = Alignment.CenterVertically) {
+    val compact = day != null && LocalSize.current.width < 200.dp
+    val at = if (day != null) "$day $time" else time
+    val exam = row["kind"]?.jsonPrimitive?.content == "exam"
+    Row(GlanceModifier.fillMaxWidth().padding(vertical = if (day != null) 0.dp else 3.dp).then(tap), verticalAlignment = Alignment.CenterVertically) {
         Box(GlanceModifier.width(3.dp).height(if (headline) 36.dp else 26.dp).cornerRadius(2.dp).background(androidx.glance.unit.ColorProvider(bar))) {}
-        Spacer(GlanceModifier.width(10.dp))
-        if (headline) Column(GlanceModifier.defaultWeight()) {
+        Spacer(GlanceModifier.width(if (day == null) 10.dp else 6.dp))
+        if (compact) Column(GlanceModifier.defaultWeight()) {
+            Text(at, style = TextStyle(color = paint.muted, fontSize = 11.sp), maxLines = 1)
+            Text((if (exam) "考 " else "") + room.ifEmpty { name }, style = TextStyle(color = paint.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        } else if (headline) Column(GlanceModifier.defaultWeight()) {
             Text(room.ifEmpty { name }, style = TextStyle(color = paint.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             Text(if (room.isEmpty()) time else "$time  $name", style = TextStyle(color = paint.muted, fontSize = 12.sp), maxLines = 1)
         } else {
-            Text(time, style = TextStyle(color = paint.muted, fontSize = 12.sp), maxLines = 1, modifier = GlanceModifier.width(44.dp))
-            Text(name, style = TextStyle(color = paint.ink, fontSize = 13.5.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+            Text(at, style = TextStyle(color = paint.muted, fontSize = 12.sp), maxLines = 1, modifier = GlanceModifier.padding(end = 8.dp))
+            Text((if (exam) "考 " else "") + name, style = TextStyle(color = paint.ink, fontSize = 13.5.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
             Text(room, style = TextStyle(color = paint.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
         }
     }
