@@ -26,7 +26,7 @@ import cn.studev.world.*
     val term = state.term ?: return
     val edits = settings.timetableEdits(term.term)
     LaunchedEffect(state.repository) { model.openCourseManager() }
-    val courses = CourseCatalog.managedCourses(state.selected.base, state.catalog, edits)
+    val courses = CourseCatalog.managedCourses(state.selected.base, state.selected.picked, edits)
     var selected by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var showHidden by remember { mutableStateOf(false) }
@@ -79,7 +79,7 @@ import cn.studev.world.*
                         val sheetOff = Labs.sheet(lab) in settings.labs.off
                         val courseOff = Labs.courseKey(lab) in settings.labs.drop
                         val skipped = lab.id in settings.labs.skip
-                        KeyRow(null, "${dateLabel(java.time.LocalDate.parse(lab.date))} ${lab.start}–${lab.end}", "${lab.project} · ${lab.room?.let(Names::room) ?: lab.location ?: "地点未定"}" + if (sheetOff || courseOff) " · 已隐藏整${if (sheetOff) "份实验表" else "门实验"}" else "",
+                        KeyRow(null, "${dateLabel(java.time.LocalDate.parse(lab.date))} ${lab.start}–${lab.end}", "${lab.project} · ${lab.room?.let(Names::room) ?: lab.location.ifBlank { "地点未定" }}" + if (sheetOff || courseOff) " · 已隐藏整${if (sheetOff) "份实验表" else "门实验"}" else "",
                             trailing = if (!sheetOff && !courseOff) ({ Toggle(!skipped) { on -> model.setLabs { if (on) it.copy(skip = it.skip - lab.id) else it.copy(skip = (it.skip + lab.id).distinct()) } } }) else null)
                     }
                     labs.distinctBy(Labs::courseKey).forEach { lab ->

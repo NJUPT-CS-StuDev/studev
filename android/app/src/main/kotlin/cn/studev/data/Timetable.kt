@@ -5,6 +5,7 @@ import cn.studev.timetable.CatalogCourse
 import cn.studev.timetable.personal.Plan
 import cn.studev.timetable.personal.PlanStore
 import cn.studev.timetable.personal.Selection
+import cn.studev.timetable.personal.selectedCourses
 import cn.studev.timetable.personal.project
 import cn.studev.world.*
 import java.io.IOException
@@ -13,13 +14,20 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
 /** Only a successful observation can establish that an arrangement is absent. */
-enum class ScheduleSource { Classes, Courses, Added, Exams, Labs, Calendar, Runs, Rooms, CourseLinks, ExamLinks }
+enum class ScheduleSource { Classes, Courses, Added, Saved, Exams, Labs, Calendar, Runs, Rooms, CourseLinks, ExamLinks }
 
 fun Set<ScheduleSource>.unread(plan: Plan): String? = buildList {
-    if (ScheduleSource.Courses in this@unread && plan.courses == null || ScheduleSource.Added in this@unread) add("课表")
+    if (ScheduleSource.Courses in this@unread && plan.courses == null) add("课表")
     if (ScheduleSource.Exams in this@unread && plan.exams == null) add("考试")
     if (ScheduleSource.Labs in this@unread) add("实验")
-}.takeIf { it.isNotEmpty() }?.let { it.joinToString("、") + cn.studev.design.ScheduleCopy.unread }
+}.let { gaps ->
+    when {
+        gaps.isNotEmpty() -> gaps.joinToString("、") + cn.studev.design.ScheduleCopy.unread
+        ScheduleSource.Added in this -> cn.studev.design.ScheduleCopy.missingCourse
+        ScheduleSource.Saved in this -> cn.studev.design.ScheduleCopy.savedCourse
+        else -> null
+    }
+}
 
 class ScheduleReads {
     private val failures = ConcurrentHashMap.newKeySet<ScheduleSource>()
@@ -52,9 +60,10 @@ internal suspend fun AcademicRepository.enrollment(settings: PersonalSettings, t
     val rows = project(local.plan, reads)
     val facts = published.await()
     val active = groups.await()
+    val picks = selectedCourses(context, local.owner, term.term, settings.timetableEdits(term.term).added, active)
     val selected = Selection(local, rows, facts, if (local.plan.courses == null) facts else rows.meetings,
-        reference = reference.await()).edit(settings, term, active)
-    Enrollment(selected, active, labs.await(), reads.missing)
+        reference = reference.await()).edit(settings, term, picks.groups)
+    Enrollment(selected, active, labs.await(), picks.gaps(reads.missing))
 }
 
 internal suspend fun AcademicRepository.personalLabs(id: String?, choices: LabChoices, reads: ScheduleReads): List<Lab> {

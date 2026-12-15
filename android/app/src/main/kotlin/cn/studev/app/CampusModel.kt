@@ -202,7 +202,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             catch (_: Exception) { _state.update { if (it.repository === repo) it.copy(catalogBusy = false, catalogError = "暂时打不开全校课程目录，请再试一次") else it } }
         }
     }
-    private fun applyTimetableChange(change: (TimetableEdits) -> TimetableEdits) {
+    private fun applyTimetableChange(added: CatalogCourse? = null, change: (TimetableEdits) -> TimetableEdits) {
         val term = state.value.term?.term ?: return
         settings.updateTimetable(term, change)
         editing?.cancel()
@@ -211,11 +211,10 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             val current = state.value
             val prefs = settings.state.value
             if (current.term?.term != term || !current.readyFor(prefs)) return@launch
-            val catalog = if (prefs.timetableEdits(term).added.isNotEmpty() && current.catalog.isEmpty()) {
-                current.repository?.stored?.let { ScheduleReads().read(ScheduleSource.Added) { it.catalog() } }.orEmpty()
-            } else current.catalog
+            val catalog = if (added == null) current.catalog else listOf(added) + current.catalog
+            val picks = selectedCourses(getApplication(), current.selected.local.owner, term, prefs.timetableEdits(term).added, catalog)
             if (state.value.selected !== current.selected || settings.state.value != prefs) return@launch
-            _state.update { it.copy(catalog = catalog, selected = it.selected.edit(prefs, current.term, catalog)) }
+            _state.update { it.copy(selected = it.selected.edit(prefs, current.term, picks.groups), missing = picks.gaps(it.missing)) }
             syncPhone()
           } catch (e: CancellationException) { throw e }
           catch (_: Exception) { tell("课程目录尚未下载，修改已保存；请联网打开课表后重试。现有日历和提醒保持不变。") }
@@ -225,7 +224,10 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         settings.update { it.copy(labs = change(it.labs)) }
         reloadPersonal()
     }
-    fun addTeachingClass(id: String) = applyTimetableChange { it.copy(added = (it.added + id).distinct()) }
+    fun addTeachingClass(rows: List<TeachingMeeting>) {
+        val id = rows.first().teaching_class.id
+        applyTimetableChange(CatalogCourse(rows)) { it.copy(added = (it.added + id).distinct(), hidden = it.hidden - id) }
+    }
     fun restoreCourse(id: String) = applyTimetableChange { it.copy(hidden = it.hidden - id) }
     fun removeCourse(id: String) = applyTimetableChange { edits ->
         when {
@@ -306,7 +308,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val term = current.term ?: return null
         if (current.busy || current.error != null) return null
         val prefs = settings.state.value
-        val shared = current.selected.forAssistant(prefs, term, current.catalog)
+        val shared = current.selected.forAssistant(prefs, term, current.selected.picked)
         return myLine(current.copy(selected = shared), prefs)
     }
 

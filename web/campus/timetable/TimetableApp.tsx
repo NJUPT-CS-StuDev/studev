@@ -1,3 +1,4 @@
+import { selectGroup } from './personal/selected';
 import { DATA_RELEASE } from '@/world/config';
 import { PersonalSheet, type SchedulePage } from './personal/PersonalSheet';
 import { ExamNotice, ExamAnnouncement } from './personal/ExamNotice';
@@ -56,6 +57,7 @@ export default function TimetableApp() {
     const preview = params.get('preview');
     const tasks = useTasks();
     const personal = usePersonal(who.type === 'me' ? DATA_RELEASE.teaching : '');
+    const [selectionFailed, setSelectionFailed] = useState(false);
     const [layering, setLayering] = useState(false);
     const [setup, setSetup] = useState<'class' | 'course'>();
     const [manage, setManage] = useState<SchedulePage>();
@@ -238,7 +240,8 @@ export default function TimetableApp() {
                 </div>}
                 {setup === 'class' && <Sheet title={words.chooseClass} onClose={() => setSetup(undefined)}><ClassPicker onPicked={() => setSetup(undefined)} /></Sheet>}
                 {setup === 'course' && <CustomCourses term={term.term} weeks={term.weeks.length} periods={loaded.periods.length} onClose={() => setSetup(undefined)} />}
-                {error && <p role="status" className="fine">{error}。{isMe && '你仍可以导入或手动添加日程。'} <button className="text-action" onClick={loaded.retry}>{words.retry}</button></p>}
+                {selectionFailed && preview && <p role="alert">没能保存这门课，请检查浏览器可用空间后再试。</p>}
+                {error && <p role="status" className="fine">{error} <button className="text-action" onClick={loaded.retry}>{words.retry}</button></p>}
                 {isMe && personal.rows.coursesPending && <p role="status">全校课表暂时无法读取，正在使用你导入的课表。</p>}
                 {isMe && personal.issue && <button className="text-action" onClick={() => setManage('sync')}>{personal.issue}</button>}
                 {isMe && scale === 'exam' && <ExamNotice record={record} personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} count={examsAhead} hidden={line.skippedExams?.length ?? 0} classId={classId} onManage={() => setManage('exams')} />}
@@ -254,8 +257,11 @@ export default function TimetableApp() {
                 {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} onOpen={openEvent} />}
                 {(scale === 'term' || scale === 'exam') && <TermView terms={loaded.calendar} display={display} key={scale} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={classId ? record : null} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
                 {preview && previewRows.length > 0 && <PreviewDock rows={previewRows} mine={line.meetings} week={week} added={prefs.timetable?.[term.term]?.added.includes(preview) ?? false}
-                    onCancel={() => set({ preview: null })}
-                    onAdd={() => { updateTimetableEdits(term.term, edits => ({ ...edits, added: [...new Set([...edits.added, preview])] })); set({ preview: null }); }} />}
+                    onCancel={() => { setSelectionFailed(false); set({ preview: null }); }}
+                    onAdd={() => {
+                        try { selectGroup(term.term, previewRows); setSelectionFailed(false); set({ preview: null }); }
+                        catch { setSelectionFailed(true); }
+                    }} />}
             </div>
             {manager}
             {editing && <TaskSheet key={editing.id} task={editing} line={line} onClose={() => setTaskId(null)} />}
