@@ -4,6 +4,43 @@ pub const UNKNOWN: i32 = -2;
 pub const FROM_OCCUPANTS: i32 = -1;
 pub const TIERS: [&str; 5] = ["other", "long", "mid", "short", "busy"];
 
+/// A written location is neither a timetable link nor a map link.
+/// The teaching office also identifies rooms that have no space binding yet.
+pub fn address(id: &str) -> i32 {
+    for (separator, code) in [('/', 2), (':', 1)] {
+        if id
+            .split_once(separator)
+            .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
+        {
+            return code;
+        }
+    }
+    0
+}
+
+pub fn classroom(listed: bool, kind: &str) -> bool {
+    listed && (kind.contains("多媒体") || kind.contains("翻转课堂"))
+}
+
+/// [listed, id length, id UTF-16 units, kind labels separated by NUL]
+/// -> [link kind, classroom]. Each host string already uses UTF-16.
+pub fn describe(words: &mut [i32]) -> Option<()> {
+    let [listed, length, tail @ ..] = words else {
+        return None;
+    };
+    let (id, kinds) = tail.split_at_checked(usize::try_from(*length).ok()?)?;
+    let text = |units: &[i32]| -> Option<String> {
+        char::decode_utf16(units.iter().map(|u| *u as u16))
+            .collect::<Result<String, _>>()
+            .ok()
+    };
+    let link = address(&text(id)?);
+    let eligible = classroom(*listed == 1, &text(kinds)?);
+    *listed = link;
+    *length = eligible as i32;
+    Some(())
+}
+
 #[derive(Default)]
 pub struct Bell {
     spans: [(i32, i32); 31],
@@ -107,6 +144,27 @@ pub fn batch(words: &mut [i32]) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn known_room_and_geographic_binding_are_independent() {
+        for (id, link) in [
+            ("仙林/教4-312", 2),
+            ("三牌楼:图408", 1),
+            ("另行通知", 0),
+            ("教4/", 0),
+            ("/", 0),
+        ] {
+            let mut words = vec![1, id.encode_utf16().count() as i32];
+            words.extend(
+                id.encode_utf16()
+                    .chain("其他\0非多媒体".encode_utf16())
+                    .map(i32::from),
+            );
+            describe(&mut words).unwrap();
+            assert_eq!(&words[..2], &[link, 1]);
+        }
+        assert!(!classroom(false, "多媒体"));
+        assert!(!classroom(true, "实验室"));
+    }
     #[test]
     fn occupancy_and_coverage() {
         let mut bell = Bell::default();

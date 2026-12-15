@@ -126,6 +126,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
         day = rooms?.let { index -> state.repository?.let { repo -> runCatching { repo.roomDay(index.term, moment.date.toString()) }.getOrNull() } }
     }
     val classrooms = remember(rooms) { rooms?.rooms.orEmpty().filter { Names.placed(it.id) && RoomReader.classroom(it) } }
+    val teachingRooms = remember(classrooms) { classrooms.mapTo(HashSet()) { it.id } }
     val roomById = remember(rooms) { rooms?.rooms.orEmpty().associateBy { it.id } }
     val freeBy = remember(day, moment.min, classrooms, reader) {
         val out = mutableMapOf<String, Pair<Int, Int>>()
@@ -149,8 +150,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
         val active = scene
         if (active == null || buildingId == null || floor == null) emptyList() else active.roomsOf(buildingId, floor).map { row ->
             val place = campus.byId[row.id]
-            val room = roomById[row.id]
-            RoomPaint(row.id, if (row.id == picked?.id) "picked" else if (room != null && RoomReader.classroom(room) && day != null) reader!!.at(day, row.id, moment.min).tier else "other",
+            RoomPaint(row.id, if (row.id == picked?.id) "picked" else if (row.id in teachingRooms && day != null) reader!!.at(day, row.id, moment.min).tier else "other",
                 place?.title ?: place?.names?.firstOrNull() ?: row.id.substringAfterLast('-'), place?.title != null)
         }
     }
@@ -565,7 +565,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     if (reader == null) return
     if (picked != null && building != null) {
         val room = roomById[picked.id]
-        val current = if (room != null && RoomReader.classroom(room)) reader.at(day, picked.id, moment.min) else null
+        val current = if (inBuilding.any { it.id == picked.id }) reader.at(day, picked.id, moment.min) else null
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {

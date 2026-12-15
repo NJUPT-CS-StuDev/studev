@@ -2,7 +2,6 @@ import { query } from './core';
 // A room at a moment: free or not, and for how long.
 import type { Room, RoomDay, RoomOccupant, TeachingPeriod } from '@/world/facts';
 import { minutesOf } from './time';
-import { campusConfig } from '../../../campus.config';
 
 export type RoomTier = 'long' | 'mid' | 'short' | 'busy' | 'other';
 export interface RoomState {
@@ -10,7 +9,22 @@ export interface RoomState {
     occupants: (RoomOccupant & { start: number; end: number })[];
     current: (RoomOccupant & { start: number; end: number }) | null;
 }
-export const isClassroom = (room: Room) => Boolean(room.listed) && room.kinds.some(kind => campusConfig.classrooms.eligibleKinds.some(word => kind.includes(word)));
+export function roomInfo(id: string, listed = false, kinds: readonly string[] = []) {
+    const text = id + kinds.join('\0');
+    const words = [Number(listed), id.length];
+    for (let i = 0; i < text.length; i++) words.push(text.charCodeAt(i));
+    const data = query('studev_room_info', words);
+    return { room: data[0] !== 0, placed: data[0] === 2, classroom: data[1] === 1 };
+}
+const classrooms = new WeakMap<Room, boolean>();
+export function isClassroom(room: Room): boolean {
+    let eligible = classrooms.get(room);
+    if (eligible === undefined) {
+        eligible = roomInfo(room.id, room.listed, room.kinds).classroom;
+        classrooms.set(room, eligible);
+    }
+    return eligible;
+}
 
 const tiers = ['other', 'long', 'mid', 'short', 'busy'] as const;
 

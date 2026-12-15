@@ -25,9 +25,7 @@ pub fn minute(s: &str) -> Option<i32> {
     Some((t.hour() * 60 + t.minute()) as i32)
 }
 pub fn place(id: &str) -> Option<&str> {
-    id.split_once('/')
-        .filter(|(a, b)| !a.is_empty() && !b.is_empty())
-        .map(|_| id)
+    (crate::rooms::address(id) == 2).then_some(id)
 }
 
 #[derive(Deserialize)]
@@ -95,11 +93,10 @@ impl Rooms {
         for r in &self.rooms {
             if selection.campus.is_some_and(|v| v != r.campus)
                 || selection.building.is_some_and(|v| v != r.building)
-                || !r.listed
                 || !r
                     .kinds
                     .iter()
-                    .any(|k| k.contains("多媒体") || k.contains("翻转课堂"))
+                    .any(|kind| crate::rooms::classroom(r.listed, kind))
             {
                 continue;
             }

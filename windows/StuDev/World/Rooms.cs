@@ -45,7 +45,19 @@ public sealed class Rooms(List<TeachingPeriod> periods)
     }
 
     private Index? index;
-    public static bool Classroom(Room room) => room.Listed == true && room.Kinds.Any(kind => new[] { "多媒体", "非多媒体", "翻转课堂" }.Any(kind.Contains));
+    public static bool Classroom(Room room) => Describe(room.Id, room.Listed == true, string.Join('\0', room.Kinds))[1] == 1;
+    public static int Link(string? id) => string.IsNullOrEmpty(id) ? 0 : Describe(id, false, "")[0];
+
+    private static int[] Describe(string id, bool listed, string kinds)
+    {
+        var text = id + kinds;
+        var words = new int[text.Length + 2];
+        words[0] = listed ? 1 : 0;
+        words[1] = id.Length;
+        for (int i = 0; i < text.Length; i++) words[i + 2] = text[i];
+        if (Core.RoomInfo(words, words.Length) != 1) throw new InvalidDataException("地点信息不完整。");
+        return words;
+    }
     public RoomState At(RoomDay? day, string id, int minute)
     {
         lock (gate)

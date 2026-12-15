@@ -70,7 +70,16 @@ class RoomReader(periods: List<TeachingPeriod>) {
 
     companion object {
         private val tiers = listOf("other", "long", "mid", "short", "busy")
-        private val kinds = listOf("多媒体", "非多媒体", "翻转课堂")
-        fun classroom(room: Room) = room.listed && room.kinds.any { kind -> kinds.any(kind::contains) }
+        fun classroom(room: Room) = describe(room.id, room.listed, room.kinds)[1] == 1
+        fun link(id: String?) = if (id.isNullOrEmpty()) 0 else describe(id, false, emptyList())[0]
+        private fun describe(id: String, listed: Boolean, kinds: List<String>): IntArray {
+            val text = id + kinds.joinToString("\u0000")
+            val words = IntArray(2 + text.length)
+            words[0] = if (listed) 1 else 0
+            words[1] = id.length
+            text.forEachIndexed { i, c -> words[i + 2] = c.code }
+            check(core.studev_room_info(words, words.size) == 1)
+            return words
+        }
     }
 }
