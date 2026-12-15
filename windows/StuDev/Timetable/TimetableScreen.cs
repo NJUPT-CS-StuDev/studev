@@ -259,11 +259,22 @@ public sealed partial class TimetableScreen : Screen
         }
 
         var page = new StackPanel();
-        page.Children.Add(Pages.Header(title, subtitle, actions.ToArray()));
-        var tabs = Kit.Tabs(ScalesShown, scale, Show, separateBefore: "list");
-        if (dateNav is not null && wide)
+        var header = Pages.Header(title, subtitle, actions.ToArray());
+        if (scale == "week")
         {
-            var tabBar = new Grid { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 0, 0, 16) };
+            header.Margin = new Thickness(0, 0, 0, 6);
+            if (wide && header.Children[0] is StackPanel words)
+            {
+                words.Orientation = Orientation.Horizontal;
+                words.Spacing = 16;
+                foreach (FrameworkElement word in words.Children) word.VerticalAlignment = VerticalAlignment.Center;
+            }
+        }
+        page.Children.Add(header);
+        var tabs = Kit.Tabs(ScalesShown, scale, Show, separateBefore: "list");
+        if (dateNav is not null && (wide || ActualWidth >= 600))
+        {
+            var tabBar = new Grid { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 0, 0, scale == "week" ? 10 : 16) };
             tabBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             tabBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             if (tabs is Border tabBorder) tabBorder.BorderThickness = new Thickness(0);
@@ -306,9 +317,22 @@ public sealed partial class TimetableScreen : Screen
         var empty = hidden && scale is ("week" or "day") && previewRows is not { Count: > 0 };
         if (empty || hidden && scale == "term" && termMode == "course")
             page.Children.Add(Pages.Empty(Copy.Layer("hidden"), Kit.TextAction(Copy.Layer("choose"), () => LayerSheet.Show(campus))));
+        if (!empty && scale == "week")
+        {
+            var sheet = new Grid();
+            sheet.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            sheet.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            sheet.Children.Add(page);
+            var grid = WeekView.Make(display, day, now, wide, Open, OpenTask, line, previewRows ?? [],
+                date => { picked = date; Show("day"); }, mine ? () => LayerSheet.Show(campus) : null);
+            Grid.SetRow(grid, 1); sheet.Children.Add(grid);
+            var column = Pages.Centre(sheet, 1040);
+            column.Padding = new Thickness(wide ? 24 : 14, 14, wide ? 24 : 14, 16);
+            Children.Add(column);
+            return;
+        }
         if (!empty) page.Children.Add(scale switch
         {
-            "week" => WeekView.Make(display, day, now, wide, Open, OpenTask, line, previewRows ?? []),
             "day" => DayView.Make(display, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
             "term" or "exam" => TermView.Make(line, display, recordClass, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
             _ => ListView.Make(campus, line, now, OpenTask, Open, roomy),

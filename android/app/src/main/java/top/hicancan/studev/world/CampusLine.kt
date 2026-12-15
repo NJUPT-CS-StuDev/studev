@@ -61,7 +61,7 @@ data class LineEvent(val kind: String, val id: String, val date: LocalDate, val 
                      val room: String?, val teachers: List<String>, val meeting: TeachingMeeting? = null, val lab: Lab? = null, val exam: Exam? = null, val task: Task? = null,
                      val avoid: String? = null, val layer: Long = 0L)
 /** An event as drawn among those it shares a time with: how many lie behind it and how many in front. */
-data class Layer(val event: LineEvent, val under: Int)
+data class Layer(val event: LineEvent, val under: Int, val labelStart: Int, val labelEnd: Int)
 /** Where there is no room to stack them, a run of events that overlap one another, named by the one in front. */
 data class Cluster(val front: LineEvent, val events: List<LineEvent>, val start: Int, val end: Int)
 val LineEvent.startsAt: Instant get() = date.atStartOfDay(CampusDay.zone).plusMinutes(start.toLong()).toInstant()
@@ -174,7 +174,6 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
         return null
     }
     companion object {
-        fun timeBounds(events: List<LineEvent>) = maxOf(0, minOf(480, events.minOfOrNull { it.start } ?: 480) - 4) to minOf(1440, maxOf(1268, events.maxOfOrNull { it.end + 4 } ?: 1268))
         /**
          * Things on the line may share a time: a lab during a lecture, two labs at once, later one's own task during a
          * lesson. Sharing a time says only that they clash; neither is called off. Which one shows in front is a choice

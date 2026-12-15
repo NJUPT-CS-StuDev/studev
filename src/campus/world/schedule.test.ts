@@ -1,8 +1,9 @@
-import { visibleLine } from './layers';
+import { arrange, visibleLine } from './layers';
 import { describe, expect, it } from 'vitest';
 import golden from './parity/golden.json';
 import type { Lab, TeachingMeeting, TeachingPeriod, TeachingTerm } from './facts';
-import { eventsOn, dueOn, holidayMap, layers, timeBounds, type Timeline } from './events';
+import { weekAxis, weekFrame } from './week';
+import { eventsOn, dueOn, holidayMap, layers, type Timeline } from './events';
 import { attendingLabs, labCourseKey, personalLabs } from '@/timetable/model/labs';
 import { courseIdentity } from '@/timetable/model/courseColors';
 import { availableSlots } from './planning';
@@ -54,6 +55,21 @@ describe('independent attendance, deadlines and planning', () => {
         expect(slots('prefer')[0]!.penalty).toBeGreaterThan(0);
         expect(slots('allow')[0]!.penalty).toBe(0);
     });
+    it('switches between direct overlaps and preserves the whole week when only Sunday has a deadline', () => {
+        const date = '2026-11-09';
+        const events = eventsOn(line, date);
+        const selected = events.find(item => item.lab && item.start === 590)!;
+        const peers = arrange(events, undefined, selected).peers;
+        const direct = events.filter(e => e.start < selected.end && selected.start < e.end);
+        expect(peers.length).toBeGreaterThan(1);
+        expect(new Set(peers)).toEqual(new Set(direct));
+        expect(arrange(events, ['class'], selected).peers).toEqual([]);
+        expect(weekFrame([], 1 << 6, false).columns).toBe(7);
+        const y = weekAxis(line.periods);
+        expect(y(0)).toBe(0);
+        expect(y(1440)).toBe(1);
+        for (let t = 1; t <= 1440; t++) expect(y(t)).toBeGreaterThan(y(t - 1));
+    });
     it('changes only the picture when a single lab is brought to front', () => {
         const date = '2026-11-09', events = eventsOn(line, date), lab = events.find(event => event.lab && event.start === 590)!;
         const visual = { ...line, preferences: { [preferenceKey(lab, line.term.term)]: { layer: 99 } } };
@@ -79,7 +95,7 @@ describe('independent attendance, deadlines and planning', () => {
             { id: 'late', title: '晚间复习', date: '2026-11-13', start: 1410, modified: 'm' },
         ] };
         const events = eventsOn(personal, '2026-11-13');
-        expect(timeBounds(events)).toEqual([0, 1440]);
-        expect(events.filter(event => event.task).every(event => event.start >= timeBounds(events)[0] && event.end <= timeBounds(events)[1])).toBe(true);
+        expect(weekFrame(events, 0, true).bounds).toEqual([0, 1440]);
+        expect(events.filter(event => event.task).every(event => event.start >= weekFrame(events, 0, true).bounds[0] && event.end <= weekFrame(events, 0, true).bounds[1])).toBe(true);
     });
 });

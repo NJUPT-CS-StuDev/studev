@@ -76,7 +76,7 @@ public static class DayView
         var hours = new Grid { Height = Y(to) };
         hours.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
         hours.ColumnDefinitions.Add(new ColumnDefinition());
-        var side = new Lane { Height = Y(to) }; var lane = new Lane { Height = Y(to) };
+        var side = new Lane(Y(to)); var lane = new Lane(Y(to));
         Grid.SetColumn(lane, 1); hours.Children.Add(side); hours.Children.Add(lane);
         for (var time = (int)Math.Ceiling(from / 60.0) * 60; time <= to; time += 60)
         {
@@ -91,7 +91,7 @@ public static class DayView
             lane.Put(tap, Y((start + end) / 2.0) - 13, 26, 10, 0);
         }
         if (awake && live[0].Start - free >= 45) Gap(free, live[0].Start, free == now.Min);
-        foreach (var (e, under) in CampusLine.Layers(live, line.Order))
+        foreach (var (e, under, _, _) in CampusLine.Layers(live, line.Order))
         {
             var look = Tiles.LookOf(e, CourseTones.ToneOf(e, tones, line.CourseMeetings), false);
             var note = $"{Clock.Hm(e.Start)}–{Clock.Hm(e.End)}{(e.Lab is { } lab ? $" · {lab.Project}" : "")}{(e.Room is not null ? $" · {Names.Room(e.Room)}" : "")}";

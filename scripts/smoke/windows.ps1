@@ -580,6 +580,12 @@ try {
     Press $window 'B240402' 'choose B240402' 30
     foreach ($scale in '周', '学期', '任务', '天') {
         Press $window $scale "the $scale view" 30
+        if ($scale -eq '周') {
+            $first = Find $window $Pressable { param($e) $e.Current.Name -like '*查看当天' } 'a weekday opens its agenda'
+            InWindow $first 'the selectable date is visible'
+            InWindow (Find $window (Both $Pressable (Is $A::NameProperty '课表显示与顺序')) $null 'the layer settings') 'the layer settings fit'
+            Capture 'compact-week'
+        }
         if ($scale -eq '学期') {
             $dates_ = @($window.FindAll($Tree::Descendants, $Pressable) | Where-Object { $_.Current.Name -match '^\d+月\d+日' -and -not $_.Current.IsOffscreen })
             if ($dates_.Count -lt 7) { throw 'the compact term calendar has no visible week' }

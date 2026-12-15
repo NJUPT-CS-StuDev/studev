@@ -3,7 +3,7 @@ import { loadMaterials } from '@/world/data';
 import { loadKnowledge, type KnowledgeCourse } from '@/world/knowledge';
 import { kindCounts, MATERIAL_KINDS, materialsOf, type CourseMaterials, type Material } from '@/world/materials';
 import { arrange } from '@/world/layers';
-import { clusters, eventsOn, meetingAround, runTally, sharingSlot, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
+import { eventsOn, meetingAround, runTally, sharingSlot, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
 import { courseIdentity, courseToneStyle, eventTone, timelineTones } from '@/timetable/model/courseColors';
 import type { ExamRecord } from '@/world/data';
 import { changeLines, changesOf, courseOf, examFileName, examTime, examVersionTime, lessonsLeft, publishedOn, sheetName, weeksText } from '@/world/exams';
@@ -111,11 +111,8 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
     // above it, in the order they are stacked, and switch in place, by a tap or a sideways swipe.
     const tones = timelineTones(line);
     const toneOf = (item: CampusEvent) => { const tone = eventTone(tones, item, line.courseMeetings ?? line.meetings); return tone !== undefined ? courseToneStyle(tone) : undefined; };
-    const group = clusters(eventsOn(line, event.date), order).find(item => item.events.some(other => other.id === event.id));
-    // An exam also switches among the day's other exams, wherever it was tapped: two exams on one day are seen together.
-    const dayExams = event.kind === 'exam' ? eventsOn(line, event.date).filter(item => item.kind === 'exam') : [];
-    const stacked = group && group.events.length > 1 ? arrange(group.events, order).layers.reverse().map(row => row.event) : [];
-    const together = dayExams.length > 1 ? arrange([...new Map([...stacked, ...dayExams].map(item => [item.id, item])).values()]).time : stacked;
+    const together = arrange(eventsOn(line, event.date), order, event).peers;
+    const dayExams = together.filter(item => item.kind === 'exam');
     const at = together.findIndex(item => item.id === event.id);
     const swipe = useRef<number | null>(null);
     const [naming, setNaming] = useState<string | null>(null);
@@ -123,7 +120,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
         <div className="sw" role="tablist" aria-label={dayExams.length > 1 ? '当天的考试' : '同时段'}
             onPointerDown={pointer => { swipe.current = pointer.clientX; }}
             onPointerUp={pointer => { const from = swipe.current; swipe.current = null; if (from === null || Math.abs(pointer.clientX - from) < 48) return; const next = together[at + (pointer.clientX < from ? 1 : -1)]; if (next) onOpen(next); }}>
-            {together.map(item => <button key={item.id} role="tab" aria-selected={item.id === event.id} className={`sw-i ${item.kind} ${item.id === event.id ? 'on' : ''}`} style={toneOf(item)} onClick={() => onOpen(item)}>
+            {together.map(item => <button key={item.id} role="tab" aria-label={item.name + "，" + KIND[item.kind] + "，" + hm(item.start)} aria-selected={item.id === event.id} className={`sw-i ${item.kind} ${item.id === event.id ? 'on' : ''}`} style={toneOf(item)} onClick={() => onOpen(item)}>
                 <b>{item.short}</b><small>{KIND[item.kind]} · {hm(item.start)}</small>
             </button>)}
         </div>

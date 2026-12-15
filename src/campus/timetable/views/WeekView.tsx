@@ -1,7 +1,11 @@
+import './WeekView.css';
+import { layers as words } from '../../../../design/strings.json';
+import { useMemo } from 'react';
+import { weekAxis, weekFrame } from '@/world/week';
 import type { TeachingMeeting } from '@/world/facts';
 import { courseToneStyle, eventTone, timelineTones } from '@/timetable/model/courseColors';
 import { offWeekLessons } from '@/timetable/model/weekPattern';
-import { dueOn, eventsOn, layers, meetingAround, timeBounds, weekOfDate, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
+import { dueOn, eventsOn, layers, meetingAround, weekOfDate, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
 import type { Task } from '@/world/tasks';
 import type { ExamRecord } from '@/world/data';
 import { wasChanged } from '@/world/exams';
@@ -16,7 +20,7 @@ const tileNote = (event: CampusEvent, wide: boolean) => event.lab
     ? `${wide ? '实验 · ' : ''}${event.lab.room ? roomShort(event.lab.room) : compactPlace(event.lab.short)}`
     : event.room ? (wide ? roomLabel(event.room) : roomShort(event.room)) : '';
 
-export function WeekView({ line, attending, day, now, wide, record, previewRows, order, onOpen, onTask }: { line: Timeline; attending: Timeline; day: string; now: Moment; wide: boolean; record: ExamRecord | null; previewRows: TeachingMeeting[]; order: readonly EventKind[]; onOpen: (event: CampusEvent) => void; onTask: (task: Task) => void }) {
+export function WeekView({ line, attending, day, now, wide, record, previewRows, order, onOpen, onTask, onDay, onLayers }: { line: Timeline; attending: Timeline; day: string; now: Moment; wide: boolean; record: ExamRecord | null; previewRows: TeachingMeeting[]; order: readonly EventKind[]; onOpen: (event: CampusEvent) => void; onTask: (task: Task) => void; onDay: (date: string) => void; onLayers?: (() => void) | undefined }) {
     const monday = startOfWeek(day);
     const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
     const week = weekOfDate(line.term, monday);
@@ -24,34 +28,50 @@ export function WeekView({ line, attending, day, now, wide, record, previewRows,
     const tones = timelineTones(line);
     const hints = week ? offWeekLessons(line.meetings, week) : [];
     const ghosts = week ? previewRows.filter(meeting => meeting.weeks.includes(week)) : [];
-    const columns = 7;
-    const clock = new Map(line.periods.map(period => [period.period, { start: minutesOf(period.start), end: minutesOf(period.end) }]));
-    const scale = wide ? 1.02 : .72;
-    const [from, until] = timeBounds(events.flat());
-    const y = (minutes: number) => Math.round((minutes - from) * scale);
-    const height = y(until);
-    const inThisWeek = days.includes(now.date);
-    // Tasks due by the end of a day, with no time of their own, sit in a row under the day they are due.
     const dues = days.map(date => dueOn(line, date));
-    const lines = line.periods.map(period => <div key={period.period} className="hl" style={{ top: y(minutesOf(period.start)) }} />);
+    const used = days.reduce((mask, date, i) =>
+        date === day || date === now.date || events[i]!.length || dues[i]!.length ||
+        hints.some(h => h.day === i + 1) || ghosts.some(g => g.weekday === i + 1) ? mask | (1 << i) : mask, 0);
+    const { columns, bounds: [from, until] } = weekFrame(events.flat(), used, wide);
+    const clock = new Map(line.periods.map(period => [period.period, { start: minutesOf(period.start), end: minutesOf(period.end) }]));
+    const y = useMemo(() => weekAxis(line.periods), [line.periods]);
+    const percent = (fraction: number) => (fraction * 100).toFixed(4) + '%';
+    const span = (start: number, end: number) => ({ top: percent(y(start)), height: percent(y(end) - y(start)) });
+    const inThisWeek = days.includes(now.date) && now.min >= from && now.min <= until;
+    const hasDue = dues.some(list => list.length);
+    const empty = !hasDue && !hints.length && !ghosts.length && !events.some(items => items.length);
+    const hidden = empty && line !== attending && days.some(date => eventsOn(attending, date).length || dueOn(attending, date).length);
+    const lines = line.periods.map(period => <div key={period.period} className="hl" style={{ top: percent(y(minutesOf(period.start))) }} />);
     return (
-        <div className="wk-scroll">
-        <div className="wk" style={{ gridTemplateColumns: wide ? `68px repeat(${columns},minmax(0,1fr))` : `38px repeat(${columns},minmax(64px,1fr))` }}>
-            <div className="corner" />
+        <div className="wk" role="region" aria-label="周课表" data-columns={columns} data-due={hasDue || undefined} style={{ gridTemplateColumns: (wide ? '66px' : '34px') + ' repeat(' + columns + ', minmax(0, 1fr))' }}>
+            <div className="corner">
+                <div className="week-controls">
+                    {onLayers && <button className="layer-action" onClick={onLayers} title={words.title} aria-label={words.title}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5" /></svg>
+                    </button>}
+                    {inThisWeek && <time>{hm(now.min)}</time>}
+                </div>
+                {hasDue && <span className="due-k">截止</span>}
+            </div>
             {days.slice(0, columns).map((date, index) => {
                 const holiday = line.holidays.get(date);
-                return <div key={date} className={`dh ${date === now.date ? 'today' : ''} ${index >= 5 ? 'weekend' : ''}`}>{WEEKDAYS[index + 1]}<small>{holiday ?? `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`}</small></div>;
+                const tasks = dues[index]!;
+                const [task] = tasks;
+                const when = holiday ?? (Number(date.slice(5, 7)) + '/' + Number(date.slice(8)));
+                return <div key={date} className={'dh' + (date === now.date ? ' today' : '') + (index >= 5 ? ' weekend' : '')}>
+                    <button className="week-date" aria-label={date + ' ' + WEEKDAYS[index + 1] + '，查看当天'} onClick={() => onDay(date)}>
+                        {WEEKDAYS[index + 1]}<small>{hasDue && !wide ? Number(date.slice(8)) : when}</small>
+                    </button>
+                    {task && <div className="due">
+                        {tasks.length === 1 || wide ? <button className={task.done ? 'task-done' : ''} onClick={() => onTask(task)} title={task.title} aria-label={task.title}>{task.done ? '✓ ' + task.title : task.title}</button> : null}
+                        {tasks.length > 1 && <button aria-label={'查看当天 ' + tasks.length + ' 个截止任务'} onClick={() => onDay(date)}>{wide ? '+' + (tasks.length - 1) : tasks.length + ' 项'}</button>}
+                    </div>}
+                </div>;
             })}
-            {dues.slice(0, columns).some(list => list.length) && <>
-                <div className="due-k">截止</div>
-                {dues.slice(0, columns).map((list, index) => <div key={index} className="due">
-                    {list.slice(0, 3).map(task => <button key={task.id} className={task.done ? 'task-done' : ''} onClick={() => onTask(task)}>{task.done ? `✓ ${task.title}` : task.title}</button>)}
-                    {list.length > 3 && <small>+{list.length - 3}</small>}
-                </div>)}
-            </>}
-            <div className="ax" style={{ height }}>
-                {line.periods.map(period => <span key={period.period} style={{ top: y(minutesOf(period.start)), height: y(minutesOf(period.end)) - y(minutesOf(period.start)) }}>{period.period}<small>{period.start}<br />{period.end}</small></span>)}
-                {inThisWeek && <b className="nowlab" style={{ top: y(now.min) }}>{hm(now.min)}</b>}
+            <div className="ax">
+                {line.periods.map(p => <span key={p.period} title={p.start + ' – ' + p.end} style={span(minutesOf(p.start), minutesOf(p.end))}>
+                    {p.period}<small>{p.start}<span className="end-time"><br />{p.end}</span></small>
+                </span>)}
             </div>
             {days.slice(0, columns).map((date, index) => {
                 const past = (end: number) => date < now.date || (date === now.date && end <= now.min);
@@ -63,28 +83,31 @@ export function WeekView({ line, attending, day, now, wide, record, previewRows,
                     return start !== undefined && end !== undefined && !today.some(event => event.start < end && start < event.end);
                 });
                 return (
-                    <div key={date} className={`col ${line.holidays.has(date) ? 'off' : index >= 5 ? 'weekend' : ''}`} style={{ height }}>
+                    <div key={date} className={`col ${line.holidays.has(date) ? 'off' : index >= 5 ? 'weekend' : ''}`}>
                         {lines}
                         {quiet.map(hint => {
                             const start = clock.get(hint.periods[0])!.start;
                             const end = clock.get(hint.periods[1])!.end;
                             const event = meetingAround(line, hint.id, monday);
-                            return <button key={hint.id} className="t quiet" style={{ top: y(start) + 1, height: y(end) - y(start) - 2 }} onClick={() => event && onOpen(event)}>
+                            return <button key={hint.id} className="t quiet" style={span(start, end)} onClick={() => event && onOpen(event)}>
                                 {event && event.name !== courseName(hint.course) ? event.name : wide ? courseName(hint.course) : courseShort(hint.course)}<small>{hint.label}</small>
                             </button>;
                         })}
                         {/* Everything on, at its own time, back to front: what is behind shows beside what is in front. */}
                         {(() => {
                             const layered = layers(today, order);
-                            return layered.map(({ event, under }, at) => {
+                            return layered.map(({ event, under, labelStart, labelEnd }) => {
                                 const tone = eventTone(tones, event, line.courseMeetings ?? line.meetings);
-                                // What lies over this tile's top, as drawn: a short tile is never drawn under 22px, so it covers more than its minutes.
-                                const coverBottom = layered.slice(at + 1).reduce((max, { event: upper }) =>
-                                    upper.date === event.date && upper.start <= event.start + 12 && upper.end < event.end - 16 ? Math.max(max, y(upper.start) + Math.max(22, y(upper.end) - y(upper.start))) : max, 0);
-                                const pushDown = coverBottom > y(event.start) ? coverBottom - y(event.start) + 4 : 0;
-                                return <button key={event.id} className={`t ${event.kind} ${!event.exam && past(event.end) ? 'past' : ''} ${event.exam && wasChanged(record, event.exam) ? 'changed' : ''} ${event.task?.done ? 'done' : ''}`}
-                                    style={{ top: y(event.start) + 1, height: Math.max(22, y(event.end) - y(event.start) - 2), right: 2 + under * EDGE, ...(pushDown > 0 ? { justifyContent: 'flex-start', paddingTop: pushDown } : {}), ...(tone !== undefined ? courseToneStyle(tone) : {}) }} onClick={() => onOpen(event)}>
-                                    {wide ? event.name : event.short}<small>{tileNote(event, wide)}</small>
+                                const note = tileNote(event, wide);
+                                const duration = y(event.end) - y(event.start);
+                                const title = [event.name, hm(event.start) + ' – ' + hm(event.end), tileNote(event, true)].filter(Boolean).join(' · ');
+                                return <button key={event.id} title={title} aria-label={date + " " + title + (under ? '，下方还有 ' + under + ' 项' : '')}
+                                    className={['t', event.kind, !event.exam && past(event.end) && 'past', event.exam && wasChanged(record, event.exam) && 'changed', event.task?.done && 'done'].filter(Boolean).join(' ')}
+                                    style={{ ...span(event.start, event.end), right: 'min(40%,' + (2 + under * EDGE) + 'px)', ...(tone !== undefined ? courseToneStyle(tone) : {}) }} onClick={() => onOpen(event)}>
+                                    {labelStart < labelEnd && <span className="tile-label" style={{
+                                        top: percent((y(labelStart) - y(event.start)) / duration),
+                                        height: percent((y(labelEnd) - y(labelStart)) / duration),
+                                    }}><strong>{wide && event.name.length <= 10 ? event.name : event.short}</strong>{note && <small>{note}</small>}</span>}
                                 </button>;
                             });
                         })()}
@@ -92,13 +115,13 @@ export function WeekView({ line, attending, day, now, wide, record, previewRows,
                             const start = clock.get(meeting.periods[0])!.start;
                             const end = clock.get(meeting.periods[1])!.end;
                             const clash = (line === attending ? today : eventsOn(attending, date)).some(event => event.meeting?.id !== meeting.id && event.start < end && start < event.end);
-                            return <div key={meeting.id} className={`t ${clash ? 'clash' : 'ghost'}`} style={{ top: y(start) + 1, height: y(end) - y(start) - 2 }}>{courseShort(meeting.course.name)}<small>{roomShort(meeting.room)}</small></div>;
+                            return <div key={meeting.id} className={`t ${clash ? 'clash' : 'ghost'}`} style={span(start, end)}>{courseShort(meeting.course.name)}<small>{roomShort(meeting.room)}</small></div>;
                         })}
-                        {date === now.date && <div className="wnow" style={{ top: y(now.min) }} />}
+                        {inThisWeek && date === now.date && <div className="wnow" data-busy={today.some(e => e.start <= now.min && now.min < e.end) || undefined} style={{ top: percent(y(now.min)) }} />}
                     </div>
                 );
             })}
-        </div>
+            {empty && <p className="week-empty" role="status">{hidden ? words.weekHidden : words.weekEmpty}</p>}
         </div>
     );
 }
