@@ -111,6 +111,8 @@ StuDev 用两重身份回应这些问题：学生发展中心的官网与社团�
 
 ## 系统架构与工程设计
 
+下图描述当前实现。下一版已确定 [6.0.0 的 21 仓分工与交付计划](6.0.0.md)，包括 Colligo 更名为 `collect-kit` 和 `linen-ui` 独立成仓。详见[架构与边界](ARCHITECTURE.md)及[产品与界面](design/README.md)。
+
 ```mermaid
 flowchart TB
     upstream["地图 · 校园事实 · 知识"] --> data["公开数据与检索索引"]

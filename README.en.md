@@ -111,6 +111,8 @@ Driven by [`wasm-search`](https://github.com/hicancan/wasm-search), a custom Rus
 
 ## System Architecture
 
+The diagram below shows the current implementation. The [6.0.0 plan for 21 repositories](6.0.0.md) calls for renaming Colligo to `collect-kit` and creating a separate `linen-ui` repository. The plan, [architecture](ARCHITECTURE.md) and [interface design](design/README.md) are available in Chinese.
+
 ```mermaid
 flowchart TB
     upstream["Map · campus facts · knowledge"] --> data["Published campus data and search index"]
