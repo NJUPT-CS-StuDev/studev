@@ -143,7 +143,7 @@ public static class TermView
             _ => null,
         };
         var otherShown = mode == "other" && other is not null;
-        var showing = mode == "run" && line.Run is not null ? "run" : "course";
+        var showing = otherShown ? "other" : mode == "run" && line.Run is not null ? "run" : "course";
         var selected = otherShown ? other : calendar;
         var termStart = Clock.Parse(selected?.Start ?? line.Term.Weeks[0].Start);
         var termEnd = Clock.Parse(selected?.End ?? line.Term.Weeks[^1].End);
@@ -157,7 +157,7 @@ public static class TermView
         if (line.Run is not null && !otherShown)
             termBar.Children.Add(Kit.Action(showing == "run" ? "完成" : "排早锻炼", () => onMode(showing == "run" ? "course" : "run"), go: showing == "run"));
         if (termBar.Children.Count > 0) page.Children.Add(termBar);
-        var last = display.LastLesson();
+        var last = showing == "course" ? display.LastLesson() : null;
         var runnable = line.Runnable().ToHashSet();
         var present = new HashSet<string>();
         var grid = new Grid { ColumnSpacing = 3, RowSpacing = 3 };
@@ -178,26 +178,26 @@ public static class TermView
             var r = Kit.Hairline(); r.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(r, 2); phase.Children.Add(r);
             Grid.SetRow(phase, rowIndex); Grid.SetColumnSpan(phase, 8); grid.Children.Add(phase); rowIndex++;
         }
-        var weeks = otherShown
-            ? Enumerable.Range(0, (termEnd.DayNumber - Clock.WeekStart(termStart).DayNumber) / 7 + 1)
-                .Select(i => (Number: i + 1, Start: Clock.WeekStart(termStart).AddDays(i * 7), End: Clock.WeekStart(termStart).AddDays(i * 7 + 6)))
-            : line.Term.Weeks.Select(week => (Number: week.Week, Start: Clock.Parse(week.Start), End: Clock.Parse(week.End)));
-        foreach (var week in weeks)
+        var following = selected is null ? null : ordered.ElementAtOrDefault(ordered.IndexOf(selected) + 1);
+        var matrix = Teaching.Grid(line.Term, selected, following, showing == "run");
+        foreach (var week in matrix.Rows)
         {
             NewRow(new GridLength(30));
-            var start = week.Start;
-            var current = start <= now.Date && now.Date <= week.End;
-            var wn = Kit.Text(week.Number.ToString(), Role.Caption, current ? "brand" : "faint", bold: current); wn.FontSize = 11.5; wn.VerticalAlignment = VerticalAlignment.Center;
+            var current = week.Days.Any(day => day.Part == DayPart.Term && day.Date == now.Date);
+            var wn = Kit.Text(week.Label, Role.Caption, current ? "brand" : week.Number < 0 ? "muted" : "faint", bold: current);
+            wn.FontSize = week.Number < 0 ? 11 : 11.5;
+            wn.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetRow(wn, rowIndex); grid.Children.Add(wn);
             for (var i = 0; i < 7; i++)
             {
-                var date = start.AddDays(i);
-                var cell = Cell(showing == "run" ? line : display, date, now, showing, termStart, termEnd, otherShown ? other : null, runnable, present, pick, open, campus);
+                var day = week.Days[i];
+                var detail = day.Part == DayPart.Opening ? following : selected;
+                var cell = Cell(showing == "run" ? line : display, day, now, showing, detail, runnable, present, pick, open, campus);
                 if (cell is null) continue;
                 Grid.SetRow(cell, rowIndex); Grid.SetColumn(cell, i + 1); grid.Children.Add(cell);
             }
             rowIndex++;
-            if (!otherShown && showing == "course" && last is { } l && start <= l && l <= week.End && week.Number < line.Term.Weeks.Count) Phase($"课程结束 · {DayHead(l)}");
+            if (last is { } l && week.Number < line.Term.Weeks.Count && week.Days.Any(day => day.Date == l)) Phase($"课程结束 · {DayHead(l)}");
         }
         var legendItems = showing == "run"
             ? new (string State, string Text)[] { ("rdone", "已跑"), ("rplan", "排上"), ("ropen", "可跑，点一下排上"), ("today", "今天") }
@@ -220,9 +220,15 @@ public static class TermView
             var t = Kit.Text(text, Role.Caption, "muted");
             legend.Children.Add(Kit.Line(0, swatch, t));
         }
-        var left = Kit.Column(0, grid, legend);
-        if (showing == "course" && selected?.Pause is { } pause)
-            left.Children.Add(BreakBand(pause, otherShown ? ordered.ElementAtOrDefault(ordered.IndexOf(other!) + 1) : next));
+        var left = Kit.Column(0, grid);
+        if (matrix.Duration > 0 && selected?.Pause is { } pause)
+        {
+            var opening = matrix.Opening is { } day ? $" · {Clock.DateLabel(day)}开学" : "";
+            var note = Kit.Text($"{pause.Name} · {Dates(pause)} · {matrix.Duration} 天{opening}", Role.Label, "muted", wrap: true);
+            note.Margin = new Thickness(0, 12, 0, 0);
+            left.Children.Add(note);
+        }
+        if (legend.Children.Count > 0) left.Children.Add(legend);
         var right = new StackPanel();
         var tally = line.RunTally(now);
         if (otherShown)
@@ -292,11 +298,11 @@ public static class TermView
             var calendarAhead = (calendar?.Holidays ?? []).Select(h => (h, When(h)))
                 .Concat((calendar?.Events ?? []).Select(h => (h, $"{When(h)} · 按惯例全天停课")))
                 .Concat(calendar?.Pause is { } p ? [(p, When(p))] : [])
-                .Where(x => string.CompareOrdinal(x.Item1.Start, Clock.Text(now.Date)) >= 0).OrderBy(x => x.Item1.Start, StringComparer.Ordinal).ToList();
+                .Where(x => string.CompareOrdinal(x.Item1.End, Clock.Text(now.Date)) >= 0).OrderBy(x => x.Item1.Start, StringComparer.Ordinal).ToList();
             if (calendarAhead.Count > 0)
             {
                 right.Children.Add(Pages.Section("校历"));
-                foreach (var (item, text) in calendarAhead) right.Children.Add(Row(Lead(Clock.Parse(item.Start).DayNumber - now.Date.DayNumber), item.Name, text, null));
+                foreach (var (item, text) in calendarAhead) right.Children.Add(Row(Clock.Parse(item.Start) <= now.Date ? "进行中" : Lead(Clock.Parse(item.Start).DayNumber - now.Date.DayNumber), item.Name, text, null));
             }
         }
         var layout = new Grid { ColumnSpacing = 40 };
@@ -328,35 +334,23 @@ public static class TermView
         return span.Start == span.End ? start : $"{start} – {Clock.DateLabel(Clock.Parse(span.End))}";
     }
 
-    private static FrameworkElement BreakBand(DaySpan pause, CalendarTerm? next)
+    private static FrameworkElement? Cell(CampusLine line, TermDay day, Moment now, string showing, CalendarTerm? detail, HashSet<DateOnly> runnable, HashSet<string> present, Action<DateOnly> pick, Action<LineEvent> open, Campus campus)
     {
-        var days = Clock.Parse(pause.End).DayNumber - Clock.Parse(pause.Start).DayNumber + 1;
-        var details = new StackPanel { Visibility = Visibility.Collapsed };
-        details.Children.Add(Kit.Text($"共 {days} 天", Role.Label, "muted"));
-        if (next is not null) details.Children.Add(Kit.Text($"{Clock.DateLabel(Clock.Parse(next.Start))}开学", Role.Label, "muted"));
-        var toggle = Kit.Action($"{pause.Name} · {Dates(pause)}", () => details.Visibility = details.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible);
-        toggle.HorizontalAlignment = HorizontalAlignment.Left;
-        var band = Kit.Column(6, toggle, details);
-        band.Margin = new Thickness(0, 12, 0, 0);
-        return band;
-    }
-
-    private static FrameworkElement? Cell(CampusLine line, DateOnly date, Moment now, string showing, DateOnly termStart, DateOnly termEnd, CalendarTerm? other, HashSet<DateOnly> runnable, HashSet<string> present, Action<DateOnly> pick, Action<LineEvent> open, Campus campus)
-    {
-        if (date > termEnd || date < termStart) return null;
+        if (day.Part == DayPart.Out) return null;
+        var date = day.Date;
         var label = date.Day == 1 ? $"{date.Month}月" : date.Day.ToString();
         var today = date == now.Date;
         if (today) present.Add("today");
         var words = Kit.Text(label, Role.Caption, "faint"); words.FontSize = 12; words.HorizontalAlignment = HorizontalAlignment.Center; words.VerticalAlignment = VerticalAlignment.Center;
-        var tap = new Tap { Content = words, CornerRadius = new CornerRadius(4) };
-        if (today) { tap.BorderBrush = Paint.Brush("now"); tap.BorderThickness = new Thickness(2); }
         if (showing == "run" && line.Run is { } rule)
         {
+            var tap = new Tap { Content = words, CornerRadius = new CornerRadius(4) };
+            if (today) { tap.BorderBrush = Paint.Brush("now"); tap.BorderThickness = new Thickness(2); }
             var text = Clock.Text(date);
             if (!runnable.Contains(date)) { tap.Opacity = today ? 1 : .45; tap.IsEnabled = false; return tap; }
-            var planned = line.RunDays.Contains(text);
+            var running = line.RunDays.Contains(text);
             var gone = string.CompareOrdinal(text, Clock.Text(now.Date)) < 0 || text == Clock.Text(now.Date) && now.Min >= Clock.Minutes(rule.Time[1]);
-            var state = planned ? (gone ? "rdone" : "rplan") : date < now.Date ? "rgone" : "ropen";
+            var state = running ? (gone ? "rdone" : "rplan") : date < now.Date ? "rgone" : "ropen";
             present.Add(state);
             switch (state)
             {
@@ -373,25 +367,50 @@ public static class TermView
             };
             return tap;
         }
-        var events = other is null ? line.On(date) : [];
+        var events = showing == "other" ? [] : line.On(date);
         var exams = events.Where(e => e.Kind == "exam").ToList();
         var textDate = Clock.Text(date);
         bool Covers(DaySpan item) => string.CompareOrdinal(item.Start, textDate) <= 0 && string.CompareOrdinal(textDate, item.End) <= 0;
-        var holiday = other is null ? line.Holidays.GetValueOrDefault(date) : other.Holidays?.FirstOrDefault(Covers)?.Name;
-        var calendarEvent = other?.Events?.FirstOrDefault(Covers)?.Name;
-        var kind = exams.Count > 0 ? "exam" : holiday is not null ? "hol" : calendarEvent is not null ? "event" : other is null && (events.Count > 0 || line.DueOn(date).Count > 0) ? "has" : "";
+        var holiday = detail?.Holidays?.FirstOrDefault(Covers)?.Name ?? (showing != "other" ? line.Holidays.GetValueOrDefault(date) : null);
+        var calendarEvent = detail?.Events?.FirstOrDefault(Covers)?.Name;
+        var planned = events.Count > 0 || showing != "other" && line.DueOn(date).Count > 0;
+        var kind = exams.Count > 0 ? "exam" : holiday != null ? "hol" : planned ? "has" : calendarEvent != null ? "event" : "";
         if (kind.Length > 0) present.Add(kind);
-        switch (kind)
+        var background = kind switch {
+            "exam" => Paint.Brush("exam"),
+            "has" => Paint.Brush("surfaceSunken"),
+            _ when day.Part == DayPart.Break => Paint.Faded("brand", .07),
+            _ => Paint.Clear,
+        };
+        words.Foreground = Paint.Brush(kind switch {
+            "exam" => "onExam",
+            "hol" => "holiday",
+            "event" => "free",
+            "has" => "ink",
+            _ when day.Part == DayPart.Break => "muted",
+            _ when showing == "other" || day.Part == DayPart.Opening => "ink",
+            _ => "faint",
+        });
+        if (kind is "exam" or "hol" or "event") words.FontWeight = FontWeights.SemiBold;
+        var border = today ? Paint.Brush("now") : kind == "event" ? Paint.Faded("free", .5) : Paint.Clear;
+        var thickness = new Thickness(today ? 2 : kind == "event" ? 1 : 0);
+        var note = day.Part switch { DayPart.Break => detail?.Pause?.Name, DayPart.Opening when textDate == detail?.Start => "开学", _ => null };
+        var description = string.Join(" ", new[] { Clock.DateLabel(date), note, holiday, calendarEvent, exams.Count > 0 ? "有考试" : planned ? "有安排" : null }.Where(x => x != null));
+        if (showing == "other" || day.Part != DayPart.Term && !planned)
         {
-            case "has": tap.Ground(Paint.Brush("surfaceSunken"), Paint.Brush("line")); words.Foreground = Paint.Brush("ink"); break;
-            case "exam": tap.Ground(Paint.Brush("exam")); words.Foreground = Paint.Brush("onExam"); words.FontWeight = FontWeights.SemiBold; break;
-            case "hol": words.Foreground = Paint.Brush("holiday"); words.FontWeight = FontWeights.SemiBold; tap.Ground(Paint.Clear, Paint.Brush("surfaceSunken")); ToolTipService.SetToolTip(tap, holiday); break;
-            case "event": words.Foreground = Paint.Brush("free"); ToolTipService.SetToolTip(tap, calendarEvent); break;
-            default: tap.Ground(Paint.Clear, Paint.Brush("surfaceSunken")); break;
+            var cell = new Border { Child = words, Background = background, CornerRadius = new CornerRadius(4), BorderBrush = border, BorderThickness = thickness };
+            AutomationProperties.SetName(words, description);
+            if (holiday != null || calendarEvent != null) ToolTipService.SetToolTip(cell, description);
+            return cell;
         }
-        AutomationProperties.SetName(tap, $"{Clock.DateLabel(date)}{(holiday is not null ? $" {holiday}" : "")}{(calendarEvent is not null ? $" {calendarEvent}" : "")}{(exams.Count > 0 ? " 有考试" : "")}");
-        if (other is null) tap.Click += (_, _) => { if (exams.Count == 1) open(exams[0]); else pick(date); };
-        return tap;
+        var button = new Tap { Content = words, CornerRadius = new CornerRadius(4) };
+        button.Ground(background, Paint.Brush(kind == "has" ? "line" : "surfaceSunken"));
+        button.BorderBrush = border;
+        button.BorderThickness = thickness;
+        AutomationProperties.SetName(button, description);
+        if (holiday != null || calendarEvent != null) ToolTipService.SetToolTip(button, description);
+        button.Click += (_, _) => { if (exams.Count == 1) open(exams[0]); else pick(date); };
+        return button;
     }
 
     private static FrameworkElement Card(FrameworkElement content, Action open)

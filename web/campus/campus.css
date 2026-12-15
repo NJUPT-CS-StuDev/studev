@@ -182,26 +182,15 @@
   /* A day off is a red date, as on any Chinese calendar. */
   .dc.hol{background:none;color:var(--holiday);font-weight:600}
   .dc.out{visibility:hidden}
-  .dc.brk{background:color-mix(in srgb,var(--surface-sunken) 60%,transparent);color:var(--faint)}
-  .dc.term{color:var(--ink)}
+  .dc.break:not(.exam,.has){background:color-mix(in srgb,var(--brand) 7%,var(--paper))}
+  .dc.break:not(.exam,.has,.hol,.event){color:var(--muted)}
+  .dc.opening:not(.exam,.has,.hol,.event),.dc.calendar:not(.exam,.has,.hol,.event,.break){color:var(--ink)}
+  .wn.season{font-size:11px;white-space:nowrap;color:var(--muted)}
+  .term-break{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:12px 0 0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .term-break b{font-weight:600;color:var(--ink)}
   .dc.event{color:var(--free);font-weight:600;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--free) 45%,transparent)}
-  /* Beyond the term: the break and the next term, folded under the grid, each opening to the same calendar. */
-  .tband{margin-top:12px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
-  .tband+.tband{margin-top:10px}
-  .tband summary{display:flex;align-items:center;gap:12px;min-height:50px;padding:0 16px;list-style:none;cursor:pointer;border-radius:14px}
-  .tband summary::-webkit-details-marker{display:none}
-  @media (hover:hover){.tband summary:hover{background:var(--surface-sunken)}}
-  .tband-name{flex:none;font-size:14.5px;font-weight:600;color:var(--ink)}
-  .tband-text{flex:1;min-width:0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .tband summary>svg{flex:none;width:14px;height:14px;color:var(--faint);transition:transform .18s ease}
-  .tband[open] summary>svg{transform:rotate(90deg)}
-  .tband[open] summary{border-bottom-left-radius:0;border-bottom-right-radius:0}
-  .tband-grid{padding:4px 16px 12px}
-  .tband-row{display:flex;align-items:center;gap:12px;padding:8px 16px;font-size:14px;font-variant-numeric:tabular-nums}
-  .tband-row small{display:block;font-size:12.5px;color:var(--muted)}
-  .tband-row .tcard-pill{--tint:var(--holiday);min-width:58px;text-align:center}
   .tcard-pill.event{--tint:var(--free)}
-  .tband-note{margin:4px 16px 14px;font-size:12.5px;color:var(--faint)}
+  .term-note{margin:4px 16px 14px;font-size:12.5px;color:var(--faint)}
   .dc.none{opacity:.45}
   .dc.today{box-shadow:0 0 0 2px var(--now);opacity:1}
   .phase{grid-column:1/-1;font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:8px;padding:4px 0}

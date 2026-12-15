@@ -13,6 +13,7 @@ mod review;
 pub mod rooms;
 mod table;
 pub mod teaching;
+pub mod term;
 mod timetable;
 pub mod tones;
 pub mod week;

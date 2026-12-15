@@ -11,13 +11,11 @@ import { practiceName, practiceProgress } from '@/world/practice';
 import { PracticeSheet } from '../PracticeSheet';
 import { ExamHistory } from '../ExamHistory';
 import { courseName, courseShort } from '@/world/names';
-import { addDays, dateLabel, daysBetween, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
+import { termGrid, type TermDay } from '@/world/teaching';
+import { dateLabel, daysBetween, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
 import { Chevron } from '@/ui/Icons';
 import { TextAction } from '@/ui/Controls';
 
-/** The term in three pages: the grid with everything on it, the exams as a list, and 早锻炼 to plan. */
-/** The academic year's two terms (this one, with everything on it, and the other one's calendar), 早锻炼 planned on
- * this term's grid, and the exams, which are a page of their own. */
 type TermMode = 'course' | 'other' | 'run';
 
 const lead = (days: number) => days === 0 ? '今天' : days === 1 ? '明天' : `${days} 天后`;
@@ -26,40 +24,6 @@ type Span = { name: string; start: string; end: string };
 
 /** A term of the year by its number, as the school calendar names it. */
 const termLabel = (number: number) => `第${'一二三'[number - 1]}学期`;
-type DayMark = { kind: '' | 'brk' | 'hol' | 'event' | 'term' | 'out'; name?: string };
-
-/** What a day is on the school calendar, outside the term being shown: a break day, a holiday, an event, a term day. */
-function dayMark(date: string, rest: Span | null, holidays: Span[], next: CalendarTerm | null): DayMark {
-    const holiday = holidays.find(item => item.start <= date && date <= item.end);
-    if (holiday) return { kind: 'hol', name: holiday.name };
-    const event = next?.events.find(item => item.start <= date && date <= item.end);
-    if (event) return { kind: 'event', name: event.name };
-    if (rest && rest.start <= date && date <= rest.end) return { kind: 'brk' };
-    if (next && next.start <= date && date <= next.end) return { kind: 'term' };
-    return { kind: 'out' };
-}
-
-/** Whole weeks, Monday first, covering a span of the calendar: the same grid as the term's, for what lies beyond it. */
-function CalendarWeeks({ from, to, now, numbered, inBand, marks }: { from: string; to: string; now: string; numbered?: boolean; inBand?: boolean; marks: (date: string) => DayMark }) {
-    const first = addDays(from, -(weekdayOf(from) - 1));
-    const weeks: string[] = [];
-    for (let monday = first; monday <= to; monday = addDays(monday, 7)) weeks.push(monday);
-    return (
-        <div className={inBand ? 'term tband-grid' : 'term'}>
-            <div />
-            {WEEKDAYS.slice(1).map(name => <div key={name} className="th">{name.slice(1)}</div>)}
-            {weeks.flatMap((monday, index) => [
-                <div key={`w${monday}`} className="wn">{numbered ? index + 1 : ''}</div>,
-                ...Array.from({ length: 7 }, (_, day) => {
-                    const date = addDays(monday, day);
-                    const mark = date < from || date > to ? { kind: 'out' as const } : marks(date);
-                    const label = date.slice(8) === '01' ? `${Number(date.slice(5, 7))}月` : String(Number(date.slice(8)));
-                    return <span key={date} className={`dc ${mark.kind} ${date === now ? 'today' : ''}`} title={mark.name}>{mark.kind === 'out' ? '' : label}</span>;
-                }),
-            ])}
-        </div>
-    );
-}
 
 /** Small marks for the three kinds of thing ahead, drawn like the site's other line icons. */
 const ICONS = {
@@ -118,13 +82,15 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
     // The term after this one, for the break's "开学"; the other term of this academic year, for its own tab.
     const nextTerm = termAt >= 0 ? ordered[termAt + 1] ?? null : null;
     const otherTerm = calendar ? (calendar.number === 1 ? (nextTerm?.number === 2 ? nextTerm : null) : (ordered[termAt - 1]?.number === 1 ? ordered[termAt - 1]! : null)) : null;
-    const calendarHolidays = [...(calendar?.holidays ?? []), ...(otherTerm?.holidays ?? []), ...(nextTerm && nextTerm !== otherTerm ? nextTerm.holidays : [])];
     const otherDays = otherTerm ? daysBetween(now.date, otherTerm.start) : 0;
     const showing: TermMode = mode === 'run' && plan ? 'run' : mode === 'other' && otherTerm ? 'other' : 'course';
-    const ahead_ = (date: string) => { const days = daysBetween(now.date, date); return days < 0 ? '已过' : lead(days); };
+    const phase = (item: Span) => item.end < now.date ? '已过' : item.start <= now.date ? '进行中' : lead(daysBetween(now.date, item.start));
     const runnable = useMemo(() => new Set(plan ? runDates(plan.rule, line.holidays) : []), [plan, line.holidays]);
-    const termEnd = calendar?.end ?? line.term.weeks.at(-1)!.end;
-    const last = useMemo(() => lastLesson(display), [display]);
+    const selected = showing === 'other' ? otherTerm : calendar;
+    const following = selected ? ordered[ordered.indexOf(selected) + 1] : undefined;
+    const matrix = useMemo(() => examPage ? null : termGrid(line.term, selected ?? undefined, following, showing === 'run'),
+        [examPage, line.term, selected, following, showing]);
+    const last = useMemo(() => examPage || showing !== 'course' ? null : lastLesson(display), [display, examPage, showing]);
     const courses = new Set(line.exams.map(exam => exam.course.code ?? exam.course.name)).size;
     const [openPractice, setOpenPractice] = useState<Practice | null>(null);
     const nowWeek = line.term.weeks.find(week => week.start <= now.date && now.date <= week.end)?.week ?? null;
@@ -149,11 +115,11 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
         </button>
     );
     const present = new Set<string>();
-    const cell = (date: string) => {
+    const cell = ({ date, part }: TermDay) => {
+        if (part === 'out') return <span key={date} className="dc out" aria-hidden />;
         const label = date.slice(8) === '01' ? `${Number(date.slice(5, 7))}月` : String(Number(date.slice(8)));
         const today = date === now.date ? 'today' : '';
         if (today) present.add('today');
-        if (date > termEnd || date < line.term.weeks[0]!.start) return <span key={date} className="dc out" />;
         const past = date < now.date;
         if (showing === 'run' && plan) {
             if (!runnable.has(date)) return <span key={date} className={`dc none ${today}`}>{label}</span>;
@@ -162,26 +128,39 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
             present.add(state);
             return <button key={date} className={`dc ${state} ${today}`} aria-label={`${dateLabel(date)} ${state === 'rdone' ? '已跑，点一下去掉' : state === 'rplan' ? '排上了，点一下去掉' : '点一下排上'}`} onClick={() => updateRun(line.term.term, plan.rule, { days: toggleRun(plan.days, date) })}>{label}</button>;
         }
-        const events = eventsOn(display, date);
-        const exam = events.some(event => event.kind === 'exam');
-        const holiday = line.holidays.get(date);
-        // An exam outranks a lesson: it is rarer, and it matters more. The term is shown whole: a lesson or exam already gone by looks the same as one to come; today is marked on its own.
-        const kind = exam ? 'exam' : holiday ? 'hol' : events.length || dueOn(display, date).length ? 'has' : '';
+        const other = showing === 'other';
+        const detail = part === 'opening' ? following : selected;
+        const covers = (span: Span) => span.start <= date && date <= span.end;
+        const holiday = detail?.holidays.find(covers)?.name ?? (!other ? line.holidays.get(date) : undefined);
+        const campusEvent = detail?.events.find(covers)?.name;
+        const events = other ? [] : eventsOn(display, date);
+        const exams = events.filter(event => event.kind === 'exam');
+        const planned = events.length > 0 || !other && dueOn(display, date).length > 0;
+        const kind = exams.length ? 'exam' : holiday ? 'hol' : planned ? 'has' : campusEvent ? 'event' : '';
         if (kind) present.add(kind);
-        return <button key={date} className={`dc ${kind} ${today}`} title={holiday ?? undefined} aria-label={`${dateLabel(date)}${holiday ? ` ${holiday}` : ''}${exam ? ' 有考试' : ''}`}
-            onClick={() => { const exams = events.filter(event => event.kind === 'exam'); if (exams.length === 1) onOpen(exams[0]!); else onPick(date); }}>{label}</button>;
+        const note = [part === 'break' ? selected?.break?.name : date === matrix?.opening ? '开学' : '', holiday, campusEvent,
+            exams.length ? '有考试' : planned ? '有安排' : ''].filter(Boolean).join(' · ');
+        const props = {
+            className: ['dc', part === 'term' ? '' : part, other && 'calendar', kind, today].filter(Boolean).join(' '),
+            title: note || undefined, 'aria-label': [dateLabel(date), note].filter(Boolean).join(' '), 'data-date': date,
+        };
+        if (other || (part !== 'term' && !planned)) return <time key={date} dateTime={date} {...props}>{label}</time>;
+        return <button key={date} {...props} onClick={() => exams.length === 1 ? onOpen(exams[0]!) : onPick(date)}>{label}</button>;
     };
-    const rows = line.term.weeks.flatMap(week => {
+    const rows = matrix?.rows.flatMap(week => {
+        const current = week.days.some(d => d.part === 'term' && d.date === now.date);
         const out = [
-            <div key={`w${week.week}`} className={`wn ${week.start <= now.date && now.date <= week.end ? 'cur' : ''}`}>{week.week}</div>,
-            ...Array.from({ length: 7 }, (_, index) => cell(addDays(week.start, index))),
+            <div key={week.days[0]!.date + '-week'} className={['wn', week.number < 0 && 'season', current && 'cur'].filter(Boolean).join(' ')}>{week.label}</div>,
+            ...week.days.map(cell),
         ];
-        if (showing === 'course' && last && week.start <= last && last <= week.end && week.week < line.term.weeks.length) out.push(<div key="end" className="phase">课程结束 · {dayHead(last)}</div>);
+        if (last && week.number < line.term.weeks.length && week.days.some(d => d.date === last)) {
+            out.push(<div key="end" className="phase">课程结束 · {dayHead(last)}</div>);
+        }
         return out;
     });
     const LEGEND: [string, string, string][] = showing === 'run'
         ? [['rdone', 'k-done', '已跑'], ['rplan', 'k-plan', '排上'], ['ropen', 'k-open', '可跑，点一下排上'], ['today', 'k-today', '今天']]
-        : [['has', 'k-has', layerWords.planned], ['exam', 'k-exam', '考试'], ['hol', 'k-hol', '不上课'], ['today', 'k-today', '今天']];
+        : [['has', 'k-has', layerWords.planned], ['exam', 'k-exam', '考试'], ['hol', 'k-hol', '不上课'], ['event', 'k-event', '校历活动'], ['today', 'k-today', '今天']];
     const legend = LEGEND.filter(([state]) => present.has(state));
     const grid = (
         <div>
@@ -190,15 +169,11 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                 {WEEKDAYS.slice(1).map(name => <div key={name} className="th">{name.slice(1)}</div>)}
                 {rows}
             </div>
-            <div className="legend">{legend.map(([state, swatch, text]) => <span key={state}><i className={swatch}>{state === 'hol' ? '休' : ''}</i>{text}</span>)}</div>
-            {showing === 'course' && calendar?.break && <details className="tband">
-                <summary>
-                    <span className="tband-name">{calendar.break.name}</span>
-                    <span className="tband-text">{dateLabel(calendar.break.start)} – {dateLabel(calendar.break.end)} · {daysBetween(calendar.break.start, calendar.break.end) + 1} 天{nextTerm ? ` · ${dateLabel(nextTerm.start)}开学` : ''}</span>
-                    <Chevron />
-                </summary>
-                <CalendarWeeks inBand from={calendar.break.start} to={nextTerm ? addDays(nextTerm.start, 6) : calendar.break.end} now={now.date} marks={date => dayMark(date, calendar.break!, calendarHolidays, nextTerm)} />
-            </details>}
+            {selected?.break && matrix && matrix.duration > 0 && <div className="term-break">
+                <b>{selected.break.name}</b><span>{dateLabel(selected.break.start)} – {dateLabel(selected.break.end)} · {matrix.duration} 天</span>
+                {matrix.opening && <span>{dateLabel(matrix.opening)}开学</span>}
+            </div>}
+            {legend.length > 0 && <div className="legend">{legend.map(([state, swatch, text]) => <span key={state}><i className={swatch}>{state === 'hol' ? '休' : ''}</i>{text}</span>)}</div>}
         </div>
     );
     // The year's two terms, in the calendar's order, this one marked; 早锻炼 is a switch on this term's grid, not a page.
@@ -216,26 +191,15 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
             <>
                 {tabs}
                 {otherTerm ? <div className="termg">
-                    <div>
-                        <CalendarWeeks from={otherTerm.start} to={otherTerm.end} now={now.date} numbered marks={date => dayMark(date, null, calendarHolidays, otherTerm)} />
-                        <div className="legend"><span><i className="k-hol">休</i>放假</span>{otherTerm.events.length > 0 && <span><i className="k-event" />校历活动</span>}</div>
-                        {otherTerm.break && <details className="tband">
-                            <summary>
-                                <span className="tband-name">{otherTerm.break.name}</span>
-                                <span className="tband-text">{dateLabel(otherTerm.break.start)} – {dateLabel(otherTerm.break.end)} · {daysBetween(otherTerm.break.start, otherTerm.break.end) + 1} 天</span>
-                                <Chevron />
-                            </summary>
-                            <CalendarWeeks inBand from={otherTerm.break.start} to={otherTerm.break.end} now={now.date} marks={date => dayMark(date, otherTerm.break!, calendarHolidays, null)} />
-                        </details>}
-                    </div>
+                    {grid}
                     <div>
                         <section className="tcard holiday">
                             <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.calendar}</i><b>{line.term.year}–{line.term.year + 1} 学年{termLabel(otherTerm.number)}</b><span className="tcard-meta">{otherDays > 0 ? `${otherDays} 天后开学` : otherTerm.end < now.date ? '已结束' : ''}</span></span>
                             <span className="tcard-lead"><b>{dateLabel(otherTerm.start)} – {dateLabel(otherTerm.end)}</b><span className="tcard-pill">{otherTerm.weeks} 周</span></span>
-                            {items.map(item => <span key={item.name + item.start} className="tcard-row"><span className={`tcard-pill ${otherTerm.events.includes(item) ? 'event' : ''}`}>{ahead_(item.start)}</span><span className="grow">{item.name}<small>{when(item)}</small></span></span>)}
-                            {otherTerm.break && <span className="tcard-row"><span className="tcard-pill">{ahead_(otherTerm.break.start)}</span><span className="grow">{otherTerm.break.name}<small>{dateLabel(otherTerm.break.start)} – {dateLabel(otherTerm.break.end)} · {daysBetween(otherTerm.break.start, otherTerm.break.end) + 1} 天</small></span></span>}
+                            {items.map(item => <span key={item.name + item.start} className="tcard-row"><span className={`tcard-pill ${otherTerm.events.includes(item) ? 'event' : ''}`}>{phase(item)}</span><span className="grow">{item.name}<small>{when(item)}</small></span></span>)}
+                            {otherTerm.break && <span className="tcard-row"><span className="tcard-pill">{phase(otherTerm.break)}</span><span className="grow">{otherTerm.break.name}<small>{dateLabel(otherTerm.break.start)} – {dateLabel(otherTerm.break.end)} · {daysBetween(otherTerm.break.start, otherTerm.break.end) + 1} 天</small></span></span>}
                         </section>
-                        {otherDays > 0 && <p className="tband-note">这个学期的课表公布后，课程和考试会出现在这里。</p>}
+                        {otherDays > 0 && <p className="term-note">这个学期的课表公布后，课程和考试会出现在这里。</p>}
                     </div>
                 </div> : null}
             </>
