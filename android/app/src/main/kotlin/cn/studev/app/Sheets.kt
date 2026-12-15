@@ -448,8 +448,11 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
         val needle = query.trim().uppercase()
         if (needle.isEmpty()) emptyList() else state.classes.filter { "${it.name} ${it.major.orEmpty()}".uppercase().contains(needle) }.take(30)
     }
-    PlainSheet("选择班级", onClose) {
+    PlainSheet(ScheduleCopy.chooseClass, onClose) {
+        Plain(if (state.classes.isEmpty()) ScheduleCopy.classUnavailable else ScheduleCopy.classHint, 14.sp, Ink.muted)
+        if (state.classes.isEmpty()) return@PlainSheet
         cn.studev.timetable.SearchField(query, "比如 B240402", Modifier.padding(top = 8.dp, bottom = 8.dp)) { query = it }
+        if (query.isNotBlank() && hits.isEmpty()) Plain(ScheduleCopy.noClass, 14.sp, Ink.muted)
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
             hits.forEach { item -> KeyRow(null, item.name, listOfNotNull(item.major, item.campus).joinToString(" · "), onClick = { onPick(item.id); onClose() }) }
         }

@@ -10,20 +10,19 @@ public static class ClassPicker
 {
     private static string Fold(string value) => System.Text.RegularExpressions.Regex.Replace(value.Normalize(System.Text.NormalizationForm.FormKC).ToUpperInvariant(), @"\s+", "");
 
-    /** The picker and how to show its matches again when the class list it reads is replaced. */
-    public sealed record Picker(FrameworkElement View, Action Refresh);
-
-    /** One picker for as long as a class is being chosen: a newer class list is read in place, so what was typed stays. */
-    public static Picker Make(Func<List<TeachingClass>> classes, Action<TeachingClass> picked, bool heading = true)
+    public static void Open()
     {
-        var column = new StackPanel { Spacing = 0, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Stretch };
-        if (heading)
-        {
-            column.Children.Add(Kit.Text("你在哪个班？", Role.Title));
-            var lead = Kit.Text(Copy.Schedule("classHint"), Role.Body, "muted", wrap: true); lead.Margin = new Thickness(0, 6, 0, 18);
-            column.Children.Add(lead);
-            column.Children.Add(Kit.TextAction(Copy.Schedule("importPlan"), Timetable.Personal.PersonalSheet.Open));
-        }
+        var campus = Campus.Shared;
+        var column = new StackPanel { Padding = new Thickness(20, 18, 16, 20), Spacing = 12 };
+        column.Children.Add(Pages.SheetHead(Pages.SheetTitle(Copy.Schedule("chooseClass")), () => App.Window?.Close()));
+        column.Children.Add(Kit.Text(Copy.Schedule(campus.Classes.Count == 0 ? "classUnavailable" : "classHint"), Role.Body, "muted", wrap: true));
+        if (campus.Classes.Count > 0) AddSearch(column, campus);
+        App.Window?.Sheet(column, 480);
+    }
+
+    private static void AddSearch(StackPanel column, Campus campus)
+    {
+        void Pick(TeachingClass item) { campus.Preferences.SetClass(item.Id); App.Window?.Close(); }
         var box = Kit.Field("", "例如 B240402", "班号或专业");
         column.Children.Add(Kit.SearchField(box));
         var results = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -33,7 +32,7 @@ public static class ClassPicker
             results.Children.Clear();
             var needle = Fold(box.Text);
             if (needle.Length == 0) return;
-            var matches = classes().Where(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)).Take(30).ToList();
+            var matches = campus.Classes.Where(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)).Take(30).ToList();
             if (matches.Count == 0) { var none = Kit.Text(Copy.Schedule("noClass"), Role.Body, "muted"); none.Margin = new Thickness(0, 16, 0, 0); results.Children.Add(none); return; }
             foreach (var item in matches)
             {
@@ -42,7 +41,7 @@ public static class ClassPicker
                 row.Padding = new Thickness(12, 10, 12, 10);
                 var tap = new Tap(Paint.Brush("paper"), Paint.Brush("surfaceSunken")) { Content = row, CornerRadius = new CornerRadius(8) };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, item.Name);
-                var chosen = item; tap.Click += (_, _) => picked(chosen);
+                var chosen = item; tap.Click += (_, _) => Pick(chosen);
                 results.Children.Add(tap);
             }
         }
@@ -51,11 +50,9 @@ public static class ClassPicker
         {
             if (e.Key != Windows.System.VirtualKey.Enter) return;
             var needle = Fold(box.Text);
-            var all = classes();
+            var all = campus.Classes;
             var exact = all.FirstOrDefault(c => Fold(c.Name) == needle) ?? (all.Count(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)) == 1 ? all.First(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)) : null);
-            if (exact is not null) picked(exact);
+            if (exact is not null) Pick(exact);
         };
-        Show();
-        return new Picker(column, Show);
     }
 }

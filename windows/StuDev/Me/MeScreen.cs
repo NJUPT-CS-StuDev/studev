@@ -45,14 +45,6 @@ public sealed partial class MeScreen : Screen
         if (small is not null) v.Children.Add(Kit.Text(small, Role.Caption, "muted", wrap: true));
         return v;
     }
-    private static ComboBox ChoiceField(string label, IEnumerable<(string Key, string Text)> choices, string selected, Action<string> choose)
-    {
-        var box = new ComboBox { MinWidth = 170, HorizontalAlignment = HorizontalAlignment.Stretch };
-        foreach (var (key, text) in choices) { var item = new ComboBoxItem { Content = text, Tag = key }; box.Items.Add(item); if (key == selected) box.SelectedItem = item; }
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, label);
-        box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem { Tag: string value }) choose(value); };
-        return box;
-    }
     private static UIElement Switched(string text, string? small, bool on, Action<bool> turn)
     {
         var row = new Grid { ColumnSpacing = 16 };
@@ -125,7 +117,7 @@ public sealed partial class MeScreen : Screen
         if (section == "home") Profile(page, next => Go(next));
         if (section == "timetable")
         {
-            Row("班级", Value(campus.Preferences.Class ?? "选择班级", info?.Major), PickClass);
+            Row("班级", Value(campus.Preferences.Class ?? "选择班级", info?.Major), ClassPicker.Open);
             Row("", Value("我的课程", "添加、隐藏课程或调整上课安排"), () => Go("courses"));
             Row("", Value("实验安排", "单独选择要显示的实验"), () => Go("labs"));
             var order = campus.Line?.Order ?? CampusLine.LayerOrder;
@@ -148,12 +140,12 @@ public sealed partial class MeScreen : Screen
         if (section == "labs") LabsPage(page);
         if (section == "models") ModelSettings.Fill(page, Draw);
         if (section == "tools") ToolSettings.Fill(page);
-        if (section == "appearance") Row("主题", ChoiceField("主题", [("0", "跟随系统"), ("1", "浅色"), ("2", "深色")], Appearance.Current.ToString(), value => Appearance.Set(int.Parse(value))));
+        if (section == "appearance") Row("主题", Pages.ChoiceField("主题", [("0", "跟随系统"), ("1", "浅色"), ("2", "深色")], Appearance.Current.ToString(), value => Appearance.Set(int.Parse(value))));
         if (section == "reminders")
         {
             var device = Device.Settings;
             Row("", Switched("课前提醒", "课程、实验和考试开始前提醒", device.Reminders, on => Device.Set(Device.Settings with { Reminders = on })));
-            if (device.Reminders) Row("提前时间", ChoiceField("提前时间", [("5", "5 分钟"), ("10", "10 分钟"), ("15", "15 分钟"), ("30", "30 分钟")], device.Lead.ToString(), value => Device.Set(Device.Settings with { Lead = int.Parse(value) })));
+            if (device.Reminders) Row("提前时间", Pages.ChoiceField("提前时间", [("5", "5 分钟"), ("10", "10 分钟"), ("15", "15 分钟"), ("30", "30 分钟")], device.Lead.ToString(), value => Device.Set(Device.Settings with { Lead = int.Parse(value) })));
         }
         if (section == "background")
         {
@@ -172,12 +164,5 @@ public sealed partial class MeScreen : Screen
             });
         }
         Children.Add(Pages.Frame(page, 680));
-    }
-    private void PickClass()
-    {
-        var column = new StackPanel { Padding = new Thickness(20, 18, 16, 20), Spacing = 12 };
-        column.Children.Add(Pages.SheetHead(Pages.SheetTitle("选择班级"), () => App.Window?.Close()));
-        column.Children.Add(ClassPicker.Make(() => campus.Classes, c => { campus.Preferences.SetClass(c.Id); App.Window?.Close(); }, false).View);
-        App.Window?.Sheet(column, 480);
     }
 }

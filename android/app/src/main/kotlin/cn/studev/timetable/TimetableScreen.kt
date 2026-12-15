@@ -19,7 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -35,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -68,10 +66,8 @@ import java.time.LocalDate
     val isMe = route.whoType == "me"
     var managing by remember(term.term, isMe) { mutableStateOf<String?>(null) }
     managing?.let { PersonalSheet(state, model, route, start = it) { managing = null } }
-    if (isMe && settings.klass == null && !state.selected.plan.imported) {
-        ClassPicker(state, { managing = "schedule" }) { model.chooseClass(it) }
-        return
-    }
+    var choosingClass by remember(term.term, settings.owner) { mutableStateOf(false) }
+    if (choosingClass) ClassPickSheet(state, model::chooseClass) { choosingClass = false }
     var reference by remember(route.scale, state.selected.local, settings.klass, isMe) { mutableStateOf(false) }
     var others by remember(route.whoType, route.whoId, state.repository) { mutableStateOf<CampusLine?>(null) }
     LaunchedEffect(route.whoType, route.whoId, state.repository) {
@@ -163,6 +159,14 @@ import java.time.LocalDate
             onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" }, onAdd = { addingCourse = true },
             onSelect = { route.scale = it; route.termMode = "course" },
             onShift = { route.day = day.plusDays(it) }, onToday = { route.day = if (ahead > 0) now.date else null })
+        if (isMe && settings.klass == null && !state.selected.plan.imported && state.selected.uncut.isEmpty() &&
+            route.preview == null && (scale == "week" || scale == "day")) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextAction(ScheduleCopy.chooseClass, { choosingClass = true })
+                TextAction(ScheduleCopy.importCourses, { managing = "courses" })
+                TextAction(ScheduleCopy.addCourse, { customCourseOpen = true })
+            }
+        }
         val empty = hidden && (scale == "day" || scale == "week") && previewRows.isEmpty()
         if (empty || hidden && scale == "term" && route.termMode == "course") {
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -203,29 +207,6 @@ data class ExamRecordState(val record: ExamRecord?, val failed: Boolean, val ret
         catch (_: Exception) { failed = true }
     }
     ExamRecordState(record, failed) { attempt++ }
-}
-
-@Composable private fun ClassPicker(state: AcademicState, onImport: () -> Unit, onPick: (String) -> Unit) {
-    var query by remember { mutableStateOf("") }
-    val hits = remember(query, state.classes) {
-        val needle = query.trim().uppercase()
-        if (needle.isEmpty()) emptyList() else state.classes.filter { "${it.name} ${it.major.orEmpty()}".uppercase().contains(needle) }.take(30)
-    }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 38.dp)) {
-        Plain("你在哪个班？", 26.sp, weight = FontWeight.SemiBold)
-        Plain(ScheduleCopy.classHint, 14.sp, Ink.muted, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
-        TextAction(ScheduleCopy.importPlan, onImport)
-        SearchField(query, "比如 B240402", Modifier.testTag("class-query")) { query = it }
-        LazyColumn(Modifier.padding(top = 8.dp)) {
-            if (query.isNotBlank() && state.classes.isNotEmpty() && hits.isEmpty()) item { Plain(ScheduleCopy.noClass, 14.sp, Ink.muted) }
-            items(hits, key = { it.id }) { item ->
-                Column(Modifier.fillMaxWidth().topHairline(Ink.line).clickable { onPick(item.id) }.padding(vertical = 10.dp)) {
-                    Plain(item.name, 15.sp, weight = FontWeight.Medium)
-                    Plain(listOfNotNull(item.major, item.campus, item.students?.let { "$it 人" }).joinToString(" · "), 12.5.sp, Ink.muted)
-                }
-            }
-        }
-    }
 }
 
 @Composable fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, height: Dp = Linen.Size.target.dp, onChange: (String) -> Unit) {

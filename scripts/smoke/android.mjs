@@ -269,8 +269,9 @@ async function link(path, step) {
 }
 async function chooseClass() {
     await link('/', 'open the personal timetable before checking the saved class');
-    const entry = await find(node => node.text === '你在哪个班？' || node.text === '周', 'the loaded class picker or personal timetable');
-    if (entry.text !== '你在哪个班？') return;
+    await find(node => node.text === '周', 'open the week before selecting a class');
+    if (!(await screen()).some(node => node.text === '选择班级')) return;
+    await tap(node => node.text === '选择班级', 'open the optional class picker');
     await tap(node => node.class === 'android.widget.EditText', 'the class picker');
     await type('B240402', 'search a class');
     await tap(node => node.text.includes('计算机科学与技术'), 'choose B240402');
@@ -744,7 +745,7 @@ adb('install', '-r', apk);
 adb('shell', 'am', 'force-stop', app);
 adb('shell', 'monkey', '-p', app, '-c', 'android.intent.category.LAUNCHER', '1');
 await sleep(2000);
-if ((await screen()).some(node => node.text === '你在哪个班？')) throw new Error('reinstall lost the selected class');
+if ((await screen()).some(node => node.text === '选择班级')) throw new Error('reinstall lost the selected class');
 await search101();
 alive('search after a cache-preserving signed reinstall');
 

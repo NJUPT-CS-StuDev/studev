@@ -139,17 +139,15 @@ public sealed class Campus
             var classes = classesTask.Result;
             var term = termTask.Result; var periods = periodsTask.Result; var calendar = calendarTask.Result;
             var local = new PlanStore(term.Term).Read();
-            var klass = classes.Find(c => c.Id == Preferences.Class)?.Id;
-            var personal = klass == null && !local.Plan.Imported ? null :
-                await PersonalLine.Read(repo, Preferences, local, klass, term, periods, calendar);
+            var personal = await PersonalLine.Read(repo, Preferences, local, Preferences.Class, term, periods, calendar);
             if (version != generation || local.Owner != (Account.Shared.User?.Id ?? "")) return;
-            if (personal is not null) personal.Line.Tasks = Tasks.Live.ToList();
+            personal.Line.Tasks = Tasks.Live.ToList();
             var first = Selected == null || Selected.Local.Owner != local.Owner || term.Term != Term?.Term;
-            Selected = personal?.Selected ?? new(local, Projection.Empty, [], []);
+            Selected = personal.Selected;
             if (local.Revision != null && (first || local.Dirty)) App.Syncing?.Soon();
             repo.Activate();
             Repository = repo; Classes = classes; Term = term; Periods = periods; Calendar = calendar;
-            BaseMeetings = personal?.BaseMeetings ?? []; ClassLabs = personal?.ClassLabs ?? []; PersonalLabs = personal?.PersonalLabs ?? []; Line = personal?.Line; Run = personal?.Run;
+            BaseMeetings = personal.BaseMeetings; ClassLabs = personal.ClassLabs; PersonalLabs = personal.PersonalLabs; Line = personal.Line; Run = personal.Run;
             Error = null;
         }
         catch (NotSupportedException error) { Error = error.Message; AppRequired = true; loading = null; }

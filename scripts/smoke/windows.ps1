@@ -573,8 +573,9 @@ try {
         Write-Output 'Windows room/building/road routing acceptance passed'
         return
     }
-    # The picker asks once the campus data is in, which a first run fetches.
-    Find $window (Is $A::NameProperty '你在哪个班？') $null 'the class picker' 90 | Out-Null
+    Find $window (Both $Pressable (Is $A::NameProperty '周')) $null 'week opens before class selection' 90 | Out-Null
+    Find $window (Both $Pressable (Is $A::NameProperty '手动添加课程')) $null 'manual schedules require no class' | Out-Null
+    Press $window '选择班级' 'open the optional class picker'
     Fill $window $null 'B240402' 'search a class'
     InWindow (Find $window $Editable $null 'the class input') 'the class picker input fits the compact window'
     Capture 'compact-class-picker'
