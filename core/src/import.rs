@@ -271,7 +271,11 @@ pub fn exams(previous: Value, at: String, mut rows: Vec<Seat>) -> Result<Value> 
         })
         .collect();
     let mut changes = compare(&all, &rows, file_rows, Seat::id, Seat::subject);
-    let mut skip = BTreeSet::new();
+    let incoming_subjects: BTreeSet<_> = changes
+        .iter()
+        .filter(|c| matches!(c.kind, "added" | "changed"))
+        .filter_map(|c| c.after.map(|i| rows[i].subject()))
+        .collect();
     let mut added = Vec::new();
     for change in &mut changes {
         let Some(i) = change.before else { continue };
@@ -292,18 +296,28 @@ pub fn exams(previous: Value, at: String, mut rows: Vec<Seat>) -> Result<Value> 
             } else {
                 change.kind = "manual";
                 change.after = Some(rows.len() + added.len());
-                change.recheck = rows.iter().any(|row| row.subject() == prior.subject());
+                change.recheck = incoming_subjects.contains(&prior.subject());
                 added.push(prior.clone());
             }
         }
-        let id = prior.effective().id();
-        if hidden.contains(&id) {
-            if change.kind == "changed" || change.recheck {
-                change.recheck = true;
-            } else if change.after.is_some() {
-                change.hidden = true;
-                skip.insert(id);
-            }
+        if change.kind == "changed" && hidden.contains(&prior.effective().id()) {
+            change.recheck = true;
+        }
+    }
+    // Preview pairings only describe the file diff. Decisions stay with the
+    // same effective sitting, even if its source or its paired raw row changes.
+    let mut skip = BTreeSet::new();
+    let active: Vec<_> = rows
+        .iter()
+        .chain(&added)
+        .map(|row| row.effective().id())
+        .collect();
+    for change in &mut changes {
+        let Some(i) = change.after else { continue };
+        if hidden.contains(&active[i]) {
+            change.hidden = true;
+            change.recheck = false;
+            skip.insert(active[i].clone());
         }
     }
     let plan = ExamPlan {
@@ -447,6 +461,62 @@ mod tests {
         assert_eq!(changes[0]["kind"], "removed");
         assert_eq!(changes[1]["kind"], "merged");
     }
+    #[test]
+    fn a_second_sitting_in_the_file_cannot_restore_a_declined_manual_one() {
+        let first = seat("A", "101");
+        let second = Seat {
+            date: "2027-01-06".into(),
+            ..seat("A", "101")
+        };
+        let id = second.id();
+        let before = json!({"exams":{"rows":[],"added":[second],"skip":[id],
+            "dismissed":{(id.clone()):"personal/review/123"}}});
+        let once = exams(before.clone(), "t1".into(), vec![first.clone()]).unwrap();
+        let twice = exams(once["next"].clone(), "t2".into(), vec![first.clone()]).unwrap();
+        for draft in [&once, &twice] {
+            let plan = &draft["next"]["exams"];
+            assert_eq!(plan["skip"], before["exams"]["skip"]);
+            assert_eq!(plan["dismissed"], before["exams"]["dismissed"]);
+            assert_eq!(plan["rows"], json!([first]));
+            let kept = draft["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["kind"] == "manual")
+                .unwrap();
+            assert_eq!(kept["hidden"], true);
+            assert_eq!(kept["recheck"], false);
+        }
+        let merged = exams(twice["next"].clone(), "t3".into(), vec![first, second]).unwrap();
+        assert_eq!(merged["next"]["exams"]["added"], json!([]));
+        assert_eq!(merged["next"]["exams"]["skip"], json!([id]));
+    }
+
+    #[test]
+    fn reimport_separates_a_correction_into_two_sittings_without_moving_the_skip() {
+        let original = seat("A", "101");
+        let current = seat("A", "102");
+        let id = current.id();
+        let mut corrected = json!(original);
+        corrected["confirmation"] = json!({"at":"2026-12-15T10:00:00Z","revision":"personal/review/123",
+            "slot":{"date":current.date,"start":current.start,"end":current.end,
+            "campus":current.campus,"location":current.location}});
+        let prior = json!({"exams":{"rows":[corrected],"skip":[id]}});
+        for rows in [
+            vec![original.clone(), current.clone()],
+            vec![current, original],
+        ] {
+            let draft = exams(prior.clone(), "t".into(), rows.clone()).unwrap();
+            assert_eq!(draft["next"]["exams"]["skip"], json!([id]));
+            assert_eq!(draft["next"]["exams"]["rows"], json!(rows));
+            for change in draft["changes"].as_array().unwrap() {
+                let i = change["after"].as_u64().unwrap() as usize;
+                assert_eq!(change["hidden"], rows[i].id() == id);
+                assert_eq!(change["recheck"], rows[i].id() != id);
+            }
+        }
+    }
+
     #[test]
     fn same_code_is_not_a_sitting() {
         let old = seat("A", "101");
