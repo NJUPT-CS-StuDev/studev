@@ -35,7 +35,7 @@ class V5ActivationTest {
             assertTrue(bundled.formats.supportsNativeV5())
             val remoteMap = "/space/v5-online-map"
             val archivedPair = bundled.twin
-            val remote = bundled.copy(version = "v5-online-fixture", base = "/data/v5-online-fixture", map_base = remoteMap,
+            val remote = bundled.copy(built_at = java.time.Instant.parse(bundled.built_at).plusSeconds(1).toString(), version = "v5-online-fixture", base = "/data/v5-online-fixture", map_base = remoteMap,
                 twin = archivedPair.copy(
                     manifest = archivedPair.manifest.copy(url = "$remoteMap/仙林/twin/manifest.json"),
                     pack = archivedPair.pack.copy(url = "$remoteMap/仙林/twin/twin.pack"),

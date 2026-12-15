@@ -2,9 +2,7 @@ package top.hicancan.studev.timetable.personal
 
 import android.content.ContentResolver
 import android.net.Uri
-import com.sun.jna.Library
-import com.sun.jna.Native
-import com.sun.jna.Pointer
+import top.hicancan.studev.world.core
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.time.Instant
@@ -15,19 +13,13 @@ import kotlinx.serialization.json.*
 import top.hicancan.studev.data.AcademicRepository
 import top.hicancan.studev.data.dataJson
 
-internal interface ScheduleLibrary : Library {
-    fun studev_run(bytes: ByteArray, length: Int): Pointer?
-    fun studev_free(ptr: Pointer, length: Int)
-}
-private val reader by lazy { Native.load("studev_core", ScheduleLibrary::class.java) }
-
 private inline fun <reified T> runSchedule(request: String, file: ByteArray = byteArrayOf()): T {
     val header = request.encodeToByteArray()
     val input = java.nio.ByteBuffer.allocate(4 + header.size + file.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         .putInt(header.size).put(header).put(file).array()
-    val output = reader.studev_run(input, input.size) ?: error("未能读取本人文件。")
+    val output = core.studev_run(input, input.size) ?: error("未能读取本人文件。")
     val length = output.getInt(0)
-    val result = try { output.getByteArray(4, length).decodeToString() } finally { reader.studev_free(output, length + 4) }
+    val result = try { output.getByteArray(4, length).decodeToString() } finally { core.studev_free(output, length + 4) }
     if (result.startsWith("{\"error\":")) error(dataJson.parseToJsonElement(result).jsonObject.getValue("error").jsonPrimitive.content)
     return dataJson.decodeFromString<T>(result)
 }

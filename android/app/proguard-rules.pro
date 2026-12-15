@@ -4,7 +4,7 @@
 -keep class top.hicancan.docstream.** { *; }
 -keep class twinview.** { *; }
 -keep class com.sun.jna.** { *; }
--keep interface top.hicancan.studev.timetable.personal.ScheduleLibrary { *; }
+-keep interface top.hicancan.studev.** extends com.sun.jna.Library { *; }
 # JNA's optional desktop window helpers are unreachable on Android.
 -dontwarn java.awt.Component
 -dontwarn java.awt.GraphicsEnvironment

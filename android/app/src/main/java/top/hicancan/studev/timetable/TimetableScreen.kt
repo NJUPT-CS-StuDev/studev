@@ -65,7 +65,7 @@ import java.time.LocalDate
 @Composable fun TimetableScreen(route: Route, model: CampusModel, state: AcademicState, settings: PersonalSettings, now: Moment, walk: suspend (String) -> top.hicancan.studev.navigation.WalkEstimate?, onEvent: (LineEvent, CampusLine) -> Unit) {
     val views = rememberSaveableStateHolder()
     val term = state.term
-    if (state.error != null || state.busy || term == null) {
+    if (term == null || !state.readyFor(settings) || settings.owner != model.presence.value.owner) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Plain(state.error ?: "正在读取课表…", 15.sp, Ink.muted)
@@ -81,7 +81,7 @@ import java.time.LocalDate
         return
     }
     var reference by remember(route.scale, state.selected.local, settings.klass, isMe) { mutableStateOf(false) }
-    var others by remember { mutableStateOf<CampusLine?>(null) }
+    var others by remember(route.whoType, route.whoId, state.repository) { mutableStateOf<CampusLine?>(null) }
     LaunchedEffect(route.whoType, route.whoId, state.repository) {
         others = null
         if (isMe) return@LaunchedEffect
@@ -104,15 +104,15 @@ import java.time.LocalDate
         others = CampusLine(term, state.periods, meetings, labs, exams, state.holidays, null)
     }
     val tasks by model.tasks.all.collectAsStateWithLifecycle()
-    val line = when {
+    val line = remember(isMe, reference, others, state, settings, tasks) { when {
         !isMe -> others
         reference && state.selected.reference.isNotEmpty() -> CampusLine(term, state.periods, emptyList(), emptyList(),
             state.selected.reference, state.holidays, null, reference = true)
         else -> model.myLine(state, settings, top.hicancan.studev.me.TaskStore.live(tasks))
-    }
+    } }
     if (line == null) { Box(Modifier.fillMaxSize()); return }
-    var previewRows by remember { mutableStateOf(emptyList<TeachingMeeting>()) }
-    LaunchedEffect(route.preview) { previewRows = route.preview?.let { id -> model.meetings().filter { it.teaching_class.id == id } }.orEmpty() }
+    var previewRows by remember(route.preview, state.repository) { mutableStateOf(emptyList<TeachingMeeting>()) }
+    LaunchedEffect(route.preview, state.repository) { previewRows = route.preview?.let { id -> model.meetings().filter { it.teaching_class.id == id } }.orEmpty() }
     val scale = route.scale
     // A week opened as "now" shows what is left of this one, or the next one once this is over.
     val display = remember(line, isMe, settings.hiddenLayers) { if (isMe) line.visible(settings.hiddenLayers) else line }

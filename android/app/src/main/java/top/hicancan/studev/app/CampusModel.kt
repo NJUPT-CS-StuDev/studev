@@ -25,10 +25,12 @@ data class AcademicState(val repository: AcademicRepository? = null, val term: T
     /** The person's labs: their class's, as their own timetable takes them. */
     val labs: List<Lab> = emptyList(),
     val rooms: RoomIndex? = null, val busy: Boolean = true, val loadedClass: String? = null,
-    val error: String? = null,
+    val error: String? = null, val downloading: Boolean = false,
     val calendar: List<CalendarTerm> = emptyList(), val run: MorningRun? = null,
     /** The newest app the website offers, and whether this one can no longer read its data. */
     val app: AppRelease? = null, val appRequired: Boolean = false) {
+    fun readyFor(prefs: PersonalSettings) = term != null && !busy && error == null &&
+        prefs.owner != null && selected.local.owner == prefs.owner && loadedClass == prefs.klass
     val appBehind get() = app != null && app.versionCode > top.hicancan.studev.BuildConfig.VERSION_CODE
     val holidays by lazy { CampusLine.holidays(calendar) }
 }
@@ -39,6 +41,7 @@ sealed interface UpdateNews {
     data class Found(val title: String, val detail: String, val app: AppRelease? = null) : UpdateNews
 }
 class CampusModel(application: Application) : AndroidViewModel(application) {
+    val presence = Accounts.get(application).presence
     val settings = CampusSettings(application)
     internal val conversations by lazy { top.hicancan.studev.ai.Conversations(application, this, viewModelScope) }
     /** One's own tasks, on this device. */
@@ -83,13 +86,17 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            Accounts.get(application).presence.map { it.owner }.distinctUntilChanged().collect { owner ->
+            presence.map { it.owner }.distinctUntilChanged().collect { owner ->
                 if (settings.state.value.owner == owner && tasks.owner == owner) return@collect
                 transfer?.cancel()
+                phone?.cancel()
+                val switching = settings.state.value.owner != null
                 settings.select(owner)
                 tasks.select(owner)
-                top.hicancan.studev.widget.WidgetRefreshWorker.refresh(application)
-                DeviceRefreshWorker.enqueue(application)
+                if (switching) {
+                    top.hicancan.studev.widget.WidgetRefreshWorker.refresh(application)
+                    DeviceRefreshWorker.enqueue(application)
+                }
                 reloadPersonal()
             }
         }
@@ -103,11 +110,15 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         loading?.cancel()
         loading = viewModelScope.launch {
             try {
-                _state.update { it.copy(busy = true, error = null) }
-                val repo = AcademicRepository.open(getApplication())
-                try { loadRepository(repo) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { loadRepository(AcademicRepository.bundled(getApplication())) }
+                _state.update { it.copy(busy = it.term == null || !it.readyFor(settings.state.value), error = null) }
+                try {
+                    loadSchedule(withContext(Dispatchers.Default) {
+                        readCampus(AcademicRepository.open(getApplication(), onDownload = {
+                            _state.update { if (it.term == null && it.busy && !it.downloading) it.copy(downloading = true) else it }
+                        }))
+                    })
+                } catch (e: CancellationException) { throw e }
+                catch (_: DataUnavailableException) { loadSchedule(readCampus(AcademicRepository.bundled(getApplication()))) }
                 // The packaged release stays immediately usable while the website is checked.
                 AcademicRepository.discover(getApplication(), settings.state.value.klass)?.let { found -> take(found) }
             } catch (e: CancellationException) { throw e }
@@ -117,7 +128,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    private suspend fun loadRepository(repo: AcademicRepository) = coroutineScope {
+    private suspend fun readCampus(repo: AcademicRepository) = withContext(Dispatchers.Default) {
         val term = async { repo.term() }
         val periods = async { repo.periods() }
         val classes = async { repo.classes() }
@@ -125,9 +136,8 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val calendar = async { repo.calendar() }
         val runs = async { repo.runs() }
         val teaching = term.await()
-        val next = AcademicState(repo, teaching, periods.await(), classes.await(),
+        AcademicState(repo, teaching, periods.await(), classes.await(),
             rooms = rooms.await(), calendar = calendar.await(), run = runs.await()[teaching.term])
-        loadSchedule(next)
     }
     fun chooseClass(id: String) {
         settings.update { it.copy(klass = id) }
@@ -161,7 +171,11 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             _state.value = target.copy(selected = selected, labs = labs, loadedClass = prefs.klass,
                 catalog = catalog.ifEmpty { target.catalog }, busy = false, error = null,
                 app = current.app, appRequired = current.appRequired)
-            if (previous !== repo) previous?.closeSearch()
+            if (previous !== repo) {
+                previous?.closeSearch()
+                allMeetings?.cancel()
+                allMeetings = null
+            }
             syncPhone()
             refreshPersonal()
             return
@@ -251,11 +265,12 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         if (before.repository == null) return
         loading?.cancel()
         editing?.cancel()
-        val owner = Accounts.get(getApplication()).presence.value.user?.id.orEmpty()
+        val owner = presence.value.owner
         // Keep the current page during a refresh, but never show another person's
         // or another class's rows while switching to a different schedule.
         if (before.loadedClass != settings.state.value.klass || before.selected.local.owner != owner)
             _state.value = before.copy(selected = Selection(), labs = emptyList(), busy = true, error = null)
+        if (owner == null) return
         loading = viewModelScope.launch {
             try { loadSchedule(state.value) }
             catch (e: CancellationException) { throw e }
@@ -302,6 +317,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
 
     /** The visitor's own timeline, the same line the web draws. */
     fun myLine(state: AcademicState, settings: PersonalSettings, tasks: List<top.hicancan.studev.world.Task> = top.hicancan.studev.me.TaskStore.live(this.tasks.all.value)): CampusLine? {
+        if (!state.readyFor(settings) || settings.owner != presence.value.owner) return null
         val term = state.term ?: return null
         val repo = state.repository ?: return null
         val grade = CampusLine.grade(state.classes.find { it.id == settings.klass }?.grade, term)
@@ -331,8 +347,9 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             _update.value = UpdateNews.Found("发现新版本 ${app.versionName}", "当前 ${top.hicancan.studev.BuildConfig.VERSION_NAME}。新版本在浏览器里下载，安装后班级和设置都会保留。", app)
         }
         val repo = found.repository ?: return false
-        if (repo.release == state.value.repository?.release) return false
-        loadRepository(repo)
+        val current = state.value.repository?.release
+        if (current != null && !repo.release.newerThan(current)) return false
+        loadSchedule(readCampus(repo))
         return true
     }
     /** Asked for: looks for a newer app and newer data, and says what it found in a dialog over whatever is open. */
@@ -361,8 +378,16 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         phone?.cancel()
         phone = viewModelScope.launch {
             val expectedSettings = settings.state.value
+            if (!state.value.readyFor(expectedSettings) || presence.value.owner != expectedSettings.owner) return@launch
             try {
-                DeviceSchedule.update(getApplication(), myLine(state.value, expectedSettings)?.lessonsAndExams().orEmpty(), expectedSettings.klass, expectedSettings, PhoneFacts(state.value.calendar, state.value.run, state.value.term?.term))?.let { tell("已同步到手机日历") }
+                val snapshot = state.value
+                val events = if (expectedSettings.reminders || expectedSettings.calendar || expectedSettings.calendarExams) {
+                    val timeline = myLine(snapshot, expectedSettings)
+                    withContext(Dispatchers.Default) { timeline?.lessonsAndExams().orEmpty() }
+                } else emptyList()
+                if (snapshot.selected !== state.value.selected || settings.state.value != expectedSettings) return@launch
+                DeviceSchedule.update(getApplication(), events, expectedSettings.klass, expectedSettings,
+                    PhoneFacts(snapshot.calendar, snapshot.run, snapshot.term?.term))?.let { tell("已同步到手机日历") }
                 CampusWidget.refreshAll(getApplication())
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { tell("同步未完成，请检查权限后重试") }
