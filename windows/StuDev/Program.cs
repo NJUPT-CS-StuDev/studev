@@ -16,7 +16,7 @@ public static class Program
             Console.WriteLine(Timetable.NextClassCommand.Read().GetAwaiter().GetResult().ToJsonString());
             return;
         }
-        VelopackApp.Build().OnFirstRun(_ => Me.Updates.RetireTauri()).Run();
+        VelopackApp.Build().Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(start =>
         {
