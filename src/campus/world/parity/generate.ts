@@ -15,7 +15,8 @@ import { mergeTasks, mergeSettings, settingsOf, settingsTaken } from '@/world/sy
 import { initialModified } from '@/world/merge.mjs';
 import type { Preferences } from '@/world/preferences';
 import { preferenceKey, type EventPreferences } from '@/world/schedule';
-import { dueOn, timeBounds, LAYER_ORDER } from '@/world/events';
+import { LAYER_ORDER } from '@/world/layers';
+import { dueOn, timeBounds } from '@/world/events';
 import { addDays, momentNow } from '@/world/time';
 import { glanceDay, glanceDue, glanceExams, glanceNextChange, glanceTerm, glanceWeek } from '@/world/glance';
 import { readTimeline, schedulingTool, taskProposal, toolArguments } from '@/world/tools';

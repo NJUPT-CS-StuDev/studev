@@ -272,6 +272,8 @@ public static class TaskSheet
         var next = Bare("+ 添加步骤", "添加步骤");
         next.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter && next.Text.Trim().Length > 0) { campus.Tasks.Put(new PersonalTask { Id = TaskRules.NewId(), Title = next.Text.Trim(), Parent = id, Modified = "" }); Redraw(panel); } };
         body.Children.Add(next);
+        if (task.Start is { } blockStart && task.Date is { } blockDay)
+            body.Children.Add(EventChoices.Make(campus, line, new LineEvent("task", task.Id, Clock.Parse(blockDay), task.Title, task.Title, blockStart, task.End ?? Math.Min(1440,blockStart + 30), null, [], Task: task)));
         var note = Bare("备注", "备注"); note.Text = task.Note ?? ""; note.AcceptsReturn = true; note.TextWrapping = TextWrapping.Wrap; note.MinHeight = 72;
         note.LostFocus += (_, _) => { var text = note.Text.Trim(); if (text != (task.Note ?? "")) campus.Tasks.Put(campus.Tasks.All.First(t => t.Id == id) with { Note = text.Length > 0 ? text : null }); };
         body.Children.Add(new Border { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0), Child = note, Margin = new Thickness(0, 4, 0, 12) });

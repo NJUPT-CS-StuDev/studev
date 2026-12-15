@@ -35,6 +35,7 @@ public sealed partial class CalendarWidget : DeskWidget
 
     protected override string Subtitle(CampusLine? line, Moment now)
     {
+        if (View != "term") line = line?.Visible();
         if (line is null) return base.Subtitle(line, now);
         switch (View)
         {
@@ -54,6 +55,7 @@ public sealed partial class CalendarWidget : DeskWidget
 
     protected override void Draw(Campus campus, CampusLine line, Moment now)
     {
+        if (View != "term") line = line.Visible();
         switch (View)
         {
             case "week": Week(line, now); break;

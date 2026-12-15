@@ -1,7 +1,10 @@
 //! Local academic records. The ABI transports UTF-8 JSON and optional file
 //! bytes separately. No file path, credentials, network or filesystem access.
+pub mod changes;
 mod courses;
 mod exams;
+pub mod layers;
+pub mod mornings;
 pub mod public;
 pub mod rooms;
 pub mod teaching;

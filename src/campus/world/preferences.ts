@@ -1,15 +1,18 @@
+import { scopedRun } from './mornings';
+import type { MorningRun } from './data';
 import { accountId, localKey, subscribeRecord } from '../../platform/client/owner';
 // A visitor's own settings, kept in this browser: their class, their usual campus,
 // and the changes they made to their class timetable. One record, so the account
 // page and every campus tool read and write the same thing. Signed in, its parts
 // go with them to their other devices (sync.ts); each part notes when it changed.
-import { LAYER_ORDER, type EventKind } from './events';
+import { LAYER_ORDER } from '@/world/layers';
+import { type EventKind } from './events';
 import type { CustomCourse } from '@/timetable/model/courses';
 import type { EventPreferences } from './schedule';
 import { initialModified, SECTIONS } from './merge.mjs';
 
 /** A part of the settings that goes with one to one's other devices. */
-export type Section = 'class' | 'campus' | 'timetable' | 'examAttendance' | 'examReminders' | 'labs' | 'layers' | 'events' | 'run' | 'hints';
+export type Section = 'class' | 'campus' | 'timetable' | 'examAttendance' | 'examReminders' | 'labs' | 'layers' | 'hiddenLayers' | 'events' | 'run' | 'hints';
 
 export interface TimetableEdits {
     /** Teaching classes of the class timetable this person does not attend. */
@@ -37,6 +40,7 @@ export interface Preferences {
     examReminders?: string[];
     /** Which kind shows in front when things overlap, front first; absent means the default. */
     layers?: EventKind[];
+    hiddenLayers?: EventKind[];
     /** Lab sheets left out, lab courses not taken and single sittings missed. */
     labs?: { off?: string[]; drop?: string[]; skip?: string[]; classes?: string[] };
     events?: EventPreferences;
@@ -51,7 +55,7 @@ export interface Preferences {
 }
 
 /** The mornings put down in this browser, plus the bonus or penalty entered from the sports office. */
-export interface RunSettings { on?: boolean; days: string[]; adjust: number }
+export interface RunSettings { term?: string; on?: boolean; days: string[]; adjust: number }
 
 const KEY = 'studev_prefs';
 const EVENT = 'studev:preferences';
@@ -104,6 +108,10 @@ const sanitize = (raw: unknown): Preferences => {
     if (Array.isArray(record.examReminders)) result.examReminders = [...new Set(record.examReminders.filter((key): key is string => typeof key === 'string' && key.length < 10))];
     // Only a whole ordering of every kind is kept: a partial one would leave some kind nowhere.
     if (Array.isArray(record.layers) && record.layers.length === LAYER_ORDER.length && LAYER_ORDER.every(kind => (record.layers as unknown[]).includes(kind))) result.layers = record.layers as EventKind[];
+    if (Array.isArray(record.hiddenLayers)) {
+        const hidden = LAYER_ORDER.filter(kind => (record.hiddenLayers as unknown[]).includes(kind));
+        if (hidden.length) result.hiddenLayers = hidden;
+    }
     if (record.labs && typeof record.labs === 'object' && !Array.isArray(record.labs)) {
         const labs = record.labs as Record<string, unknown>;
         const kept = Object.fromEntries((['off', 'drop', 'skip', 'classes'] as const).map(key => [key, ids(labs[key])] as const).filter(([, value]) => value.length > 0));
@@ -157,6 +165,7 @@ const sanitize = (raw: unknown): Preferences => {
         const listed = Array.isArray(run.days) ? run.days : [];
         const days = [...new Set(listed.filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)))].sort();
         result.run = { days, adjust: Math.max(-200, Math.min(200, Math.trunc(Number(run.adjust)) || 0)) };
+        if (typeof run.term === 'string' && /^\d{4}-\d{4}-[12]$/.test(run.term)) result.run.term = run.term;
         if (typeof run.on === 'boolean') result.run.on = run.on;
     }
     return result;
@@ -222,4 +231,5 @@ export const updateExamAttendance = (term: string, className: string, choices: R
         return { ...current, examAttendance: { ...current.examAttendance, [scope]: { ...current.examAttendance?.[scope], ...choices } } };
     });
 
-export const updateRun = (patch: Partial<RunSettings>) => writePreferences(current => ({ ...current, run: { days: [], adjust: 0, ...current.run, ...patch } }));
+export const updateRun = (term: string, rule: MorningRun, patch: Partial<Omit<RunSettings, 'term'>>) =>
+    writePreferences(current => ({ ...current, run: { ...scopedRun(current.run, term, rule), ...patch } }));

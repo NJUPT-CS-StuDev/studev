@@ -49,6 +49,7 @@ data class PersonalSettings(
     val calendarExams: Boolean = false,
     val calendarTasks: Boolean = false,
     /** null until someone chooses: 大一大二 see 早锻炼 by default. */
+    val runTerm: String? = null,
     val runShown: Boolean? = null,
     /** The mornings put down for 早锻炼; gone by counts as run. */
     val runDays: List<String> = emptyList(),
@@ -61,6 +62,7 @@ data class PersonalSettings(
     /** When exams written to the phone's calendar remind, as keys of Exams.REMINDERS. */
     val examReminders: List<String> = top.hicancan.studev.world.Exams.DEFAULT_REMINDERS,
     /** Which kind shows in front when things overlap, front first. */
+    val hiddenLayers: List<String> = emptyList(),
     val layers: List<String> = top.hicancan.studev.world.CampusLine.LAYER_ORDER,
     val labs: LabChoices = LabChoices(),
     val events: Map<String, top.hicancan.studev.world.EventPreference> = emptyMap(),
@@ -71,6 +73,20 @@ data class PersonalSettings(
     val modified: Map<String, String> = emptyMap(),
     val owner: String? = null,
 ) {
+    fun scopedRun(term: String, rule: top.hicancan.studev.world.MorningRun): PersonalSettings {
+        val match = when (runTerm) { null -> -1; term -> 1; else -> 0 }
+        val days = runDays.distinct().sorted().mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        val words = intArrayOf(java.time.LocalDate.parse(rule.start).toEpochDay().toInt(), java.time.LocalDate.parse(rule.end).toEpochDay().toInt(),
+            match, runAdjust, *days.map { it.toEpochDay().toInt() }.toIntArray())
+        require(top.hicancan.studev.world.core.studev_run_scope(words, words.size) == 1)
+        return copy(runTerm = term, runShown = runShown?.takeIf { words[2] == 1 }, runAdjust = words[3],
+            runDays = days.filterIndexed { index, _ -> words[index + 4] == 1 }.map { it.toString() })
+    }
+    fun runPlan(term: String, rule: top.hicancan.studev.world.MorningRun?, grade: Int?): top.hicancan.studev.world.RunPlan? {
+        val current = scopedRun(term, rule ?: return null)
+        if (!(current.runShown ?: (grade == 1 || grade == 2))) return null
+        return top.hicancan.studev.world.RunPlan(rule, current.runDays, current.runAdjust)
+    }
     fun timetableEdits(term: String): TimetableEdits = timetable[term] ?: TimetableEdits()
     fun examChoices(term: String?, klass: String?): Map<String, Boolean> =
         if (term == null || klass == null) emptyMap() else examAttendance[top.hicancan.studev.timetable.ExamAttendance.scope(term, klass)].orEmpty()
@@ -132,6 +148,7 @@ class CampusSettings(context: Context) {
         } ?: emptyMap(),
         calendarExams = store.getBoolean("calendar-exams", false),
         calendarTasks = store.getBoolean("calendar-tasks", false),
+        runTerm = store.getString("run-term", null),
         runShown = if (store.contains("run-shown")) store.getBoolean("run-shown", false) else null,
         runDays = store.getString("run-days", null)?.let { raw -> runCatching { Json.decodeFromString<List<String>>(raw) }.getOrNull() } ?: emptyList(),
         runAdjust = store.getInt("run-adjust", 0),
@@ -140,6 +157,7 @@ class CampusSettings(context: Context) {
         examVisits = store.getString("exam-visits", null)?.let { Json.decodeFromString<Map<String, ExamVisit>>(it) }.orEmpty(),
         examReminders = store.getString("exam-reminders", null)?.let { Json.decodeFromString<List<String>>(it) } ?: top.hicancan.studev.world.Exams.DEFAULT_REMINDERS,
         // Only a whole ordering of every kind is kept: a partial one would leave some kind nowhere.
+        hiddenLayers = store.getStringSet("hidden-layers", null)?.let { kinds -> top.hicancan.studev.world.CampusLine.LAYER_ORDER.filter { it in kinds } }.orEmpty(),
         layers = store.getString("layers", null)?.let { Json.decodeFromString<List<String>>(it) }?.takeIf { it.sorted() == top.hicancan.studev.world.CampusLine.LAYER_ORDER.sorted() } ?: top.hicancan.studev.world.CampusLine.LAYER_ORDER,
         labs = store.getString("labs", null)?.let { Json.decodeFromString<LabChoices>(it) } ?: LabChoices(),
         events = store.getString("events", null)?.let { Json.decodeFromString<Map<String, top.hicancan.studev.world.EventPreference>>(it) } ?: emptyMap(),
@@ -179,7 +197,7 @@ class CampusSettings(context: Context) {
             .putString("timetable", if (next.timetable.isEmpty()) null else Json.encodeToString(next.timetable))
             .putString("exam-attendance", if (next.examAttendance.isEmpty()) null else Json.encodeToString(next.examAttendance))
             .putBoolean("calendar-exams", next.calendarExams).putBoolean("calendar-tasks", next.calendarTasks).putString("events", Json.encodeToString(next.events))
-            .putString("run-days", Json.encodeToString(next.runDays)).putInt("run-adjust", next.runAdjust).putBoolean("calendar-run", next.calendarRun).putString("widget-view", next.widgetView).putString("exam-visits", Json.encodeToString(next.examVisits)).putString("exam-reminders", Json.encodeToString(next.examReminders)).putString("layers", Json.encodeToString(next.layers)).putString("labs", Json.encodeToString(next.labs)).putBoolean("memory-on", next.memory.on).putString("memory", next.memory.text).putString("hints", Json.encodeToString(next.hints)).putString("modified", Json.encodeToString(next.modified))
+            .putString("run-term", next.runTerm).putString("run-days", Json.encodeToString(next.runDays)).putInt("run-adjust", next.runAdjust).putBoolean("calendar-run", next.calendarRun).putString("widget-view", next.widgetView).putString("exam-visits", Json.encodeToString(next.examVisits)).putString("exam-reminders", Json.encodeToString(next.examReminders)).putStringSet("hidden-layers", next.hiddenLayers.toSet()).putString("layers", Json.encodeToString(next.layers)).putString("labs", Json.encodeToString(next.labs)).putBoolean("memory-on", next.memory.on).putString("memory", next.memory.text).putString("hints", Json.encodeToString(next.hints)).putString("modified", Json.encodeToString(next.modified))
             .apply { if (next.runShown == null) remove("run-shown") else putBoolean("run-shown", next.runShown) }.apply()
         _state.value = next
         top.hicancan.studev.widget.WidgetRefreshWorker.refresh(context)
@@ -191,7 +209,7 @@ class CampusSettings(context: Context) {
 
     companion object {
         /** The parts of one's settings that go with one, as SECTIONS in src/campus/world/merge.mjs. */
-        val SECTIONS = listOf("class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "events", "run", "hints")
+        val SECTIONS = listOf("class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "hiddenLayers", "events", "run", "hints")
         private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
         /** Choices made before sync existed travel too, without replacing a later explicit choice on another device. */
@@ -208,9 +226,10 @@ class CampusSettings(context: Context) {
             "examAttendance" to json.encodeToJsonElement(s.examAttendance),
             "examReminders" to json.encodeToJsonElement(s.examReminders),
             "labs" to json.encodeToJsonElement(s.labs),
+            "hiddenLayers" to json.encodeToJsonElement(s.hiddenLayers),
             "layers" to json.encodeToJsonElement(s.layers),
             "events" to json.encodeToJsonElement(s.events),
-            "run" to kotlinx.serialization.json.buildJsonObject { s.runShown?.let { put("on", JsonPrimitive(it)) }; put("days", json.encodeToJsonElement(s.runDays)); put("adjust", JsonPrimitive(s.runAdjust)) },
+            "run" to kotlinx.serialization.json.buildJsonObject { s.runTerm?.let { put("term", JsonPrimitive(it)) }; s.runShown?.let { put("on", JsonPrimitive(it)) }; put("days", json.encodeToJsonElement(s.runDays)); put("adjust", JsonPrimitive(s.runAdjust)) },
             "hints" to (if (s.hints == TaskHints()) kotlinx.serialization.json.JsonNull else kotlinx.serialization.json.buildJsonObject { put("setAside", json.encodeToJsonElement(s.hints.setAside)); if (s.hints.dragTold) put("dragTold", JsonPrimitive(true)) }),
         )
 
@@ -224,10 +243,11 @@ class CampusSettings(context: Context) {
                 "examAttendance" -> s.copy(examAttendance = if (none) emptyMap() else json.decodeFromJsonElement(value))
                 "examReminders" -> s.copy(examReminders = if (none) top.hicancan.studev.world.Exams.DEFAULT_REMINDERS else json.decodeFromJsonElement(value))
                 "labs" -> s.copy(labs = if (none) LabChoices() else json.decodeFromJsonElement(value))
+                "hiddenLayers" -> s.copy(hiddenLayers = if (none) emptyList() else top.hicancan.studev.world.CampusLine.LAYER_ORDER.intersect(json.decodeFromJsonElement<List<String>>(value).toSet()).toList())
                 "layers" -> s.copy(layers = if (none) top.hicancan.studev.world.CampusLine.LAYER_ORDER else json.decodeFromJsonElement<List<String>>(value).takeIf { it.sorted() == top.hicancan.studev.world.CampusLine.LAYER_ORDER.sorted() } ?: top.hicancan.studev.world.CampusLine.LAYER_ORDER)
                 "events" -> s.copy(events = if (none) emptyMap() else json.decodeFromJsonElement(value))
-                "run" -> if (none) s.copy(runShown = null, runDays = emptyList(), runAdjust = 0) else (value as kotlinx.serialization.json.JsonObject).let { run ->
-                    s.copy(runShown = (run["on"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull(), runDays = run["days"]?.let { json.decodeFromJsonElement<List<String>>(it) }.orEmpty(), runAdjust = (run["adjust"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0)
+                "run" -> if (none) s.copy(runTerm = null, runShown = null, runDays = emptyList(), runAdjust = 0) else (value as kotlinx.serialization.json.JsonObject).let { run ->
+                    s.copy(runTerm = (run["term"] as? JsonPrimitive)?.content, runShown = (run["on"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull(), runDays = run["days"]?.let { json.decodeFromJsonElement<List<String>>(it) }.orEmpty(), runAdjust = (run["adjust"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0)
                 }
                 "hints" -> s.copy(hints = if (none) TaskHints() else json.decodeFromJsonElement(value))
                 else -> s

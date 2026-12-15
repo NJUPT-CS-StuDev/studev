@@ -103,7 +103,7 @@ public sealed class Campus
             "course" => (await repo.AllExams()).Where(x => Names.Course(x.Course.Name) == who.Id).ToList(),
             _ => [],
         };
-        return new CampusLine(term, Periods, meetings, labs, exams, CampusLine.HolidaysOf(Calendar)) { Order = Line?.Order ?? CampusLine.LayerOrder };
+        return new CampusLine(term, Periods, meetings, labs, exams, CampusLine.HolidaysOf(Calendar)) { Order = Line?.Order ?? CampusLine.LayerOrder, HiddenLayers = Line?.HiddenLayers ?? [] };
     }
     /** After a failure: start again from the release kept on disk, or the site's latest. */
     /** Asks every page to draw again, as after a change only the page itself knows of. */

@@ -12,7 +12,7 @@ export function EventChoices({ event, line }: { event: CampusEvent; line: Timeli
     const change = (value: EventPreference, whole = series) => writePreferences(prefs => {
         const key = preferenceKey(event, line.term.term, whole);
         const events = { ...prefs.events, [key]: { ...prefs.events?.[key], ...value } };
-        if (whole && value.avoid) {
+        if (whole && "avoid" in value) {
             const sitting = preferenceKey(event, line.term.term);
             if (sitting !== key && events[sitting]) {
                 events[sitting] = { ...events[sitting], avoid: undefined };
@@ -27,10 +27,10 @@ export function EventChoices({ event, line }: { event: CampusEvent; line: Timeli
         {(event.kind === 'class' || event.kind === 'lab') && <label className="meta"><input type="checkbox" checked={series} onChange={event => setSeries(event.target.checked)} /> 应用到这门{event.kind === 'lab' ? '实验' : '课'}的全部时段</label>}
         <div className="picks">{AVOIDANCE.map(({ value, name }) => <button key={value} className={current.avoid === value ? 'on' : ''} onClick={() => change({ avoid: value })}>{name}</button>)}</div>
         <button className="ib" onClick={() => change({ avoid: undefined })}>恢复默认规则</button>
-        <p className="meta">影响 AI 找空闲时间或自动排任务时是否避开此时段；不改变上课本身或提醒。</p>
+        <p className="meta">自动排任务时会按这个选择避开时段。上课和提醒照常。</p>
         <div className="btns">
-            <button className="btn" onClick={() => change({ layer: Date.now() }, false)}>将这一项置于前面</button>
-            <button className="btn" onClick={() => change({ layer: undefined }, false)}>恢复图层</button>
+            <button className="btn" onClick={() => change({ layer: Date.now() }, false)}>将这一次置顶</button>
+            {prefs.events?.[preferenceKey(event, line.term.term)]?.layer !== undefined && <button className="btn" onClick={() => change({ layer: undefined }, false)}>取消置顶</button>}
         </div>
     </details>;
 }

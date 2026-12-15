@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { loadMaterials } from '@/world/data';
 import { loadKnowledge, type KnowledgeCourse } from '@/world/knowledge';
 import { kindCounts, MATERIAL_KINDS, materialsOf, type CourseMaterials, type Material } from '@/world/materials';
+import { arrange } from '@/world/layers';
 import { clusters, eventsOn, meetingAround, runTally, sharingSlot, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
 import { courseIdentity, courseToneStyle, eventTone, timelineTones } from '@/timetable/model/courseColors';
 import type { ExamRecord } from '@/world/data';
@@ -113,8 +114,8 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
     const group = clusters(eventsOn(line, event.date), order).find(item => item.events.some(other => other.id === event.id));
     // An exam also switches among the day's other exams, wherever it was tapped: two exams on one day are seen together.
     const dayExams = event.kind === 'exam' ? eventsOn(line, event.date).filter(item => item.kind === 'exam') : [];
-    const stacked = group && group.events.length > 1 ? [...group.events].sort((left, right) => (right.layer ?? 0) - (left.layer ?? 0) || order.indexOf(left.kind) - order.indexOf(right.kind) || left.start - right.start || (left.id < right.id ? -1 : 1)) : [];
-    const together = dayExams.length > 1 ? [...new Map([...stacked, ...dayExams].map(item => [item.id, item])).values()].sort((left, right) => left.start - right.start || order.indexOf(left.kind) - order.indexOf(right.kind) || (left.id < right.id ? -1 : 1)) : stacked;
+    const stacked = group && group.events.length > 1 ? arrange(group.events, order).layers.reverse().map(row => row.event) : [];
+    const together = dayExams.length > 1 ? arrange([...new Map([...stacked, ...dayExams].map(item => [item.id, item])).values()]).time : stacked;
     const at = together.findIndex(item => item.id === event.id);
     const swipe = useRef<number | null>(null);
     const [naming, setNaming] = useState<string | null>(null);

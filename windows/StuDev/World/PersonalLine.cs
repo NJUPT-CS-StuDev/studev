@@ -31,8 +31,8 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
             ? personal.Skip?.Distinct().ToDictionary(id => id, _ => false)
             : preferences.Get("examAttendance", StorageJson.Default.DictionaryStringDictionaryStringBoolean)?.GetValueOrDefault($"{term.Term}:{klass}");
         var attendingExams = ExamAttendance.Select(candidates, examChoices);
-        var run = preferences.Get("run", StorageJson.Default.RunSettings);
         var runRule = runs.Result.GetValueOrDefault(term.Term);
+        var run = RunSettings.For(preferences, term.Term, runRule);
         var grade = int.TryParse(schedule.Result?.Klass.Grade, out var year) ? term.Year - year + 1 : 0;
         var line = new CampusLine(term, periods, End.Finish(term, uncut, local.Plan.Last), Choices.Labs(personalLabs, labChoices), attendingExams, CampusLine.HolidaysOf(calendar))
         {
@@ -40,10 +40,11 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
             SkippedExams = ExamAttendance.Skipped(candidates, examChoices),
             CourseNames = edits.Names,
             Preferences = preferences.Get("events", StorageJson.Default.DictionaryStringEventChoice),
+            HiddenLayers = preferences.Get("hiddenLayers", StorageJson.Default.ListString) ?? [],
             Order = preferences.Get("layers", StorageJson.Default.ListString) is { } order && order.Count == CampusLine.LayerOrder.Length && CampusLine.LayerOrder.All(order.Contains) ? order : CampusLine.LayerOrder,
-            Run = (run?.On ?? (grade is 1 or 2)) ? runRule : null,
-            RunDays = run?.Days ?? [],
-            RunAdjust = run?.Adjust ?? 0,
+            Run = (run.On ?? (grade is 1 or 2)) ? runRule : null,
+            RunDays = run.Days,
+            RunAdjust = run.Adjust,
         };
         return new(line, basis, classLabs, personalLabs, runRule, new(local, rows, uncut, exams.Result));
     }

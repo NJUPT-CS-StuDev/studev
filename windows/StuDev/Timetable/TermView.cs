@@ -29,8 +29,7 @@ public static class TermView
         var visits = campus.Preferences.Part("examVisits") as JsonObject ?? [];
         var visit = visits[scope] as JsonObject;
         var seen = (string?)visit?["opened"] ?? (string?)visit?["baseline"];
-        var since = record?.History.FindIndex(version => version.Id == seen) ?? -1;
-        var fresh = mine && seen != null && record?.History.Skip(since + 1).Any(version => record.Changes.Any(change => change.Version == version.Id)) == true;
+        var fresh = mine && ExamUpdates.Fresh(record, seen);
         void Mark(object sender, RoutedEventArgs args)
         {
             ((FrameworkElement)sender).Loaded -= Mark;
@@ -318,7 +317,7 @@ public static class TermView
         return page;
     }
 
-    private static void UpdateRun(Campus campus, Func<RunSettings, RunSettings> change) => campus.Preferences.Set("run", change(campus.Preferences.Get("run", Data.StorageJson.Default.RunSettings) ?? new([])), Data.StorageJson.Default.RunSettings);
+    private static void UpdateRun(Campus campus, Func<RunSettings, RunSettings> change) => campus.Preferences.Set("run", change(RunSettings.For(campus.Preferences, campus.Term!.Term, campus.Run)), Data.StorageJson.Default.RunSettings);
 
     private static string TermName(int number) => number == 1 ? "第一学期" : "第二学期";
 
@@ -367,7 +366,7 @@ public static class TermView
             AutomationProperties.SetName(tap, $"{Clock.DateLabel(date)} {(state == "rdone" ? "已跑，点一下去掉" : state == "rplan" ? "排上了，点一下去掉" : "点一下排上")}");
             tap.Click += (_, _) =>
             {
-                var settings = campus.Preferences.Get("run", Data.StorageJson.Default.RunSettings) ?? new([]);
+                var settings = RunSettings.For(campus.Preferences, campus.Term!.Term, campus.Run);
                 var days = settings.Days.Contains(text) ? settings.Days.Where(d => d != text).ToList() : settings.Days.Append(text).Order(StringComparer.Ordinal).ToList();
                 campus.Preferences.Set("run", settings with { Days = days }, Data.StorageJson.Default.RunSettings);
             };

@@ -41,11 +41,11 @@ public static class Events
 
         var root = new StackPanel();
         // What else is on at the same time, in the order it is stacked, switched in place.
-        var group = CampusLine.Clusters(line.On(e.Date), line.Order).FirstOrDefault(c => c.Events.Any(o => o.Id == e.Id));
-        var stacked = group is { Events.Count: > 1 } ? group.Events.OrderByDescending(o => o.Layer).ThenBy(o => line.Order.ToList().IndexOf(o.Kind)).ThenBy(o => o.Start).ToList() : [];
+        var group = CampusLine.Clusters(line.On(e.Date), line.Order.Except(line.HiddenLayers).ToList()).FirstOrDefault(c => c.Events.Any(o => o.Id == e.Id));
+        var stacked = group is { Events.Count: > 1 } ? CampusLine.Layers(group.Events, line.Order).AsEnumerable().Reverse().Select(row => row.Event).ToList() : [];
         // An exam also switches among the day's other exams, wherever it was tapped: two exams on one day are seen together.
         var dayExams = e.Kind == "exam" ? line.On(e.Date).Where(o => o.Kind == "exam").ToList() : [];
-        var together = dayExams.Count > 1 ? stacked.Concat(dayExams).DistinctBy(o => o.Id).OrderBy(o => o.Start).ThenBy(o => line.Order.ToList().IndexOf(o.Kind)).ToList() : stacked;
+        var together = dayExams.Count > 1 ? new DayLayout(stacked.Concat(dayExams).DistinctBy(o => o.Id).ToList()).Time : stacked;
         if (together.Count > 1)
         {
             var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Padding = new Thickness(16, 14, 16, 0) };
@@ -80,6 +80,7 @@ public static class Events
         root.Children.Add(head);
         var body = new StackPanel { Padding = new Thickness(20, 12, 20, 20) };
         root.Children.Add(body);
+        if (mine) root.Children.Add(EventChoices.Make(campus, line, e));
 
         void Meta(string text, bool strong = false) { var t = Kit.Text(text, Role.Label, strong ? "ink" : "muted", bold: strong, wrap: true); t.FontSize = strong ? 14 : 13.5; t.Margin = new Thickness(0, 0, 0, 4); body.Children.Add(t); }
         void Row(string key, UIElement value, Action? open = null) => body.Children.Add(Kit.Row(key, value, open));
@@ -121,7 +122,7 @@ public static class Events
             Row("次数", Value($"{tally.Count} / {run.Required}", tally.Need > 0 ? $"还需安排 {tally.Need} 次" : "已排够本学期所需次数"));
             Danger("标记为当天未跑", () =>
             {
-                var settings = campus.Preferences.Get("run", Data.StorageJson.Default.RunSettings) ?? new([]);
+                var settings = RunSettings.For(campus.Preferences, campus.Term!.Term, campus.Run);
                 campus.Preferences.Set("run", settings with { Days = settings.Days.Where(d => d != Clock.Text(e.Date)).ToList() }, Data.StorageJson.Default.RunSettings);
                 Close();
             });

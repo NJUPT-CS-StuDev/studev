@@ -3,6 +3,7 @@
 import type { Exam, Lab } from '@/world/facts';
 import type { CalendarTerm } from '@/world/data';
 import type { RunPlan, Timeline } from '@/world/events';
+import { query } from '@/world/core';
 import { lessons } from '@/world/teaching';
 import { examWarning } from '@/world/exams';
 import { courseName, roomLabel } from '@/world/names';
@@ -30,7 +31,7 @@ export type ExamReminder = typeof EXAM_REMINDERS[number]['key'];
 export const DEFAULT_EXAM_REMINDERS: ExamReminder[] = ['eve', 'hour'];
 /** Minutes before an exam starting at `start` (minutes into its day). */
 export const examReminderMinutes = (key: ExamReminder, start: number): number =>
-    key === 'week' ? 7 * 1440 : key === 'days' ? 3 * 1440 : key === 'eve' ? start + 240 : key === 'early' ? 120 : 60;
+    query('studev_reminders', [start, 0, 0, 0, 0])[EXAM_REMINDERS.findIndex(item => item.key === key)]!;
 export const LESSON_REMINDER = 15;
 export const RUN_REMINDER = 30;
 

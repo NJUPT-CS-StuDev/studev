@@ -9,7 +9,8 @@ import { updateExamAttendance, updateRun, updateTimetableEdits, writePreferences
 import { courseIdentity } from '@/timetable/model/courseColors';
 import { usePreferences } from '@/world/usePreferences';
 import { useTasks } from '@/world/useTasks';
-import { LAYER_ORDER, eventsOn, lastLesson, toggleRun, weekOfDate, weekShown, type CampusEvent } from '@/world/events';
+import { LAYER_ORDER, visibleLine } from '@/world/layers';
+import { eventsOn, lastLesson, toggleRun, weekOfDate, weekShown, type CampusEvent } from '@/world/events';
 import { loadExamRecord, type ExamRecord } from '@/world/data';
 import { roomLabel } from '@/world/names';
 import { addDays, dateLabel, daysBetween, momentNow, startOfWeek, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
@@ -117,6 +118,7 @@ export default function TimetableApp() {
         return () => window.removeEventListener('keydown', press);
     }, [sheetOpen, set, who.type]);
 
+    const display = useMemo(() => loaded ? visibleLine(loaded.line, prefs.hiddenLayers) : null, [loaded, prefs.hiddenLayers]);
     if (who.type === 'me' && personal.fault) return <div className="sd page campus-entry"><div className="wrap">
         <p role="alert">{personal.fault}</p><button className="ib" onClick={() => location.reload()}>重试</button>
         <button className="ib" onClick={() => setManage('schedule')}>管理我的日程</button>{manager}</div></div>;
@@ -124,7 +126,7 @@ export default function TimetableApp() {
         return <div className="sd page campus-entry timetable-page"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader>
             <ClassPicker onImport={() => setManage('schedule')} />{manager}</div></div>;
     if (error) return <div className="sd page campus-entry timetable-page"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader><p className="empty">课表暂时打不开，请刷新重试。</p></div></div>;
-    if (!loaded) return <div className="sd page campus-entry timetable-page" aria-busy="true"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader></div></div>;
+    if (!loaded || !display) return <div className="sd page campus-entry timetable-page" aria-busy="true"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader></div></div>;
 
     const { term } = loaded;
     const showClass = Boolean(reference && scale === 'exam' && who.type === 'me' && personal.plan.exams && loaded.reference.length);
@@ -222,8 +224,8 @@ export default function TimetableApp() {
                 {isMe && scale === 'exam' && <ExamNotice personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} count={examsAhead} hidden={line.skippedExams?.length ?? 0} classId={classId} onManage={() => setManage('exams')} />}
                 {!isMe && scale === 'exam' && <ExamAnnouncement term={term.term} />}
                 {isMe && scale !== 'exam' && reviewCount > 0 && <button className="text-action danger" onClick={() => set({ scale: 'exam' })}>有 {reviewCount} 场考试待核对</button>}
-                {scale === 'day' && <DayView line={line} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
-                {scale === 'week' && <WeekView line={line} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
+                {scale === 'day' && <DayView line={display} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
+                {scale === 'week' && <WeekView line={display} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} onOpen={openEvent} />}
                 {(scale === 'term' || scale === 'exam') && <TermView key={scale} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={record} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
                 {preview && previewRows.length > 0 && <PreviewDock rows={previewRows} mine={line.meetings} week={week} added={prefs.timetable?.[term.term]?.added.includes(preview) ?? false}
@@ -232,13 +234,13 @@ export default function TimetableApp() {
             </div>
             {manager}
             {editing && <TaskSheet key={editing.id} task={editing} line={line} onClose={() => setTaskId(null)} />}
-            {open && <EventSheet event={open} line={line} now={now} isMe={isMe && !showClass} onLast={ending} record={record} campus={loaded.classInfo?.campus ?? null} order={prefs.layers ?? LAYER_ORDER} onClose={() => setOpen(null)} onOpen={setOpen}
+            {open && <EventSheet event={open} line={line} now={now} isMe={isMe && !showClass} onLast={ending} record={record} campus={loaded.classInfo?.campus ?? null} order={(prefs.layers ?? LAYER_ORDER).filter(kind => !prefs.hiddenLayers?.includes(kind))} onClose={() => setOpen(null)} onOpen={setOpen}
                 onSkipLab={event => { mine.labs('skip', event.lab!.id); setOpen(null); }}
                 onRename={(event, name) => { const id = courseIdentity(event.meeting!); const next = updateTimetableEdits(term.term, edits => { const names = { ...edits.names }; if (name) names[id] = name; else delete names[id]; return { ...edits, names: Object.keys(names).length ? names : undefined }; }); setOpen(eventsOn({ ...line, names: next.timetable?.[term.term]?.names }, event.date).find(item => item.id === event.id) ?? event); }}
                 onDropLab={event => { mine.labs('drop', labCourseKey(event.lab!)); setOpen(null); }}
                 onHide={event => { mine.hideCourse(event.meeting!.teaching_class.id); setOpen(null); }}
                 onSkipExam={event => { mine.examChoices({ [event.exam!.id]: false }); setOpen(null); }}
-                onUnplan={() => { updateRun({ days: toggleRun(line.run!.days, open.date) }); setOpen(null); }}
+                onUnplan={() => { updateRun(term.term, line.run!.rule, { days: toggleRun(line.run!.days, open.date) }); setOpen(null); }}
                 onPlan={() => { setOpen(null); set({ scale: 'term', mode: 'run' }, { push: true }); }}
                 onExams={() => { setOpen(null); set({ scale: 'exam', mode: null }, { push: true }); }} />}
         </div>

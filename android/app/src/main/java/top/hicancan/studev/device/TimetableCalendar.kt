@@ -18,7 +18,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 /** School facts that reach the phone beyond lessons and exams: the calendar's days without lessons, and 早锻炼. */
-class PhoneFacts(val terms: List<CalendarTerm> = emptyList(), val run: MorningRun? = null)
+class PhoneFacts(val terms: List<CalendarTerm> = emptyList(), val run: MorningRun? = null, val term: String? = null)
 
 private class Entry(val id: String, val title: String, val start: Long, val end: Long, val room: String, val description: String, val allDay: Boolean, val reminders: List<Int>, val transparent: Boolean = false)
 
@@ -118,8 +118,8 @@ object TimetableCalendar {
         if (settings.calendar) write(context, lessons, lessonRows + daysOff) else remove(context, lessons)
         if (settings.calendarExams) write(context, exams, examRows) else remove(context, exams)
         val rule = facts.run
-        if (settings.calendarRun && rule != null) {
-            val rows = settings.runDays.map { day ->
+        if (settings.calendarRun && rule != null && facts.term != null) {
+            val rows = settings.scopedRun(facts.term, rule).runDays.map { day ->
                 val date = LocalDate.parse(day)
                 fun at(minutes: Int) = date.atStartOfDay(CampusDay.zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
                 Entry("run:$day", "早锻炼", at(clock(rule.time[0])), at(clock(rule.time[1])), rule.xianlin?.route?.joinToString(" ↔ ").orEmpty(), "你排好的早锻炼", false, listOf(30))

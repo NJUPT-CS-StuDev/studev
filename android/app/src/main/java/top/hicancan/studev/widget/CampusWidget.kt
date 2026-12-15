@@ -90,9 +90,9 @@ open class CampusWidget : GlanceAppWidget() {
                     .takeIf { settings.klass != null || it.meetings.isNotEmpty() || it.exams.isNotEmpty() }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { unavailable = true; null }
             val json = when {
-                settings.klass == null -> placeholder("StuDev", "打开 StuDev 选择班级")
+                settings.klass == null && line == null -> placeholder("StuDev", "打开 StuDev 选择班级")
                 line == null || unavailable -> placeholder("课表还没下载", "联网打开一次就有了")
-                else -> published(line, moment, settings.widgetView, settings.theme, settings.layers)
+                else -> published(line.visible(settings.hiddenLayers), moment, settings.widgetView, settings.theme, settings.layers)
             }.toString()
             if (account.presence.value.owner != settings.owner) return@withContext null
             for ((widget, id) in placed) {

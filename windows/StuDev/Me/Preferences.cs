@@ -70,9 +70,9 @@ public sealed class Preferences
 /** How settings travel between devices, as settingsOf, mergeSettings and settingsTaken on the web: part by part, the later change wins. */
 public static class SettingsSync
 {
-    public static readonly string[] Sections = ["class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "events", "run", "hints"];
+    public static readonly string[] Sections = ["class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "hiddenLayers", "events", "run", "hints"];
     /** The parts the campus line is drawn from: a change to one of them draws the line again. */
-    public static readonly string[] Line = ["class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "events", "run"];
+    public static readonly string[] Line = ["class", "campus", "timetable", "examAttendance", "examReminders", "labs", "layers", "hiddenLayers", "events", "run"];
     private const string Never = "1970-01-01T00:00:00.000Z";
 
     /** Every part present, with when it last changed; a part kept from before changes were stamped counts as changed never. */

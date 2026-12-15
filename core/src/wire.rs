@@ -89,3 +89,8 @@ macro_rules! query {
 query!(studev_rooms, crate::rooms::batch);
 query!(studev_calendar, crate::teaching::calendar);
 query!(studev_lessons, crate::teaching::lessons);
+query!(studev_layers, crate::layers::arrange);
+query!(studev_visits, crate::changes::visits);
+query!(studev_reminders, crate::changes::reminders);
+query!(studev_mornings, crate::mornings::evaluate);
+query!(studev_run_scope, crate::mornings::scope);

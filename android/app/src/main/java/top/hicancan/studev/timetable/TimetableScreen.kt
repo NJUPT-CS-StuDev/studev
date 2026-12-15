@@ -187,13 +187,14 @@ import java.time.LocalDate
             Spacer(Modifier.height(12.dp))
         }
         Box(Modifier.weight(1f)) {
+            val display = remember(line, settings.hiddenLayers) { line.visible(settings.hiddenLayers) }
             views.SaveableStateProvider("${term.term}:${route.whoType}:${route.whoId}:$scale") {
                 when (scale) {
                     "list" -> TaskList(line, now, model.tasks, model.settings) { onEvent(it, line) }
-                    "week" -> WeekView(line, day, now, record, previewRows, settings.layers) { onEvent(it, line) }
+                    "week" -> WeekView(display, day, now, record, previewRows, settings.layers) { onEvent(it, line) }
                     "term", "exam" -> TermView(line, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
                         { reference = !reference }, { managing = "exams" }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
-                    else -> DayView(line, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
+                    else -> DayView(display, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
                 }
             }
             if (route.preview != null && previewRows.isNotEmpty()) PreviewDock(previewRows, line.meetings, week, settings.timetableEdits(term.term).added.contains(route.preview), Modifier.align(Alignment.BottomCenter),
@@ -545,7 +546,6 @@ private fun goneSummary(events: List<LineEvent>): String {
     val scope = settings.klass?.takeIf { isMe }?.let { "${line.term.term}:$source:$it" }
     val visit = settings.examVisits[scope]
     val seen = visit?.opened ?: visit?.baseline
-    val seenIndex = record?.history?.indexOfFirst { it.id == seen } ?: -1
     val ahead = remember(line, now.date) { line.examDays(now.date) }
     val taken = line.exams.filter { it.date < now.date.toString() }.sortedWith(compareByDescending<Exam> { it.date }.thenByDescending { it.start })
     val hasExams = line.exams.isNotEmpty() || record?.history?.isNotEmpty() == true || recordState.failed
@@ -567,9 +567,7 @@ private fun goneSummary(events: List<LineEvent>): String {
         }
         onPauseOrDispose { }
     }
-    val fresh = seen != null && !examPage && record?.history?.drop(seenIndex + 1)?.any { version ->
-        changes.any { it.version == version.id }
-    } == true
+    val fresh = !examPage && Exams.fresh(record, seen)
     val termStart = LocalDate.parse(line.term.weeks.first().start)
     val termEnd = LocalDate.parse(calendar?.end ?: line.term.weeks.last().end)
     val last = remember(line) { line.lastLesson() }

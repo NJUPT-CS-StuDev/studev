@@ -1,5 +1,6 @@
 // What is known about exams beyond the timetable: how each came to be and which published sheet it
 // is from. Nothing about an exam moves silently.
+import { query } from './core';
 import type { ExamRecord } from './data';
 import type { Exam, ExamChange, ExamSlot, ExamVersion, TeachingMeeting, TeachingTerm } from './facts';
 import { addDays, weekdayOf, type Moment } from './time';
@@ -12,9 +13,9 @@ export function examVisit(record: ExamRecord | null, visit?: { baseline: string;
     const last = history.at(-1)?.id;
     const read = visit?.opened ?? visit?.baseline;
     const index = history.findIndex(version => version.id === read);
-    const fresh = Boolean(read && history.slice(index + 1).some(version =>
-        record?.changes.some(change => change.version === version.id)));
-    return { last, fresh, truncated: Boolean(read && last && index < 0) };
+    const impacted = new Set(record?.changes.map(change => change.version));
+    const result = query('studev_visits', [Number(Boolean(read)), index, ...history.map(version => Number(impacted.has(version.id)))]);
+    return { last, fresh: !!result[0], truncated: !!result[1] };
 }
 
 /** Public versions with the selected class's complete impact, independent of personal attendance. */

@@ -20,7 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
         val key = Schedule.key(event, line.term.term, whole)
         val next = edit(settings.events[key] ?: EventPreference())
         var events = if (next == EventPreference()) settings.events - key else settings.events + (key to next)
-        if (whole && next.avoid != null) {
+        if (whole) {
             val sitting = Schedule.key(event, line.term.term)
             if (sitting != key) events[sitting]?.let { old -> val reset = old.copy(avoid = null); events = if (reset == EventPreference()) events - sitting else events + (sitting to reset) }
         }
@@ -32,10 +32,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
             if (event.kind == "class" || event.kind == "lab") Chip(if (series) "整门课程 · 切换为仅这次" else "仅这次 · 切换为整门课程", { series = !series })
             Picks(Schedule.AVOIDANCE.mapIndexed { i, item -> i to item.second }, { Schedule.AVOIDANCE[it].first == current.avoid }) { i -> change { it.copy(avoid = Schedule.AVOIDANCE[i].first) } }
             TextAction("恢复默认规则", { change { it.copy(avoid = null) } })
-            Plain("影响 AI 找空闲时间或自动排任务时是否避开此时段；不改变上课本身或提醒。", 12.sp, Ink.muted)
+            Plain("自动排任务时会按这个选择避开时段。上课和提醒照常。", 12.sp, Ink.muted)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("将这一项置于前面", { change(false) { it.copy(layer = System.currentTimeMillis()) } })
-                TextAction("恢复图层", { change(false) { it.copy(layer = null) } })
+                Chip("将这一次置顶", { change(false) { it.copy(layer = System.currentTimeMillis()) } })
+                if (settings.events[Schedule.key(event, line.term.term)]?.layer != null) TextAction("取消置顶", { change(false) { it.copy(layer = null) } })
             }
         }
     }

@@ -14,6 +14,16 @@ Object.assign(globalThis, { window: Object.assign(new EventTarget(), { localStor
 describe('preferences', () => {
     beforeEach(() => localStorage.clear());
 
+    it('keeps a hidden kind in place after a fresh read and an order reset', () => {
+        writePreferences(current => ({ ...current, layers: ['lab','task','run','class','exam'], hiddenLayers: ['task'] }));
+        expect(readPreferences().layers?.[1]).toBe('task');
+        expect(readPreferences().hiddenLayers).toEqual(['task']);
+        writePreferences(({ layers: _, ...rest }) => rest);
+        expect(readPreferences().hiddenLayers).toEqual(['task']);
+        writePreferences(({ hiddenLayers: _, ...rest }) => rest);
+        expect(readPreferences().hiddenLayers).toBeUndefined();
+    });
+
     it('keeps timetable edits per term and drops malformed values', () => {
         updateTimetableEdits('2026-2027-1', edits => ({ ...edits, added: [...edits.added, 'x', 'x'] }));
         updateTimetableEdits('2026-2027-1', edits => ({ ...edits, hidden: ['y'] }));

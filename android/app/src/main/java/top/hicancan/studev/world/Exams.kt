@@ -22,7 +22,21 @@ object Exams {
     val REMINDERS = listOf("week" to "一周前", "days" to "三天前", "eve" to "前一天 20:00", "early" to "两小时前", "hour" to "一小时前")
     val DEFAULT_REMINDERS = listOf("eve", "hour")
     /** Minutes before an exam starting at `start` (minutes into its day). */
-    fun reminderMinutes(key: String, start: Int) = when (key) { "week" -> 7 * 1440; "days" -> 3 * 1440; "eve" -> start + 240; "early" -> 120; else -> 60 }
+    fun reminderMinutes(key: String, start: Int): Int {
+        val offsets = intArrayOf(start, 0, 0, 0, 0)
+        require(core.studev_reminders(offsets, offsets.size) == 1)
+        return offsets[REMINDERS.indexOfFirst { it.first == key }]
+    }
+    fun fresh(record: ExamRecord?, seen: String?): Boolean {
+        if (record == null || seen == null) return false
+        val changes = record.changes.mapTo(mutableSetOf()) { it.version }
+        val input = IntArray(2 + record.history.size)
+        input[0] = 1
+        input[1] = record.history.indexOfFirst { it.id == seen }
+        record.history.forEachIndexed { index, version -> input[2 + index] = if (version.id in changes) 1 else 0 }
+        require(core.studev_visits(input, input.size) == 1)
+        return input[0] != 0
+    }
     private fun key(code: String?, name: String) = code ?: name
     /** The changes that led to this sitting, oldest first. */
     fun changesOf(record: ExamRecord?, exam: Exam) = record?.changes.orEmpty().filter { change ->
