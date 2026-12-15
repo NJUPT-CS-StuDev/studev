@@ -65,6 +65,24 @@ export async function converged(check: () => Promise<void>, boundMs = 10 * 60_00
 type Project = typeof target;
 export type Deploy = (directory: string, project: Project) => Promise<string | undefined>;
 
+// Provider errors may contain signed URLs and temporary upload credentials.
+// Only report fixed diagnostic terms, even for malformed or non-JSON output.
+export function deploymentResult(exit: number | null, output: string, errors: string) {
+    let result;
+    try { result = JSON.parse(output.trim().split(/\r?\n/).at(-1) || 'null'); } catch { /* npm or transport failure */ }
+    if (exit !== 0 || result?.status !== 'success') {
+        const diagnostic = (output + '\n' + errors).toLowerCase();
+        const terms = ['npm error', 'project id', 'project name', 'region', 'get cos token', 'compress', 'upload', 'cos', 'deploy',
+            'credentials', 'unauthorized', 'forbidden', 'authfailure', 'signature', 'quota', 'limit', 'exceed', 'storage', 'too large',
+            'access denied', 'expired', 'invalid', 'not found', 'rate limit', 'timeout', 'timed out', 'connection', 'econnreset',
+            'etimedout', 'enotfound', 'socket', 'certificate', 'network', 'internal error', 'unexpected token',
+            '401', '403', '404', '408', '413', '429', '500', '502', '503', '504'].filter(term => diagnostic.includes(term));
+        throw new Error(`Makers did not confirm success (${exit}, ${terms.join(', ') || 'unknown'}). Check the project before retrying`);
+    }
+    const id: unknown = result.deploymentId;
+    return typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id) ? id : undefined;
+}
+
 /** Preserve the existing EdgeOne project and its pinned CLI; never replay deploy. */
 export async function makersDeploy(directory: string, project: Project): ReturnType<Deploy> {
     const npm = process.env.npm_execpath;
@@ -77,17 +95,15 @@ export async function makersDeploy(directory: string, project: Project): ReturnT
     const token = process.env.EDGEONE_API_TOKEN || process.env.EDGEONE_PAGES_API_TOKEN;
     if (!token) throw new Error('the campus data workflow has no EdgeOne publishing credential');
     env.EDGEONE_PAGES_API_TOKEN = token;
+    env.EDGEONE_PAGES_API_REGION = 'china';
     env.PAGES_SOURCE = 'skills';
     const child = spawn(process.execPath, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     child.stdout!.on('data', chunk => { output = (output + String(chunk)).slice(-16_000); });
-    child.stderr!.resume(); // No raw provider output or credential material in the receipt.
+    let errors = '';
+    child.stderr!.on('data', chunk => { errors = (errors + String(chunk)).slice(-16_000); });
     const code = await new Promise<number | null>((done, fail) => { child.once('error', fail); child.once('close', done); });
-    if (code !== 0) throw new Error(`Makers did not confirm success (${code}); inspect live state before taking any further action`);
-    const result: unknown = JSON.parse(output.trim().split(/\r?\n/).at(-1) || 'null');
-    if (!result || typeof result !== 'object' || (result as { status?: string }).status !== 'success') throw new Error('Makers did not confirm success');
-    const id = (result as { deploymentId?: unknown }).deploymentId;
-    return typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id) ? id : undefined;
+    return deploymentResult(code, output, errors);
 }
 
 interface FullPublication {
