@@ -74,8 +74,11 @@ clock. `timetable`, `map`, `search` and `me` are the entries. `navigation`,
 only a phone has. `account` is the club platform's client, `data` reads releases,
 `app` is the shell and its styling.
 
-The APK bundles campus space, small academic indexes and the release contract.
-Class schedules, exams, room days and search shards load on demand into
+The APK carries the campus map, teaching, labs, exams and change history for every class.
+Each record appears once. The packaging task writes byte ranges in release order next to
+the shared JSON arrays. A class lookup decodes just those rows and the corresponding
+teaching groups. An online release supplies the same records as class files.
+Room days, online class files and further search shards load on demand into
 `files/campus-v5/`. Its active release and files are separate from the former
 `files/campus/`, which remains untouched for rollback. Each reader owns one
 immutable release; it never mixes shards from another release. Writes validate paths and JSON and replace

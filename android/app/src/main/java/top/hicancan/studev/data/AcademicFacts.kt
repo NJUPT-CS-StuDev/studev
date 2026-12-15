@@ -27,8 +27,7 @@ internal fun hasV5Address(version: String, mapBase: String): Boolean = version.s
 @Serializable data class DataRelease(val version: String, val base: String, val built_at: String, val teaching: String, val exams: String? = null, val labs: String? = null, val rooms: String, val map_version: String? = null, val data_version: String? = null, val knowledge_version: String? = null,
     val map_base: String = "", val knowledge_base: String = "", val search_base: String = "", val search_stable_base: String? = null, val texts_base: String = "",
     /** The encodings of the binary resources; a release in others is one only a newer app can use. */
-    val formats: ReleaseFormats, val core: List<String> = emptyList(),
-    val all: List<String> = emptyList(), val bytes: Long? = null, val twin: TwinRelease)
+    val formats: ReleaseFormats, val bytes: Long? = null, val twin: TwinRelease)
 @Serializable data class ReleaseFormats(val search: String, val twin: String, val wayfind: String) {
     internal fun supportsNativeV5() = search == SEARCH_FORMAT && twin == TwinFiles.FORMAT && wayfind == WAYFIND_FORMAT
 }
