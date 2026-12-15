@@ -19,6 +19,12 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, String>;
+/// A missing observation invalidates agreement just as a disagreement does.
+fn consensus<T: PartialEq>(values: impl IntoIterator<Item = Option<T>>) -> Option<T> {
+    let mut values = values.into_iter();
+    let first = values.next()??;
+    values.all(|v| v.as_ref() == Some(&first)).then_some(first)
+}
 fn normalize(s: &str) -> String {
     s.chars()
         .filter(|c| !c.is_whitespace())
