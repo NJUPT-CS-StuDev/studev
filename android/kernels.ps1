@@ -3,7 +3,8 @@
 param(
     [string]$SearchPath = 'D:\code\github\hicancan\wasm-search',
     [string]$WayfindPath = 'D:\code\github\hicancan\wayfind',
-    [string]$DocstreamPath = 'D:\code\github\hicancan\docstream'
+    [string]$DocstreamPath = 'D:\code\github\hicancan\docstream',
+    [string]$TwinviewPath = 'D:\code\github\hicancan\twinview'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../scripts/release/kernel-source.ps1')
@@ -15,7 +16,13 @@ $kernels = @(
     @{ Path = $DocstreamPath; Name = 'docstream'; Package = 'docstream-native'; Library = 'docstream_native' }
 )
 # Built afresh: nothing from an earlier kernel stays to be packaged.
-Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction SilentlyContinue
+if (Test-Path -LiteralPath $destination) {
+    $old = Get-Item -LiteralPath $destination -Force
+    if ($old.LinkType -or $old.FullName -ne [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'kernels'))) {
+        throw "Unexpected generated kernel directory: $destination"
+    }
+    Remove-Item -LiteralPath $old.FullName -Recurse -Force
+}
 foreach ($kernel in $kernels) {
     $release = [regex]::Match($dependencies.($kernel.Name), '/releases/download/(v[^/]+)/')
     if (-not $release.Success) { throw "Kernel must use an immutable release: $($kernel.Name)" }
@@ -64,4 +71,8 @@ try {
     & cargo ndk -t arm64-v8a -t x86_64 -P 26 -o "$destination/jniLibs" build --locked --release
     if ($LASTEXITCODE -ne 0) { throw 'Building the StuDev core failed' }
 } finally { Pop-Location }
+$pin = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'twinview.rev') -Raw).Trim()
+if ($pin -cnotmatch '^[0-9a-f]{40}$') { throw 'Twinview must use a full commit ID.' }
+$renderer = Get-KernelSource $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($TwinviewPath) $pin
+& (Join-Path $PSScriptRoot 'twin-kernel.ps1') -RendererPath $renderer
 Write-Host "The native kernels and their Kotlin bindings are ready in $destination"
