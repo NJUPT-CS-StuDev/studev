@@ -70,6 +70,7 @@ pub fn related(meetings: &[Value], exams: &[Value], catalog: Option<&[Value]>) -
             continue;
         }
         let seat = Seat {
+            confirmation: None,
             code: subject.code.clone(),
             name: text(&row["course"], "name").into(),
             campus: text(row, "campus").into(),

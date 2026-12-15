@@ -24,7 +24,11 @@ public sealed record TeachingMeeting(string Id, Course Course, List<Teacher> Tea
     int Weekday, List<int> Periods, List<int> Weeks, string? Method, List<string> Classes, string Kind, string Subtype);
 public sealed record ClassSchedule([property: JsonPropertyName("class")] TeachingClass Klass, List<TeachingMeeting> Meetings);
 public sealed record ExamCourse(string? Code, string Name);
-public sealed record ExamReview(string Reason, List<string> Options);
+public sealed record ExamPlaceTime(string Date, string Start, string End, string Campus, string Location);
+public sealed record ReviewSite(string Campus, List<string> Rooms);
+public sealed record ReviewSession(string Date, string Start, string End, List<ReviewSite> Sites);
+public sealed record ExamReview(string Reason, string Revision, int Count, List<ReviewSession> Sessions,
+    [property: JsonPropertyName("sameRoom")] ExamPlaceTime? SameRoom = null);
 public sealed record Exam(string Id, List<string> Classes, ExamCourse Course, string? Teacher, string? Campus, string Location, string? Room, string Date, string Start, string End,
     int? Students, string? Note, string Source, string Kind, string Subtype, ExamReview? Review = null)
 {

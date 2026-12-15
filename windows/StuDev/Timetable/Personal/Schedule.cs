@@ -4,15 +4,26 @@ using StuDev.World;
 
 namespace StuDev.Timetable.Personal;
 
-public sealed record Seat(string Code, string Name, string Campus, string Location, string Date, string Start, string End)
+public sealed record Seat(string Code, string Name, string Campus, string Location, string Date, string Start, string End,
+    ExamConfirmation? Confirmation = null)
 {
+    [JsonIgnore] public ExamPlaceTime Original => new(Date, Start, End, Campus, Location);
+    [JsonIgnore] public ExamPlaceTime Current => Confirmation?.Slot ?? Original;
     public static Seat? From(Exam e) => e.Course.Code is { Length: > 0 } code && e.Campus is { Length: > 0 } campus
         ? new(code, e.Course.Name, campus, e.Location, e.Date, e.Start, e.End) : null;
-    public string Describe() => $"{Name} · {Date} {Start}–{End} · {Exams.WrittenPlace(Campus, Location)}";
+    public string Describe()
+    {
+        var slot = Current;
+        return $"{Name} · {slot.Date} {slot.Start}–{slot.End} · {Exams.WrittenPlace(slot.Campus, slot.Location)}";
+    }
 }
+public sealed record ExamConfirmation(string At, string Revision, ExamPlaceTime Slot);
 public sealed record Lesson(string Name, string Campus, string Location, string Teacher, int Weekday, List<int> Periods, List<int> Weeks);
 public sealed record CoursesFile(string At, List<Lesson> Rows);
-public sealed record ExamPlan(string? At, List<Seat> Rows, List<Seat>? Added = null, List<string>? Skip = null);
+public sealed record ExamPlan(string? At, List<Seat> Rows, List<Seat>? Added = null, List<string>? Skip = null)
+{
+    [JsonIgnore] public IEnumerable<Seat> Seats => Rows.Concat(Added ?? []);
+}
 public sealed record ImportChange(string Kind, int? Before, int? After, bool Hidden, bool Recheck);
 public sealed record ImportDraft(Plan Next, List<ImportChange> Changes);
 public sealed record End(string Date, int Period, string Name)

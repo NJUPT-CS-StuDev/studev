@@ -155,6 +155,12 @@ A read sends `{account, term}` and returns `{revision, plan}`. The account must 
 the session. A term such as `2026-2027-1` scopes the entire plan. Files are parsed
 on the device. Students choose whether to sync the resulting schedule.
 
+An exam keeps the original sitting and an optional `confirmation` with `at`,
+`revision` (a digest of the relevant public alternatives) and `slot` (date,
+start, end, campus and location). One row owns both the original and effective
+sitting. Only the effective one enters the calendar. Undo removes the confirmation.
+Another row cannot claim either sitting. A file or seat number is never needed.
+
 To change the plan, include the observed `revision` and a `changes` object.
 Only supplied sections (`courses`, `exams`, `last`) change. A null section removes
 it. Sending `changes: null` clears the term. The server retains the revision so an

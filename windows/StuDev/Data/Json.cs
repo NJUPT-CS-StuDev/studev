@@ -38,6 +38,7 @@ public sealed partial class FactsJson : JsonSerializerContext;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(List<Lesson>))]
 [JsonSerializable(typeof(List<Seat>))]
+[JsonSerializable(typeof(ExamConfirmation))]
 [JsonSerializable(typeof(LocalPlan))]
 [JsonSerializable(typeof(Remote))]
 [JsonSerializable(typeof(Plan))]

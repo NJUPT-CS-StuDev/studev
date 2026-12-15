@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { schedule as words } from '../../../../design/strings.json';
 import { manual } from './reader';
-import type { Plan, Seat } from './model';
+import { effective, type Plan, type Seat } from './model';
 
 const fields = [
     ['name', words.examName, 'text'], ['date', words.examDate, 'date'],
@@ -14,7 +14,8 @@ export function ManualExam({ term, plan, index, busy, onSave }: {
     term: string; plan: Plan; index?: number; busy: boolean; onSave: (draft: Promise<Plan>) => void;
 }) {
     const [before] = useState(plan);
-    const row = index == null ? undefined : before.exams?.added?.[index];
+    const item = index == null ? undefined : before.exams?.added?.[index];
+    const row = item && effective(item);
     const changed = JSON.stringify(before) !== JSON.stringify(plan);
     return <form className="exam-editor" onSubmit={event => {
         event.preventDefault();

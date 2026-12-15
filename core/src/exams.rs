@@ -16,6 +16,8 @@ pub struct Seat {
     pub date: String,
     pub start: String,
     pub end: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmation: Option<crate::review::Confirmation>,
 }
 
 impl Seat {
@@ -148,7 +150,8 @@ pub fn parse(bytes: &[u8], term: &str) -> Result<Vec<Seat>> {
             return Err(invalid());
         }
         let seat = Seat {
-            code: get(2)?,
+            confirmation: None,
+            code: get(2)?.to_ascii_uppercase(),
             name: get(3)?,
             campus: get(4)?,
             location: get(5)?,
@@ -173,23 +176,27 @@ pub fn project(
     catalog: Option<&[Value]>,
     reference: &[Value],
 ) -> Result<Value> {
-    let mut by_code: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
+    let mut by_code: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
     for e in catalog.unwrap_or_default() {
         if let Some(code) = e["course"]["code"].as_str() {
-            by_code.entry(code).or_default().push(e)
+            by_code
+                .entry(code.trim().to_ascii_uppercase())
+                .or_default()
+                .push(e)
         }
     }
     let mut unique = BTreeSet::new();
     let mut exams = Vec::new();
     let mut matched = Vec::new();
     let mut covered = BTreeSet::new();
-    for (index, seat) in seats.iter().chain(manual).enumerate() {
+    for (index, original) in seats.iter().chain(manual).enumerate() {
+        let seat = original.effective();
         let added = index >= seats.len();
         if !unique.insert(seat.id()) {
             return Err("这场考试已在个人考表中，请勿重复添加。".into());
         }
         let candidates = by_code
-            .get(seat.code.as_str())
+            .get(&seat.code.to_ascii_uppercase())
             .map(Vec::as_slice)
             .unwrap_or_default();
         let same: Vec<_> = candidates
@@ -198,10 +205,12 @@ pub fn project(
             .filter(|e| seat.matches(e))
             .collect();
         if added && !seat.code.is_empty() {
-            for row in reference
-                .iter()
-                .filter(|e| e["course"]["code"] == seat.code && seat.matches(e))
-            {
+            for row in reference.iter().filter(|e| {
+                e["course"]["code"]
+                    .as_str()
+                    .is_some_and(|code| code.eq_ignore_ascii_case(&seat.code))
+                    && seat.matches(e)
+            }) {
                 if let Some(id) = row["id"].as_str() {
                     covered.insert(id);
                 }
@@ -217,30 +226,14 @@ pub fn project(
             // a release renumbers it or temporarily omits its public row.
             row = (*one).clone();
             row["id"] = json!(seat.id());
-        } else if catalog.is_some() && (!added || !candidates.is_empty()) {
-            let reason = if candidates.is_empty() {
-                "unlisted"
-            } else if same.is_empty() {
-                "different"
-            } else {
-                "ambiguous"
-            };
-            let mut options: Vec<_> = candidates
-                .iter()
-                .map(|e| {
-                    format!(
-                        "{} {}–{} {} {}",
-                        e["date"].as_str().unwrap_or_default(),
-                        e["start"].as_str().unwrap_or_default(),
-                        e["end"].as_str().unwrap_or_default(),
-                        e["campus"].as_str().unwrap_or_default(),
-                        e["location"].as_str().unwrap_or_default()
-                    )
-                })
-                .collect();
-            options.sort();
-            options.dedup();
-            row["review"] = json!({"reason":reason,"options":options});
+        } else if catalog.is_some()
+            && (!added || !candidates.is_empty() || original.confirmation.is_some())
+        {
+            if let Some(review) =
+                crate::review::compare(original, &seat, candidates, !same.is_empty())
+            {
+                row["review"] = review;
+            }
         }
         exams.push(row);
     }
@@ -257,6 +250,7 @@ mod tests {
     }
     fn record() -> Seat {
         Seat {
+            confirmation: None,
             code: "C01".into(),
             name: "课程".into(),
             campus: "仙林".into(),
@@ -308,7 +302,7 @@ mod tests {
         let ambiguous = project(seats, Some(&[entry, second.clone()])).unwrap();
         assert_eq!(ambiguous["exams"][0]["review"]["reason"], "ambiguous");
         assert_eq!(
-            ambiguous["exams"][0]["review"]["options"]
+            ambiguous["exams"][0]["review"]["sessions"]
                 .as_array()
                 .unwrap()
                 .len(),

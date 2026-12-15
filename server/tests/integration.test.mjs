@@ -190,6 +190,25 @@ test('student login, owner verification and submission identity preserve a priva
   assert.ok(!JSON.stringify(publicForms.body).includes(member.user.studentId));
 });
 
+test('a confirmed sitting syncs only its time, place and comparison, with the import intact', async () => {
+  const f = await fixture();
+  const user = await f.member('100002', '成员甲');
+  const at = '2026-12-15T10:10:00Z';
+  const row = { name: '实验课', code: 'X01', campus: '仙林', location: '教2-403', date: '2026-12-16', start: '13:30', end: '15:20' };
+  const slot = { date: '2026-12-26', start: '10:25', end: '12:15', campus: '仙林', location: '教2-403' };
+  const confirmation = { at, slot, revision: 'personal/review/1234abcd' };
+  const send = rows => user.client.call('/sync/schedule', { method: 'POST', body: {
+    account: user.user.id, term: '2026-2027-1', changes: { exams: { rows, at } }, revision: 0,
+  } });
+  for (const bad of [{ ...confirmation, studentId: 'x' }, { ...confirmation, at: '' }, { ...confirmation, revision: 'bogus' },
+    ...[{ seat: 12 }, { location: '' }, { date: '2028-01-01' }, { end: '10:00' }].map(patch => ({ ...confirmation, slot: { ...slot, ...patch } }))]) {
+    assert.equal((await send([{ ...row, confirmation: bad }])).status, 400);
+  }
+  const chosen = { ...row, confirmation };
+  assert.equal((await send([chosen, { ...row, ...slot }])).status, 400);
+  assert.deepEqual((await send([chosen])).body, { revision: 1, plan: { exams: { at, rows: [chosen] } } });
+});
+
 test('manual exams sync without a fictitious import or a class', async () => {
   const f = await fixture();
   const user = await f.member('100002', '成员甲');

@@ -42,7 +42,16 @@ public sealed partial class TimetableScreen : Screen
     {
         campus.Changed += () => DispatcherQueue.TryEnqueue(Draw);
         Paint.Turned += Draw;
-        clock.Tick += (_, _) => { var next = Moment.Now(); if (next != now) { now = next; Draw(); } };
+        clock.Tick += (_, _) =>
+        {
+            var next = Moment.Now();
+            if (next == now) return;
+            // Exam groups and countdowns change by day. Rebuilding on minute ticks
+            // loses expanded rooms, focus and a student's pending confirmation.
+            var redraw = scale != "exam" || next.Date != now.Date;
+            now = next;
+            if (redraw) Draw();
+        };
         clock.Start();
         SizeChanged += (_, e) => { var next = e.NewSize.Width >= 900; var room = e.NewSize.Width >= 1100; if (next != wide || room != roomy) { wide = next; roomy = room; Draw(); } };
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;

@@ -54,6 +54,38 @@ internal static class TimetableSourcesTest
         broken = false;
         equal("valid response after malformed courses", (await bad.Schedule(group)).Meetings.Count, JsonValue.Create(schedule.Meetings.Count));
         equal("valid response after malformed exams", (await bad.Exams(group)).Count, JsonValue.Create(exams.Count));
+        // Use all published rooms, not a single class slice. Reproduces a stale personal time.
+        var catalogue = File.ReadAllBytes(Path.Combine(facts, paths[4]));
+        var largest = JsonSerializer.Deserialize(catalogue, FactsJson.Default.ListExam)!
+            .Select(Seat.From).OfType<Seat>().GroupBy(e => e.Code)
+            .Where(g => g.Select(e => (e.Date, e.Start, e.End)).Distinct().Count() == 1
+                && g.GroupBy(e => (e.Campus, e.Location)).All(group => group.Count() == 1))
+            .OrderByDescending(group => group.Count()).First();
+        var fresh = largest.First();
+        var stale = fresh with { Date = Clock.Text(Clock.Parse(fresh.Date).AddDays(-1)) };
+        var previous = new Plan(null, new(stamp, [stale]));
+        var pending = Reader.Project(previous, catalogue, null).Exams.Single();
+        equal("single session for many rooms", pending.Review?.Sessions.Count, JsonValue.Create(1));
+        equal("deduplicated room count", pending.Review?.Count, JsonValue.Create(largest.Count()));
+        equal("same room at a new time", pending.Review?.SameRoom == fresh.Original, JsonValue.Create(true));
+        var confirmed = Reader.Review(key, previous, pending, pending.Review!.SameRoom);
+        store.Save(store.Read(), confirmed);
+        var restoredChoice = store.Read().Plan;
+        var effective = Reader.Project(restoredChoice, catalogue, null).Exams.Single();
+        equal("confirmation preserves original", restoredChoice.Exams!.Rows.Single().Date, JsonValue.Create(stale.Date));
+        equal("effective date after review", effective.Date, JsonValue.Create(fresh.Date));
+        equal("confirmed row needs no comparison", effective.Review == null, JsonValue.Create(true));
+        equal("effective date while offline", Reader.Project(restoredChoice, null, null).Exams.Single().Date, JsonValue.Create(fresh.Date));
+        var readings = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, [], new());
+        var export = Calendar.File("考试", Calendar.Entries(readings.Line, new HashSet<string> { "exams" }), DateTimeOffset.UnixEpoch);
+        equal("only the selected exam is exported", export.Contains(effective.Id) && !export.Contains(pending.Id) &&
+            export.Contains(fresh.Date.Replace("-", "") + "T" + fresh.Start.Replace(":", "") + "00"), JsonValue.Create(true));
+        var undo = Reader.Review(key, restoredChoice, effective, null);
+        equal("undo restores original warning", Reader.Project(undo, catalogue, null).Exams.Single().Review?.Reason, JsonValue.Create("rescheduled"));
+        var kept = Reader.Review(key, previous, pending, stale.Original);
+        equal("a personally verified exception", Reader.Project(kept, catalogue, null).Exams.Single().Review == null, JsonValue.Create(true));
+        equal("withdrawal prompts again", Reader.Project(kept, "[]"u8.ToArray(), null).Exams.Single().Review?.Reason, JsonValue.Create("unlisted"));
+
         for (var mask = 0; mask < 8; ++mask)
         {
             bool teaching = (mask & 1) == 0, testing = (mask & 2) == 0, offline = (mask & 4) != 0;

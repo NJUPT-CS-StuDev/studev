@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -42,7 +43,7 @@ private fun describe(plan: Plan?) = if (plan == null || plan.empty) "暂无个�
     plan.last.size.takeIf { it > 0 }?.let { "$it 门提前结课" }
 ).joinToString("\n")
 private fun labels(plan: Plan, exams: Boolean) = if (exams)
-    plan.exams?.let { (it.rows + it.added).map(Seat::label) }.orEmpty()
+    plan.exams?.seats.orEmpty().map(Seat::label)
 else plan.courses?.rows.orEmpty().map {
     "${it.name} · ${WEEKDAYS[it.weekday]} ${it.periods.joinToString("–")} 节 · ${it.location} · 第 ${it.weeks.joinToString("、")} 周 · ${it.teacher}"
 }
@@ -118,16 +119,30 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                 val kinds = if (draft.exams) "个人考表" else "个人课表"
                 val next = labels(draft.next, draft.exams)
                 val old = labels(plan, draft.exams)
-                Plain(if (draft.exams && draft.rows.unavailable) "请逐场核对科目、时间和考场。" else if (draft.exams) "共 ${next.size} 场，${draft.rows.matched.size} 场与公开表一致，${draft.rows.exams.count { it.review != null }} 场待核对。"
-                    else "共 ${draft.rows.meetings.size} 条上课安排，${draft.rows.local} 条仅使用个人记录。其他未排时间的课程不生成日程。")
-                if (draft.exams) ExamReviews(draft.rows)
+                if (draft.exams) {
+                    Plain("个人考表 · " + next.size + " 场", weight = FontWeight.SemiBold)
+                    val waiting = draft.rows.exams.count { it.review != null }
+                    if (draft.rows.matched.isNotEmpty()) Plain(draft.rows.matched.size.toString() + " " + ScheduleCopy.reviewMatched, 14.sp, Ink.muted)
+                    if (waiting > 0) Plain(waiting.toString() + " " + ScheduleCopy.reviewPending + "。" + ScheduleCopy.reviewLater, 14.sp)
+                    ExamReviews(term, draft.next, draft.rows) { apply ->
+                        run {
+                            val nextPlan = apply()
+                            val nextRows = repo.stored.project(nextPlan)
+                            if (pending === draft) pending = draft.copy(next = nextPlan, rows = nextRows)
+                        }
+                    }
+                } else Plain("共 " + draft.rows.meetings.size + " 条上课安排，" + draft.rows.local + " 条仅使用个人记录。其他未排时间的课程不生成日程。")
                 if (old.isNotEmpty()) Plain(if (draft.exams) ScheduleCopy.examReplace else ScheduleCopy.courseReplace, 14.sp, Ink.muted)
                 draft.changes.forEach { row ->
                     if (old.isNotEmpty()) Plain(ImportRowsCopy.labels.getValue(row.kind) + (if (row.hidden) " · " + ScheduleCopy.stillHidden else ""),
                         13.sp, if (row.recheck || row.kind == "removed") marks().danger else Ink.muted, modifier = Modifier.padding(top = 12.dp))
                     Plain(row.after?.let { next[it] } ?: old[row.before!!], 14.sp)
                     if (row.kind == "changed") Plain(ScheduleCopy.priorTime + " · " + old[row.before!!], 13.sp, Ink.muted)
-                    if (row.recheck) Plain(if (row.kind == "manual") ScheduleCopy.checkManual else ScheduleCopy.checkChange, 13.sp, marks().danger)
+                    if (row.recheck) Plain(when {
+                        row.kind == "manual" -> ScheduleCopy.checkManual
+                        row.before?.let { plan.exams?.seats?.getOrNull(it)?.confirmation } != null -> ScheduleCopy.reviewChanged
+                        else -> ScheduleCopy.checkChange
+                    }, 13.sp, marks().danger)
                 }
                 ActionButton("确认导入$kinds", go = true, enabled = !busy) { save(draft.next) }
                 TextAction("取消", { pending = null; error = null })
@@ -151,7 +166,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                         store.save(local, manual(term, plan, editing, seat))
                         done()
                     }
-                    ManualExam(row, busy, {
+                    ManualExam(row?.effective(), busy, {
                         if (row != null) confirm = Decision(ScheduleCopy.removeExam + "？", row.label()) { change(null) }
                     }) { change(it) }
                 }
@@ -160,7 +175,8 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                     val kind = if (exams) "个人考表" else "个人课表"
                     val at = if (exams) plan.exams?.at else plan.courses?.at
                     if (exams) {
-                        plan.exams?.added?.forEachIndexed { i, row ->
+                        plan.exams?.added?.forEachIndexed { i, original ->
+                            val row = original.effective()
                             KeyRow(ScheduleCopy.examManual, row.name, row.date + " " + row.start + "–" + row.end + " " + row.location,
                                 chevron = true, onClick = { editing = i; page = "manual" })
                         }

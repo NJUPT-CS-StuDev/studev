@@ -12,6 +12,7 @@ import kotlinx.serialization.json.*
 import cn.studev.data.AcademicRepository
 import cn.studev.data.TeachingMeeting
 import cn.studev.data.Exam
+import cn.studev.data.ExamPlaceTime
 import cn.studev.data.ScheduleReads
 import cn.studev.data.ScheduleSource
 import cn.studev.data.dataJson
@@ -55,6 +56,19 @@ suspend fun manual(term: String, previous: Plan, index: Int? = null, seat: Seat?
         put("previous", Json.encodeToJsonElement(previous))
         index?.let { put("index", it) }
         seat?.let { put("seat", Json.encodeToJsonElement(it)) }
+    }.toString())
+}
+
+suspend fun review(term: String, previous: Plan, exam: Exam, slot: ExamPlaceTime?): Plan = withContext(Dispatchers.Default) {
+    runSchedule(buildJsonObject {
+        put("kind", "review")
+        put("term", term)
+        put("previous", Json.encodeToJsonElement(previous))
+        put("id", exam.id)
+        if (slot != null) {
+            val choice = ExamConfirmation(Instant.now().toString(), requireNotNull(exam.review).revision, slot)
+            put("choice", Json.encodeToJsonElement(choice))
+        }
     }.toString())
 }
 

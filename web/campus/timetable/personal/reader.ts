@@ -1,4 +1,4 @@
-import type { Exam, TeachingMeeting } from '@/world/facts';
+import type { ExamPlaceTime, Exam, TeachingMeeting } from '@/world/facts';
 import { empty, type Plan, type Projection, type Seat, type Related } from './model';
 
 function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
@@ -39,6 +39,11 @@ export function project({ courses, exams }: Plan, meetings: TeachingMeeting[], c
 
 export function manual(term: string, previous: Plan, index?: number, seat?: Seat) {
     return read<Plan>({ kind: 'manual', term, previous, index, seat });
+}
+
+export function review(term: string, previous: Plan, exam: Exam, slot?: ExamPlaceTime) {
+    const choice = slot && { slot, at: new Date().toISOString(), revision: exam.review?.revision };
+    return read<Plan>({ kind: 'review', term, previous, id: exam.id, choice });
 }
 
 export function related(meetings: TeachingMeeting[], exams: Exam[], catalog?: Exam[]) {

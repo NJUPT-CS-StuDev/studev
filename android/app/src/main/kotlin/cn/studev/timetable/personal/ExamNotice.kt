@@ -91,23 +91,6 @@ import cn.studev.app.*
     }
 }
 
-@Composable fun ExamReviews(rows: Projection) {
-    if (rows.unavailable) Plain(ScheduleCopy.unavailable, 14.sp, Ink.muted)
-    rows.exams.forEach { exam ->
-        val review = exam.review ?: return@forEach
-        val reason = when (review.reason) {
-            "different" -> ScheduleCopy.different
-            "unlisted" -> ScheduleCopy.unlisted
-            "ambiguous" -> ScheduleCopy.ambiguous
-            else -> ScheduleCopy.unavailable
-        }
-        Plain("待核对 · $reason", 14.sp, marks().danger)
-        Plain("个人记录 · ${exam.label()}", 14.sp)
-        review.options.forEach { Plain("公开安排 · $it", 14.sp) }
-        Plain(ScheduleCopy.verify, 13.5.sp, Ink.muted)
-    }
-}
-
 @Composable fun ExamNotice(state: AcademicState, model: CampusModel, record: ExamRecord?, showClass: Boolean, klass: String?, upcoming: List<Exam>, hidden: Int, onSwitch: () -> Unit, onManage: (String) -> Unit) {
     val selection = state.selected
     val plan = selection.plan
@@ -147,7 +130,15 @@ import cn.studev.app.*
             if (imported != null && selection.reference.isNotEmpty()) TextAction(if (showClass) "回到我的考试" else "查看班级参考", onSwitch)
             TextAction(if (imported == null) "导入个人考表" else "管理个人考表", { onManage("exams") })
         }
-        ExamReviews(rows)
+        if (mine) state.term?.let { term ->
+            ExamReviews(term.term, plan, rows) { apply ->
+                scope.launch {
+                    try { model.savePersonal(apply(), selection.local) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: IllegalStateException) { model.tell(e.message ?: "核对未保存，请重试。") }
+                }
+            }
+        }
         Announcement(state.term?.term ?: return@Column, mine && imported.at != null, record)
         if (!showClass) RelatedExams(state, ::add)
         if (imported?.at != null && extra.isNotEmpty()) {
