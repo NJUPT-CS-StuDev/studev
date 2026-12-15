@@ -43,8 +43,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install Android Rust targets
-        run: rustup target add aarch64-linux-android x86_64-linux-android
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android, wasm32-unknown-unknown
       - name: Install Android SDK and NDK inputs
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -57,6 +57,7 @@ jobs:
           exit 1
       - run: npm ci
       - uses: ./.github/actions/campus
+      - run: npm run core
       - run: npm run golden
       - name: Build native search, routing and document kernels
         run: bash android/kernels-ci.sh
