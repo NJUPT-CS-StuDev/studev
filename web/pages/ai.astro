@@ -1,6 +1,7 @@
 ---
+import { assistant } from '../../design/strings.json';
 import SiteLayout from '../site/SiteLayout.astro';
 ---
-<SiteLayout title="AI — StuDev" description="问课表、地图和校园资料：查安排、找时间、找空教室、问路，确认后保存待办。" active="ai" fill>
+<SiteLayout title={assistant.title} description="用 StuDev AI 查课表、找空教室、问路，也能把安排记成待办。" active="ai" fill>
   {/* The AI itself is mounted by campus/ai/host.ts into the layout's #ai-host, kept across the app pages. */}
 </SiteLayout>

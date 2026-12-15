@@ -460,6 +460,7 @@ function ConversationAcceptance() {
     Find $window (Is $A::AutomationIdProperty $resourceId) { param($e) [string]$e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Current.ExpandCollapseState -eq 'Expanded' } 'the compact reference rows are expanded' | Out-Null
     Capture 'ai-references'
     Press $window '新对话' 'return to the welcome screen without deleting the saved chat'
+    Find $window (Is $A::NameProperty 'StuDev AI') $null 'the new conversation carries the product name' | Out-Null
     InWindow (Find $window (Is $A::NameProperty '找空教室') $null 'the short classroom suggestion') 'the classroom suggestion is fully visible'
     Capture 'ai-welcome'
     Press $window '找空教室' 'draft the classroom question'

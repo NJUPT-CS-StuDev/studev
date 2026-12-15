@@ -14,7 +14,7 @@ export async function inspectAiTrace(page, { root, output, name }) {
     assert.deepEqual(await tabs.allTextContents(), ['日程', '搜索', '知识', '世界', 'AI']);
     assert.equal(await tabs.locator('svg[aria-hidden="true"]').count(), await tabs.count());
     assert.equal(await navigation.getByRole('link', { name: 'AI', exact: true }).getAttribute('aria-current'), 'page');
-    assert.equal(await page.locator('.ai-bar .ai-title').textContent(), '');
+    assert.equal(await page.locator('.ai-bar .ai-title').textContent(), 'StuDev AI');
     await page.screenshot({ path: join(output, `${name}-ai-welcome.png`), fullPage: false });
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }));
     await page.getByRole('button', { name: '分享 StuDev', exact: true }).click();
