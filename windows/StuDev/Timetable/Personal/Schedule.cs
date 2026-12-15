@@ -20,7 +20,7 @@ public sealed record Seat(string Code, string Name, string Campus, string Locati
 public sealed record ExamConfirmation(string At, string Revision, ExamPlaceTime Slot);
 public sealed record Lesson(string Name, string Campus, string Location, string Teacher, int Weekday, List<int> Periods, List<int> Weeks);
 public sealed record CoursesFile(string At, List<Lesson> Rows);
-public sealed record ExamPlan(string? At, List<Seat> Rows, List<Seat>? Added = null, List<string>? Skip = null)
+public sealed record ExamPlan(string? At, List<Seat> Rows, List<Seat>? Added = null, List<string>? Skip = null, Dictionary<string, string>? Dismissed = null)
 {
     [JsonIgnore] public IEnumerable<Seat> Seats => Rows.Concat(Added ?? []);
 }
@@ -53,14 +53,6 @@ public sealed record Plan(CoursesFile? Courses = null, ExamPlan? Exams = null, D
     [JsonIgnore] public bool Imported => Courses != null || Exams != null;
     [JsonIgnore] public bool Empty => !Imported && Last is not { Count: > 0 };
 
-    public Plan Attending(IEnumerable<string> ids, bool attend)
-    {
-        if (Exams is null) return this;
-        var skip = (Exams.Skip ?? []).ToHashSet();
-        if (attend) skip.ExceptWith(ids); else skip.UnionWith(ids);
-        return this with { Exams = Exams with { Skip = [.. skip] } };
-    }
-
     public Plan Until(string id, End? end)
     {
         var last = new Dictionary<string, End>(Last ?? []);
@@ -69,7 +61,7 @@ public sealed record Plan(CoursesFile? Courses = null, ExamPlan? Exams = null, D
     }
 }
 
-public sealed record Projection(List<TeachingMeeting> Meetings, int Local, List<Exam> Exams, List<string> Matched, string? Checked = null, List<string>? Covered = null, bool Unavailable = false)
+public sealed record Projection(List<TeachingMeeting> Meetings, int Local, List<Exam> Exams, List<string> Matched, string? Checked = null, List<Exam>? Retained = null, bool Unavailable = false, int Pending = 0)
 {
     public static Projection Empty { get; } = new([], 0, [], []);
 }
@@ -80,10 +72,5 @@ public sealed record Related(List<ExamLink> Links, List<Suggestion> Suggestions)
 public sealed record Selection(LocalPlan Local, Projection Rows, List<TeachingMeeting> Uncut, List<Exam> Reference)
 {
     public Plan Plan => Local.Plan;
-    public List<Exam> Candidates => Plan.Exams switch
-    {
-        null => Reference,
-        { At: not null } => Rows.Exams,
-        _ => [.. Rows.Exams, .. Reference.Where(e => Rows.Covered?.Contains(e.Id) != true && !Rows.Matched.Contains(e.Id))],
-    };
+    public List<Exam> Candidates => Plan.Exams == null ? Reference : [.. Rows.Exams, .. Rows.Retained ?? []];
 }

@@ -68,6 +68,16 @@ internal static class TimetableSourcesTest
         equal("single session for many rooms", pending.Review?.Sessions.Count, JsonValue.Create(1));
         equal("deduplicated room count", pending.Review?.Count, JsonValue.Create(largest.Count()));
         equal("same room at a new time", pending.Review?.SameRoom == fresh.Original, JsonValue.Create(true));
+        var declined = Reader.Attend(previous, [pending], false);
+        store.Save(store.Read(), declined);
+        var away = Reader.Project(store.Read().Plan, catalogue, null);
+        equal("declined sitting not pending", away.Pending, JsonValue.Create(0));
+        equal("declined conflict not shown again", away.Exams.Single() is { Skipped: true, Review: null, Revisit: null }, JsonValue.Create(true));
+        var withdrawn = Reader.Project(declined, "[]"u8.ToArray(), null);
+        equal("new evidence separate from attendance", withdrawn.Exams.Single() is { Skipped: true, Review: null, Revisit: not null }, JsonValue.Create(true));
+        var accept = Reader.Attend(declined, withdrawn.Exams, true);
+        equal("restored review", Reader.Project(accept, catalogue, null).Pending, JsonValue.Create(1));
+        equal("remove imported file", Reader.ForgetExams(declined).Exams == null, JsonValue.Create(true));
         var confirmed = Reader.Review(key, previous, pending, pending.Review!.SameRoom);
         store.Save(store.Read(), confirmed);
         var restoredChoice = store.Read().Plan;
@@ -138,7 +148,7 @@ internal static class TimetableSourcesTest
                 Check("manual exam without class", (await Read(repo, null, new())).Exams.Count == own.Exams.Count + 1);
                 string Export(CampusLine current) => Calendar.File("我的日程", Calendar.Entries(current, new HashSet<string> { "exams" }), DateTimeOffset.UnixEpoch).Replace("\r\n ", "");
                 Check("manual exam in calendar", Export(mixed).Contains("UID:" + sitting.Id + "@studev"));
-                var hidden = combined.Attending([sitting.Id], false);
+                var hidden = Reader.Attend(combined, [sitting], false);
                 store.Save(store.Read(), hidden);
                 var reduced = await Read(repo, group, new());
                 Check("hidden exam", reduced.Exams.Select(e => e.Id).SequenceEqual(line.Exams.Select(e => e.Id)) && !Export(reduced).Contains(sitting.Id));

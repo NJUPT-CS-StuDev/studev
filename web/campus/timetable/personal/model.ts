@@ -16,14 +16,14 @@ export type Ends = Record<string, End>;
 interface Import<T> { at: string; rows: T[] }
 export interface Plan {
     courses?: Import<Lesson>;
-    exams?: { at?: string; rows: Seat[]; added?: Seat[]; skip?: string[] };
+    exams?: { at?: string; rows: Seat[]; added?: Seat[]; skip?: string[]; dismissed?: Record<string, string> };
     last?: Ends;
 }
 export const when = (at: string) => new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
 }).format(new Date(at));
-export interface Projection { meetings: TeachingMeeting[]; local: number; exams: Exam[]; matched: string[]; covered: string[]; unavailable: boolean; checked?: string | null; coursesPending?: boolean }
-export const empty: Projection = { meetings: [], local: 0, exams: [], matched: [], covered: [], unavailable: false };
+export interface Projection { meetings: TeachingMeeting[]; local: number; exams: Exam[]; matched: string[]; retained: Exam[]; pending: number; unavailable: boolean; checked?: string | null; coursesPending?: boolean }
+export const empty: Projection = { meetings: [], local: 0, exams: [], matched: [], retained: [], pending: 0, unavailable: false };
 export const hasPlan = (plan: Plan) => Boolean(plan.courses || plan.exams || Object.keys(plan.last ?? {}).length);
 
 export type LinkBasis = 'code' | 'name' | 'campus';

@@ -10,7 +10,7 @@ import { dateLabel, WEEKDAYS } from '@/world/time';
 import { type Plan, type Projection, type Seat, type Lesson, effective, hasPlan, seats, when } from './model';
 import { ExamReviews } from './ExamReviews';
 import { Registrar } from './ExamNotice';
-import { parse, type Kind, type ImportChange } from './reader';
+import { forgetExams, parse, type Kind, type ImportChange } from './reader';
 import { usePersonal, useProjection, type Personal } from './usePersonal';
 
 function labels(plan: Plan, kind: Kind) {
@@ -34,7 +34,7 @@ function Changes({ preview, result, term, onChange, onBusy }: {
     preview: Preview; result: Projection; term: string; onChange: (next: Plan) => void; onBusy: (busy: boolean) => void;
 }) {
     const { before, after, changes, kind } = preview;
-    const pending = result.exams.filter(e => e.review).length;
+    const pending = result.pending;
     const prior = seats(before);
     const previous = labels(before, kind), next = labels(after, kind);
     return <>
@@ -147,10 +147,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
                     }} /></label>
                 {imported?.at && <button className="text-action danger" disabled={busy} onClick={() => {
                     if (!window.confirm('移除导入的' + title[page] + '？手动添加的安排和原文件都会保留。')) return;
-                    const extra = plan.exams?.added;
-                    const manualIds = new Set(personal.rows.exams.slice(plan.exams?.rows.length).map(e => e.id));
-                    const retained = page === 'exams' && extra?.length ? { rows: [], added: extra, skip: plan.exams?.skip?.filter(id => manualIds.has(id)) } : undefined;
-                    void run(() => save({ ...plan, [page]: retained }));
+                    void run(async () => save(page === 'exams' ? await forgetExams(plan) : { ...plan, courses: undefined }));
                 }}>清除{title[page]}</button>}
             </div>
         </> : page === 'last' ? <>

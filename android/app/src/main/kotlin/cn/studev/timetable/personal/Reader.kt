@@ -49,6 +49,26 @@ suspend fun parse(resolver: ContentResolver, uri: Uri, exams: Boolean, term: Str
     runSchedule<ImportDraft>(request, file.toByteArray())
 }
 
+fun attend(previous: Plan, exams: List<Exam>, changes: Map<String, Boolean>): Plan =
+    runSchedule(buildJsonObject {
+        put("kind", "attend")
+        put("previous", Json.encodeToJsonElement(previous))
+        putJsonObject("choices") {
+            for (exam in exams) {
+                val attend = changes[exam.id] ?: continue
+                putJsonObject(exam.id) {
+                    put("attend", attend)
+                    (exam.review?.revision ?: exam.revisit?.revision)?.let { put("revision", it) }
+                }
+            }
+        }
+    }.toString())
+
+fun forgetExams(previous: Plan): Plan = runSchedule(buildJsonObject {
+    put("kind", "forgetexams")
+    put("previous", Json.encodeToJsonElement(previous))
+}.toString())
+
 suspend fun manual(term: String, previous: Plan, index: Int? = null, seat: Seat? = null): Plan = withContext(Dispatchers.Default) {
     runSchedule(buildJsonObject {
         put("kind", "manual")
@@ -95,8 +115,7 @@ suspend fun AcademicRepository.project(plan: Plan, reads: ScheduleReads = Schedu
     val meetings = if (plan.courses != null)
         reads.read(ScheduleSource.CourseLinks) { records("teaching/${release.teaching}/meetings.json") }
     else null
-    val seats = dataJson.encodeToString(plan.exams?.rows.orEmpty())
-    val manual = dataJson.encodeToString(plan.exams?.added.orEmpty())
-    val request = """{"kind":"project","seats":$seats,"manual":$manual,"reference":${dataJson.encodeToString(reference)},"lessons":${dataJson.encodeToString(plan.courses?.rows.orEmpty())},"exams":$exams,"meetings":${meetings ?: "[]"}}"""
+    val personal = plan.exams ?: ExamPlan(rows = emptyList())
+    val request = """{"kind":"project","personal":${dataJson.encodeToString(personal)},"reference":${dataJson.encodeToString(reference)},"lessons":${dataJson.encodeToString(plan.courses?.rows.orEmpty())},"exams":$exams,"meetings":${meetings ?: "[]"}}"""
     runSchedule<Projection>(request).copy(checked = checked)
 }

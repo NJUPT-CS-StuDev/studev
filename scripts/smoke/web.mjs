@@ -149,6 +149,33 @@ async function reviewedSitting() {
     assert.equal(await stored(), undefined);
     await click('确认导入个人考表');
     await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await review.waitFor();
+    const past = page.locator('.xhist:not(.xskipped) summary');
+    if (await past.count()) await past.click();
+    await page.locator('.xlist button.xitem, .xlist button.xrow').first().click();
+    await click('不参加这场考试');
+    await page.locator('.xskipped summary').waitFor();
+    assert.equal(await review.count(), 0);
+    await page.reload();
+    await page.locator('.xskipped summary').waitFor();
+    assert.equal(await review.count(), 0);
+    const catalogue = url => url.pathname.endsWith('/exams/' + release.exams + '/exams.json');
+    const later = new Date(Date.parse(exam.date) + 86400000).toISOString().slice(0, 10);
+    await context.route(catalogue, route => route.fulfill({ headers: { 'access-control-allow-origin': '*' },
+        json: examCatalogue.map(e => e.course.code === exam.course.code ? { ...e, date: later } : e) }));
+    await page.reload();
+    await page.getByText(scheduleCopy.reviewSkipped).waitFor();
+    assert.equal(await page.locator('.xskipped').count(), 1);
+    assert.equal(await page.getByRole('button', { name: scheduleCopy.reviewChoose }).count(), 0);
+    await click(scheduleCopy.reviewDecline);
+    await review.waitFor({ state: 'detached' });
+    await page.reload();
+    await page.locator('.xskipped summary').click();
+    assert.equal(await review.count(), 0);
+    await context.unroute(catalogue);
+    await page.locator('.xskipped .xrow button').first().click();
+    await review.waitFor();
+    await page.reload();
     await click(scheduleCopy.reviewChoose);
     await page.locator('.review-saved').waitFor();
     const rows = await stored();
@@ -165,7 +192,7 @@ async function reviewedSitting() {
     assert.deepEqual(errors, []);
     await context.close();
     active = null;
-    log('exam review: preview without writes, reschedule, reload, undo and verify the original sitting');
+    log('exam review: cancel, decline, notice after rescheduling, restore, apply and undo');
 }
 
 async function manualExamWithUpdate() {

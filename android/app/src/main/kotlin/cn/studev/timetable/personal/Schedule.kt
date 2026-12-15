@@ -19,7 +19,8 @@ import cn.studev.timetable.ExamAttendance
 @Serializable data class Lesson(val name: String, val campus: String, val location: String, val teacher: String,
     val weekday: Int, val periods: List<Int>, val weeks: List<Int>)
 @Serializable data class CoursesFile(val at: String, val rows: List<Lesson>)
-@Serializable data class ExamPlan(val at: String? = null, val rows: List<Seat>, val added: List<Seat> = emptyList(), val skip: List<String> = emptyList()) {
+@Serializable data class ExamPlan(val at: String? = null, val rows: List<Seat>, val added: List<Seat> = emptyList(), val skip: List<String> = emptyList(),
+    val dismissed: Map<String, String> = emptyMap()) {
     val seats get() = rows + added
 }
 @Serializable data class ImportChange(val kind: String, val before: Int? = null, val after: Int? = null, val hidden: Boolean, val recheck: Boolean)
@@ -28,16 +29,10 @@ import cn.studev.timetable.ExamAttendance
 @Serializable data class Plan(val courses: CoursesFile? = null, val exams: ExamPlan? = null, val last: Map<String, End> = emptyMap()) {
     val imported get() = courses != null || exams != null
     val empty get() = !imported && last.isEmpty()
-    fun attending(changes: Map<String, Boolean>): Plan {
-        val current = exams ?: return this
-        val skip = current.skip.toMutableSet()
-        changes.forEach { (id, attends) -> if (attends) skip.remove(id) else skip.add(id) }
-        return copy(exams = current.copy(skip = skip.toList()))
-    }
 }
 @Serializable data class Projection(val meetings: List<TeachingMeeting> = emptyList(), val local: Int = 0,
     val exams: List<Exam> = emptyList(), val matched: List<String> = emptyList(), val checked: String? = null,
-    val covered: List<String> = emptyList(), val unavailable: Boolean = false)
+    val retained: List<Exam> = emptyList(), val pending: Int = 0, val unavailable: Boolean = false)
 
 @Serializable data class ExamLink(val group: String, val exam: String, val basis: String)
 @Serializable data class Suggestion(val name: String, val code: String, val campus: String, val basis: String,
@@ -74,13 +69,8 @@ data class Selection(val local: LocalPlan = LocalPlan(), val rows: Projection = 
             courseMeetings = (base + uncut).distinctBy { it.id }), settings.timetableEdits(term.term).names, settings.events)
 
     val plan get() = local.plan
-    val candidates get() = when {
-        plan.exams == null -> reference
-        plan.exams?.at != null -> rows.exams
-        else -> rows.exams + reference.filterNot { it.id in rows.covered || it.id in rows.matched }
-    }
-    private fun choices(settings: PersonalSettings, term: String?) = settings.examChoices(term, settings.klass) +
-        plan.exams?.skip.orEmpty().associateWith { false }
+    val candidates get() = if (plan.exams == null) reference else rows.exams + rows.retained
+    private fun choices(settings: PersonalSettings, term: String?) = settings.examChoices(term, settings.klass)
     fun attending(settings: PersonalSettings, term: String?) = ExamAttendance.select(candidates, choices(settings, term))
     fun skipped(settings: PersonalSettings, term: String?) = ExamAttendance.skipped(candidates, choices(settings, term))
     /** Build from published records. Never reuse an imported meeting, exam, skip, or end marker. */

@@ -121,7 +121,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                 val old = labels(plan, draft.exams)
                 if (draft.exams) {
                     Plain("个人考表 · " + next.size + " 场", weight = FontWeight.SemiBold)
-                    val waiting = draft.rows.exams.count { it.review != null }
+                    val waiting = draft.rows.pending
                     if (draft.rows.matched.isNotEmpty()) Plain(draft.rows.matched.size.toString() + " " + ScheduleCopy.reviewMatched, 14.sp, Ink.muted)
                     if (waiting > 0) Plain(waiting.toString() + " " + ScheduleCopy.reviewPending + "。" + ScheduleCopy.reviewLater, 14.sp)
                     ExamReviews(term, draft.next, draft.rows) { apply ->
@@ -202,11 +202,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                     }
                     if (at != null) TextAction("清除$kind", {
                         confirm = Decision("清除$kind？", "手动添加的安排和原文件都会保留。") {
-                            val extra = plan.exams?.takeIf { it.added.isNotEmpty() }?.let { file ->
-                                val ids = state.selected.rows.exams.drop(file.rows.size).map { it.id }
-                                file.copy(at = null, rows = emptyList(), skip = file.skip.filter { it in ids })
-                            }
-                            save(if (exams) plan.copy(exams = extra) else plan.copy(courses = null))
+                            save(if (exams) forgetExams(plan) else plan.copy(courses = null))
                         }
                     })
                 }

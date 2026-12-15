@@ -65,6 +65,13 @@ enum Request {
         exams: Vec<Value>,
         catalog: Option<Vec<Value>>,
     },
+    Attend {
+        previous: Value,
+        choices: std::collections::BTreeMap<String, import::Attendance>,
+    },
+    ForgetExams {
+        previous: Value,
+    },
     Review {
         term: String,
         previous: Value,
@@ -79,11 +86,9 @@ enum Request {
     },
     Project {
         #[serde(default)]
-        manual: Vec<exams::Seat>,
+        personal: import::ExamPlan,
         #[serde(default)]
         reference: Vec<Value>,
-        #[serde(default)]
-        seats: Vec<exams::Seat>,
         #[serde(default)]
         exams: Option<Vec<Value>>,
         #[serde(default)]
@@ -107,6 +112,8 @@ pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
             exams,
             catalog,
         } => Ok(related::related(&meetings, &exams, catalog.as_deref())),
+        Request::Attend { previous, choices } => import::attend(previous, choices),
+        Request::ForgetExams { previous } => import::forget(previous),
         Request::Review {
             term,
             previous,
@@ -120,14 +127,13 @@ pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
             seat,
         } => import::manual(previous, &term, index, seat),
         Request::Project {
-            manual,
+            personal,
             reference,
-            seats,
             exams,
             lessons,
             meetings,
         } => {
-            let mut out = exams::project(&seats, &manual, exams.as_deref(), &reference)?;
+            let mut out = exams::project(&personal, exams.as_deref(), &reference)?;
             let courses = courses::project(&lessons, &meetings);
             out.as_object_mut()
                 .unwrap()

@@ -124,7 +124,7 @@ class CalendarSyncTest {
             write(listOf(extra), missing, plan = plan)
             assertEquals(3, entries(ctx).size)
             assertTrue(entries(ctx).any { it.endsWith(seat.name) })
-            write(emptyList(), missing, plan = plan.attending(mapOf(own.id to false)))
+            write(emptyList(), missing, plan = cn.studev.timetable.personal.attend(plan, listOf(own), mapOf(own.id to false)))
             assertEquals(2, entries(ctx).size)
             assertTrue(entries(ctx).none { it.endsWith(seat.name) })
             write(listOf(extra), missing, plan = plan)

@@ -209,6 +209,20 @@ test('a confirmed sitting syncs only its time, place and comparison, with the im
   assert.deepEqual((await send([chosen])).body, { revision: 1, plan: { exams: { at, rows: [chosen] } } });
 });
 
+test('only a skipped sitting can carry a dismissed public change', async () => {
+  const f = await fixture();
+  const user = await f.member('100002', '成员甲');
+  const row = { code: 'A', name: '实验', date: '2027-01-05', start: '08:00', end: '10:00', campus: '仙林', location: '101' };
+  const id = 'personal/exam/def', revision = 'personal/review/abc';
+  const send = exams => user.client.call('/sync/schedule', { method: 'POST', body: {
+    account: user.user.id, term: '2026-2027-1', changes: { exams }, revision: 0,
+  } });
+  const exams = { rows: [], added: [row], skip: [id], dismissed: { [id]: revision } };
+  for (const dismissed of [[id], { [id]: 'note' }, { other: revision }, { [id]: { revision } }])
+    assert.equal((await send({ ...exams, dismissed })).status, 400);
+  assert.deepEqual((await send(exams)).body, { revision: 1, plan: { exams } });
+});
+
 test('manual exams sync without a fictitious import or a class', async () => {
   const f = await fixture();
   const user = await f.member('100002', '成员甲');

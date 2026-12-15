@@ -26,12 +26,23 @@ impl Change {
     }
 }
 
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Previous {
-    rows: Vec<Seat>,
-    added: Vec<Seat>,
-    skip: Vec<String>,
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ExamPlan {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    pub rows: Vec<Seat>,
+    pub added: Vec<Seat>,
+    pub skip: BTreeSet<String>,
+    // Only the discrepancy seen when declining this sitting, never an attendance decision.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub dismissed: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+pub struct Attendance {
+    attend: bool,
+    revision: Option<String>,
 }
 
 /// First cancel identical rows. Only a one-to-one remainder is evidence
@@ -102,7 +113,7 @@ fn preview(next: Value, mut changes: Vec<Change>) -> Value {
     json!({"next":next,"changes":changes})
 }
 
-impl Previous {
+impl ExamPlan {
     fn read(plan: &Value) -> Result<Self> {
         if plan["exams"].is_null() {
             return Ok(Self::default());
@@ -110,18 +121,15 @@ impl Previous {
         serde_json::from_value(plan["exams"].clone()).map_err(|_| "本机考表无法读取。".into())
     }
 
-    fn apply(self, mut previous: Value) -> Result<Value> {
+    fn apply(mut self, mut previous: Value) -> Result<Value> {
         if self.rows.is_empty() && self.added.is_empty() {
             previous
                 .as_object_mut()
                 .ok_or("本机考表无法读取。")?
                 .remove("exams");
         } else {
-            let mut exams = json!({"rows":self.rows,"added":self.added,"skip":self.skip});
-            if let Some(stamp) = previous["exams"]["at"].as_str() {
-                exams["at"] = json!(stamp);
-            }
-            previous["exams"] = exams;
+            self.dismissed.retain(|id, _| self.skip.contains(id));
+            previous["exams"] = json!(self);
         }
         Ok(previous)
     }
@@ -134,6 +142,42 @@ impl Previous {
     }
 }
 
+/// Only an explicit decision can change attendance. A skipped sitting can
+/// surface new evidence, without restoring reminders or certifying the row.
+pub fn attend(previous: Value, mut choices: BTreeMap<String, Attendance>) -> Result<Value> {
+    let mut plan = ExamPlan::read(&previous)?;
+    for seat in plan.rows.iter().chain(&plan.added) {
+        let id = seat.effective().id();
+        let Some(change) = choices.remove(&id) else {
+            continue;
+        };
+        if change.attend {
+            plan.skip.remove(&id);
+        } else {
+            plan.skip.insert(id.clone());
+            if let Some(revision) = change.revision {
+                if !crate::review::valid_revision(&revision) {
+                    return Err("核对记录已变化，请重新打开这场考试。".into());
+                }
+                plan.dismissed.insert(id, revision);
+            }
+        }
+    }
+    if !choices.is_empty() {
+        return Err("考试安排已变化，请重新打开这场考试。".into());
+    }
+    plan.apply(previous)
+}
+
+pub fn forget(previous: Value) -> Result<Value> {
+    let mut plan = ExamPlan::read(&previous)?;
+    plan.rows.clear();
+    plan.at = None;
+    let kept: BTreeSet<_> = plan.added.iter().map(|s| s.effective().id()).collect();
+    plan.skip.retain(|id| kept.contains(id));
+    plan.apply(previous)
+}
+
 /// Resolve only the sitting the user saw. The original row is preserved for undo,
 /// reimport and the next comparison. A different appointment cannot inherit a skip.
 pub fn review(
@@ -142,7 +186,7 @@ pub fn review(
     id: &str,
     choice: Option<crate::review::Confirmation>,
 ) -> Result<Value> {
-    let mut plan = Previous::read(&previous)?;
+    let mut plan = ExamPlan::read(&previous)?;
     let mut found = false;
     let mut changed = false;
     let mut reserved = BTreeSet::new();
@@ -155,17 +199,13 @@ pub fn review(
             changed = row.effective().id() != id;
             found = true;
         }
-        let raw = row.id();
-        let active = row.effective().id();
-        if !reserved.insert(raw.clone()) || (raw != active && !reserved.insert(active)) {
-            return Err("这场考试已在你的考表里。请先核对是否有重复添加的场次。".into());
-        }
+        row.reserve(&row.effective().id(), &mut reserved)?;
     }
     if !found {
         return Err("考试安排已变化，请重新打开这场考试。".into());
     }
     if changed {
-        plan.skip.retain(|key| key != id);
+        plan.skip.remove(id);
     }
     plan.apply(previous)
 }
@@ -178,7 +218,7 @@ pub fn manual(
     index: Option<usize>,
     seat: Option<Seat>,
 ) -> Result<Value> {
-    let mut plan = Previous::read(&previous)?;
+    let mut plan = ExamPlan::read(&previous)?;
     let row = seat
         .map(|mut seat| {
             seat.confirmation = None;
@@ -191,7 +231,7 @@ pub fn manual(
         }
         let old = plan.added.remove(i).effective().id();
         if row.as_ref().map(Seat::id).as_ref() != Some(&old) {
-            plan.skip.retain(|key| *key != old);
+            plan.skip.remove(&old);
         }
     } else if row.is_none() {
         return Err("请选择要删除的考试。".into());
@@ -209,9 +249,9 @@ pub fn manual(
     plan.apply(previous)
 }
 
-pub fn exams(mut previous: Value, at: String, mut rows: Vec<Seat>) -> Result<Value> {
-    let prior = Previous::read(&previous)?;
-    let hidden: BTreeSet<_> = prior.skip.into_iter().collect();
+pub fn exams(previous: Value, at: String, mut rows: Vec<Seat>) -> Result<Value> {
+    let prior = ExamPlan::read(&previous)?;
+    let hidden = prior.skip;
     let file_rows = prior.rows.len();
     let incoming: BTreeSet<_> = rows.iter().map(Seat::id).collect();
     // When the registrar catches up to a correction, the new file is self-contained.
@@ -253,7 +293,7 @@ pub fn exams(mut previous: Value, at: String, mut rows: Vec<Seat>) -> Result<Val
                 change.kind = "manual";
                 change.after = Some(rows.len() + added.len());
                 change.recheck = rows.iter().any(|row| row.subject() == prior.subject());
-                added.push(prior);
+                added.push(prior.clone());
             }
         }
         let id = prior.effective().id();
@@ -266,8 +306,14 @@ pub fn exams(mut previous: Value, at: String, mut rows: Vec<Seat>) -> Result<Val
             }
         }
     }
-    previous["exams"] = json!({"at":at,"rows":rows,"added":added,"skip":skip});
-    Ok(preview(previous, changes))
+    let plan = ExamPlan {
+        at: Some(at),
+        rows,
+        added,
+        skip,
+        dismissed: prior.dismissed,
+    };
+    Ok(preview(plan.apply(previous)?, changes))
 }
 
 pub fn courses(mut previous: Value, at: String, rows: Vec<Lesson>) -> Result<Value> {

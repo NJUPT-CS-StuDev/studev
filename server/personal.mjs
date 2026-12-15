@@ -12,8 +12,9 @@ const stamped = s => text(s, 30) && date(s.slice(0, 10)) &&
   /^.{10}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/.test(s);
 const slot = (x, manual) => date(x.date) && time(x.start) && time(x.end) && x.start < x.end &&
   (manual && x.campus === '' || text(x.campus, 40)) && (manual && x.location === '' || text(x.location));
+const revision = s => text(s, 48) && /^personal\/review\/[a-f0-9]{1,32}$/.test(s);
 const confirmation = (c, manual) => exact(c, ['at', 'revision', 'slot']) && stamped(c.at) &&
-  text(c.revision, 48) && /^personal\/review\/[a-f0-9]{1,32}$/.test(c.revision) &&
+  revision(c.revision) &&
   exact(c.slot, ['campus', 'location', 'date', 'start', 'end']) && slot(c.slot, manual);
 const seat = (x, manual) => exact(x, ['name', 'code', 'date', 'start', 'end', 'campus', 'location', 'confirmation']) &&
   text(x.name) && (manual && x.code === '' || text(x.code, 40)) && slot(x, manual) &&
@@ -29,7 +30,7 @@ function validatePlan(plan, term) {
   valid(exact(plan, ['courses', 'exams', 'last']));
   const { courses, exams, last } = plan;
   if (exams !== undefined) {
-    valid(exact(exams, ['at', 'rows', 'added', 'skip']) && list(exams.rows, 100));
+    valid(exact(exams, ['at', 'rows', 'added', 'skip', 'dismissed']) && list(exams.rows, 100));
     if (exams.added !== undefined) valid(list(exams.added, 100) && exams.added.every(x => seat(x, true)));
     if (exams.rows.length) valid(stamped(exams.at) && exams.rows.every(x => seat(x, false)));
     else valid(exams.at === undefined && exams.added?.length);
@@ -47,6 +48,8 @@ function validatePlan(plan, term) {
       for (const id of own) sittings.add(id);
     }
     if (exams.skip !== undefined) valid(list(exams.skip, 200) && exams.skip.every(identifier));
+    if (exams.dismissed !== undefined) valid(record(exams.dismissed) &&
+      Object.entries(exams.dismissed).every(([id, value]) => exams.skip?.includes(id) && revision(value)));
   }
   if (courses !== undefined) valid(exact(courses, ['at', 'rows']) && stamped(courses.at) && list(courses.rows, 240) &&
     courses.rows.length && courses.rows.every(lesson));

@@ -67,8 +67,12 @@ internal static class PersonalSheet
         var campus = Campus.Shared;
         if (campus.Selected is not { } selected || campus.Term is not { } term) return;
         var keys = ids.ToHashSet();
-        var mine = selected.Rows.Exams.Where(e => keys.Contains(e.Id)).Select(e => e.Id).ToList();
-        if (mine.Count > 0) Save(selected, selected.Plan.Attending(mine, attending));
+        var mine = selected.Rows.Exams.Where(e => keys.Contains(e.Id)).ToList();
+        if (mine.Count > 0)
+        {
+            try { Save(selected, Reader.Attend(selected.Plan, mine, attending)); }
+            catch (InvalidDataException ex) { Error(ex); return; }
+        }
         var shared = selected.Reference.Where(e => keys.Contains(e.Id)).ToDictionary(e => e.Id, _ => attending);
         if (shared.Count > 0 && campus.Preferences.Class is { } klass)
         {
@@ -130,9 +134,7 @@ internal static class PersonalSheet
             body.Children.Add(Kit.Action((stamp == null ? "选择" : "重新导入") + kind, () => Pick(exams), true));
             if (stamp != null) body.Children.Add(Kit.TextAction("清除" + kind, () =>
                 Confirm($"清除{kind}？", "手动添加的安排和原文件都会保留。", () =>
-                    Save(selection, exams ? plan with { Exams = plan.Exams is { Added.Count: > 0 } own
-                        ? new(null, [], own.Added, own.Skip?.Where(id => selection.Rows.Exams.Skip(own.Rows.Count).Any(e => e.Id == id)).ToList()) : null }
-                        : plan with { Courses = null })), colour: "danger"));
+                    Save(selection, exams ? Reader.ForgetExams(plan) : plan with { Courses = null })), colour: "danger"));
         }
         else if (page == "last")
         {
@@ -197,7 +199,7 @@ internal static class PersonalSheet
                     {
                         content.Children.Add(Kit.Text($"个人考表 · {after.Count} 场", Role.Body, bold: true));
                         if (projection.Matched.Count > 0) content.Children.Add(Note(projection.Matched.Count + " " + Copy.Schedule("reviewMatched")));
-                        var pending = projection.Exams.Count(e => e.Review != null);
+                        var pending = projection.Pending;
                         if (pending > 0) content.Children.Add(Note(pending + " " + Copy.Schedule("reviewPending") + "。" + Copy.Schedule("reviewLater"), "ink"));
                         ExamReviews.Append(content, term.Term, next, projection, Review);
                     }
