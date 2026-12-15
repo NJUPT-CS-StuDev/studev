@@ -61,7 +61,7 @@ public sealed class Repository
                 var release = ReadRelease(File.ReadAllText(ActiveRelease));
                 if (Valid(release))
                 {
-                    var bundle = Bundled();
+                    var bundle = packaged.Value?.Source;
                     if (bundle != null && !Newer(release, bundle.Release)) return Task.FromResult(bundle);
                     if (StartupFacts(release).All(HasFact)) return Task.FromResult(new Repository(release));
                 }
@@ -70,26 +70,35 @@ public sealed class Repository
             // This is only the v5 data receipt, not user settings or schedules.
             try { File.Delete(ActiveRelease); } catch (IOException) { }
         }
-        return Bundled() is { } bundled ? Task.FromResult(bundled) : Discover();
+        return packaged.Value is { } bundled ? Task.FromResult(bundled.Source) : Discover();
     }
 
-    private static readonly Lazy<Repository?> packaged = new(ReadBundle);
-    private static Repository? Bundled() => packaged.Value;
+    // Both semesters and the search index use one immutable ZIP directory. Every
+    // entry stream shares its file position, so a read owns it until disposal.
+    private static readonly Lazy<(Repository Source, ZipArchive Archive)?> packaged = new(ReadBundle);
+    private static readonly SemaphoreSlim bundleRead = new(1, 1);
 
     private static DataRelease ReadRelease(string text)
         => JsonSerializer.Deserialize(text, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("release manifest");
 
-    private static Repository? ReadBundle()
+    private static (Repository Source, ZipArchive Archive)? ReadBundle()
     {
+        FileStream? stream = null;
         try
         {
-            using var archive = ZipFile.OpenRead(BundledRelease);
+            stream = File.Open(BundledRelease, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            var archive = new ZipArchive(stream, ZipArchiveMode.Read);
             using var file = archive.GetEntry("release.json")?.Open() ?? throw new InvalidDataException("bundled release manifest");
             var release = JsonSerializer.Deserialize(file, FactsJson.Default.DataRelease) ?? throw new InvalidDataException("bundled release manifest");
-            return Valid(release) && StartupFacts(release).All(path => archive.GetEntry(path) is { Length: > 0 })
-                ? new Repository(release) : null;
+            if (!Valid(release) || !StartupFacts(release).All(path => archive.GetEntry(path) is { Length: > 0 }))
+                throw new InvalidDataException("incomplete bundled release");
+            return (new Repository(release), archive);
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { return null; }
+        catch (Exception error) when (error is IOException or InvalidDataException or JsonException)
+        {
+            stream?.Dispose();
+            return null;
+        }
     }
 
     private static string[] StartupFacts(DataRelease release)
@@ -225,14 +234,19 @@ public sealed class Repository
 
     private static async Task<byte[]?> BundledBytes(string file, CancellationToken cancel = default)
     {
-        if (Bundled() is null || !File.Exists(BundledRelease)) return null;
-        using var archive = ZipFile.OpenRead(BundledRelease);
-        var entry = archive.GetEntry(Path.GetRelativePath(Root, file).Replace('\\', '/'));
-        if (entry is null) return null;
-        var bytes = new byte[checked((int)entry.Length)];
-        await using var contents = entry.Open();
-        await contents.ReadExactlyAsync(bytes, cancel);
-        return bytes;
+        if (packaged.Value is not { } bundle) return null;
+        var path = Path.GetRelativePath(Root, file).Replace('\\', '/');
+        await bundleRead.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            var entry = bundle.Archive.GetEntry(path);
+            if (entry is null) return null;
+            var bytes = new byte[checked((int)entry.Length)];
+            using var contents = entry.Open();
+            await contents.ReadExactlyAsync(bytes, cancel).ConfigureAwait(false);
+            return bytes;
+        }
+        finally { bundleRead.Release(); }
     }
 
     internal string SearchPackPath(string pack)

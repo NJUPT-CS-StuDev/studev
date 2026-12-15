@@ -43,6 +43,9 @@ public sealed partial class TimetableScreen : Screen
 
     public TimetableScreen()
     {
+        // The bundled timetable can be ready before WinUI attaches this page.
+        // Either arrival order must draw it without waiting for the online refresh.
+        Loaded += (_, _) => Draw();
         Unloaded += (_, _) => campus.ShowDate(null);
         campus.Changed += () => DispatcherQueue.TryEnqueue(Draw);
         Paint.Turned += Draw;
@@ -75,7 +78,6 @@ public sealed partial class TimetableScreen : Screen
             e.Handled = true;
         };
         _ = campus.Load();
-        Draw();
     }
 
     private void Key(Windows.System.VirtualKey key, Action act, Windows.System.VirtualKeyModifiers modifiers = Windows.System.VirtualKeyModifiers.None)
@@ -164,7 +166,7 @@ public sealed partial class TimetableScreen : Screen
             if (recordKey != (repository, klass)) return;
             recordError = "更新记录暂时无法加载";
         }
-        DispatcherQueue.TryEnqueue(Draw);
+        if (scale is "term" or "exam") DispatcherQueue.TryEnqueue(Draw);
     }
 
     /** Back to one's own timetable. */
@@ -186,7 +188,7 @@ public sealed partial class TimetableScreen : Screen
 
     private void Draw()
     {
-        if (Parent == null) return;
+        if (!IsLoaded) return;
         campus.ShowDate(picked);
         if (frame is not null) scroll[frameView] = frame.VerticalOffset;
         frame = null;
@@ -217,7 +219,7 @@ public sealed partial class TimetableScreen : Screen
         if (reference) line = new CampusLine(line.Term, line.Periods, [], [], campus.Selected!.Reference, line.Holidays);
         var display = line.Visible();
         var recordClass = mine ? campus.Preferences.Class : who!.Type == "class" ? who.Id : null;
-        var withRecord = recordClass is not null || scale == "exam";
+        var withRecord = scale == "exam" || scale == "term" && recordClass is not null;
         if (withRecord && recordKey != (campus.Repository, recordClass)) {
             recordKey = (campus.Repository, recordClass); examRecord = null; recordError = null; examVersion = null;
             _ = GatherRecord(campus.Repository, recordClass);

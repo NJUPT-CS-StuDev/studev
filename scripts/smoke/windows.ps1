@@ -125,7 +125,7 @@ $start = [Diagnostics.ProcessStartInfo]::new($Exe)
 $start.Environment['STUDEV_DATA_DIR'] = $home_
 $start.Environment['STUDEV_SMOKE_MAP_VIEWPORT'] = '1'
 $start.ArgumentList.Add('--background')
-$app = [Diagnostics.Process]::Start($start)
+$app = $null
 $crashLog = Join-Path $home_ 'crash.log'
 
 function Alive([string]$step) {
@@ -570,14 +570,51 @@ function PersonalMenuAcceptance {
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'reopen the personal menu'
 }
 
-try {
-    for ($i = 0; $i -lt 120; $i++) {
-        $mainHandle = [Owned]::Of([uint32]$app.Id, 'StuDev') | Select-Object -First 1
-        if ($mainHandle) { break }
-        Start-Sleep -Milliseconds 250
+function Get-SmokeWindow($process) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (!$process.HasExited -and $clock.Elapsed.TotalSeconds -lt 30) {
+        $handle = [Owned]::Of([uint32]$process.Id, 'StuDev') | Select-Object -First 1
+        if ($handle) {
+            [Owned]::ShowForTest($handle)
+            return $handle
+        }
+        Start-Sleep -Milliseconds 50
     }
-    if (!$mainHandle) { throw 'the main window never appeared' }
-    [Owned]::ShowForTest($mainHandle)
+    throw 'the main window never appeared'
+}
+
+# With a wide first layout there may be no breakpoint change to redraw the page.
+# Hold the refresh connection open so it cannot rescue a missed first render.
+function Test-BundledWeek {
+    $dir = Join-Path $home_ 'first-launch'
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    '{"class":"B240402"}' | Set-Content -LiteralPath (Join-Path $dir 'preferences.json') -Encoding utf8NoBOM
+    '{"tray":false}' | Set-Content -LiteralPath (Join-Path $dir 'device.json') -Encoding utf8NoBOM
+    $hold = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $hold.Start()
+    try {
+        $launch = [Diagnostics.ProcessStartInfo]::new($Exe)
+        $launch.Environment['STUDEV_DATA_DIR'] = $dir
+        $launch.Environment['HTTPS_PROXY'] = "http://127.0.0.1:$($hold.LocalEndpoint.Port)"
+        $launch.Environment['NO_PROXY'] = ''
+        $launch.ArgumentList.Add('--background')
+        $app = [Diagnostics.Process]::Start($launch)
+        $mainHandle = Get-SmokeWindow $app
+        [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
+        $window = $A::FromHandle($mainHandle)
+        Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -like '*B240402*' } 'packaged class before any online response' 10 | Out-Null
+        Find $window (Both $Pressable (Is $A::NameProperty '周')) $null 'packaged week controls' 3 | Out-Null
+        Write-Output 'ok  wide first launch renders the bundled timetable before the network responds'
+    } finally {
+        $hold.Stop()
+        if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit(5000) | Out-Null }
+    }
+}
+
+try {
+    if (!$Online -and !$RoutesOnly -and !$ParallelReplies) { Test-BundledWeek }
+    $app = [Diagnostics.Process]::Start($start)
+    $mainHandle = Get-SmokeWindow $app
     $window = $A::FromHandle($mainHandle)
     # The title is set before Shell.Place(); the first tab exists only after that startup resize.
     Find $window (Is $A::AutomationIdProperty 'timetable') $null 'the shell completed its initial placement' 30 | Out-Null
@@ -757,7 +794,7 @@ try {
     try { Capture 'failure' } catch { }
     throw
 } finally {
-    if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit(5000) | Out-Null }
+    if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit(5000) | Out-Null }
     Write-MapViewportLog $home_
     if ($fixture -and !$fixture.HasExited) { $fixture.Kill(); $fixture.WaitForExit(5000) | Out-Null }
     $resolvedHome = (Resolve-Path -LiteralPath $home_).Path
