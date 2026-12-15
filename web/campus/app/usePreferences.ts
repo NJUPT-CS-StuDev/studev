@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { readPreferences, subscribePreferences, type Preferences } from './preferences';
-import { startSync } from './sync';
+import { readPreferences, subscribePreferences, type Preferences } from '../world/preferences';
+import { startSync } from '../world/sync';
 
 /**
  * The visitor's settings, read after mount (the server render knows none) and

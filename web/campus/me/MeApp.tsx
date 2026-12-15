@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { avatarUrl } from '../../platform/api';
 import { readCachedAccount, subscribeCachedAccount, type CachedAccount } from '../../platform/auth-status';
-import { useWide } from '@/world/useUrl';
+import { useWide } from '@/app/useUrl';
 import MePanel from './MePanel';
 
 const noSubscription = () => () => {};

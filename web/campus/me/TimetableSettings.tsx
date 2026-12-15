@@ -8,7 +8,7 @@ import { ClassPicker } from '@/timetable/ClassPicker';
 import { CourseManager } from '@/timetable/CourseManager';
 import { CalendarSheet } from '@/timetable/CalendarSheet';
 import { useTimeline } from '@/timetable/useTimeline';
-import { useTasks } from '@/world/useTasks';
+import { useTasks } from '@/app/useTasks';
 import { loadClasses, loadClassLabs, loadLabs, loadPeriods, loadRuns, loadTerm, type MorningRun } from '@/world/data';
 import { labCourseKey, labSheet, personalLabs } from '@/world/labs';
 import { publishedOn } from '@/world/exams';
@@ -17,7 +17,9 @@ import { dateLabel, hm, minutesOf } from '@/world/time';
 import { layers as layerWords } from '../../../design/strings.json';
 import { LayerSheet } from '@/timetable/LayerSheet';
 import { gradeOf } from '@/world/events';
-import { Chevron, Sheet, Toggle, TextAction } from '@/world/ui';
+import { Chevron } from '@/ui/Icons';
+import { Sheet } from '@/ui/Sheet';
+import { Toggle, TextAction } from '@/ui/Controls';
 import type { Lab, TeachingClass, TeachingPeriod, TeachingTerm } from '@/world/facts';
 
 export default function TimetableSettings({ prefs, onBack, onClose }: { prefs: Preferences; onBack: () => void; onClose: () => void }) {

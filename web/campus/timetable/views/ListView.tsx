@@ -8,7 +8,7 @@ import { courseToneStyle, timelineTones } from '@/timetable/model/courseColors';
 import { courseName, courseShort, roomLabel } from '@/world/names';
 import { DROP_GROUPS, moveTask, newTaskId, parseQuickTask, saveTask, saveTasks, taskGroup, taskOrder, TASK_GROUPS, toggleDone, type QuickTask, type Task, type TaskGroup } from '@/world/tasks';
 import { dayWord as dayOf, daysBetween, hm, minutesOf, type Moment } from '@/world/time';
-import { Bell, Chevron, Note, Steps } from '@/world/ui';
+import { Bell, Chevron, Note, Steps } from '@/ui/Icons';
 import { readHints, suggestTasks, TASK_EXAMPLES, writeHints } from '@/world/suggestions';
 
 const examGroup = (date: string, now: Moment): TaskGroup => {

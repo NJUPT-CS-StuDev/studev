@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { newTaskId } from '@/world/tasks';
 import { updateTimetableEdits } from '@/world/preferences';
 import { WEEKDAYS } from '@/world/time';
-import { Sheet, TextAction } from '@/world/ui';
+import { Sheet } from '@/ui/Sheet';
+import { TextAction } from '@/ui/Controls';
 import { parseWeeks, type CustomCourse } from '@/world/courses';
 
 export function CustomCourses({ term, weeks, periods, initial, onClose }: { term: string; weeks: number; periods: number; initial?: CustomCourse; onClose: () => void }) {

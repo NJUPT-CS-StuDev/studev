@@ -60,6 +60,14 @@ async function openCourses(page) {
     await heading(page, '我的课程');
     await page.getByRole('button', { name: /^查看课程详情：/ }).first().waitFor({ state: 'visible' });
 }
+async function appearanceNavigation(page) {
+    for (const name of ['跟随系统', '浅色', '深色']) {
+        const action = page.getByRole('button', { name: new RegExp('外观为' + name) });
+        await action.focus();
+        await page.keyboard.press('Enter');
+    }
+    await page.getByRole('button', { name: /外观为跟随系统/ }).waitFor({ state: 'visible' });
+}
 async function timetableNavigation(page, name) {
     await goto(page, '/?scale=week&t=2026-12-15');
     const dates = page.getByRole('button', { name: /查看当天$/ });
@@ -615,6 +623,7 @@ try {
         await page.locator('[data-me]').waitFor({ state: 'visible' });
         assert.equal(await page.locator('[data-me-name]').textContent(), '未登录');
         await headerAligned(page, '.ph h1');
+        await appearanceNavigation(page);
         await timetableNavigation(page, name);
         await examsHistory(page, name);
         await searchRanges(page, name);

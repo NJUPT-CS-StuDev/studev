@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Toggle } from '@/world/ui';
+import { Toggle } from '@/ui/Controls';
 import { discoverRemoteTools, readRemoteConnections, remoteUrl, saveRemoteConnections, type RemoteConnection } from './remoteMcp';
 
 export default function RemoteMcpSettings() {

@@ -8,7 +8,7 @@ import { courseName, courseShort } from '@/world/names';
 import { DAY_REMINDERS, deleteTask, newTaskId, saveTask, TIMED_REMINDERS, toggleDone, type Task } from '@/world/tasks';
 import { addDays, dayWord, hm, minutesOf, momentNow, weekdayOf } from '@/world/time';
 import { availableSlots, type TimeSlot } from '@/world/planning';
-import { Sheet } from '@/world/ui';
+import { Sheet } from '@/ui/Sheet';
 import { EventChoices } from './EventChoices';
 
 const PRIORITIES = [{ value: 0, name: '无' }, { value: 1, name: '低' }, { value: 2, name: '中' }, { value: 3, name: '高' }] as const;

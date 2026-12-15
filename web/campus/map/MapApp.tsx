@@ -10,8 +10,9 @@ import { loadCalendar, loadPeriods, loadRoomDay, loadRoomIndex, loadTerm } from 
 import { courseName, roomLabel, unplaced } from '@/world/names';
 import { isClassroom, makeRoomReader, type RoomState } from '@/world/rooms';
 import { addDays, dateLabel, durationText, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
-import { useUrl, useWide } from '@/world/useUrl';
-import { Back, Chevron, Cross, Magnifier, Sheet } from '@/world/ui';
+import { useUrl, useWide } from '@/app/useUrl';
+import { Back, Chevron, Cross, Magnifier } from '@/ui/Icons';
+import { Sheet } from '@/ui/Sheet';
 import { campusTime, openingLabel, openingStatus, recommendations } from './model/homePolicy';
 import { displayName } from './model/displayName';
 import { labelRule } from './model/labels';

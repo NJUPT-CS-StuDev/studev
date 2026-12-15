@@ -3,7 +3,7 @@ import type { TeachingClass } from '@/world/facts';
 import { writePreferences } from '@/world/preferences';
 import { loadClasses } from '@/world/data';
 import { schedule as words } from '../../../design/strings.json';
-import { Magnifier } from '@/world/ui';
+import { Magnifier } from '@/ui/Icons';
 
 const fold = (value: string) => value.normalize('NFKC').toUpperCase().replace(/\s+/g, '');
 

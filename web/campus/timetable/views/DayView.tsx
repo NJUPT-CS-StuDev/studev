@@ -7,7 +7,7 @@ import { buildingOf, courseName, roomLabel, unplaced } from '@/world/names';
 import { addDays, daysBetween, dateLabel, durationText, hm, minutesOf, momentText, startOfWeek, WEEKDAYS, type Moment } from '@/world/time';
 import { walkTo, type WalkEstimate } from '@/world/walk';
 import { routeDuration } from '@/world/routes';
-import { Chevron } from '@/world/ui';
+import { Chevron } from '@/ui/Icons';
 import { courseToneStyle, eventTone, timelineTones } from '@/timetable/model/courseColors';
 
 const tileStyle = (event: CampusEvent, tones: Map<string, number>, line: Timeline) => { const tone = eventTone(tones, event, line.courseMeetings ?? line.meetings); return tone !== undefined ? courseToneStyle(tone) : undefined; };

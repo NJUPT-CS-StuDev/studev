@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Toggle, TextAction } from '@/world/ui';
+import { Toggle, TextAction } from '@/ui/Controls';
 import { campusToolGroups, listBrowserTools, readToolPreferences, writeToolPreferences, type BrowserTool, type ToolPreferences } from './toolCatalog';
 import RemoteMcpSettings from './RemoteMcpSettings';
 
