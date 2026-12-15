@@ -48,7 +48,7 @@ impl Term {
     }
 }
 
-fn take<'a>(data: &'a mut [i32], width: usize) -> Option<(&'a mut [i32], &'a mut [i32])> {
+fn take(data: &mut [i32], width: usize) -> Option<(&mut [i32], &mut [i32])> {
     let (size, rest) = data.split_first_mut()?;
     rest.split_at_mut_checked(usize::try_from(*size).ok()?.checked_mul(width)?)
 }

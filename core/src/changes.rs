@@ -20,7 +20,7 @@ pub fn reminders(words: &mut [i32]) -> Option<()> {
         }
         row.copy_from_slice(&[7 * 1440, 3 * 1440, start + 240, 120, 60]);
     }
-    (words.len() % 5 == 0).then_some(())
+    words.len().is_multiple_of(5).then_some(())
 }
 
 #[cfg(test)]

@@ -68,7 +68,7 @@ impl Bell {
         if listed == UNKNOWN {
             return Some([0, minute, 0, -1]);
         }
-        if self.end == 0 || occupants.len() % 2 != 0 {
+        if self.end == 0 || !occupants.len().is_multiple_of(2) {
             return None;
         }
         let mut free = listed;

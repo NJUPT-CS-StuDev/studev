@@ -21,7 +21,7 @@ pub(super) fn read(bytes: &[u8], rows: &mut Rows) -> Result<()> {
         return Err(LARGE.into());
     }
     if !(65..=33 + 120 * 32).contains(&start)
-        || (start - 33) % 32 != 0
+        || !(start - 33).is_multiple_of(32)
         || bytes.get(start - 1) != Some(&0x0d)
         || width <= 1
     {
