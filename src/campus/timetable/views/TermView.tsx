@@ -1,3 +1,4 @@
+import { schedule as words } from '../../../../design/strings.json';
 import { useEffect, useMemo, useState } from 'react';
 import { eventsOn, examDays, lastLesson, planRuns, runDates, runGone, runTally, toggleRun, type CampusEvent, type RunPlan, type Timeline } from '@/world/events';
 import { updateRun, writePreferences } from '@/world/preferences';
@@ -136,7 +137,7 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
     const examRow = (exam: Exam, lead: string) => (
         <button key={exam.id} className="xrow" onClick={() => { const event = eventOf(exam); if (event) onOpen(event); }}>
             <span className="cd">{lead}</span>
-            <span className="m">{examWarning(exam) + courseName(exam.course.name)}{wasChanged(record, exam) && <span className="xk changed">改过</span>}<small>{lead === exam.start ? `到 ${exam.end}` : `${exam.start}–${exam.end}`} · {placeOf(exam)}</small></span>
+            <span className="m">{examWarning(exam) + courseName(exam.course.name)}{wasChanged(record, exam) && <span className="xk changed">有调整</span>}<small>{lead === exam.start ? `到 ${exam.end}` : `${exam.start}–${exam.end}`} · {placeOf(exam)}</small></span>
             <Chevron />
         </button>
     );
@@ -237,7 +238,7 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
         <>
             <div className="xlist">
                 {/* The first thing to know: how soon, and what. */}
-                <div className="xhead">{ahead[0] ? <><b>{lead(ahead[0].days)}考试</b><span>{ahead[0].exams.map(exam => examWarning(exam) + courseShort(exam.course.name)).join('、')}</span></> : <b>当前记录中没有待考安排，请核对教务系统</b>}</div>
+                <div className="xhead">{ahead[0] ? <><b>{lead(ahead[0].days)}考试</b><span>{ahead[0].exams.map(exam => examWarning(exam) + courseShort(exam.course.name)).join('、')}</span></> : <span>{words.empty}</span>}</div>
                 {ahead.map((day, at) => <section key={day.date} className="xgroup">
                     <div className={`xdate ${at === 0 ? 'next' : ''}`}><small>{Number(day.date.slice(5, 7))}月</small><b>{Number(day.date.slice(8))}</b><small>{WEEKDAYS[weekdayOf(day.date)]}</small></div>
                     <div className="xitems">{day.exams.map(exam => (
@@ -247,10 +248,11 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
                         </button>
                     ))}</div>
                 </section>)}
+                <p className="exam-disclaimer">{words.official}</p>
                 {taken.length > 0 && <details className="xhist"><summary><span>已考</span><span className="xcount">{taken.length} 场<Chevron /></span></summary>{taken.map(exam => examRow(exam, dateLabel(exam.date)))}</details>}
                 {/* Taken away: out of the way, folded at the bottom, each one a tap from coming back. */}
                 {skipped.length > 0 && <details className="xhist xskipped">
-                    <summary><span>已去掉<small>不提醒</small></span><span className="xcount">{skipped.length} 场<Chevron /></span></summary>
+                    <summary><span>已隐藏<small>不提醒</small></span><span className="xcount">{skipped.length} 场<Chevron /></span></summary>
                     <div className="xtidy"><button onClick={() => onExamChoices(Object.fromEntries(skipped.map(exam => [exam.id, true])))}>全部恢复</button></div>
                     {skipped.map(exam => <div key={exam.id} className="xrow off">
                         <span className="cd">{dateLabel(exam.date)}</span>
@@ -284,7 +286,7 @@ export function TermView({ line, now, isMe, record, recordFailed, onRecordRetry,
                             {ahead[0] ? <>
                                 <span className="tcard-lead"><b>{dayHead(ahead[0].date)}</b><span className="tcard-pill">{lead(ahead[0].days)}</span></span>
                                 {ahead[0].exams.map(exam => <span key={exam.id} className="tcard-row"><span>{examWarning(exam) + courseName(exam.course.name)}</span><small>{exam.start} · {placeOf(exam)}</small></span>)}
-                            </> : <span className="tcard-row"><span className="faint">{courses ? '都考完了' : '当前记录无待考'}</span></span>}
+                            </> : <span className="tcard-row"><span className="faint">查看考试安排</span></span>}
                         </button>}
                         {offGrid.length > 0 && <section className="tcard practice">
                             <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.practice}</i><b>实践课程</b><span className="tcard-meta">不占课表格子</span></span>

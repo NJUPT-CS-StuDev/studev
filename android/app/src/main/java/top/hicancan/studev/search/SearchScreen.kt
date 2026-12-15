@@ -218,7 +218,7 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
                 item { Plain((if (browsing) "${current.total} 条" else (if (current.total >= 1000) "超过 1000" else "约 ${current.total}") + " 条结果") + "（${"%.2f".format(current.seconds)} 秒）" + (if (page > 1) " · 第 $page 页" else ""), 12.5.sp, Ink.faint, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
             }
             items(hits, key = { it.id }) { hit -> if (hit.source in ENTITIES) EntityRow(hit) { if (hit.source == "courses") courseSheet = hit.title else open(hit.url) } else DocumentRow(hit, ::open) }
-            currentAnswer?.takeIf { it.total == 0 }?.let { item { Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain(if (browsing) "这段时间没有内容" else "没有找到“$query”", 14.sp, Ink.faint) } } }
+            currentAnswer?.takeIf { it.total == 0 }?.let { item { Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain(if (browsing) "这段时间没有结果，试试扩大时间范围。" else "没有找到“$query”" + if (channel.id != "all") "，试试切换到“全部”。" else "，试试更短的关键词。", 14.sp, Ink.faint) } } }
             failure?.takeIf { it.first == key }?.let { (_, message) -> item { Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain(message, 14.sp, Ink.faint) } } }
             currentAnswer?.let { current -> item { Pages(page, current.total) { route.searchPage = it } } }
         }

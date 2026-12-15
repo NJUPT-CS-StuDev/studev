@@ -355,7 +355,7 @@ function ExamHistory {
     $sitting = if ($affectedExam.after) { $affectedExam.after[0] } else { $affectedExam.before[0] }
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name.Contains($sitting.date) -and $e.Current.Name.Contains($sitting.start) } 'the actual added or previous sitting is explained' | Out-Null
     $version = $examIndex.history | Where-Object id -EQ $affectedExam.version | Select-Object -First 1
-    Find $window (Is $A::NameProperty "本版采用的文件 · $($version.files.Count) 份") $null 'the selected version shows its files directly' | Out-Null
+    Find $window (Is $A::NameProperty "学校发布的文件 · $($version.files.Count) 份") $null 'the selected version shows its files directly' | Out-Null
     foreach ($file in $version.files) { Find $window (Both $Pressable (Is $A::NameProperty ("官方附件：" + ($file.file -replace '^\d{4}-\d{2}-\d{2}-', '')))) $null 'the official file name links directly to its attachment' | Out-Null }
     $announcements = @($window.FindAll($Tree::Descendants, $Pressable) | Where-Object { $_.Current.Name.StartsWith('官方公告：') })
     if ($announcements.Count -ne @($version.files.notice | Select-Object -Unique).Count) { throw 'the same official announcement is repeated for each file' }
@@ -491,6 +491,22 @@ function ParallelAcceptance() {
     Write-Output 'Windows independent streamed replies passed'
 }
 
+function PersonalMenuAcceptance {
+    Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'the me board'
+    Find $window (Both $Pressable (Is $A::NameProperty '收集')) $null 'collections have a browser entry' | Out-Null
+    Find $window (Both $Pressable (Is $A::NameProperty '提供校园资料')) $null 'contributions have a direct entry' | Out-Null
+    if ($window.FindFirst($Tree::Descendants, (Both $Pressable (Is $A::NameProperty '成员')))) { throw 'members must be hidden for guests' }
+    Capture 'collaboration-browser-entries'
+    Press $window '我的日程' 'schedule is available from the profile'
+    Press $window '个人考表' 'the exam import guide'
+    Find $window (Both $Pressable (Is $A::NameProperty '选择个人考表')) $null 'the exam file picker is available' | Out-Null
+    Capture 'personal-exam-guide'
+    Press $window '返回我的日程' 'return to the schedule menu'
+    Find $window (Both $Pressable (Is $A::NameProperty '个人课表')) $null 'the course import is in the same menu' | Out-Null
+    Press $window '关闭' 'close the schedule menu'
+    Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'reopen the personal menu'
+}
+
 try {
     for ($i = 0; $i -lt 120; $i++) {
         $mainHandle = [Owned]::Of([uint32]$app.Id, 'StuDev') | Select-Object -First 1
@@ -512,9 +528,10 @@ try {
     if ($Conversations) {
         [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
         ConversationAcceptance
-        Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'open the personal page'
-        Press $window '帮助与关于' 'the Help page'
-        Find $window (Is $A::NameProperty '在浏览器报告问题或提出建议') $null 'the feedback row says what can be submitted' | Out-Null
+        PersonalMenuAcceptance
+        Find $window (Both $Pressable (Is $A::NameProperty '意见反馈')) $null 'feedback is a top-level action' | Out-Null
+        Press $window '关于 StuDev' 'open About'
+        Find $window (Both $Pressable (Is $A::NameProperty '产品介绍')) $null 'the product introduction' | Out-Null
         Capture 'help-back'
         Press $window '返回' 'return beside the Help page title'
         Write-Output 'Windows conversation and sharing acceptance passed'
@@ -644,10 +661,7 @@ try {
     ReferenceGroups
     [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     ConversationAcceptance
-    Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'the me board'
-    Find $window (Both $Pressable (Is $A::NameProperty '收集')) $null 'collections have a browser entry' | Out-Null
-    Find $window (Both $Pressable (Is $A::NameProperty '成员')) $null 'members have a browser entry' | Out-Null
-    Capture 'collaboration-browser-entries'
+    PersonalMenuAcceptance
     Press $window '桌面小组件' 'the widgets sheet'
     $adds = @($window.FindAll($Tree::Descendants, (Both $Pressable (Is $A::NameProperty '添加'))))
     if ($adds.Count -lt 2) { throw 'the widgets sheet offers no list and calendar to add' }

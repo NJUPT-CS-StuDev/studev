@@ -17,6 +17,8 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.hicancan.studev.app.*
+import top.hicancan.studev.me.MenuRows
+import top.hicancan.studev.me.MenuItem
 import top.hicancan.studev.world.WEEKDAYS
 
 private val time = DateTimeFormatter.ofPattern("M月d日 HH:mm").withZone(ZoneId.of("Asia/Shanghai"))
@@ -42,7 +44,8 @@ data class Decision(val title: String, val text: String, val act: () -> Unit)
 }
 private data class Preview(val next: Plan, val rows: Projection, val exams: Boolean)
 
-@Composable fun PersonalSheet(state: AcademicState, model: CampusModel, close: () -> Unit) {
+@Composable fun PersonalSheet(state: AcademicState, model: CampusModel, route: Route, start: String = "schedule", backHome: (() -> Unit)? = null, close: () -> Unit) {
+    var page by remember(start) { mutableStateOf(start) }
     val term = state.term?.term ?: return
     val repo = state.repository ?: return
     val context = LocalContext.current
@@ -75,62 +78,119 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     }
     Confirm(confirm) { confirm = null }
     val draft = pending
-    PlainSheet(if (draft == null) "我的日程" else "核对导入内容", close) {
+    val goBack: (() -> Unit)? = when {
+        draft != null -> ({ pending = null; error = null })
+        page != start -> ({ page = "schedule"; error = null; remote = null })
+        else -> backHome
+    }
+    val heading = when {
+        draft != null -> "核对导入内容"
+        page == "exams" -> if (plan.exams != null) "管理个人考表" else "导入个人考表"
+        page == "courses" -> if (plan.courses != null) "管理个人课表" else "导入个人课表"
+        page == "last" -> "提前结课"
+        page == "sync" -> "日程同步"
+        else -> "我的日程"
+    }
+    PlainSheet(heading, { (goBack ?: close)() }, back = goBack) {
+        key(page, draft) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Plain("$term · " + if (local.revision == null) "只保存在本机" else if (local.dirty) "等待同步" else "已开启个人日程同步", 13.sp, Ink.muted)
+            val current = state.term
+            Plain("${current.year}–${current.year + 1} 学年 · 第${"一二三"[current.number - 1]}学期", 13.sp, Ink.muted)
             error?.let { Plain(it, 14.sp, marks().danger) }
             if (busy) Plain("处理中…", 14.sp)
             if (draft != null) {
                 val kinds = if (draft.exams) "个人考表" else "个人课表"
                 val next = labels(draft.next, draft.exams)
                 val old = labels(plan, draft.exams)
-                Plain(if (draft.exams) "共 ${next.size} 场，${draft.rows.matched.size} 场与公开表吻合，${draft.rows.exams.size - draft.rows.matched.size} 场待核对。"
+                Plain(if (draft.exams) "共 ${next.size} 场，${draft.rows.matched.size} 场与公开表一致，${draft.rows.exams.size - draft.rows.matched.size} 场待核对。"
                     else "共 ${draft.rows.meetings.size} 条上课安排，${draft.rows.local} 条仅使用个人记录。其他未排时间的课程不生成日程。")
                 if (draft.exams) ExamReviews(draft.rows)
-                if (old.isNotEmpty()) Plain("确认后替换原$kinds。" + if (draft.exams) "手动补入和跳过的场次将重置。" else "手动增删与结课标记保留。", 14.sp, marks().danger)
+                if (old.isNotEmpty()) Plain("确认后替换原$kinds。" + if (draft.exams) "手动添加和隐藏的场次会重置。" else "手动增删与结课标记保留。", 14.sp, marks().danger)
                 old.filterNot { it in next }.forEach { Plain("新文件中未找到 · $it", 14.sp, marks().danger) }
                 next.forEach { Plain(it, 14.sp) }
                 ActionButton("确认导入$kinds", go = true, enabled = !busy) { save(draft.next) }
-                TextAction("取消", { pending = null })
-            } else {
-                Plain(ScheduleCopy.begin, 14.sp)
-                Plain(ScheduleCopy.exams, 14.sp, Ink.muted)
-                ActionButton("选择个人考表", enabled = !busy) {
-                    choosingExams = true
-                    open.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream"))
+                TextAction("取消", { pending = null; error = null })
+            } else when (page) {
+                "schedule" -> {
+                    val status = if (local.revision == null) "仅本机" else if (local.dirty) "等待同步" else "已开启"
+                    MenuRows(Navigation.schedule, mapOf(
+                        "exams" to MenuItem(plan.exams?.let { "${importedAt(it.at)} 导入 · ${it.rows.size} 场" } ?: ScheduleCopy.examHint,
+                            if (plan.exams != null) "管理" else "导入") { page = "exams" },
+                        "courses" to MenuItem(plan.courses?.let { "${importedAt(it.at)} 导入" } ?: ScheduleCopy.courseHint,
+                            if (plan.courses != null) "管理" else "导入") { page = "courses" },
+                        "add" to MenuItem { close(); route.search(scope = "academic", source = "courses", focus = true) },
+                        "last" to MenuItem(detail = if (plan.last.isEmpty()) "未设置" else "${plan.last.size} 门") { page = "last" },
+                        "sync" to MenuItem(detail = status) { page = "sync" }
+                    ))
+                    Plain("原文件只在本机读取。" + if (local.revision == null) "清除应用数据会丢失仅保存在本机的日程。" else "", 13.sp, Ink.muted)
                 }
-                if (plan.exams != null) TextAction("清除个人考表", { confirm = Decision("清除个人考表？", "将恢复班级参考，原文件不受影响。") { save(plan.copy(exams = null)) } })
-                Plain(ScheduleCopy.courses, 14.sp, Ink.muted)
-                var format by remember { mutableStateOf(false) }
-                TextAction("Excel 课表格式", { format = !format })
-                if (format) Plain(ScheduleCopy.sheet, 13.sp, Ink.muted)
-                ActionButton("选择个人课表", enabled = !busy) { choosingExams = false; open.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream")) }
-                if (plan.courses != null) TextAction("清除个人课表", { confirm = Decision("清除个人课表？", "将恢复班级课程，原文件不受影响。") { save(plan.copy(courses = null)) } })
-                for ((id, end) in plan.last) KeyRow(null, end.name, "${end.date} 第 ${end.period} 节止 · 撤销结课") { save(plan.copy(last = plan.last - id)) }
-                Plain("本机 · " + describe(plan), 14.sp)
-                Plain(ScheduleCopy.privacy, 13.sp, Ink.muted)
-                if (local.owner.isNotEmpty()) {
-                    TextAction(if (local.revision == null) "查看云端并选择是否同步" else "管理同步", { run { remote = store.exchange(local) } })
-                    if (local.revision != null) TextAction("停止同步", { run { store.stop(local); done() } })
-                    remote?.let { copy ->
-                        Plain("云端 · " + describe(copy.plan), 14.sp)
-                        if (local.revision == null && plan.empty && copy.plan == null) TextAction("开启本学期同步", {
-                            run { store.adopt(local, copy); done() }
-                        })
-                        if (!plan.empty) TextAction("使用本机并同步", {
-                            confirm = Decision("使用本机日程？", "覆盖云端当前学期的日程，并开启同步。") { run { store.upload(local, copy.revision); done() } }
-                        })
-                        if (copy.plan != null) {
-                            TextAction("使用云端并同步", {
-                                confirm = Decision("使用云端日程？", "替换本机当前学期的日程，并开启同步。") { run { store.adopt(local, copy); done() } }
+                "exams", "courses" -> {
+                    val exams = page == "exams"
+                    val kind = if (exams) "个人考表" else "个人课表"
+                    val at = if (exams) plan.exams?.at else plan.courses?.at
+                    if (at != null) Plain("上次导入于 ${importedAt(at)}", 14.sp)
+                    val steps = if (exams) listOf(ScheduleCopy.examStart, ScheduleCopy.exams, ScheduleCopy.examFile)
+                        else listOf(ScheduleCopy.courseStart, ScheduleCopy.courses, ScheduleCopy.courseFile)
+                    steps.forEachIndexed { i, step ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Plain("${i+1}", 15.sp, Ink.brand)
+                            Plain(step, 15.sp, lineHeight = 24.sp)
+                        }
+                    }
+                    if (!exams) {
+                        var format by remember { mutableStateOf(false) }
+                        TextAction("自备 Excel 课表格式", { format = !format })
+                        if (format) Plain(ScheduleCopy.sheet, 14.sp, Ink.muted)
+                    }
+                    Plain(ScheduleCopy.local, 13.sp, Ink.muted)
+                    ActionButton((if (at == null) "选择" else "重新导入") + kind, go = true, enabled = !busy) {
+                        choosingExams = exams
+                        open.launch(buildList {
+                            if (!exams) add("application/pdf")
+                            add("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                            add("application/octet-stream")
+                        }.toTypedArray())
+                    }
+                    if (at != null) TextAction("清除$kind", {
+                        confirm = Decision("清除$kind？", "已选班级的同学将恢复查看班级安排，原文件不受影响。") {
+                            save(if (exams) plan.copy(exams = null) else plan.copy(courses = null))
+                        }
+                    })
+                }
+                "last" -> {
+                    Plain(ScheduleCopy.last, 14.sp, Ink.muted)
+                    for ((id, end) in plan.last) KeyRow(null, end.name, "${end.date} 第 ${end.period} 节止 · 撤销结课") {
+                        save(plan.copy(last = plan.last - id))
+                    }
+                }
+                "sync" -> {
+                    Plain(ScheduleCopy.privacy, 14.sp, Ink.muted)
+                    Plain("本机 · " + describe(plan), 14.sp)
+                    if (local.owner.isEmpty()) Plain(ScheduleCopy.guest, 14.sp, Ink.muted)
+                    if (local.owner.isNotEmpty()) {
+                        TextAction(if (local.revision == null) "比较本机和云端日程" else "查看云端日程", { run { remote = store.exchange(local) } })
+                        if (local.revision != null) TextAction("停止同步", { run { store.stop(local); done() } })
+                        remote?.let { copy ->
+                            Plain("云端 · " + describe(copy.plan), 14.sp)
+                            if (local.revision == null && plan.empty && copy.plan == null) TextAction("开启本学期同步", {
+                                run { store.adopt(local, copy); done() }
                             })
-                            TextAction("清空云端", {
-                                confirm = Decision("清空云端并停止同步？", "保留本机记录，其他已同步设备会在下次联网后收到清空操作。") { run { store.clear(local, copy.revision); done() } }
+                            if (!plan.empty) TextAction("以本机为准并同步", {
+                                confirm = Decision("使用本机日程？", "覆盖云端当前学期的日程，并开启同步。") { run { store.upload(local, copy.revision); done() } }
                             })
+                            if (copy.plan != null) {
+                                TextAction("以云端为准并同步", {
+                                    confirm = Decision("使用云端日程？", "替换本机当前学期的日程，并开启同步。") { run { store.adopt(local, copy); done() } }
+                                })
+                                TextAction("清空云端", {
+                                    confirm = Decision("清空云端并停止同步？", "保留本机记录，其他已同步设备会在下次联网后收到清空操作。") { run { store.clear(local, copy.revision); done() } }
+                                })
+                            }
                         }
                     }
                 }
             }
+        }
         }
     }
 }

@@ -18,7 +18,7 @@ public static class TermView
     private static string DayHead(DateOnly date) => $"{Clock.DateLabel(date)} {Clock.Weekdays[Clock.Weekday(date)]}";
     private static string PlaceOf(Exam exam) => exam.Room is not null ? Names.Room(exam.Room) : exam.Location;
 
-    public static FrameworkElement Make(CampusLine line, string? klass, bool mine, bool reference, Action onSwitch, Moment now, bool examPage, bool wide, string mode, Action<string> onMode, Action onExams, Action<DateOnly> pick, Action<LineEvent> open, ExamRecord? record = null, string? selectedVersion = null, Action<string>? selectVersion = null)
+    public static FrameworkElement Make(CampusLine line, string? klass, bool mine, bool reference, Action onSwitch, Moment now, bool examPage, bool wide, string mode, Action<string> onMode, Action onExams, Action<DateOnly> pick, Action<LineEvent> open, ExamRecord? record = null, string? selectedVersion = null, Action<string?>? selectVersion = null)
     {
         var campus = Campus.Shared;
         var hasExams = line.Exams.Count > 0 || record?.History.Count > 0;
@@ -35,10 +35,11 @@ public static class TermView
         if (examPage)
         {
             var head = ahead.Count > 0 ? Kit.Column(2, Kit.Text($"{Lead(ahead[0].Days)}考试", Role.Heading), Kit.Text(string.Join("、", ahead[0].Exams.Select(x => Names.CourseShort(x.Course.Name))), Role.Body, "muted", wrap: true))
-                : Kit.Column(0, Kit.Text("暂未查到待考安排", Role.Heading));
-            ((TextBlock)head.Children[0]).FontSize = 22; head.Padding = new Thickness(0, 4, 0, 14);
+                : Kit.Column(0, Kit.Text(Copy.Schedule("empty"), Role.Label, wrap: true));
+            if (ahead.Count > 0) ((TextBlock)head.Children[0]).FontSize = 22; head.Padding = new Thickness(0, 4, 0, 14);
             var list = new StackPanel();
-            if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, reference, onSwitch));
+            if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, reference, klass, upcoming.Count, line.SkippedExams.Count, onSwitch));
+            else list.Children.Add(Personal.ExamNotice.Announcement(line.Term.Term, false));
             list.Children.Add(head);
             for (var at = 0; at < ahead.Count; at++)
             {
@@ -65,6 +66,7 @@ public static class TermView
                 group.Children.Add(dateBox); Grid.SetColumn(items, 1); group.Children.Add(items);
                 list.Children.Add(group);
             }
+            list.Children.Add(Kit.Text(Copy.Schedule("official"), Role.Caption, "muted", wrap: true));
             var skippedExams = mine ? line.SkippedExams.OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal).ToList() : [];
             var taken = line.Exams.Where(x => string.CompareOrdinal(x.Date, Clock.Text(now.Date)) < 0).OrderByDescending(x => x.Date, StringComparer.Ordinal).ToList();
             if (taken.Count > 0)
@@ -90,7 +92,7 @@ public static class TermView
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(restore, $"恢复 {exam.Warning + Names.Course(exam.Course.Name)}");
                     body.Children.Add(off);
                 }
-                var foldHead = new Tap(Paint.Clear, Paint.Faded("surfaceSunken", .55)) { Content = Kit.Text($"已去掉 {skippedExams.Count} 场 · 不提醒", Role.Label, "muted"), Padding = new Thickness(0, 11, 0, 11), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
+                var foldHead = new Tap(Paint.Clear, Paint.Faded("surfaceSunken", .55)) { Content = Kit.Text($"已隐藏 {skippedExams.Count} 场 · 不提醒", Role.Label, "muted"), Padding = new Thickness(0, 11, 0, 11), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
                 foldHead.Click += (_, _) => body.Visibility = body.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
                 list.Children.Add(foldHead);
                 list.Children.Add(body);
@@ -245,7 +247,7 @@ public static class TermView
             if (hasExams)
             {
                 var courses = line.Exams.Select(x => x.Course.Code ?? x.Course.Name).Distinct().Count();
-                var card = Kit.Column(4, Kit.Text((courses > 0 ? $"考试 · 已发现 {courses} 门" : "考试 · 最新安排与更新记录") + (fresh ? " •" : ""), Role.Body, bold: true));
+                var card = Kit.Column(4, Kit.Text((courses > 0 ? $"考试 · 共 {courses} 门" : "考试 · 最新安排与更新记录") + (fresh ? " •" : ""), Role.Body, bold: true));
                 if (ahead.Count > 0)
                 {
                     card.Children.Add(Kit.Text($"{DayHead(ahead[0].Date)} · {Lead(ahead[0].Days)}", Role.Label, "muted"));
@@ -256,7 +258,7 @@ public static class TermView
                         card.Children.Add(line2);
                     }
                 }
-                else card.Children.Add(Kit.Text(courses > 0 ? "都考完了" : "暂无待考安排", Role.Label, "muted"));
+                else card.Children.Add(Kit.Text("查看考试安排", Role.Label, "muted"));
                 right.Children.Add(Card(card, onExams));
             }
             var practice = campus.Classes.FirstOrDefault(c => c.Id == klass)?.Practice ?? [];

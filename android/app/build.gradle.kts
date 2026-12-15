@@ -27,6 +27,7 @@ val campusReleases = providers.gradleProperty("studev.campusRoot")
     .map { file(it) }.orElse(rootProject.file("../public/data"))
 
 abstract class DesignTokensTask : DefaultTask() {
+    @get:InputFile abstract val navigationFile: RegularFileProperty
     @get:InputFile abstract val stringsFile: RegularFileProperty
     @get:InputFile abstract val tokensFile: RegularFileProperty
     @get:InputFile abstract val freeServiceAvatar: RegularFileProperty
@@ -69,6 +70,23 @@ abstract class DesignTokensTask : DefaultTask() {
                 }
                 appendLine("}")
             }
+        })
+        val navigation = JsonSlurper().parse(navigationFile.get().asFile) as Map<*, *>
+        kotlinDir.file("top/hicancan/studev/app/Navigation.kt").get().asFile.writeText(buildString {
+            appendLine("package top.hicancan.studev.app")
+            appendLine("internal object Navigation {")
+            for ((page, groups) in navigation) {
+                appendLine("val $page = listOf(")
+                for (group in groups as List<*>) {
+                    val rows = (group as List<*>).map { entry ->
+                        val (id, label) = entry as List<*>
+                        groovy.json.JsonOutput.toJson(id) + " to " + groovy.json.JsonOutput.toJson(label)
+                    }
+                    appendLine("listOf(${rows.joinToString()}),")
+                }
+                appendLine(")")
+            }
+            appendLine("}")
         })
         val colors = tokens["color"] as Map<*, *>
         for ((theme, folder) in listOf("light" to "values", "dark" to "values-night")) {
@@ -200,6 +218,7 @@ abstract class VerifyNativeInputsTask : DefaultTask() {
     }
 }
 val generateDesignTokens = tasks.register<DesignTokensTask>("generateDesignTokens") {
+    navigationFile.set(rootProject.layout.projectDirectory.file("../design/navigation.json"))
     stringsFile.set(rootProject.layout.projectDirectory.file("../design/strings.json"))
     tokensFile.set(rootProject.layout.projectDirectory.file("../design/tokens.json"))
     freeServiceAvatar.set(rootProject.layout.projectDirectory.file("../public/assets/hicancan-avatar.png"))

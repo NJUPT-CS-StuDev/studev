@@ -233,7 +233,7 @@ export default function SearchApp() {
                         {page === 1 && intent}
                         {failed && <div className="empty">搜索暂时出了问题，请稍后重试。</div>}
                         <div className="hits">{results.map(result => <Result key={result.id} result={result} destinations={destinations ?? NO_DESTINATIONS} roomState={id => rooms?.(id) ?? null} onCourse={setCourse} />)}</div>
-                        {currentAnswer?.key === key && currentAnswer.total === 0 && !failed && <div className="empty">{browsing ? '这段时间没有内容' : `没有找到“${trimmed}”${channel.id !== 'all' ? '，换到“全部”试试' : ''}`}</div>}
+                        {currentAnswer?.key === key && currentAnswer.total === 0 && !failed && <div className="empty">{browsing ? '这段时间没有结果，试试扩大时间范围。' : `没有找到“${trimmed}”${channel.id !== 'all' ? '，试试切换到“全部”。' : '，试试更短的关键词。'}`}</div>}
                         {currentAnswer?.key === key && currentAnswer.total > 0 && results.length === 0 && <div className="empty">结果只有 {Math.ceil(currentAnswer.total / PAGE_SIZE)} 页</div>}
                         {currentAnswer && <Pages page={page} total={currentAnswer.total} onPage={onPage} />}
                     </>}

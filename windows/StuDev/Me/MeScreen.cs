@@ -27,7 +27,7 @@ public sealed partial class MeScreen : Screen
     public override void Shown(object? argument)
     {
         accountPage?.Leave(); section = "home"; App.Window?.AccountPages(false); Draw();
-        if (argument is "account") Go("account");
+        if (argument is "account" or "timetable" or "appearance" or "reminders" or "background" or "about") Go((string)argument);
         if (argument is "models") Go("models");
         if (argument is "tools") Go("tools");
         if (argument is Uri address) Go("account", System.Web.HttpUtility.ParseQueryString(address.Query)["tab"]);
@@ -62,6 +62,40 @@ public sealed partial class MeScreen : Screen
         var toggle = Kit.Switch(on, turn, text); toggle.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(toggle, 1); row.Children.Add(toggle);
         return row;
     }
+    internal static void ShowProfile()
+    {
+        var page = new StackPanel { Padding = new Thickness(22, 18, 22, 24) };
+        page.Children.Add(Pages.SheetHead(Pages.SheetTitle("个人中心"), () => App.Window?.Close()));
+        Profile(page, next => { App.Window?.Close(); App.Open("me", next); });
+        App.Window?.Sheet(page, 400, side: true);
+    }
+
+    private static void Profile(StackPanel page, Action<string> open)
+    {
+        var campus = Campus.Shared;
+        var user = Account.Shared.User;
+        page.Children.Add(Kit.Row("", Value(user?.Nickname ?? "未登录", user is null ? "登录或注册" : "账号与安全"), () =>
+        {
+            if (user is null) SignIn.Show(() => open("account")); else open("account");
+        }));
+        PersonalMenu.Append(page, "profile", new()
+        {
+            ["schedule"] = campus.Selected is null ? null : new(Timetable.Personal.PersonalSheet.Open),
+            ["timetable"] = new(() => open("timetable"), Detail: campus.Preferences.Class ?? "选择班级"),
+            ["appearance"] = new(() => open("appearance")),
+            ["reminders"] = new(() => open("reminders")),
+            ["widgets"] = new(WidgetSheet.Open),
+            ["background"] = new(() => open("background")),
+            ["feedback"] = new(() => App.OpenLink(CollectionLink("feedback", "Windows · 个人中心"))),
+            ["contribute"] = new(() => App.OpenLink(CollectionLink("data"))),
+            ["members"] = user is null ? null : new(() => App.OpenLink("/members/")),
+            ["forms"] = new(() => App.OpenLink("/forms/")),
+            ["club"] = new(() => App.OpenLink("/club/")),
+            ["updates"] = Updates.Ready is { } ready ? new(Updates.RestartNow, $"重启后更新至 {ready}") : new(() => UpdateSheet.Check(campus)),
+            ["about"] = new(() => open("about"), Detail: Updates.Version),
+        });
+    }
+
     private void Draw()
     {
         if (section == "account")
@@ -72,7 +106,7 @@ public sealed partial class MeScreen : Screen
         }
         Children.Clear();
         var page = new StackPanel();
-        var title = section switch { "timetable" => "课表设置", "courses" => "我的课程", "labs" => "实验安排", "appearance" => "外观", "device" => "提醒与后台", "about" => "帮助与关于", "account" => "账号", "models" => "模型", "tools" => "工具", _ => "我" };
+        var title = section switch { "timetable" => "课表设置", "courses" => "我的课程", "labs" => "实验安排", "appearance" => "外观", "reminders" => "上课和考试提醒", "background" => "托盘与开机启动", "about" => "关于 StuDev", "account" => "账号", "models" => "模型", "tools" => "工具", _ => "个人中心" };
         void Back()
         {
             if (section is "tools" or "models") App.Open("ai");
@@ -88,21 +122,8 @@ public sealed partial class MeScreen : Screen
             page.Children.Add(header);
         }
         void Row(string key, UIElement value, Action? open = null) => page.Children.Add(Kit.Row(key, value, open));
-        var user = Account.Shared.User;
         var info = campus.Classes.FirstOrDefault(c => c.Id == campus.Preferences.Class);
-        if (section == "home")
-        {
-            Row("", Value(user?.Nickname ?? "未登录", user is null ? "登录后同步任务和课表设置" : "账号设置 · 任务和课表设置自动同步"), () => { if (user is null) SignIn.Show(() => Go("account")); else Go("account"); });
-            Row("", Value("收集", "在浏览器打开收集页面"), () => App.OpenLink("/forms/"));
-            Row("", Value("成员", "在浏览器查看成员"), () => App.OpenLink("/members/"));
-            Row("", Value("课表设置", campus.Preferences.Class is { } klass ? $"{klass} · {info?.Major}" : "选择班级、调整课程与实验"), () => Go("timetable"));
-            Row("", Value("外观", "跟随系统、浅色或深色"), () => Go("appearance"));
-            Row("", Value("桌面小组件", "把课表和任务放到桌面"), WidgetSheet.Open);
-            Row("", Value("提醒与后台", "课前提醒、托盘和开机启动"), () => Go("device"));
-            if (Updates.Ready is { } ready) Row("", Value($"新版本 {ready} 已准备好", "重启后更新"), Updates.RestartNow);
-            else Row("", Value("检查更新", $"StuDev {Updates.Version} · 数据 {campus.Repository?.Release.DataVersion ?? "—"}"), () => UpdateSheet.Check(campus));
-            Row("", Value("帮助与关于", "意见反馈、提交资料与服务协议"), () => Go("about"));
-        }
+        if (section == "home") Profile(page, next => Go(next));
         if (section == "timetable")
         {
             Row("班级", Value(campus.Preferences.Class ?? "选择班级", info?.Major), PickClass);
@@ -128,23 +149,27 @@ public sealed partial class MeScreen : Screen
         if (section == "models") ModelSettings.Fill(page, Draw);
         if (section == "tools") ToolSettings.Fill(page);
         if (section == "appearance") Row("主题", ChoiceField("主题", [("0", "跟随系统"), ("1", "浅色"), ("2", "深色")], Appearance.Current.ToString(), value => Appearance.Set(int.Parse(value))));
-        if (section == "device")
+        if (section == "reminders")
         {
             var device = Device.Settings;
             Row("", Switched("课前提醒", "课程、实验和考试开始前提醒", device.Reminders, on => Device.Set(Device.Settings with { Reminders = on })));
             if (device.Reminders) Row("提前时间", ChoiceField("提前时间", [("5", "5 分钟"), ("10", "10 分钟"), ("15", "15 分钟"), ("30", "30 分钟")], device.Lead.ToString(), value => Device.Set(Device.Settings with { Lead = int.Parse(value) })));
+        }
+        if (section == "background")
+        {
+            var device = Device.Settings;
             Row("", Switched("关闭窗口后留在托盘", "关窗后仍可使用桌面小组件和提醒，可在托盘菜单中退出", device.Tray, on => Device.Set(Device.Settings with { Tray = on })));
             Row("", Switched("开机启动", "登录 Windows 后在后台启动", Device.StartsAtSignIn, on => Device.StartsAtSignIn = on));
         }
         if (section == "about")
         {
-            Row("", Value("意见反馈", "在浏览器报告问题或提出建议"), () => App.OpenLink(CollectionLink("feedback", "Windows · 我")));
-            Row("", Value("提供校园资料", "在浏览器提交实验课表、讲座信息、校车时刻或营业时间"), () => App.OpenLink(CollectionLink("data")));
-            Row("", Value("学生发展中心", "南邮计软网安"), () => App.OpenLink("/club/"));
-            Row("", Value("下载 StuDev", "网页、Android 和 Windows"), () => App.OpenLink("/download/"));
-            Row("", Value("用户协议"), () => App.OpenLink("/terms/"));
-            Row("", Value("隐私政策"), () => App.OpenLink("/privacy/"));
-            page.Children.Add(Kit.Text($"StuDev {Updates.Version} · 数据 {campus.Repository?.Release.DataVersion ?? "—"}", Role.Caption, "muted"));
+            page.Children.Add(Kit.Text($"StuDev {Updates.Version} · 数据 {campus.Repository?.Release.DataVersion ?? "尚未加载"}", Role.Caption, "muted"));
+            PersonalMenu.Append(page, "about", new()
+            {
+                ["intro"] = new(() => App.OpenLink("/about/")),
+                ["terms"] = new(() => App.OpenLink("/terms/")),
+                ["privacy"] = new(() => App.OpenLink("/privacy/"))
+            });
         }
         Children.Add(Pages.Frame(page, 680));
     }

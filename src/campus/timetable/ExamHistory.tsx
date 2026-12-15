@@ -30,20 +30,20 @@ export function ExamHistory({ record }: { record: ExamRecord }) {
     const versions = examHistory(record);
     const latest = versions[0];
     const [chosen, choose] = useState<{ record: ExamRecord; id: string } | null>(null);
-    const selected = chosen?.record === record && versions.some(version => version.id === chosen.id) ? chosen.id : latest?.id;
+    const selected = chosen?.record === record && versions.some(version => version.id === chosen.id) ? chosen.id : undefined;
     const lastChanged = versions.find(version => version.changes.length > 0);
     const affected = versions.filter(version => version.changes.length > 0).length;
     return <div className="xtrust">
-        {record.checked && <p>最近核对 {examTime(record.checked)}</p>}
-        {lastChanged && <p>本班最近变更 · {examVersionTime(lastChanged)}</p>}
-        <h3 className="xhistory-title">更新记录 <small>{versions.length} 版{affected > 0 ? ` · ${affected} 次影响本班` : ''}</small></h3>
+        {record.checked && <p>公开考表核对时间 · {examTime(record.checked)}</p>}
+        {lastChanged && <p>本班上次调整 · {examVersionTime(lastChanged)}</p>}
+        <h3 className="xhistory-title">班级考表更新记录 <small>{versions.length} 版{affected > 0 ? ` · ${affected} 次影响本班` : ''}</small></h3>
         <ol className="xversions">{versions.map(version => {
             const current = version.id === latest?.id;
             const open = version.id === selected;
             return <li className={`xversion${current ? ' current' : ''}${open ? ' selected' : ''}`} data-exam-version={version.id} key={version.id}>
                 <span className="xversion-node" aria-hidden="true" />
                 <div className="xversion-card">
-                    <button className="xversion-head" aria-expanded={open} onClick={() => choose({ record, id: version.id })}>
+                    <button className="xversion-head" aria-expanded={open} onClick={() => choose(open ? null : { record, id: version.id })}>
                         <span><strong>{examVersionTime(version)}</strong>{current && <span className="xcurrent">当前版本</span>}<small>{[examImpact(version.baseline, version.changes), examVersionSeen(version)].filter(Boolean).join(' · ')}</small></span>
                         <span className="xversion-chevron" aria-hidden="true">{open ? '⌃' : '⌄'}</span>
                     </button>
@@ -52,7 +52,7 @@ export function ExamHistory({ record }: { record: ExamRecord }) {
                             <span className={`xk ${change.change}`}>{CHANGE_NAMES[change.change]}</span>
                             <span className="m">{courseName(change.course.name)}{changeLines(change).map(text => <small key={text}>{text}</small>)}</span>
                         </div>)}</section>}
-                        <section><h4>本版采用的文件 <small>{version.files.length} 份</small></h4><ExamSources files={version.files} /></section>
+                        <section><h4>学校发布的文件 <small>{version.files.length} 份</small></h4><ExamSources files={version.files} /></section>
                     </div>}
                 </div>
             </li>;

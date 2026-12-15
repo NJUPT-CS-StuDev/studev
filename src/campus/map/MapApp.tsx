@@ -287,7 +287,7 @@ export default function MapApp() {
             const answer = routing.route({ origin: from, destination: routeEndpoint(destination, mode, world.space.byId), mode, avoid_steps: false, max_snap_distance_m: 100, alternatives: 3 });
             return { routes: answer.routes, notice: answer.routes.length ? null : '没有找到路线。' };
         } catch {
-            return { routes: [], notice: origin ? '没有找到路线。' : '你现在不在校园路网附近，请选一个出发地。' };
+            return { routes: [], notice: origin ? '没有找到路线。' : '当前位置离校园道路较远，请选择出发地。' };
         }
     }, [destination, me, mode, origin, routeInfo, routing, world]);
     const routes = planned.routes;

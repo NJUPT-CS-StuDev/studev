@@ -25,6 +25,28 @@ function write(key: string, next: Local) {
     window.dispatchEvent(new Event(changed));
 }
 
+// The timetable and the profile menu can show the same schedule. A pending save
+// belongs to the account and term, so closing a sheet must not cancel it.
+const syncing = new Map<string, Promise<void>>();
+function sync(key: string, account: string, data: Local, exchange: (edit?: { revision: number; changes: ReturnType<typeof changes> }) => Promise<Remote>) {
+    const revision = data.revision;
+    if (revision === undefined || !account) return Promise.resolve();
+    const snapshot = JSON.stringify(data);
+    const id = key + ':' + snapshot;
+    const current = () => owner() === account && JSON.stringify(read(key)) === snapshot;
+    const active = syncing.get(id);
+    if (active) return active;
+    const request = (async () => {
+        if (data.pending?.length) await new Promise(resolve => window.setTimeout(resolve, 700));
+        if (!current()) return;
+        const remote = await exchange(data.pending?.length ? { revision, changes: changes(data.plan, data.pending) } : undefined);
+        if (current() && (data.pending?.length || remote.revision !== revision))
+            write(key, { plan: remote.plan ?? {}, revision: remote.revision });
+    })().finally(() => syncing.delete(id));
+    syncing.set(id, request);
+    return request;
+}
+
 export function usePersonal(term: string) {
     const [current, setCurrent] = useState({ key: '', account: '', data: blank });
     const [issue, setIssue] = useState('');
@@ -83,10 +105,6 @@ export function usePersonal(term: string) {
         write(key, next);
         setIssue('');
     }, [account, data, key, ready]);
-    const save = (plan: Plan) => {
-        const pending = parts.filter(key => data.pending?.includes(key) || plan[key] !== data.plan[key]);
-        replace(data.revision === undefined ? { plan } : { plan, revision: data.revision, pending });
-    };
     const exchange = useCallback(async (edit?: { revision: number; changes: ReturnType<typeof changes> | null }) => {
         if (!account || owner() !== account) throw new Error('请先登录当前账号。');
         const { api, requestSession } = await import('../../../platform/client/api');
@@ -94,23 +112,24 @@ export function usePersonal(term: string) {
         return api<Remote>('/sync/schedule', { account, term, ...edit });
     }, [account, term]);
 
-    const [retry, setRetry] = useState(0);
+    const syncIssue = (e: unknown) => setIssue(e instanceof Error ? e.message : '同步失败，已保留本机日程。');
+    const save = (plan: Plan) => {
+        const pending = parts.filter(key => data.pending?.includes(key) || plan[key] !== data.plan[key]);
+        const next = data.revision === undefined ? { plan } : { plan, revision: data.revision, pending };
+        replace(next);
+        void sync(key, account, next, exchange).catch(syncIssue);
+    };
     useEffect(() => {
-        if (!account || !ready || data.revision === undefined) return;
+        if (!ready || data.revision === undefined) return;
         let live = true;
-        const timer = window.setTimeout(async () => {
-            try {
-                const remote = await exchange(data.pending?.length ? { revision: data.revision!, changes: changes(data.plan, data.pending) } : undefined);
-                if (!live) return;
-                if (data.pending?.length || remote.revision !== data.revision) replace({ plan: remote.plan ?? {}, revision: remote.revision });
-                setIssue('');
-            } catch (e) { if (live) setIssue(e instanceof Error ? e.message : '同步失败，已保留本机日程。'); }
-        }, data.pending?.length ? 700 : 0);
-        const refresh = () => setRetry(n => n + 1);
+        const refresh = () => {
+            void sync(key, account, data, exchange).then(() => { if (live) setIssue(''); }, e => { if (live) syncIssue(e); });
+        };
+        refresh();
         window.addEventListener('online', refresh);
         window.addEventListener('focus', refresh);
-        return () => { live = false; clearTimeout(timer); window.removeEventListener('online', refresh); window.removeEventListener('focus', refresh); };
-    }, [account, data, exchange, ready, replace, retry]);
+        return () => { live = false; window.removeEventListener('online', refresh); window.removeEventListener('focus', refresh); };
+    }, [account, data, exchange, key, ready]);
 
     return { plan, account, issue, fault: storageFault || fault, save, exchange, enabled: data.revision !== undefined,
         pending: Boolean(data.pending?.length), ready: ready && resolved?.key === source,

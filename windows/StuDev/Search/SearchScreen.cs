@@ -174,7 +174,7 @@ public sealed partial class SearchScreen : Screen
             body.Children.Add(Kit.Row("", Kit.Column(1, Kit.Text("查看当前空教室", Role.Body, bold: true), Kit.Text("按楼栋和楼层查看空闲时段", Role.Caption, "muted")), () => { channel = Channels.First(c => c.Id == "room"); box.Text = ""; }));
         if (failure is not null) body.Children.Add(Pages.Empty(failure));
         foreach (var result in answer?.Results ?? []) body.Children.Add(Result(result));
-        if (answer is { Total: 0 } && failure is null) body.Children.Add(Pages.Empty(query.Length == 0 ? "这段时间没有内容" : $"没有找到“{query}”{(channel.Id != "all" ? "，可切换到“全部”再搜一次" : "")}"));
+        if (answer is { Total: 0 } && failure is null) body.Children.Add(Pages.Empty(query.Length == 0 ? "这段时间没有结果，试试扩大时间范围。" : $"没有找到“{query}”{(channel.Id != "all" ? "，试试切换到“全部”。" : "，试试更短的关键词。")}"));
         if (answer is { Total: > PageSize } paged)
         {
             var last = (paged.Total + PageSize - 1) / PageSize;

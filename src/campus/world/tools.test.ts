@@ -10,8 +10,9 @@ describe('tools over released facts and local choices', () => {
     it('never infers personal absence from an empty class reference', () => {
         const result = readExams(line);
         expect(result.exams).toHaveLength(0);
-        expect(result.note).toContain('仅供班级参考');
-        expect(result.note).toContain('查不到也不能认定没有考试');
+        expect(result.note).toContain('班级考表');
+        expect(result.note).toContain('个人考表');
+        expect(result.note).toContain('考试信息查询');
     });
     it('keeps coincident labs and separates a planned task from its deadline', () => {
         const days = readTimeline(line, '2026-11-09', '2026-11-13');

@@ -27,7 +27,7 @@ internal static class PersonalSheet
     private static TextBlock Note(string text, string colour = "muted") => Kit.Text(text, Role.Label, colour, wrap: true);
     private static StackPanel Card(string title)
     {
-        var body = Kit.Column(12, Kit.Text(title, Role.Heading, wrap: true));
+        var body = Kit.Column(12, Pages.SheetHead(Kit.Text(title, Role.Heading, wrap: true), () => App.Window?.Close()));
         body.Padding = new Thickness(24);
         return body;
     }
@@ -68,7 +68,10 @@ internal static class PersonalSheet
         }
     }
 
-    public static void Open()
+    public static void Open() => Show("schedule");
+    public static void OpenExams() => Show("exams", direct: true);
+
+    private static void Show(string page, bool direct = false)
     {
         var campus = Campus.Shared;
         if (App.Window is not { } window || campus.Selected is not { } selection ||
@@ -76,31 +79,67 @@ internal static class PersonalSheet
         var local = selection.Local;
         var plan = local.Plan;
         var store = new PlanStore(term.Term);
-        var body = Card("我的日程");
-        body.Children.Add(Note(term.Term + " · " + (local.Revision == null ? "只保存在本机" : local.Dirty ? "等待同步" : "已开启个人日程同步")));
-        body.Children.Add(Note(Copy.Schedule("begin")));
-        body.Children.Add(Note(Copy.Schedule("exams")));
-        body.Children.Add(Kit.Action("选择个人考表", () => Pick(true)));
-        if (plan.Exams != null) body.Children.Add(Kit.TextAction("清除个人考表", () =>
-            Confirm("清除个人考表？", "将恢复班级参考，原文件不受影响。", () => Save(selection, plan with { Exams = null }))));
-        body.Children.Add(Note(Copy.Schedule("courses")));
-        var format = Note(Copy.Schedule("sheet"));
-        format.Visibility = Visibility.Collapsed;
-        body.Children.Add(Kit.TextAction("Excel 课表格式", () => format.Visibility = format.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible));
-        body.Children.Add(format);
-        body.Children.Add(Kit.Action("选择个人课表", () => Pick(false)));
-        if (plan.Courses != null) body.Children.Add(Kit.TextAction("清除个人课表", () =>
-            Confirm("清除个人课表？", "将恢复班级课程，原文件不受影响。", () => Save(selection, plan with { Courses = null }))));
-        foreach (var (id, end) in plan.Last ?? [])
-            body.Children.Add(Kit.Row("", Note($"{end.Name} · {end.Date} 第 {end.Period} 节止 · 撤销结课", "brand"), () => Save(selection, plan.Until(id, null))));
-        body.Children.Add(Note("本机 · " + Describe(plan), "ink"));
-        body.Children.Add(Note(Copy.Schedule("privacy")));
-        if (local.Owner.Length > 0)
+        var exams = page == "exams";
+        var stamp = exams ? plan.Exams?.At : plan.Courses?.At;
+        var kind = exams ? "个人考表" : "个人课表";
+        var title = page switch {
+            "sync" => "日程同步", "last" => "提前结课",
+            "exams" or "courses" => (stamp == null ? "导入" : "管理") + kind,
+            _ => "我的日程"
+        };
+        var body = Card(title);
+        if (page != "schedule" && !direct)
+            body.Children.Insert(0, Kit.TextAction("返回我的日程", Open, Icons.Back));
+        body.Children.Add(Note($"{term.Year}–{term.Year + 1} 学年 · 第{"一二三"[term.Number - 1]}学期"));
+        if (page == "schedule")
         {
-            body.Children.Add(Kit.TextAction(local.Revision == null ? "查看云端并选择是否同步" : "管理同步", Compare));
-            if (local.Revision != null) body.Children.Add(Kit.TextAction("停止同步", () => { try { store.Stop(local); Done(); } catch (Exception e) { Error(e); } }));
+            var status = local.Revision == null ? "仅本机" : local.Dirty ? "等待同步" : "已开启";
+            PersonalMenu.Append(body, "schedule", new()
+            {
+                ["exams"] = new(() => Show("exams"), plan.Exams is { } test ? $"{When(test.At)} 导入 · {test.Rows.Count} 场" : Copy.Schedule("examHint"), plan.Exams == null ? "导入" : "管理"),
+                ["courses"] = new(() => Show("courses"), plan.Courses is { } courses ? $"{When(courses.At)} 导入" : Copy.Schedule("courseHint"), plan.Courses == null ? "导入" : "管理"),
+                ["add"] = new(() => { window.Close(); App.Open("search", "course"); }),
+                ["last"] = new(() => Show("last"), Detail: plan.Last is { Count: > 0 } ends ? $"{ends.Count} 门" : "未设置"),
+                ["sync"] = new(() => Show("sync"), Detail: status),
+            });
+            body.Children.Add(Note("原文件只在这台设备上读取。"));
         }
-        window.Sheet(body, 560);
+        else if (page is "courses" or "exams")
+        {
+            if (stamp != null) body.Children.Add(Note($"上次导入于 {When(stamp)}"));
+            string[] steps = exams ? ["examStart", "exams", "examFile"] : ["courseStart", "courses", "courseFile"];
+            for (int i = 0; i < steps.Length; i++) body.Children.Add(Note($"{i + 1}　{Copy.Schedule(steps[i])}", "ink"));
+            if (!exams)
+            {
+                var format = Note(Copy.Schedule("sheet"));
+                format.Visibility = Visibility.Collapsed;
+                body.Children.Add(Kit.TextAction("自备 Excel 课表格式", () => format.Visibility = format.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible));
+                body.Children.Add(format);
+            }
+            body.Children.Add(Note(Copy.Schedule("local")));
+            body.Children.Add(Kit.Action((stamp == null ? "选择" : "重新导入") + kind, () => Pick(exams), true));
+            if (stamp != null) body.Children.Add(Kit.TextAction("清除" + kind, () =>
+                Confirm($"清除{kind}？", "已选班级的同学将恢复查看班级安排，原文件不受影响。", () =>
+                    Save(selection, exams ? plan with { Exams = null } : plan with { Courses = null })), colour: "danger"));
+        }
+        else if (page == "last")
+        {
+            body.Children.Add(Note(Copy.Schedule("last")));
+            foreach (var (id, end) in plan.Last ?? [])
+                body.Children.Add(Kit.Row("", Note($"{end.Name} · {end.Date} 第 {end.Period} 节止 · 撤销结课", "brand"), () => Save(selection, plan.Until(id, null))));
+        }
+        else if (page == "sync")
+        {
+            body.Children.Add(Note(Copy.Schedule("privacy")));
+            body.Children.Add(Note("本机 · " + Describe(plan), "ink"));
+            if (local.Owner.Length == 0) body.Children.Add(Note(Copy.Schedule("guest")));
+            else
+            {
+                body.Children.Add(Kit.TextAction(local.Revision == null ? "比较本机和云端日程" : "查看云端日程", Compare));
+                if (local.Revision != null) body.Children.Add(Kit.TextAction("停止同步", () => { try { store.Stop(local); Done(); } catch (Exception e) { Error(e); } }));
+            }
+        }
+        window.Sheet(body, 442, side: true);
 
         async void Pick(bool exams)
         {
@@ -117,12 +156,13 @@ internal static class PersonalSheet
                 var before = Labels(plan, exams).ToHashSet();
                 var after = Labels(next, exams).ToHashSet();
                 preview.Children.Add(Note(exams
-                    ? $"个人考表 {after.Count} 场 · {projection.Matched.Count} 场与公开表吻合，{projection.Exams.Count - projection.Matched.Count} 场待核对。重新导入会替换先前的个人考表和参加选择。"
+                    ? $"共 {after.Count} 场考试，{projection.Matched.Count} 场与公开表一致，{projection.Exams.Count - projection.Matched.Count} 场需要核对。"
                     : $"个人课表 {after.Count} 行 · {projection.Local} 条只按个人记录显示。原有课程调整和结课标记保留。"));
+                if (exams && before.Count > 0) preview.Children.Add(Note("确认后将替换原考表，手动添加和隐藏的场次会重置。", "danger"));
                 if (exams) ExamNotice.AppendReviews(preview, projection);
                 foreach (var item in before.Except(after)) preview.Children.Add(Note("移除 · " + item, "danger"));
                 foreach (var item in after) preview.Children.Add(Note((before.Contains(item) ? "保留 · " : "新增 · ") + item, "ink"));
-                preview.Children.Add(Kit.Line(14, Kit.TextAction("取消", Open),
+                preview.Children.Add(Kit.Line(14, Kit.TextAction("取消", () => Show(page, direct)),
                     Kit.Action(exams ? "确认导入个人考表" : "确认导入个人课表", () => Save(selection, next), true)));
                 window.Sheet(preview, 600);
             }
@@ -140,16 +180,16 @@ internal static class PersonalSheet
                 compare.Children.Add(Note("云端 · " + Describe(remote.Plan), "ink"));
                 if (local.Revision == null && plan.Empty && remote.Plan == null)
                     compare.Children.Add(Kit.Action("开启本学期同步", () => Apply(() => { store.Adopt(local, remote); return Task.CompletedTask; })));
-                if (!plan.Empty) compare.Children.Add(Kit.Action("使用本机并同步", () =>
+                if (!plan.Empty) compare.Children.Add(Kit.Action("以本机为准并同步", () =>
                     Confirm("使用本机日程？", "覆盖云端当前学期的日程，并开启同步。", () => Apply(() => store.Upload(local, remote.Revision)))));
                 if (remote.Plan != null)
                 {
-                    compare.Children.Add(Kit.Action("使用云端并同步", () =>
+                    compare.Children.Add(Kit.Action("以云端为准并同步", () =>
                         Confirm("使用云端日程？", "替换本机当前学期的日程，并开启同步。", () => Apply(() => { store.Adopt(local, remote); return Task.CompletedTask; }))));
                     compare.Children.Add(Kit.TextAction("清空云端", () =>
                         Confirm("清空云端并停止同步？", "保留本机记录。其他已同步设备会在下次联网后收到清空操作。", () => Apply(() => store.Clear(local, remote.Revision))), colour: "danger"));
                 }
-                compare.Children.Add(Kit.TextAction("返回", Open));
+                compare.Children.Add(Kit.TextAction("返回", () => Show("sync")));
                 window.Sheet(compare, 520);
             }
             catch (Exception e) { Error(e); }

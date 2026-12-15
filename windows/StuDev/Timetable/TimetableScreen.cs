@@ -229,12 +229,12 @@ public sealed partial class TimetableScreen : Screen
         var subtitle = scale switch
         {
             "list" => pending > 0 ? $"{pending} 项待办" : "暂无待办任务",
-            "exam" => examsAhead > 0 ? $"{examsAhead} 场待考" : "暂无待考安排",
+            "exam" => mine ? $"{yearName} · 第{"一二三"[term.Number - 1]}学期" : $"公开考表 · 显示 {examsAhead} 场",
             "term" => $"本学期 · {(nowWeek is { } n ? $"第 {n} / {term.Weeks.Count} 周" : $"{term.Weeks.Count} 周")}{(last is { } l ? $" · 上课至 {Clock.DateLabel(l)}" : "")}",
             "week" => $"{(ahead == 1 ? "下周 · " : ahead > 1 ? $"{ahead} 周后 · " : "")}{Clock.DateLabel(monday)} – {Clock.DateLabel(monday.AddDays(6))}",
             _ => week is { } dw ? $"第 {dw} 周" : "假期",
         };
-        if (wide && mine && campus.Preferences.Class != null) subtitle += $" · {campus.Preferences.Class}";
+        if (wide && mine && scale != "exam" && campus.Preferences.Class != null) subtitle += $" · {campus.Preferences.Class}";
         var actions = new List<UIElement>();
         if (mine) actions.Add(Kit.Button("我的日程", Personal.PersonalSheet.Open));
         if (mine && scale is not ("exam" or "list")) actions.Add(Kit.Button("添加课程", () => App.Open("search", "course")));

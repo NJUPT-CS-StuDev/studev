@@ -78,7 +78,7 @@ public sealed partial class Shell : Window
         faceRow.Children.Add(face); faceRow.Children.Add(faceName);
         me.Content = faceRow; me.Height = Paint.Number("size", "search"); me.MinWidth = Paint.Number("size", "target"); me.Padding = new Thickness(4, 0, 12, 0); me.CornerRadius = Kit.Capsule(me.Height); me.VerticalAlignment = VerticalAlignment.Center; me.Margin = new Thickness(0, 0, 8, 0);
         AutomationProperties.SetName(me, "我"); AutomationProperties.SetAutomationId(me, "me");
-        me.Click += (_, _) => Open("me");
+        me.Click += (_, _) => Me.MeScreen.ShowProfile();
         Grid.SetColumn(me, 5); bar.Children.Add(me);
         face.Changed += () => AutomationProperties.SetHelpText(me, face.Status);
         Face();
@@ -290,7 +290,7 @@ public sealed partial class Shell : Window
     }
 
     /** A sheet over the page: a card in the middle on a dimmed ground; Esc, the ground or `Close` puts it away. */
-    public void Sheet(FrameworkElement content, double width = 460, Action? closed = null)
+    public void Sheet(FrameworkElement content, double width = 460, Action? closed = null, bool side = false)
     {
         closing?.Invoke();
         closing = closed;
@@ -301,9 +301,9 @@ public sealed partial class Shell : Window
         var scroller = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
         var card = new Border
         {
-            Width = width, MaxHeight = Math.Max(320, root.ActualHeight * .88), Background = Paint.Brush("paper"), CornerRadius = new CornerRadius(Paint.Number("radius", "sheet")),
+            Width = width, MaxHeight = side ? double.PositiveInfinity : Math.Max(320, root.ActualHeight * .88), Background = Paint.Brush("paper"), CornerRadius = new CornerRadius(side ? 0 : Paint.Number("radius", "sheet")),
             BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(Paint.Dark ? 1 : 0), Child = scroller,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Translation = new System.Numerics.Vector3(0, 0, 48),
+            HorizontalAlignment = side ? HorizontalAlignment.Right : HorizontalAlignment.Center, VerticalAlignment = side ? VerticalAlignment.Stretch : VerticalAlignment.Center, Translation = new System.Numerics.Vector3(0, 0, 48),
         };
         card.Shadow = new ThemeShadow();
         card.Transitions = [new PopupThemeTransition()];
