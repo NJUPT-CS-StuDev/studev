@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import cn.studev.me.PersonalSettings
 import cn.studev.me.TimetableEdits
 import cn.studev.timetable.personal.*
+import cn.studev.timetable.CatalogCourse
 import cn.studev.world.CalendarFile
 import cn.studev.world.CustomCourse
 import java.io.File
@@ -57,6 +58,27 @@ class TimetableSourcesTest {
             custom = listOf(CustomCourse("own", "自行安排", listOf(1), listOf(1, 2), listOf(1, 2))))))
         val stamp = "2026-12-15T10:00:00Z"
         try {
+            val id = m.teaching_class.id
+            val selected = courses.filter { it.teaching_class.id == id }
+            val chosen = settings.copy(klass = null, timetable = mapOf(term to TimetableEdits(added = listOf(id))))
+            val owner = requireNotNull(settings.owner)
+            selectedCourses(ctx, owner, term, listOf(id), listOf(CatalogCourse(selected)))
+            val absent = AcademicRepository(ctx, installed.release.copy(version = "v5-absent", base = "/data/v5-absent"), installed.release) { address ->
+                val path = URI(address).path.removePrefix("/data/v5-absent/")
+                if (path.endsWith("meetings.json")) throw IOException(path)
+                resources[path]?.encodeToByteArray() ?: throw IOException(path)
+            }
+            val retained = absent.timetable(chosen)
+            assertTrue(ScheduleSource.Saved in retained.missing)
+            assertEquals(selected.map { it.id }, retained.line.meetings.map { it.id })
+            assertTrue(retained.line.lessonsAndExams().any { it.meeting?.teaching_class?.id == id })
+            assertTrue(selectedCourses(ctx, "other", term, listOf(id), emptyList()).groups.isEmpty())
+            assertTrue(selectedCourses(ctx, owner, "other", listOf(id), emptyList()).groups.isEmpty())
+            val moved = m.copy(location = "新教室")
+            selectedCourses(ctx, owner, term, listOf(id), listOf(CatalogCourse(listOf(moved))))
+            assertEquals("新教室", absent.stored.timetable(chosen).line.meetings.single().location)
+            assertTrue(absent.stored.timetable(chosen.copy(timetable = emptyMap())).line.meetings.isEmpty())
+            assertTrue(absent.stored.timetable(chosen).line.meetings.isEmpty())
             var broken = true
             val malformed = AcademicRepository(ctx, installed.release.copy(version = "v5-unreadable", base = "/data/v5-unreadable"), installed.release) { address ->
                 val path = URI(address).path.removePrefix("/data/v5-unreadable/")

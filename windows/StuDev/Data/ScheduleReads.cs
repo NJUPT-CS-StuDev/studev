@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace StuDev.Data;
 
-public enum ScheduleSource { Classes, Courses, Added, Exams, Labs, Calendar, Runs, CourseLinks, ExamLinks }
+public enum ScheduleSource { Classes, Courses, Added, Saved, Exams, Labs, Calendar, Runs, CourseLinks, ExamLinks }
 
 /** Only the component that could not be read is unknown. An empty response
  * from a successfully read, matching source remains a valid observation. */
@@ -10,6 +10,8 @@ public sealed class ScheduleReads
 {
     private readonly HashSet<ScheduleSource> missing = [];
     public IReadOnlySet<ScheduleSource> Missing => missing;
+
+    internal void Unavailable(ScheduleSource source) { lock (missing) missing.Add(source); }
 
     internal static bool Valid(List<TeachingMeeting>? rows) => rows != null && rows.TrueForAll(m =>
         m?.Id != null && m.Course?.Name != null && m.TeachingClass?.Id != null && m.Teachers != null && m.Weekday is >= 1 and <= 7
@@ -27,7 +29,7 @@ public sealed class ScheduleReads
         try { return await fetch() ?? throw new InvalidDataException(); }
         catch (Exception e) when (e is IOException or InvalidDataException or JsonException or HttpRequestException or TaskCanceledException)
         {
-            lock (missing) missing.Add(source);
+            Unavailable(source);
             return null;
         }
     }

@@ -294,24 +294,27 @@ public sealed partial class TimetableScreen : Screen
         {
             var missing = campus.Missing;
             List<string> gaps = [];
-            if (missing.Contains(Data.ScheduleSource.Courses) && enrollment.Plan.Courses is null || missing.Contains(Data.ScheduleSource.Added)) gaps.Add("课表");
+            if (missing.Contains(Data.ScheduleSource.Courses) && enrollment.Plan.Courses is null) gaps.Add("课表");
             if (missing.Contains(Data.ScheduleSource.Exams) && enrollment.Plan.Exams is null) gaps.Add("考试");
             if (missing.Contains(Data.ScheduleSource.Labs)) gaps.Add("实验");
-            if (gaps.Count > 0)
-                page.Children.Add(Kit.Line(12, Kit.Text(string.Join("、", gaps) + Copy.Schedule("unread"), Role.Label, "muted", wrap: true),
+            var notice = gaps.Count > 0 ? string.Join("、", gaps) + Copy.Schedule("unread")
+                : missing.Contains(Data.ScheduleSource.Added) ? Copy.Schedule("missingCourse")
+                : missing.Contains(Data.ScheduleSource.Saved) ? Copy.Schedule("savedCourse") : null;
+            if (notice != null)
+                page.Children.Add(Kit.Line(12, Kit.Text(notice, Role.Label, "muted", wrap: true),
                     Kit.TextAction(Copy.Schedule("retry"), () => { _ = campus.Refresh(); })));
         }
         if (preview is { } previewId) {
             var words = previewRows is { Count: > 0 } ? $"预览 · {Names.Course(previewRows[0].Course.Name)}" : previewError ?? "正在加载课表预览…";
             var previewBar = Kit.Column(8, Kit.Text(words, Role.Body, bold: true));
             var buttons = Kit.Line(12, Kit.TextAction("取消预览", () => { preview = null; previewRows = null; Draw(); }));
-            if (previewRows is { Count: > 0 }) {
+            if (previewRows is { Count: > 0 } rows) {
                 var own = campus.BaseMeetings.Any(meeting => meeting.TeachingClass.Id == previewId);
                 var edits = Me.Choices.Edits(campus.Preferences, term.Term);
                 if (own && !edits.Hidden.Contains(previewId) || edits.Added.Contains(previewId)) buttons.Children.Add(Kit.Text("已在我的课表", Role.Label, "muted"));
                 else buttons.Children.Add(Kit.Action(own ? "恢复到课表" : "加入课表", () => {
                     preview = null; previewRows = null;
-                    if (own) Me.Choices.Restore(campus.Preferences, term.Term, previewId); else Me.Choices.Add(campus.Preferences, term.Term, previewId);
+                    if (own) Me.Choices.Restore(campus.Preferences, term.Term, previewId); else Me.Choices.Add(campus.Preferences, term.Term, rows);
                     Draw();
                 }, go: true));
             } else if (previewError is not null) buttons.Children.Add(Kit.TextAction("重试", () => { previewError = null; _ = GatherPreview(previewId); Draw(); }, Icons.Again));

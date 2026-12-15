@@ -196,7 +196,7 @@ import java.time.LocalDate
             }
             if (route.preview != null && previewRows.isNotEmpty()) PreviewDock(previewRows, line.meetings, week, settings.timetableEdits(term.term).added.contains(route.preview), Modifier.align(Alignment.CenterHorizontally),
                 onCancel = { route.preview = null },
-                onAdd = { model.addTeachingClass(route.preview!!); route.preview = null })
+                onAdd = { model.addTeachingClass(previewRows); route.preview = null })
         }
     }
 }

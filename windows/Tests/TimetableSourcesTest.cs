@@ -27,6 +27,20 @@ internal static class TimetableSourcesTest
         var store = new PlanStore(key);
         const string stamp = "2026-12-15T10:00:00Z";
         var paths = new[] { coursePath, examPath, $"teaching/{key}/meetings.json", $"exams/{key}/index.json", $"exams/{key}/exams.json", "morning-run.json", "calendar.json" };
+        var groupId = m.TeachingClass.Id;
+        var chosen = schedule.Meetings.Where(row => row.TeachingClass.Id == groupId).ToList();
+        Choices.Add(prefs, key, chosen);
+        var absent = new Repository(release with { Version = "v5-absent", Base = "/data/v5-absent" }, null);
+        var retainedReads = new ScheduleReads();
+        var retained = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, [], retainedReads);
+        equal("selected group without catalogue", retained.Line.Meetings.Count, JsonValue.Create(chosen.Count + 1));
+        equal("selected group visibly outdated", retainedReads.Missing.Contains(ScheduleSource.Saved), JsonValue.Create(true));
+        equal("isolated by person", SelectedCourses.Read("other", key, [groupId], []).Count, JsonValue.Create(0));
+        equal("isolated by term", SelectedCourses.Read(prefs.Owner, "other", [groupId], []).Count, JsonValue.Create(0));
+        SelectedCourses.Read(prefs.Owner, key, [groupId], [m with { Location = "新教室" }]);
+        equal("new group replaces all old meetings", SelectedCourses.Read(prefs.Owner, key, [groupId], []).Single().Location, JsonValue.Create("新教室"));
+        Choices.Hide(prefs, key, groupId);
+        equal("removed group", SelectedCourses.Read(prefs.Owner, key, [groupId], []).Count, JsonValue.Create(0));
         var broken = true;
         var bad = new Repository(release with { Version = "v5-unreadable", Base = "/data/v5-unreadable" }, address =>
         {

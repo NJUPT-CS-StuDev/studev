@@ -53,7 +53,7 @@ fun affected(term: TeachingTerm, rows: List<TeachingMeeting>, holidays: Set<Loca
 /** A single selection feeds the screen, exported calendar, widget and reminders. */
 data class Selection(val local: LocalPlan = LocalPlan(), val rows: Projection = Projection(),
     val published: List<TeachingMeeting> = emptyList(), val base: List<TeachingMeeting> = emptyList(), val uncut: List<TeachingMeeting> = emptyList(),
-    val meetings: List<TeachingMeeting> = emptyList(), val reference: List<Exam> = emptyList()) {
+    val meetings: List<TeachingMeeting> = emptyList(), val reference: List<Exam> = emptyList(), val picked: List<CatalogCourse> = emptyList()) {
     fun line(settings: PersonalSettings, term: TeachingTerm, periods: List<TeachingPeriod>, labs: List<Lab>,
         holidays: Map<LocalDate, String>, rule: MorningRun?, grade: Int?, tasks: List<cn.studev.world.Task>) =
         Courses.named(CampusLine(term, periods, meetings, Labs.attending(labs, settings.labs),
@@ -72,6 +72,6 @@ data class Selection(val local: LocalPlan = LocalPlan(), val rows: Projection = 
 
     fun edit(settings: PersonalSettings, term: TeachingTerm, catalog: List<CatalogCourse>): Selection {
         val chosen = CourseCatalog.effectiveMeetings(base, catalog, settings.timetableEdits(term.term))
-        return copy(uncut = chosen, meetings = finish(term, chosen, plan.last))
+        return copy(uncut = chosen, meetings = finish(term, chosen, plan.last), picked = catalog)
     }
 }

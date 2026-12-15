@@ -9,6 +9,7 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
 {
     public static async Task<PersonalLine> Read(Repository repo, Preferences preferences, LocalPlan local, string? klass, TeachingTerm term, List<TeachingPeriod> periods, List<CalendarTerm> calendar, ScheduleReads reads)
     {
+        var owner = preferences.Owner;
         var schedule = klass == null ? Task.FromResult<ClassSchedule?>(null) : reads.Read(ScheduleSource.Courses, () => repo.Schedule(klass));
         var exams = klass == null ? Task.FromResult<List<Exam>?>([]) : reads.Read(ScheduleSource.Exams, () => repo.Exams(klass));
         var labs = klass == null ? Task.FromResult<List<Lab>?>([]) : reads.Read(ScheduleSource.Labs, () => repo.Labs(klass));
@@ -20,8 +21,10 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
         var classLabs = labs.Result ?? [];
         var reference = exams.Result ?? [];
         var edits = Choices.Edits(preferences, term.Term);
-        var facts = edits.Added.Count > 0 ? await reads.Read(ScheduleSource.Added, repo.Meetings) ?? [] : basis;
-        var chosen = basis.Concat(facts.Where(m => edits.Added.Contains(m.TeachingClass.Id))).DistinctBy(m => m.Id).ToList();
+        var facts = edits.Added.Count > 0 ? await reads.Read(ScheduleSource.CourseLinks, repo.Meetings) ?? [] : [];
+        if (preferences.Owner != owner) throw new TaskCanceledException();
+        var picked = SelectedCourses.Read(owner, term.Term, edits.Added, facts, reads);
+        var chosen = basis.Concat(picked).DistinctBy(m => m.Id).ToList();
         var uncut = chosen.Where(m => !edits.Hidden.Contains(m.TeachingClass.Id)).Concat((edits.Custom ?? []).SelectMany(Choices.CustomMeetings)).ToList();
         var labChoices = preferences.Get("labs", StorageJson.Default.LabChoices);
         var personalLabs = classLabs.Concat(labChoices?.Classes is { Count: > 0 } extra

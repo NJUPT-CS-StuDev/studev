@@ -38,7 +38,7 @@ const named = (row: { id: string; course: { name: string }; classes: string[] })
     typeof row?.id === 'string' && typeof row.course?.name === 'string' && Array.isArray(row.classes);
 const dated = (row: Exam | Lab) => named(row) && validDay(row.date)
     && validTime(row.start) && validTime(row.end) && row.start < row.end && typeof row.location === 'string';
-const meetings = (values: TeachingMeeting[]) => rows(values, m => named(m) && typeof m.teaching_class?.id === 'string'
+export const meetings = (values: TeachingMeeting[]) => rows(values, m => named(m) && typeof m.teaching_class?.id === 'string'
     && Array.isArray(m.teachers) && m.teachers.every(t => typeof t?.name === 'string' && Array.isArray(t.weeks))
     && Array.isArray(m.weeks) && Array.isArray(m.periods) && m.periods.length === 2 && m.weekday >= 1 && m.weekday <= 7);
 const exams = (values: Exam[]) => rows<Exam>(values, dated);

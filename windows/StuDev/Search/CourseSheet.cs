@@ -60,7 +60,7 @@ public static class CourseSheet
         if (own && !edits.Hidden.Contains(id)) body.Children.Add(Kit.Text("已在我的课表", Role.Label, "muted"));
         else if (own) body.Children.Add(Kit.Action("恢复到课表", () => { Choices.Restore(campus.Preferences, term.Term, id); App.Window?.Close(); }));
         else if (edits.Added.Contains(id)) body.Children.Add(Kit.TextAction("从我的课表移除", () => { Choices.Hide(campus.Preferences, term.Term, id); App.Window?.Close(); }));
-        else body.Children.Add(Kit.Action("加入课表", () => { Choices.Add(campus.Preferences, term.Term, id); App.Window?.Close(); }, go: true));
+        else body.Children.Add(Kit.Action("加入课表", () => { Choices.Add(campus.Preferences, term.Term, meetings); App.Window?.Close(); }, go: true));
         App.Window?.Sheet(body, 520);
     }
 }

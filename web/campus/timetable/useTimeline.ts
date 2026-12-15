@@ -2,7 +2,8 @@ import { schedule as words } from '../../../design/strings.json';
 import { scopedRun } from '@/world/mornings';
 import { finish } from './personal/model';
 import type { Personal } from './personal/usePersonal';
-import { useMemo } from 'react';
+import { useMemo, useEffect } from 'react';
+import { selected, remember } from './personal/selected';
 import type { Exam, Lab, TeachingClass, TeachingMeeting, TeachingPeriod, TeachingTerm } from '@/world/facts';
 import type { Task } from '@/world/tasks';
 import { attendingLabs, personalLabs } from '@/world/labs';
@@ -48,6 +49,12 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
     const catalog = useSource(other || edits.added.length || preview ? loadMeetings : undefined);
     const allLabs = useSource(other || me && prefs.labs?.classes?.length ? loadLabs : undefined);
     const meetings = catalog.state === 'available' ? catalog.value : undefined;
+    const account = mine?.account ?? '';
+    const picks = useMemo(() => selected(term.term, account, edits.added, meetings), [term, account, edits.added, meetings]);
+    useEffect(() => {
+        if (!me || !ready || !mine?.ready || catalog.state === 'loading') return;
+        try { remember(term.term, account, picks.rows); } catch { /* A full device can still display its live catalogue. */ }
+    }, [term, account, picks, me, ready, mine?.ready, catalog.state]);
     const previewRows = useMemo(() => preview && meetings ? meetings.filter(row => row.teaching_class.id === preview) : [], [meetings, preview]);
     const base = useMemo<Base>(() => {
         const days = calendar.state === 'available' ? calendar.value : [];
@@ -65,8 +72,8 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
                 if (source.state === 'unavailable') source.retry();
             }
         };
-        if (edits.added.length && catalog.state === 'unavailable' && !unavailable.includes('课表')) unavailable.push('课表');
-        const error = unavailable.length ? unavailable.join('、') + words.unread : null;
+        const selection = catalog.state === 'loading' ? '' : picks.missing ? words.missingCourse : picks.saved ? words.savedCourse : '';
+        const error = [unavailable.length ? unavailable.join('、') + words.unread : '', selection].filter(Boolean).join('。') || null;
         if (me && (!ready || mine && !mine.ready)) return { loaded: null, term, error, previewRows };
 
         const catalogRows = meetings ?? [];
@@ -85,7 +92,7 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
         const hidden = new Set(edits.hidden);
         const baseRows = plan?.courses && rows ? rows.meetings : schedule;
         const own = baseRows.filter(meeting => !hidden.has(meeting.teaching_class.id));
-        const added = catalogRows.filter(meeting => edits.added.includes(meeting.teaching_class.id) && !hidden.has(meeting.teaching_class.id) && !own.some(row => row.id === meeting.id));
+        const added = picks.rows.filter(meeting => !hidden.has(meeting.teaching_class.id) && !own.some(row => row.id === meeting.id));
         // One's own courses join as meetings, and every lesson carries the name its person gave its course.
         const plain = distinct([...own, ...added, ...(edits.custom ?? []).flatMap(customMeetings)]);
         const finished = finish(base.term, plain, plan?.last);
@@ -106,5 +113,5 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
         const loaded: Loaded = { ...base, line, basis: baseRows, added, classInfo, reference, uncut: plain, unavailable, loading, retry, sessions: ownLabs };
         return { loaded, term, error, previewRows };
     }, [ready, me, mine?.ready, mine?.rows, plan, base, term, periods, edits, tasks, prefs, previewRows, classId, who, other,
-        teaching, exams, labs, allLabs, catalog, meetings, classes, runs, calendar]);
+        teaching, exams, labs, allLabs, catalog, meetings, classes, runs, calendar, picks]);
 }
