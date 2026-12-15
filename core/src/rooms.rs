@@ -79,7 +79,7 @@ impl Bell {
     }
 }
 
-/// One crossing per day and minute, independent of how many rooms the map shows.
+/// Evaluate the requested rooms for one day and minute in one crossing.
 /// [minute, number of periods, (period, start, end)*, room*]
 /// Each room holds [free bits, count, four result words, (first, last)*].
 /// The result is [tier, until, duration, occupant index] and the pairs become times.

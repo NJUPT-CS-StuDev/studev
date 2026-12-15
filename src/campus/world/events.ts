@@ -59,7 +59,17 @@ export function holidayMap(terms: CalendarTerm[]) {
     return days;
 }
 
+/** A timeline is a complete, immutable selection. Changing any input replaces the line. */
+const timelines = new WeakMap<Timeline, Map<string, CampusEvent[]>>();
 export function eventsOn(line: Timeline, date: string): CampusEvent[] {
+    let days = timelines.get(line);
+    if (!days) timelines.set(line, days = new Map());
+    let events = days.get(date);
+    if (!events) days.set(date, events = project(line, date));
+    return events;
+}
+
+function project(line: Timeline, date: string): CampusEvent[] {
     const out: CampusEvent[] = lessonsOn(line, date).map(({ meeting, start, end }) => ({
         kind: 'class', id: meeting.id + '@' + date, date, name: courseName(meeting.course.name), short: courseShort(meeting.course.name),
         start, end, room: meeting.room ?? meeting.location, teachers: meeting.teachers.map(teacher => teacher.name), meeting,

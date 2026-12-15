@@ -1,3 +1,4 @@
+import type { OpeningHours } from '@/world/hours';
 import { PRODUCT_CONFIG } from '@/world/product';
 // The campus space comes from njupt-map; opening hours are the only place facts
 // contributed by the campus facts release and are joined by canonical map id.
@@ -26,7 +27,7 @@ export interface Place {
     group?: string;              // the group the category is in: 教学科研, 生活, 餐饮, 购物, 服务, 文体, 交通, 办公
     tier?: number;               // how prominent the map shows it: 1 from afar, 2 closer, 3 close up
     routing: Endpoint;
-    hours?: { week: Record<string, [string, string][]>; note?: string };
+    hours?: OpeningHours;
 }
 
 interface OpeningRecord { hours: NonNullable<Place['hours']>; sources?: string[] }
