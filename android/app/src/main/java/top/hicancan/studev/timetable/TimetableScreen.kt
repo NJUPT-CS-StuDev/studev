@@ -87,7 +87,7 @@ import java.time.LocalDate
         if (isMe) return@LaunchedEffect
         val repo = state.repository ?: return@LaunchedEffect
         val meetings = when (route.whoType) {
-            "class" -> runCatching { repo.schedule(route.whoId).meetings }.getOrDefault(emptyList())
+            "class" -> runCatching { repo.schedule(route.whoId) }.getOrDefault(emptyList())
             "teacher" -> model.meetings().filter { row -> row.teachers.any { it.name == route.whoId } }
             "course" -> model.meetings().filter { Names.course(it.course.name) == route.whoId }
             "room" -> model.meetings().filter { it.room == route.whoId }

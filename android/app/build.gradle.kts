@@ -1,4 +1,6 @@
 import groovy.json.JsonSlurper
+import groovy.json.JsonGenerator
+import java.io.DataOutputStream
 import java.net.URI
 import java.security.MessageDigest
 import org.gradle.api.file.ConfigurableFileCollection
@@ -118,6 +120,42 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
     @get:InputFile abstract val releaseManifest: RegularFileProperty
     @get:OutputDirectory abstract val assetDir: DirectoryProperty
     @get:Input abstract val bundleAllData: Property<Boolean>
+    // The APK carries one copy of each fact. Index the byte spans in encounter order,
+    // so reading a class need not materialize the rest of the university on the phone.
+    private fun index(file: File, classes: (Map<*, *>) -> Collection<*> = { it["classes"] as List<*> }) {
+        val source = JsonSlurper().parse(file)
+        val values = (if (source is Map<*, *>) source["items"] else source) as List<*>
+        val spans = mutableMapOf<String, MutableList<Int>>()
+        val json = JsonGenerator.Options().disableUnicodeEscaping().build()
+        file.outputStream().buffered().use { out ->
+            val prefix = if (source is Map<*, *>) json.toJson(source.filterKeys { it != "items" }).dropLast(1) + ",\"items\":[" else "["
+            val header = prefix.toByteArray()
+            out.write(header)
+            var offset = header.size
+            for (item in values) {
+                if (offset > header.size) { out.write(','.code); offset++ }
+                val row = item as Map<*, *>
+                val bytes = json.toJson(row).toByteArray()
+                for (id in classes(row).distinct()) {
+                    val parts = spans.getOrPut(id as String) { mutableListOf() }
+                    parts.add(offset)
+                    parts.add(bytes.size)
+                }
+                out.write(bytes)
+                offset += bytes.size
+            }
+            out.write(']'.code)
+            if (source is Map<*, *>) out.write('}'.code)
+        }
+        DataOutputStream(file.resolveSibling(file.nameWithoutExtension + ".rows").outputStream().buffered()).use { out ->
+            spans.forEach { (id, offsets) ->
+                out.writeUTF(id)
+                out.writeInt(offsets.size)
+                offsets.forEach(out::writeInt)
+            }
+            out.writeUTF("")
+        }
+    }
     @TaskAction fun copyPackage() {
         val metadata = JsonSlurper().parse(releaseManifest.get().asFile) as Map<*, *>
         val version = metadata["version"] as String
@@ -165,7 +203,7 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
             // on first launch. Large postings and pages are fetched lazily.
             if (!bundleAllData.get()) {
                 include(mapAssets)
-                include("entities/**")
+                include("entities/information.json", "entities/agent.json")
                 include("hours.json", "calendar.json", "morning-run.json", "curriculum/**", "knowledge/knowledge.json")
                 include("search/manifest.json", "search/pack-000.bin", "search-base/pack-000.bin")
                 if (metadata["search_stable_base"] != null) {
@@ -176,13 +214,25 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
                 }
                 include("teaching/${metadata["teaching"]}/term.json", "teaching/${metadata["teaching"]}/periods.json",
                     "teaching/${metadata["teaching"]}/classes.json", "teaching/${metadata["teaching"]}/meetings.json", "rooms/index.json")
-                include("teaching/${metadata["teaching"]}/classes/B240402.json")
-                metadata["exams"]?.let { include("exams/$it/index.json", "exams/$it/exams.json", "exams/$it/classes/B240402.json") }
-                metadata["labs"]?.let { include("labs/$it/index.json") }
-                metadata["labs"]?.let { include("labs/$it/classes/B240402.json") }
+                metadata["exams"]?.let { include("exams/$it/index.json", "exams/$it/exams.json", "exams/$it/changes.json") }
+                metadata["labs"]?.let { include("labs/$it/index.json", "labs/$it/labs.json") }
             }
         }
-        releaseManifest.get().asFile.copyTo(assetDir.file("data/release.json").get().asFile, overwrite = true)
+        val data = assetDir.dir("data").get().asFile
+        val groups = mutableMapOf<String, MutableSet<String>>()
+        index(data.resolve("teaching/${metadata["teaching"]}/meetings.json")) { meeting ->
+            val id = (meeting["teaching_class"] as Map<*, *>)["id"] as String
+            val classes = (meeting["classes"] as List<*>).map { it as String }
+            groups.getOrPut(id) { linkedSetOf() }.addAll(classes)
+            classes
+        }
+        index(data.resolve("entities/agent.json")) { groups[it["id"]].orEmpty() }
+        metadata["labs"]?.let { index(data.resolve("labs/$it/labs.json")) }
+        metadata["exams"]?.let {
+            index(data.resolve("exams/$it/exams.json"))
+            index(data.resolve("exams/$it/changes.json")) { row -> listOf(row["class"]) }
+        }
+        data.resolve("release.json").writeText(groovy.json.JsonOutput.toJson(metadata.filterKeys { it != "all" && it != "core" }))
         assetDir.file("data/version.txt").get().asFile.writeText(release.name)
     }
 }

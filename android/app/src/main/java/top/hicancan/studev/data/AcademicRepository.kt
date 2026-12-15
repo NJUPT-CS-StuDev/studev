@@ -38,6 +38,9 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
     private val checkedRetirement = java.util.concurrent.atomic.AtomicBoolean()
     private fun missing() { if (checkedRetirement.compareAndSet(false, true)) retired.tryEmit(release) }
     private val bundled: DataRelease by lazy { requirePackagedV5(packagedText(context)) }
+    private val packagedRows by lazy {
+        if (release.version == bundled.version) ClassRows { context.assets.open("data/$it") } else null
+    }
     private fun component(path: String): Pair<String, String> = when {
         path.startsWith("space/") -> {
             require(path in V5_MAP_FILES) { "不支持的 v5 地图文件" }
@@ -110,7 +113,6 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         val lock = locks[(file.absolutePath.hashCode() and Int.MAX_VALUE) % locks.size]
         lock.withLock {
         coroutineContext.ensureActive()
-        if (file.isFile) return@withLock file.readBytes()
         // The bundled release is already local. Do not wait for the network to use it.
         val sameComponent = when {
             path.startsWith("space/") -> URI(release.map_base).path == URI(bundled.map_base).path
@@ -120,11 +122,9 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         }
         if (sameComponent) {
             val local = try { context.assets.open("data/$path").use { it.readBytes() } } catch (_: FileNotFoundException) { null }
-            if (local != null) {
-                file.parentFile?.mkdirs(); file.writeBytes(local)
-                return@withLock local
-            }
+            if (local != null) return@withLock local
         }
+        if (file.isFile) return@withLock file.readBytes()
         val bytes = try { fetchBytes(address(path)) }
         catch (e: FileNotFoundException) { missing(); throw e }
         catch (e: IOException) { throw DataUnavailableException(e) }
@@ -223,17 +223,23 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
     }
     suspend fun catalog(): List<top.hicancan.studev.timetable.CatalogCourse> =
         withContext(Dispatchers.Default) { top.hicancan.studev.timetable.CourseCatalog.groupCatalog(meetings(), coursePlans()) }
-    suspend fun schedule(id: String): ClassSchedule = withContext(Dispatchers.Default) {
-        val groups = async { teachingClasses().associateBy { it.id } }
-        val schedule = read<ClassSchedule>("teaching/${release.teaching}/classes/$id.json")
-        schedule.copy(meetings = enrichMeetings(schedule.meetings, groups.await()))
+    suspend fun schedule(id: String): List<TeachingMeeting> = withContext(Dispatchers.Default) {
+        val local = packagedRows
+        val groups = async {
+            (local?.read<AgentEntity>("entities/agent", id)?.filter { it.subtype == "agent:teaching-class" }
+                ?: teachingClasses()).associateBy { it.id }
+        }
+        val term = "teaching/${release.teaching}"
+        val meetings = local?.read<TeachingMeeting>("$term/meetings", id)
+            ?: read<ClassSchedule>("$term/classes/$id.json").meetings
+        enrichMeetings(meetings, groups.await())
     }
     suspend fun allExams(): List<Exam> = release.exams?.let { read<List<Exam>>("exams/$it/exams.json") }.orEmpty()
     suspend fun examIndex() = release.exams?.let { read<ExamIndex>("exams/$it/index.json") }
     suspend fun exams(id: String): List<Exam> {
         val term = release.exams ?: return emptyList()
         if (examIndex()?.classes?.contains(id) != true) return emptyList()
-        return read<ClassExams>("exams/$term/classes/$id.json").exams
+        return packagedRows?.read<Exam>("exams/$term/exams", id) ?: read<ClassExams>("exams/$term/classes/$id.json").exams
     }
     suspend fun allLabs(): List<Lab> = release.labs?.let { read<List<Lab>>("labs/$it/labs.json") }.orEmpty()
     suspend fun labIndex() = release.labs?.let { read<LabIndex>("labs/$it/index.json") }
@@ -241,7 +247,7 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
     suspend fun labs(id: String): List<Lab> {
         val term = release.labs ?: return emptyList()
         if (labIndex()?.classes?.contains(id) != true) return emptyList()
-        return read<ClassLabs>("labs/$term/classes/$id.json").labs
+        return packagedRows?.read<Lab>("labs/$term/labs", id) ?: read<ClassLabs>("labs/$term/classes/$id.json").labs
     }
     /**
      * Lab sources are independent of lecture attendance: one's own class and explicitly selected extra classes.
@@ -255,13 +261,15 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
     suspend fun examRecord(id: String): ExamRecord {
         val index = examIndex() ?: return ExamRecord(emptyList(), emptyList(), null, emptyList())
         if (id !in index.classes) return ExamRecord(emptyList(), index.sources, index.checked, index.history)
-        return ExamRecord(read<ClassExams>("exams/${release.exams}/classes/$id.json").changes, index.sources, index.checked, index.history)
+        val changes = packagedRows?.read<ExamChange>("exams/${release.exams}/changes", id)
+            ?: read<ClassExams>("exams/${release.exams}/classes/$id.json").changes
+        return ExamRecord(changes, index.sources, index.checked, index.history)
     }
     suspend fun selection(settings: PersonalSettings, term: TeachingTerm, catalog: List<CatalogCourse>, classes: List<TeachingClass>): Selection = coroutineScope {
         val local = PlanStore(context, term.term).read()
         val klass = settings.klass?.takeIf { id -> classes.any { it.id == id } }
         val reference = async { klass?.let { exams(it) }.orEmpty() }
-        val courses = async { klass?.let { schedule(it).meetings }.orEmpty() }
+        val courses = async { klass?.let { schedule(it) }.orEmpty() }
         val rows = project(local.plan)
         val published = courses.await()
         Selection(local, rows, published, if (local.plan.courses != null) rows.meetings else published,
