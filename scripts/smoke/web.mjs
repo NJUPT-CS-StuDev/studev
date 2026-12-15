@@ -24,8 +24,10 @@ const examIndex = JSON.parse(await readFile(join(root, `public/data/${release.ve
 const examChanges = JSON.parse(await readFile(join(root, `public/data/${release.version}/exams/${release.exams}/changes.json`), 'utf8'));
 const affectedExam = examChanges.find(change => teaching.some(klass => klass.id === change.class));
 const latestExam = examIndex.history.at(-1);
-const ownExamChanges = examChanges.filter(change => change.version === latestExam.id && change.class === person.id).length;
-const examImpact = ownExamChanges ? `本班 ${ownExamChanges} 门考试有变动` : scheduleCopy.classUnchanged;
+const ownExamChanges = examChanges.filter(change => change.version === latestExam.id && change.class === person.id);
+const examImpact = Object.entries({ added: '新增', changed: '调整', removed: '已移除' })
+    .map(([kind, label]) => [label, ownExamChanges.filter(change => change.change === kind).length])
+    .filter(([, n]) => n).map(([label, n]) => `${label} ${n} 门`)[0] ?? scheduleCopy.classUnchanged;
 assert(affectedExam && examIndex.history.some(version => version.baseline), 'the released exam history has a baseline and a real affected class');
 const ownMeetings = JSON.parse(await readFile(join(root, `public/data/${release.version}/teaching/${release.teaching}/classes/B240402.json`), 'utf8')).meetings;
 const navigationMeeting = ownMeetings.find(meeting => meeting.teachers.length > 0 && meeting.course.code);
@@ -48,6 +50,27 @@ for (const name of await readdir(join(root, 'dist', '_astro'))) {
 }
 assert(avatarBundles.size, 'the built personal-menu implementation is available for cold loading acceptance');
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const staged = process.env.STUDEV_MAP_SMOKE_DATA_DIR;
+const site = staged && await (async () => {
+    const { authenticData, listenStatic } = await import('./map-production.mjs');
+    const data = await authenticData(root, staged);
+    assert.equal(data.snapshot.version, release.version);
+    return listenStatic(data.directory, data);
+})();
+async function webContext(options) {
+    const context = await browser.newContext(options);
+    if (site) await context.route(dataOrigin.origin + '/**', async route => {
+        const { pathname, search } = new URL(route.request().url());
+        const response = await route.fetch({ url: site.origin + pathname + search });
+        await route.fulfill({ response });
+    });
+    return context;
+}
+async function closeWebContext(context) {
+    // A map tile may still be streaming through route.fetch after its first frame.
+    await context.unrouteAll({ behavior: 'wait' });
+    await context.close();
+}
 let active;
 const log = step => { results.push(step); console.log(`ok  ${step}`); };
 async function prefs(page) { return page.evaluate(() => JSON.parse(localStorage.getItem('studev_prefs') || '{}')); }
@@ -66,7 +89,7 @@ async function openCourses(page) {
 }
 /** The app and the user's own timetable must survive loss of the entire public host. */
 async function localTimetable() {
-    const context = await browser.newContext({ viewport: { width: 1120, height: 706 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
+    const context = await webContext({ viewport: { width: 1120, height: 706 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
     const page = await context.newPage();
     active = page;
     const errors = [];
@@ -79,7 +102,7 @@ async function localTimetable() {
     await manage.waitFor();
     assert.equal(await page.getByRole('button', { name: /^(选择班级|导入课表|手动添加课程|添加课程)$/ }).count(), 0);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-    await context.unrouteAll();
+    await context.unrouteAll({ behavior: 'wait' });
     await context.setOffline(true);
     await page.goto('about:blank');
     await page.goto(week, { waitUntil: 'domcontentloaded' });
@@ -103,9 +126,72 @@ async function localTimetable() {
     assert(calendar.includes('BEGIN:VEVENT') && calendar.replace(/\r\n /g, '').includes(name));
     await exported.delete();
     assert.deepEqual(errors, []);
-    await context.close();
+    await closeWebContext(context);
     active = null;
     log('offline: install during campus outage, add a lesson without a class, reopen and export a real calendar');
+}
+
+async function openingSemester() {
+    const context = await webContext({ locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    active = page;
+    try {
+        const version = release.version + '-next';
+        const next = { ...campusPointer(release), version, base: '/data/' + version };
+        const stale = [];
+        await context.route(dataOrigin.origin + '/**', async route => {
+            const { pathname } = new URL(route.request().url());
+            const headers = { 'access-control-allow-origin': '*' };
+            if (pathname === CAMPUS_POINTER_V5_PATH) return route.fulfill({ headers, json: next });
+            if (pathname.startsWith(release.base + '/')) stale.push(pathname);
+            if (!pathname.startsWith(next.base + '/')) return route.fulfill({ headers, status: 404 });
+            // The pointer is preloaded but a new school year takes several round trips.
+            if (pathname.endsWith('/calendar.json')) await new Promise(resolve => setTimeout(resolve, 650));
+            return route.fulfill({ headers, path: join(root, 'public', release.base, pathname.slice(next.base.length)) });
+        });
+        await page.addInitScript(() => { localStorage.studev_prefs = JSON.stringify({ class: 'B240402' }); });
+        await page.goto(new URL('/?scale=week&t=' + schoolTerms[1].start, origin).href, { waitUntil: 'domcontentloaded' });
+        await page.getByText(/编译原理/).first().waitFor();
+        assert.deepEqual(stale, []);
+        log('semester: a slow calendar never starts classes against a superseded release');
+    } finally {
+        await closeWebContext(context);
+        active = null;
+    }
+}
+
+async function firstOfflineSemester() {
+    const context = await webContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
+    const page = await context.newPage();
+    active = page;
+    try {
+        await page.addInitScript(() => {
+            if (!localStorage.studev_prefs) localStorage.studev_prefs = JSON.stringify({ class: 'B240402' });
+        });
+        await page.goto(new URL('/?scale=week&t=2026-12-16', origin).href, { waitUntil: 'domcontentloaded' });
+        await page.getByText('计算机组成原理', { exact: true }).first().waitFor();
+        const ready = await page.evaluate(async cacheName => {
+            const cache = await caches.open(cacheName);
+            const until = Date.now() + 75_000;
+            while (Date.now() < until) {
+                const saved = await cache.match('/__studev_offline_ready__');
+                if (saved) return saved.json();
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+        }, V5_DATA_CACHE);
+        assert(ready && !ready.all, 'the first download saved the essential catalogues');
+        await context.unrouteAll({ behavior: 'wait' });
+        await context.setOffline(true);
+        await page.getByLabel('切换学期').selectOption(schoolTerms[1].start);
+        await page.getByText('第 1 周', { exact: true }).first().waitFor();
+        await page.getByText(/编译原理/).first().waitFor();
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.getByText(/编译原理/).first().waitFor();
+        log('offline: first visit to spring and reload using the saved semester catalogue');
+    } finally {
+        await closeWebContext(context);
+        active = null;
+    }
 }
 
 async function reviewedSitting() {
@@ -122,7 +208,7 @@ async function reviewedSitting() {
     const file = Buffer.from('学年\t学期\t课程代码\t课程名称\t考试校区\t考试地点\t考试时间\r\n' +
         [start + '-' + end, semester, exam.course.code, exam.course.name, exam.campus, exam.location,
             date + '(' + exam.start + '-' + exam.end + ')'].join('\t') + '\r\n');
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark',
+    const context = await webContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark',
         locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
     const page = await context.newPage();
     active = page;
@@ -195,13 +281,13 @@ async function reviewedSitting() {
     await page.locator('.review-saved').waitFor();
     assert.equal((await stored())[0].confirmation.slot.date, date);
     assert.deepEqual(errors, []);
-    await context.close();
+    await closeWebContext(context);
     active = null;
     log('exam review: cancel, decline, notice after rescheduling, restore, apply and undo');
 }
 
 async function manualExamWithUpdate() {
-    const context = await browser.newContext({ viewport: { width: 390, height: 720 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
+    const context = await webContext({ viewport: { width: 390, height: 720 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
     const page = await context.newPage();
     active = page;
     const errors = [];
@@ -214,8 +300,8 @@ async function manualExamWithUpdate() {
         const url = new URL(route.request().url());
         const headers = { 'access-control-allow-origin': '*' };
         if (url.href === path) return route.fulfill({ headers, json: latest });
-        const clock = url.pathname.match(/\/(term|periods)\.json$/);
-        if (clock) return route.fulfill({ headers, path: join(root, 'public', release.base, 'teaching', release.teaching, clock[1] + '.json') });
+        const clock = url.pathname.match(/\/(calendar\.json|teaching\/\d{4}-\d{4}-[12]\/(?:term|periods)\.json)$/);
+        if (clock) return route.fulfill({ headers, path: join(root, 'public', release.base, clock[1]) });
         return route.fulfill({ status: 503, headers });
     });
     await page.goto(new URL('/?scale=exam&t=' + term.weeks[0].start, origin).href, { waitUntil: 'domcontentloaded' });
@@ -275,7 +361,7 @@ async function manualExamWithUpdate() {
     await sheet.waitFor({ state: 'detached' });
     await button('导入个人考表').waitFor();
     assert.deepEqual(errors, []);
-    await context.close();
+    await closeWebContext(context);
     active = null;
     log('manual exam: correct a time, defer an update, save, edit and remove with neither class nor campus feed');
 }
@@ -297,7 +383,7 @@ async function timetableNavigation(page, name) {
     const available = page.viewportSize();
     assert(week && week.x >= 0 && week.x + week.width <= available.width && week.y + week.height <= available.height);
     await screenshot(page, name + '-week');
-    await page.getByRole('button', { name: '课表显示与顺序' }).click();
+    await page.getByRole('button', { name: '日程图层' }).click();
     const labs = page.getByRole('checkbox', { name: '实验' });
     await labs.uncheck();
     await page.getByRole('button', { name: '课程上移' }).click();
@@ -325,7 +411,7 @@ async function timetableNavigation(page, name) {
     await page.keyboard.press('Escape');
     await management.getByRole('button', { name: /^课程/ }).click();
     await management.getByRole('button', { name: '添加课程', exact: true }).click();
-    assert.equal(await management.getByRole('link', { name: '搜索全校课程' }).getAttribute('href'), '/search/?scope=course');
+    assert.equal(await management.getByRole('link', { name: '搜索全校课程' }).getAttribute('href'), '/search/?scope=academic&source=courses&within=term/' + release.teaching);
     await management.getByRole('button', { name: '手动添加课程' }).waitFor();
     await closeSheet(page);
     assert.equal(await page.locator('.xlist').count(), 0, 'the old term mode does not open exams');
@@ -356,19 +442,52 @@ async function timetableNavigation(page, name) {
             const following = schoolTerms.find(t => Date.parse(t.start) === Date.parse(end) + 86400000);
             assert.equal(cells.find(c => c.opening)?.date, following?.start);
         }
+        const geometry = () => grid.locator('[data-date]').evaluateAll(nodes =>
+            nodes.map(el => [el.dataset.date, el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]));
+        const reading = await geometry();
+        await grid.getByRole('button', { name: '日程图层' }).waitFor();
+        await page.getByRole('button', { name: '排早锻炼', exact: true }).click();
+        await page.locator('.runpanel').waitFor();
+        assert.deepEqual(await geometry(), reading, 'planning keeps all weekdays, dates and breaks in place');
+        await page.getByRole('button', { name: '完成', exact: true }).click();
+        await page.locator('.runpanel').waitFor({ state: 'hidden' });
+        assert.deepEqual(await geometry(), reading, 'the same calendar is restored after editing');
         await screenshot(page, name + '-' + term);
     }
+    const weekTab = views.getByText('周', { exact: true });
+    const semester = header.getByLabel('切换学期');
+    await weekTab.click();
+    await page.getByText('第 1 周', { exact: true }).first().waitFor();
+    await page.getByText(/编译原理/).first().waitFor();
+    assert.equal(await semester.inputValue(), schoolTerms[1].start);
+    await screenshot(page, name + '-spring-week');
+    await page.getByRole('button', { name: '今天', exact: true }).first().click();
+    await semester.locator('option:checked').filter({ hasText: '第一学期' }).waitFor({ state: 'attached' });
+    await semester.selectOption(schoolTerms[1].start);
+    await page.getByText('第 1 周', { exact: true }).first().waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('t'), schoolTerms[1].start);
+    await views.getByText('学期', { exact: true }).click();
+    assert.equal(await terms.nth(1).getAttribute('aria-selected'), 'true');
     await terms.filter({ hasText: '第一学期' }).click();
     await page.getByRole('button', { name: /算法与数据结构设计/ }).click();
     const practice = page.getByRole('dialog');
-    await practice.getByText('不占课表格子').waitFor();
+    await practice.getByText('无固定课时').waitFor();
     await practice.getByRole('link', { name: '陈兴国 的课表' }).waitFor();
     await screenshot(page, name + '-practice-detail');
-    await page.keyboard.press('Escape');
+    await practice.getByRole('button', { name: '不上这门课' }).click();
+    const hidden = page.locator('.tcard.practice details');
+    await hidden.locator('summary').click();
+    await hidden.getByRole('button', { name: /算法与数据结构设计/ }).click();
+    await practice.getByRole('button', { name: '恢复这门课' }).click();
     await practice.waitFor({ state: 'hidden' });
+    await page.locator('.term button.opening').first().click();
+    await page.getByText(/编译原理/).first().waitFor();
+    assert.equal(await semester.inputValue(), schoolTerms[1].start, 'the first day after the break opens the next semester');
+    await page.getByRole('button', { name: '今天', exact: true }).first().click();
+    await semester.locator('option:checked').filter({ hasText: '第一学期' }).waitFor({ state: 'attached' });
     await views.getByText('考试', { exact: true }).click();
     await page.locator('.xlist').waitFor({ state: 'visible' });
-    assert.equal(await terms.count(), 0, 'the exam page has no semester switch');
+    assert.equal(await terms.count(), 0, 'the exam page keeps the compact semester selector');
     assert.equal(new URL(page.url()).searchParams.get('scale'), 'exam');
     log(name + ': five views, both real calendar terms, practice details, and the independent exam page');
 }
@@ -385,18 +504,18 @@ async function examsHistory(page, name) {
         assert.equal(await page.getByRole('button', { name: scheduleCopy.addExam }).count(), 0);
         assert.equal(await advice.getByRole('button', { name: /核对.*[？?]/ }).count(), 0);
         if (release.exams === scheduleCopy.noticeTerm) {
-            assert.match(await advice.innerText(), /12 月 14 日.*历史性.*班级和任课教师/);
+            assert.match(await advice.innerText(), /未注明班级.*可能漏列/);
             const disclosure = advice.getByRole('button', { name: scheduleCopy.noticeTitle });
             assert.equal(await disclosure.getAttribute('aria-expanded'), 'true');
             assert.equal(await disclosure.evaluate(el => getComputedStyle(el).borderStyle), 'none');
             await disclosure.click();
             assert.equal(await disclosure.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
-            assert.doesNotMatch(await advice.innerText(), /历史性/);
+            assert.equal((await advice.innerText()).includes(scheduleCopy.notice), false);
             assert.equal(await bulletin.isVisible(), true);
             assert.equal(await disclosure.getAttribute('aria-expanded'), 'false');
             await disclosure.press('Enter');
             assert.equal(await disclosure.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none'), true);
-            assert.match(await advice.innerText(), /历史性/);
+            assert.ok((await advice.innerText()).includes(scheduleCopy.notice));
         }
         const current = page.locator('.xversion.current');
         await current.locator('.xversion-head small').filter({ hasText: examImpact }).waitFor({ state: 'visible' });
@@ -411,6 +530,16 @@ async function examsHistory(page, name) {
         assert.equal(await current.getByText('当前版本', { exact: true }).count(), 1, 'the current identity survives selection of history');
         assert.equal(await page.locator('.xversion-detail').count(), 1, 'only one version detail is open');
         await screenshot(page, `${name}-exam-unaffected-baseline`);
+        const gaps = page.locator('.xgap button');
+        const initialEditions = await page.locator('[data-exam-version]').count();
+        if (await gaps.count()) {
+            assert(initialEditions < examIndex.history.length, 'consecutive publications with no class record collapse');
+            for (const toggle of await gaps.all()) await toggle.click();
+            assert.deepEqual(await page.locator('[data-exam-version]').evaluateAll(rows => rows.map(row => row.dataset.examVersion)),
+                examIndex.history.toReversed().map(row => row.id), 'all sources survive in publication order');
+            for (const toggle of await gaps.all()) await toggle.click();
+            assert.equal(await page.locator('[data-exam-version]').count(), initialEditions);
+        }
 
         const schedule = JSON.parse(await readFile(join(root, `public/data/${release.version}/teaching/${release.teaching}/classes/${affectedExam.class}.json`), 'utf8'));
         // Hiding every lecture must not hide public changes for the selected class.
@@ -648,7 +777,7 @@ async function headerAligned(page, selector) {
 }
 
 async function coldAvatar(viewport, name) {
-    const context = await browser.newContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', serviceWorkers: 'block' });
+    const context = await webContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', serviceWorkers: 'block' });
     const page = await context.newPage();
     const previous = active; active = page;
     page.setDefaultTimeout(timeout);
@@ -713,7 +842,7 @@ async function coldAvatar(viewport, name) {
         log(`${name}: cold avatar loading keeps its geometry, first interactive click opens a body-level menu`);
     } finally {
         release();
-        await context.close(); active = previous;
+        await closeWebContext(context); active = previous;
     }
 }
 
@@ -802,7 +931,7 @@ async function mapAvailability(name, viewport) {
         const published = JSON.parse(await readFile(join(root, `public${release.base}/rooms/${roomIndex.term}/${date}.json`), 'utf8'));
         assert.equal(published.date, date, 'availability tests use actual published day files');
     }
-    const context = await browser.newContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
+    const context = await webContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
     await context.addInitScript(() => localStorage.setItem('studev_ball_hinted', '1'));
     const page = await context.newPage();
     const previous = active; active = page;
@@ -875,19 +1004,21 @@ async function mapAvailability(name, viewport) {
         log(`${name}: real room-day loading/503 stays unknown across building, room and campus summary without false zero counts`);
     } finally {
         releaseRequest();
-        await context.close(); active = previous;
+        await closeWebContext(context); active = previous;
     }
 }
 
 try {
-    await scheduleSync(browser, origin, release.teaching, output);
+    await scheduleSync(browser, origin, release.teaching, output, schoolTerms.flatMap(t => t.schedule?.teaching ?? []));
     log('One schedule switch, device receipt, conflict resolution, lost reply and cloud clear');
     await localTimetable();
+    await openingSemester();
+    await firstOfflineSemester();
     await manualExamWithUpdate();
     await reviewedSitting();
     for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1440, height: 1000 }]]) {
         await coldAvatar(viewport, name);
-        const context = await browser.newContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
+        const context = await webContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
         await context.addInitScript(() => {
             if (!localStorage.getItem('studev_prefs')) localStorage.setItem('studev_prefs', JSON.stringify({ class: 'B240402', appearance: 'dark' }));
         });
@@ -1050,7 +1181,7 @@ try {
         const retryUrl = new URL(`${release.knowledge_base}/${retryTopic.path.split('/').map(encodeURIComponent).join('/')}`, dataOrigin).href;
         // A normal warm PWA correctly serves this document from its worker cache. Test network failure in
         // a separate clean browser context without a worker, so the real fetch is actually made to fail.
-        const availability = await browser.newContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', serviceWorkers: 'block' });
+        const availability = await webContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', serviceWorkers: 'block' });
         const retryPage = await availability.newPage(); active = retryPage;
         let failures = 0;
         const retryErrors = [];
@@ -1067,7 +1198,7 @@ try {
         await heading(retryPage, retryTopic.title);
         assert.equal(await retryPage.getByRole('alert').filter({ hasText: '内容暂时无法加载' }).count(), 0);
         assert.deepEqual(retryErrors, []);
-        await availability.close(); active = page;
+        await closeWebContext(availability); active = page;
         log(`${name}: document availability error and successful in-place retry`);
 
         await goto(page, '/knowledge/?topic=' + encodeURIComponent(military.id));
@@ -1109,7 +1240,7 @@ try {
 
         assert.deepEqual(errors, [], `${name} JavaScript errors`);
         assert.deepEqual(dataErrors, [], `${name} failed application data requests`);
-        await context.close(); active = null;
+        await closeWebContext(context); active = null;
     }
     await writeFile(join(output, 'result.json'), JSON.stringify({ site: origin.href, release: release.version, passed: results }, null, 2));
 } catch (error) {
@@ -1118,4 +1249,4 @@ try {
         await writeFile(join(output, 'failure.txt'), `${error.stack}\n\n${await active.locator('body').innerText().catch(() => '')}`);
     }
     throw error;
-} finally { await browser.close(); }
+} finally { await browser.close(); if (site) await site.close(); }

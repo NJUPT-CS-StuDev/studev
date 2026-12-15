@@ -13,7 +13,7 @@
   "schedule": [
     [["class", "班级"], ["lessons", "课程"], ["labs", "实验安排"], ["run", "早锻炼"]],
     [["courses", "导入课表"], ["exams", "导入考表"]],
-    [["layers", "课表显示与顺序"], ["calendar", "导出到日历"], ["sync", "日程同步"]]
+    [["layers", "日程图层"], ["calendar", "导出到日历"], ["sync", "日程同步"]]
   ],
   "add": [
     [["catalog", "搜索全校课程"], ["custom", "手动添加课程"]]

@@ -23,6 +23,19 @@ public sealed class Preferences
         value = [];
         try { value = (JsonNode.Parse(System.IO.File.ReadAllText(File)) as JsonObject) ?? []; }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { }
+        if (value["run"] is JsonObject plan && plan["days"] is JsonArray days)
+        {
+            var term = (string?)plan["term"];
+            if (term is null && DateOnly.TryParseExact((string?)days.FirstOrDefault(), "yyyy-MM-dd", out var first))
+            {
+                var year = first.Year - (first.Month < 8 ? 1 : 0);
+                term = $"{year}-{year + 1}-{(first.Month is >= 2 and < 8 ? 2 : 1)}";
+            }
+            plan.Remove("term");
+            if (term != null) value["run"] = new JsonObject { [term] = plan.DeepClone() };
+            else value.Remove("run");
+            Data.Storage.Write(File, value.ToJsonString(Data.Storage.Json));
+        }
     }
     public string? Class => value["class"]?.GetValue<string>();
     public string Campus => value["campus"]?.GetValue<string>() ?? StuDev.Product.Campus;

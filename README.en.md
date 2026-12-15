@@ -6,7 +6,7 @@
 *Official Site · Club Operations ｜ Spatial-Temporal Linkage · Unified Search · Digital Twin*
 
 [![Website](https://img.shields.io/badge/Live-studev.cn-2563eb?style=flat-square)](https://studev.cn/)
-[![Downloads](https://img.shields.io/github/v/release/NJUPT-CS-StuDev/studev?label=Android%20%2B%20Windows&style=flat-square)](https://studev.cn/download/)
+[![Downloads](https://img.shields.io/github/v/release/NJUPT-CS-StuDev/studev?label=Android%20%2B%20Windows%20%2B%20CLI&style=flat-square)](https://studev.cn/download/)
 [![Astro](https://img.shields.io/badge/Astro-7.4-ff5d01?style=flat-square&logo=astro&logoColor=white)](https://astro.build/)
 [![React](https://img.shields.io/badge/React-19.3-087ea4?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -18,7 +18,7 @@
 
 [简体中文](./README.md) · **English**
 
-[**Live Site (studev.cn)**](https://studev.cn/) · [**Download for Android and Windows**](https://studev.cn/download/) · [**Architecture & About**](https://studev.cn/about/) · [**Club Portal**](https://studev.cn/club/) · [**Terms of Service**](https://studev.cn/terms/) · [**Privacy Policy**](https://studev.cn/privacy/)
+[**Live Site (studev.cn)**](https://studev.cn/) · [**Download for Android, Windows and the CLI**](https://studev.cn/download/) · [**Architecture & About**](https://studev.cn/about/) · [**Club Portal**](https://studev.cn/club/) · [**Terms of Service**](https://studev.cn/terms/) · [**Privacy Policy**](https://studev.cn/privacy/)
 
 </div>
 
@@ -86,12 +86,13 @@ StuDev answers with its two identities—the Center's official site and club pla
 
 ### 2. Spatial-Temporal Linkage: Timetables, Exams & Full-Term Calendar (`/`)
 
-Enter a class code—or jump directly from search to any instructor, course, or classroom schedule—to switch seamlessly between **Day, Week, and Term** views.
+Choose a class or open an instructor, course or classroom schedule from search. Switch terms in the weekly view to jump to the first week of the next term. Select 今天 to return to the current week.
 
 - **Course colours** use the whole timetable. Courses on the same day get priority for distinct hues, labs share their parent course’s colour, and filtering leaves all other colours in place.
-- **Visibility and order** apply independently to classes, exams, labs, personal tasks and morning exercise. Open an overlap to switch events or pin one occurrence. A muted hint marks a week off when its slot is free.
-- **Personal schedule.** In the timetable, open 我的日程 and choose a personal exam export (.xlsx, .txt or .dbf) or a timetable exported with 输出PDF (grid or list). Review the term, rows and changes before saving. Files stay on this device. Mark the last class from a specific meeting to hide later meetings of that teaching section. Undo restores the current public schedule.
-- **Exam checks.** The university removed class and instructor details from [two public schedules](https://jwc.njupt.edu.cn/2026/1214/c1594a313631/page.htm) on 14 December 2026. Only unchanged sessions with a unique previous match retain their old class links. Changes and electives can cause omissions or extra entries. Confirm your own time and room in the [registrar’s system](http://jwglxt.njupt.edu.cn/) and check your department’s notices.
+- **Schedule layers** share their visibility and order across day, week and term views. Exams come first by default, followed by labs, morning exercise, classes and tasks. The calendar marks other events on the same date with dots. Open an overlap in the weekly view to pin an individual occurrence.
+- **Morning exercise** uses the same calendar. Choose dates, hours and a target for each term, with school notices as optional defaults. The progress bar separates completed sessions, credits, planned sessions and sessions still to schedule. Scheduled sessions count as completed after their end time. Select the date to correct the record.
+- **Personal schedule.** In the timetable, open 日程管理 and choose a personal exam export (.xlsx, .txt or .dbf) or a timetable exported with 输出PDF (grid or list). Review the term, rows and changes before saving. Files stay on this device. Mark the last class from a specific meeting to hide later meetings of that teaching section. Undo restores the current public schedule.
+- **Exam checks.** Some public schedules omit class details. Confirm your own time and room in the [registrar’s system](http://jwglxt.njupt.edu.cn/) and check the [latest announcements](https://jwc.njupt.edu.cn/1594/list.htm).
 
 ### 3. Digital Twin: 3D Campus Map, Free Classrooms & Walking Navigation (`/map/`)
 
@@ -111,7 +112,7 @@ Driven by [`wasm-search`](https://github.com/hicancan/wasm-search), a custom Rus
 
 ## System Architecture
 The [21-repository architecture](6.0.0.md) keeps independently useful engines and frameworks separate. Four entry points share [StuDev’s Rust core](core/). The graphical clients combine [Linen UI](https://github.com/hicancan/linen-ui) with [product design](design/README.md). See [architecture](ARCHITECTURE.md) for data ownership.
-The diagram below shows the current implementation. The [6.0.0 plan for 21 repositories](6.0.0.md) calls for independent `collect-kit` and `linen-ui` repositories. The plan, [architecture](ARCHITECTURE.md) and [interface design](design/README.md) are available in Chinese.
+See [Architecture](ARCHITECTURE.md) and the [design guide](design/README.md) for details.
 
 ```mermaid
 flowchart TB

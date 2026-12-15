@@ -17,13 +17,15 @@ public sealed partial class TimetableScreen : Screen
     private string scale = "week";
     private DateOnly? picked;
     private Moment now = Moment.Now();
-    private int examBoundary = 1440;
+    private int calendarBoundary = 1440;
+    private readonly HashSet<(string, string?)> openPractices = [];
     private bool wide = true;
     /** Room for a task open beside the list. */
     private bool roomy = true;
-    private readonly Dictionary<(Who? Who, string Scale, string Mode), double> scroll = new();
+    private readonly Dictionary<(Who? Who, string Term, string Scale), double> scroll = new();
     private ScrollViewer? frame;
-    private (Who? Who, string Scale, string Mode) frameView;
+    private (Who? Who, string Term, string Scale) frameView;
+    private Data.Repository? showing;
     private bool reference;
     private string termMode = "course";
     private (string Scale, DateOnly? Day, string Mode)? myView;
@@ -41,14 +43,15 @@ public sealed partial class TimetableScreen : Screen
 
     public TimetableScreen()
     {
+        Unloaded += (_, _) => campus.ShowDate(null);
         campus.Changed += () => DispatcherQueue.TryEnqueue(Draw);
         Paint.Turned += Draw;
         clock.Tick += (_, _) =>
         {
             var next = Moment.Now();
             if (next == now) return;
-            // Preserve a pending confirmation while the list stays unchanged.
-            var redraw = scale != "exam" || next.Date != now.Date || next.Min >= examBoundary || next.Min < now.Min;
+            // Leave expanded groups and the keyboard focus intact until a displayed state can change.
+            var redraw = scale is not ("exam" or "term") || next.Date != now.Date || next.Min >= calendarBoundary || next.Min < now.Min;
             now = next;
             if (redraw) Draw();
         };
@@ -100,33 +103,34 @@ public sealed partial class TimetableScreen : Screen
             var value = query["who"]?.Split(':', 2);
             var destination = value is { Length: 2 } && value[0] is "class" or "course" or "teacher" or "room" ? new Who(value[0], value[1]) : null;
             if (destination is not null && who is null) myView = (scale, picked, termMode);
-            if (who != destination) { who = destination; others = null; othersError = null; if (destination is not null) Gather(destination); }
+            if (who != destination) { who = destination; others = null; othersError = null; showing = null; }
             scale = Scales.Any(item => item.Key == query["scale"]) ? query["scale"]! : "week";
             picked = DateOnly.TryParseExact(query["t"], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var linkedDate) ? linkedDate : null;
-            termMode = scale == "term" && query["mode"] is "other" or "run" ? query["mode"]! : "course";
+            termMode = scale == "term" && query["mode"] == "run" ? "run" : "course";
             preview = query["preview"]; previewRows = null; previewError = null;
-            if (preview is not null) _ = GatherPreview(preview);
+            if (preview is not null) showing = null;
         }
         if (argument is DateOnly date) { who = null; others = null; preview = null; previewRows = null; picked = date; scale = "week"; }
         if (argument is "exams") { who = null; others = null; preview = null; previewRows = null; scale = "exam"; termMode = "course"; }
         if (argument is Who) { preview = null; previewRows = null; }
         if (argument is Who next && next != who) {
             if (who is null) myView = (scale, picked, termMode);
-            who = next; others = null; othersError = null; picked = null; scale = "week"; termMode = "course"; Gather(next);
+            who = next; others = null; othersError = null; scale = "week"; termMode = "course"; showing = null;
         }
         now = Moment.Now(); Draw();
     }
 
     private async Task GatherPreview(string id)
     {
+        var source = showing;
         try {
             var rows = campus.Repository is { } repo ? (await repo.Meetings()).Where(meeting => meeting.TeachingClass.Id == id).ToList() : [];
-            if (preview != id) return;
+            if (preview != id || source != showing) return;
             previewRows = rows;
             if (rows.Count == 0) previewError = "没找到这个教学班";
         }
         catch (Exception error) when (error is HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException) {
-            if (preview != id) return;
+            if (preview != id || source != showing) return;
             previewError = "预览暂时无法加载";
         }
         DispatcherQueue.TryEnqueue(Draw);
@@ -134,15 +138,16 @@ public sealed partial class TimetableScreen : Screen
 
     private async void Gather(Who next)
     {
+        var source = showing;
         try
         {
             var line = await campus.LineOf(next);
-            if (who != next) return;
+            if (who != next || source != showing) return;
             others = line;
         }
         catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException)
         {
-            if (who != next) return;
+            if (who != next || source != showing) return;
             othersError = "这份课表暂时无法加载，请检查网络后重试。";
         }
         Draw();
@@ -181,6 +186,8 @@ public sealed partial class TimetableScreen : Screen
 
     private void Draw()
     {
+        if (Parent == null) return;
+        campus.ShowDate(picked);
         if (frame is not null) scroll[frameView] = frame.VerticalOffset;
         frame = null;
         Children.Clear();
@@ -190,6 +197,14 @@ public sealed partial class TimetableScreen : Screen
             return;
         }
         if (campus.Repository is null) return;
+        if (showing != campus.Repository)
+        {
+            showing = campus.Repository;
+            others = null; othersError = null;
+            previewRows = null; previewError = null;
+            if (who is { } target) Gather(target);
+            if (preview is not null) _ = GatherPreview(preview);
+        }
         if (who is { } other)
         {
             if (othersError is { } message) { Children.Add(Pages.Frame(Pages.Empty(message, Kit.TextAction("重试", () => { othersError = null; Gather(other); Draw(); }, Icons.Again)))); return; }
@@ -213,17 +228,34 @@ public sealed partial class TimetableScreen : Screen
         var week = line.WeekOf(day); var nowWeek = line.WeekOf(now.Date);
         var monday = Clock.WeekStart(day);
         var yearName = $"{term.Year}–{term.Year + 1} 学年";
-        var last = scale == "term" ? display.LastLesson() : null;
+        var last = scale == "term" ? line.LastLesson() : null;
         var pending = line.Tasks.Count(t => t.Parent is null && t.Done is null && t.Deleted != true);
         var title = who is { } named ? named.Title : scale switch { "list" => Copy.Schedule("todo"), "exam" => "考试", "term" => yearName, "week" => week is { } w ? $"第 {w} 周" : "假期", _ => $"{Clock.DateLabel(day)} {Clock.Weekdays[Clock.Weekday(day)]}" };
         var agenda = Exams.Agenda(line.Exams, now);
-        examBoundary = agenda.Next;
+        calendarBoundary = agenda.Next;
+        if (scale == "term" && mine && campus.Run is { } rule)
+            foreach (var minute in rule.Time.Select(Clock.Minutes))
+                if (minute > now.Min) calendarBoundary = Math.Min(calendarBoundary, minute);
         var examsAhead = agenda.Upcoming.Count;
+        var terms = campus.Calendar.Where(t => t.Schedule != null).ToList();
+        var active = CampusDay.SemesterOn(terms, now.Date);
+        var selected = CampusDay.SemesterOn(terms, picked ?? now.Date);
+        var duration = selected?.Weeks ?? term.Weeks.Count;
+        var label = TermView.TermName(term.Number);
+        var canSwitch = terms.Count > 1 && scale is "day" or "week" or "exam";
+        void Choose(string start)
+        {
+            var target = terms.First(t => t.Start == start);
+            if (selected == target) return;
+            preview = null; previewRows = null; reference = false;
+            picked = CampusDay.LandOn(target, active, now.Date);
+            Draw();
+        }
         var subtitle = scale switch
         {
             "list" => pending > 0 ? $"{pending} 项待办" : "暂无待办",
-            "exam" => mine ? $"{yearName} · 第{"一二三"[term.Number - 1]}学期" : $"公开考表 · 显示 {examsAhead} 场",
-            "term" => $"本学期 · {(nowWeek is { } n ? $"第 {n} / {term.Weeks.Count} 周" : $"{term.Weeks.Count} 周")}{(last is { } l ? $" · 上课至 {Clock.DateLabel(l)}" : "")}",
+            "exam" => mine ? (canSwitch ? yearName : $"{yearName} · {label}") : $"公开考表 · 显示 {examsAhead} 场",
+            "term" => $"{(nowWeek is { } n && n <= duration ? $"第 {n} / {duration} 周" : $"{duration} 周")}{(last is { } l ? $" · 课上到 {Clock.DateLabel(l)}" : "")}",
             "week" => $"{(ahead == 1 ? "下周 · " : ahead > 1 ? $"{ahead} 周后 · " : "")}{Clock.DateLabel(monday)} – {Clock.DateLabel(monday.AddDays(6))}",
             _ => week is { } dw ? $"第 {dw} 周" : "假期",
         };
@@ -255,12 +287,36 @@ public sealed partial class TimetableScreen : Screen
             }
             dateNav = Kit.Line(0,
                 DateStep("上一个", () => Shift(-1), Icons.Back),
-                DateStep("今天", () => { picked = null; Draw(); }),
+                DateStep("今天", () => { picked = now.Date; preview = null; previewRows = null; Draw(); }),
                 DateStep("下一个", () => Shift(1), Icons.Chevron));
         }
 
         var page = new StackPanel();
-        var header = Pages.Header(title, subtitle, actions.ToArray());
+        var header = Pages.Header(title, canSwitch ? "" : subtitle, actions.ToArray());
+        if (canSwitch && header.Children[0] is StackPanel heading)
+        {
+            var arrow = Kit.Icon(Icons.Chevron, 13, "muted");
+            arrow.RenderTransformOrigin = new Windows.Foundation.Point(.5, .5);
+            arrow.RenderTransform = new Microsoft.UI.Xaml.Media.RotateTransform { Angle = 90 };
+            var button = new Tap(Paint.Clear, Paint.Brush("surfaceSunken"))
+            {
+                Content = Kit.Line(4, Kit.Text(label, Role.Label, "muted"), arrow),
+                MinHeight = 32, Padding = new Thickness(2, 0, 2, 0), CornerRadius = new CornerRadius(6)
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "切换学期，" + label);
+            var menu = new MenuFlyout();
+            foreach (var semester in terms)
+            {
+                var item = new RadioMenuFlyoutItem {
+                    Text = TermView.TermName(semester.Number) + (semester == active ? " · 本学期" : ""),
+                    IsChecked = semester == selected, GroupName = "semester"
+                };
+                item.Click += (_, _) => Choose(semester.Start);
+                menu.Items.Add(item);
+            }
+            button.Flyout = menu;
+            heading.Children.Add(Kit.Line(10, button, Kit.Text(subtitle, Role.Label, "muted")));
+        }
         if (scale == "week")
         {
             header.Margin = new Thickness(0, 0, 0, 6);
@@ -330,7 +386,7 @@ public sealed partial class TimetableScreen : Screen
         var record = withRecord ? examRecord : null;
         var hidden = mine && CampusLine.LayerOrder.All(line.HiddenLayers.Contains);
         var empty = hidden && scale is ("week" or "day") && previewRows is not { Count: > 0 };
-        if (empty || hidden && scale == "term" && termMode == "course")
+        if (empty)
             page.Children.Add(Pages.Empty(Copy.Layer("hidden"), Kit.TextAction(Copy.Layer("choose"), () => LayerSheet.Show(campus))));
         if (!empty && scale == "week")
         {
@@ -349,13 +405,13 @@ public sealed partial class TimetableScreen : Screen
         if (!empty) page.Children.Add(scale switch
         {
             "day" => DayView.Make(display, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
-            "term" or "exam" => TermView.Make(line, display, recordClass, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
+            "term" or "exam" => TermView.Make(line, display, recordClass, openPractices, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, Choose, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
             _ => ListView.Make(campus, line, now, OpenTask, Open, roomy),
         });
         if (scale == "exam" && recordError is { } recordMessage) page.Children.Add(Kit.TextAction($"{recordMessage} · 重试", () => { recordError = null; _ = GatherRecord(campus.Repository, recordClass); Draw(); }));
         var nextFrame = scale == "exam" && record is null ? Pages.Frame(page, width: 744) : Pages.Frame(page);
         frame = nextFrame;
-        frameView = (who, scale, termMode);
+        frameView = (who, term.Term, scale);
         var keep = scroll.GetValueOrDefault(frameView);
         if (keep > 0) nextFrame.Loaded += (_, _) => nextFrame.ChangeView(null, keep, null, true);
         Children.Add(nextFrame);

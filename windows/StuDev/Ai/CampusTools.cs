@@ -130,7 +130,7 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
             case "remember": remember(Text("fact")); return new JsonObject { ["remembered"] = true };
             case "free_rooms":
             {
-                var date = Date(Text("date")); var index = await Repo.Rooms(); var day = await Repo.RoomDay(index.Term, Clock.Text(date));
+                var date = Date(Text("date")); var index = await Repo.Rooms(); var day = await Repo.RoomDay(Clock.Text(date));
                 if (day is null) return new JsonObject { ["date"] = Clock.Text(date), ["known"] = false, ["rooms"] = new JsonArray() };
                 var reader = new Rooms(await Repo.Periods()); var min = (int)args["minute"]!; var minutes = (int)args["minutes"]!;
                 var building = (string?)args["building"];

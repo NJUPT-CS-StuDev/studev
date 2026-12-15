@@ -40,3 +40,24 @@ internal class DayLayout(private val events: List<LineEvent>, order: List<String
         }
     }
 }
+
+/** The same ordered kinds as the week grid, projected to distinct days by the shared kernel. */
+internal class CalendarLayers(order: List<String>, editing: String?) {
+    private val kinds = CampusLine.LAYER_ORDER
+    private val size = kinds.size
+    private val table = IntArray(1 + size + (1 shl size) * size)
+    init {
+        table[0] = editing?.let(kinds::indexOf) ?: -1
+        order.forEachIndexed { i, kind -> table[1 + i] = kinds.indexOf(kind) }
+        require(core.studev_calendar_layers(table, table.size) == 1)
+    }
+    fun stack(events: List<LineEvent>, due: Boolean, run: Boolean): List<String> {
+        var mask = 0
+        fun add(kind: String) { mask = mask or (1 shl kinds.indexOf(kind)) }
+        events.forEach { add(it.kind) }
+        if (due) add("task")
+        if (run) add("run")
+        val start = 1 + size + mask * size
+        return (0 until size).mapNotNull { kinds.getOrNull(table[start + it]) }
+    }
+}

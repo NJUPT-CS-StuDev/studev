@@ -4,7 +4,7 @@ import golden from '../../../scripts/parity/golden.json';
 import { readTasks, writeTasks } from './tasks';
 import { beforeEach, expect, it } from 'vitest';
 import { readPreferences, writePreferences } from './preferences';
-import { settingsOf, settingsTaken } from './sync';
+import { mergeSettings, settingsOf, settingsTaken } from './sync';
 
 const values = new Map<string, string>();
 const localStorage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
@@ -88,4 +88,15 @@ it('compares history positions, distinguishes same-day updates and ignores unrel
     expect(examVisit(record, { baseline: 'am' }).fresh).toBe(true);
     expect(examVisit(record, { baseline: 'am', opened: 'pm' }).fresh).toBe(false);
     expect(examVisit(record, { baseline: 'gone' }).truncated).toBe(true);
+});
+it('merges independent morning plans even if the latest edit belongs to a different semester', () => {
+    const first = '2026-2027-1', second = '2026-2027-2';
+    const a = { days: ['2026-11-11'], adjust: 0, modified: '2026-12-01T12:00:00.000Z' };
+    const b = { days: ['2027-02-22'], adjust: 1, modified: '2026-12-15T12:00:00.000Z' };
+    const old = { run: { value: { ...a, term: first }, modified: a.modified } };
+    const phone = { run: { value: { [first]: { ...a, days: [], modified: '2026-11-01T00:00:00.000Z' }, [second]: b }, modified: b.modified } };
+    const merged = { run: { value: { [first]: a, [second]: b }, modified: b.modified } };
+    expect(mergeSettings(old, phone)).toEqual(merged);
+    expect(mergeSettings(phone, old)).toEqual(merged);
+    expect(mergeSettings(merged, phone)).toEqual(merged);
 });

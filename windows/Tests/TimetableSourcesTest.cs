@@ -33,6 +33,21 @@ internal static class TimetableSourcesTest
         var m = schedule.Meetings.First(m => m.Course.Code == seat.Code && m.Teachers.Count > 0);
         var lesson = new Lesson(m.Course.Name, m.Campus ?? "", m.Location ?? "", string.Join("、", m.Teachers.Select(t => t.Name)), m.Weekday, m.Periods, m.Weeks);
         var prefs = Preferences.Load();
+        foreach (var (firstDay, semester) in new[] { ("2027-01-08", "2026-2027-1"), ("2027-02-22", "2026-2027-2") })
+        {
+            var owner = "previous-plan-" + semester;
+            var file = Storage.AccountFile("preferences.json", owner);
+            Storage.Write(file, $$$"""{"run":{"days":["{{{firstDay}}}"],"adjust":2}}""");
+            prefs.Select(owner);
+            var plans = RunSettings.Plans(prefs);
+            equal("existing run plan follows the date into " + semester,
+                plans.Count == 1 && plans.TryGetValue(semester, out var plan) && plan.Adjust == 2 && plan.Days.SequenceEqual([firstDay]), JsonValue.Create(true));
+            prefs.Select("");
+            equal("another user cannot see " + semester, RunSettings.Plans(prefs).Count, JsonValue.Create(0));
+            prefs.Select(owner);
+            equal("reopen the same plan after changing accounts", RunSettings.Plans(prefs).Single().Key, JsonValue.Create(semester));
+            prefs.Select("");
+        }
         Choices.SaveCustom(prefs, key, new("own", "自行安排", [1], [1, 2], [1, 2]));
         var store = new PlanStore(key);
         const string stamp = "2026-12-15T10:00:00Z";

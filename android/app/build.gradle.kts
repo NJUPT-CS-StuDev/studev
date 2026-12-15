@@ -23,10 +23,10 @@ val androidProduct = product["android"] as Map<*, *>
 val productOrigin = product["origin"] as String
 val campusOrigin = product["campusOrigin"] as String
 val compileSdkVersion = providers.gradleProperty("studev.compileSdk").orNull?.toInt() ?: 37
-val campusMetadata = providers.gradleProperty("studev.campusManifest")
-    .map { file(it) }.orElse(rootProject.file("../.data/campus-release.json"))
-val campusReleases = providers.gradleProperty("studev.campusRoot")
-    .map { file(it) }.orElse(rootProject.file("../public/data"))
+val campusMetadata = layout.projectDirectory.file(providers.gradleProperty("studev.campusManifest"))
+    .orElse(rootProject.layout.projectDirectory.file("../.data/campus-release.json"))
+val campusReleases = layout.projectDirectory.dir(providers.gradleProperty("studev.campusRoot"))
+    .orElse(rootProject.layout.projectDirectory.dir("../public/data"))
 
 abstract class DesignTokensTask : DefaultTask() {
     @get:InputFile abstract val navigationFile: RegularFileProperty
@@ -222,31 +222,36 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
                         include(packs.map { "search/${it.name}" })
                     }
                 }
-                include("teaching/${metadata["teaching"]}/term.json", "teaching/${metadata["teaching"]}/periods.json",
-                    "teaching/${metadata["teaching"]}/classes.json", "teaching/${metadata["teaching"]}/meetings.json", "rooms/index.json")
-                metadata["exams"]?.let { include("exams/$it/index.json", "exams/$it/exams.json", "exams/$it/changes.json") }
-                metadata["labs"]?.let { include("labs/$it/index.json", "labs/$it/labs.json") }
+                include("teaching/*/term.json", "teaching/*/periods.json", "teaching/*/classes.json",
+                    "teaching/*/meetings.json", "rooms/index.json", "exams/*/index.json", "exams/*/exams.json",
+                    "exams/*/changes.json", "labs/*/index.json", "labs/*/labs.json")
             }
         }
         val data = assetDir.dir("data").get().asFile
         val groups = mutableMapOf<String, MutableSet<String>>()
-        val semester = data.resolve("teaching/${metadata["teaching"]}")
-        val term = JsonSlurper().parse(semester.resolve("term.json")) as Map<*, *>
-        if (term["observed_at"] != null) {
-            check(semester.resolve("classes.json").isFile)
-            index(semester.resolve("meetings.json")) { meeting ->
-                val id = (meeting["teaching_class"] as Map<*, *>)["id"] as String
-                val classes = (meeting["classes"] as List<*>).map { it as String }
-                groups.getOrPut(id) { linkedSetOf() }.addAll(classes)
-                classes
+        val semesters = data.resolve("teaching").listFiles().orEmpty().filter { it.isDirectory }
+        check(semesters.any { it.name == metadata["teaching"] })
+        for (semester in semesters) {
+            val term = JsonSlurper().parse(semester.resolve("term.json")) as Map<*, *>
+            check(semester.name == term["term"] && semester.resolve("periods.json").isFile)
+            if (term["observed_at"] != null) {
+                check(semester.resolve("classes.json").isFile)
+                index(semester.resolve("meetings.json")) { meeting ->
+                    val id = (meeting["teaching_class"] as Map<*, *>)["id"] as String
+                    val classes = (meeting["classes"] as List<*>).map { it as String }
+                    groups.getOrPut(id) { linkedSetOf() }.addAll(classes.map { semester.name + "/" + it })
+                    classes
+                }
+            }
+            val labs = data.resolve("labs/" + semester.name)
+            if (labs.isDirectory) index(labs.resolve("labs.json"))
+            val exams = data.resolve("exams/" + semester.name)
+            if (exams.isDirectory) {
+                index(exams.resolve("exams.json"))
+                index(exams.resolve("changes.json")) { row -> listOf(row["class"]) }
             }
         }
         index(data.resolve("entities/agent.json")) { groups[it["id"]].orEmpty() }
-        metadata["labs"]?.let { index(data.resolve("labs/$it/labs.json")) }
-        metadata["exams"]?.let {
-            index(data.resolve("exams/$it/exams.json"))
-            index(data.resolve("exams/$it/changes.json")) { row -> listOf(row["class"]) }
-        }
         data.resolve("release.json").writeText(groovy.json.JsonOutput.toJson(metadata.filterKeys { it != "all" && it != "core" }))
         assetDir.file("data/version.txt").get().asFile.writeText(release.name)
     }
@@ -301,8 +306,8 @@ val generateDesignTokens = tasks.register<DesignTokensTask>("generateDesignToken
 }
 val packageCampusData = tasks.register<CampusDataTask>("packageCampusData") {
     bundleAllData.set(providers.gradleProperty("studev.bundleAllData").map(String::toBoolean).orElse(false))
-    releases.set(layout.dir(campusReleases))
-    releaseManifest.set(layout.file(campusMetadata))
+    releases.set(campusReleases)
+    releaseManifest.set(campusMetadata)
     assetDir.set(layout.buildDirectory.dir("generated/campus/assets"))
 }
 val packageWorld = tasks.register<WorldTask>("packageWorld") {
@@ -311,19 +316,18 @@ val packageWorld = tasks.register<WorldTask>("packageWorld") {
     assetDir.set(layout.buildDirectory.dir("generated/world/assets"))
 }
 val packageAcademicTestFixtures = tasks.register<Sync>("packageAcademicTestFixtures") {
-    val manifest = layout.file(campusMetadata)
-    inputs.file(manifest)
+    inputs.file(campusMetadata)
     // Read through providers.fileContents so a reused configuration cache follows a newly pulled snapshot
     // instead of copying from the release it was configured with.
-    from(providers.fileContents(manifest).asText.zip(campusReleases) { text, releases ->
+    from(providers.fileContents(campusMetadata).asText.zip(campusReleases) { text, releases ->
         val metadata = JsonSlurper().parseText(text) as Map<*, *>
-        releases.resolve(metadata["version"].toString())
+        releases.dir(metadata["version"].toString())
     }) {
         include("**/teaching/*/classes/B240402.json", "**/exams/*/classes/*.json")
         include("knowledge/knowledge.json", "curriculum/courses.json", "entities/information.json")
         include("knowledge/materials/batch-2/B0300053S/数据结构第5章-树课件.md")
     }
-    from(manifest) { rename { "release.json" } }
+    from(campusMetadata) { rename { "release.json" } }
     from(rootProject.file("../node_modules/.cache/parity/navigation.json"))
     into(layout.buildDirectory.dir("generated/academic-test/data"))
 }

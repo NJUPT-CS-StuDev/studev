@@ -2,7 +2,10 @@ package cn.studev.timetable
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import dev.linen.ui.Chevron
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -23,6 +26,7 @@ import cn.studev.design.ScheduleCopy
 @Composable
 internal fun TimetableHeader(
     title: String, subtitle: String, scale: String, mine: Boolean,
+    term: String, terms: List<Pair<String, String>>, onTerm: (String) -> Unit,
     onMyTimetable: () -> Unit, onSchedule: () -> Unit,
     onSelect: (String) -> Unit, onShift: (Long) -> Unit, onToday: () -> Unit
 ) {
@@ -31,6 +35,19 @@ internal fun TimetableHeader(
     val fontScale = LocalDensity.current.fontScale
     val week = scale == "week"
     @Composable fun RowScope.Actions() {
+        if (terms.size > 1 && scale != "term" && scale != "list") Box {
+            var open by remember { mutableStateOf(false) }
+            Row(Modifier.clickable(role = Role.Button, onClickLabel = "切换学期") { open = true }
+                .heightIn(min = 40.dp).semantics { contentDescription = "切换学期，$term" },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Plain(term, 13.5.sp, Ink.muted)
+                Chevron(expanded = true)
+            }
+            DropdownMenu(open, { open = false }, containerColor = Ink.paper) {
+                for ((id, label) in terms) DropdownMenuItem(text = { Plain(label, 14.sp) },
+                    onClick = { open = false; onTerm(id) })
+            }
+        }
         Plain(subtitle, 13.5.sp, Ink.muted, modifier = Modifier.weight(1f))
         if (mine) TextAction(ScheduleCopy.management, onSchedule)
     }

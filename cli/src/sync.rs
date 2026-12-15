@@ -156,11 +156,11 @@ pub async fn query(name: &str, a: &Args) -> Result<Value> {
     let account = session["user"]["id"].as_str().context("account missing")?;
     let mut body = json!({"client":"cli","account":account,"tasks":[]});
     if let Some(term) = a.get("term") {
-        body["schedule"] = json!({"term":term});
+        body["schedules"] = json!([{"term":term}]);
     }
     if matches!(name, "schedule_update" | "schedule_clear") {
-        body["schedule"]["revision"] = revision(a)?.into();
-        body["schedule"]["changes"] = if name == "schedule_clear" {
+        body["schedules"][0]["revision"] = revision(a)?.into();
+        body["schedules"][0]["changes"] = if name == "schedule_clear" {
             Value::Null
         } else {
             a["data"].clone()
@@ -179,11 +179,17 @@ pub async fn query(name: &str, a: &Args) -> Result<Value> {
         }
     }
     let mut first = exchange(&endpoint, &body).await?;
+    let term = a.get("term").and_then(Value::as_str).unwrap_or_default();
     match name {
-        "schedule_show" | "schedule_update" | "schedule_clear" => Ok(first["schedule"].take()),
+        "schedule_show" | "schedule_update" | "schedule_clear" => {
+            let data = first["schedules"]
+                .get(term)
+                .context("missing schedule reply")?;
+            Ok(data.to_owned())
+        }
         "settings_show" | "settings_update" => Ok(first["settings"].take()),
         "sync_status" => Ok(
-            json!({"activity":first["activity"],"known":first["known"],"scheduleRevision":first["schedule"]["revision"]}),
+            json!({"activity":first["activity"],"known":first["known"],"scheduleRevision":first["schedules"][term]["revision"]}),
         ),
         _ => {
             let tasks = first["tasks"].as_array_mut().context("invalid tasks")?;

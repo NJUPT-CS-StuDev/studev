@@ -109,7 +109,7 @@ $traceSeed | ConvertTo-Json -Depth 50 -Compress | Set-Content -LiteralPath (Join
 # Before publication, exercise the exact compiled release through the normal offline cache.
 # The isolated home is populated as a device that already fetched this release; app code has no test reader.
 if (-not $Online) {
-    $cacheRoot = Join-Path $home_ 'cache/campus'
+    $cacheRoot = Join-Path $home_ 'cache/campus-v5'
     New-Item -ItemType Directory -Path $cacheRoot -Force | Out-Null
     $facts = Join-Path $cacheRoot $release.base.TrimStart('/')
     New-Item -ItemType Directory -Path $facts -Force | Out-Null
@@ -170,6 +170,10 @@ function Find($root, $condition, [scriptblock]$match, [string]$step, [int]$secon
     }
     # What the window showed when the step was missed outlives the isolated home, which is removed with the run.
     try { Capture 'missed'; Copy-Item -LiteralPath (Join-Path $home_ 'screenshots\missed.png') -Destination (Join-Path $tempBase 'missed.png') -Force } catch {}
+    try {
+        $visible = $root.FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique -First 45
+        Write-Host ('On screen: ' + ($visible -join ' | '))
+    } catch {}
     throw "not found after ${seconds}s: $step"
 }
 function Press($root, $what, [string]$step, [int]$seconds = 20) {
@@ -328,13 +332,33 @@ function ExamHistory {
     Press $window { param($e) $e.Current.Name.StartsWith('第一学期') } 'open the published first term'
     Capture 'timetable-first-term'
     Press $window '算法与数据结构设计' 'open the real practice course details'
-    Find $window (Is $A::NameProperty '不占固定课时') $null 'practice notes match the term' | Out-Null
+    Find $window (Is $A::NameProperty '无固定课时') $null 'practice notes match the term' | Out-Null
     Find $window (Is $A::NameProperty '陈兴国 的课表') $null 'the practice teacher links to a timetable' | Out-Null
     Capture 'practice-detail'
-    Press $window '关闭' 'return from practice details'
+    Press $window '不上这门课' 'hide an off-grid practice'
+    Press $window '已隐藏 1 门' 'inspect hidden practice courses'
+    Press $window '算法与数据结构设计' 'open the hidden practice'
+    Press $window '恢复这门课' 'restore the practice'
     Press $window { param($e) $e.Current.Name.StartsWith('第二学期') } 'open the published second term'
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name.StartsWith('暑假 ·') } 'the second term has its published summer break' | Out-Null
     Capture 'timetable-second-term'
+    Press $window '排早锻炼' 'plan without a published spring notice'
+    Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '^2月22日 – \d+月\d+日 · \d\d:\d\d–\d\d:\d\d$' } 'the run date range and time are readable' | Out-Null
+    Press $window { param($e) $e.Current.Name -like '2月22日*点一下排上' } 'select a morning on the calendar'
+    Find $window (Is $A::NameProperty '已排 1') $null 'selected morning counts once' | Out-Null
+    Capture 'timetable-run'
+    Press $window '完成' 'return to the spring calendar'
+    Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)) { param($e) $e.Current.Name -like '2月22日*早锻炼*' } 'the calendar keeps the planned morning' | Out-Null
+    Press $window '排早锻炼' 'edit the spring plan'
+    Press $window { param($e) $e.Current.Name -like '2月22日*点一下去掉' } 'remove the planned morning'
+    Press $window '完成' 'finish editing the spring calendar'
+    Press $window '周' 'keep the selected semester in week view'
+    Find $window (Is $A::NameProperty '第 1 周') $null 'spring opens at the first week' | Out-Null
+    Find $window (Is $A::NameProperty '切换学期，第二学期') $null 'week view has a semester selector' | Out-Null
+    Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)) { param($e) $e.Current.Name.Contains('编译原理') } 'the first week displays the actual class courses' | Out-Null
+    Capture 'timetable-spring-week'
+    Press $window '今天' 'return to the current semester'
+    Find $window (Is $A::NameProperty '切换学期，第一学期') $null 'the actual semester is selected' | Out-Null
     [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     Press $window '考试' 'open the personal exam arrangements'
     $latest = $examIndex.history[-1]
@@ -622,7 +646,7 @@ try {
         if ($scale -eq '周') {
             $first = Find $window $Pressable { param($e) $e.Current.Name -like '*查看当天' } 'a weekday opens its agenda'
             InWindow $first 'the selectable date is visible'
-            InWindow (Find $window (Both $Pressable (Is $A::NameProperty '课表显示与顺序')) $null 'the layer settings') 'the layer settings fit'
+            InWindow (Find $window (Both $Pressable (Is $A::NameProperty '日程图层')) $null 'the layer settings') 'the layer settings fit'
             Capture 'compact-week'
         }
         if ($scale -eq '学期') {
@@ -643,8 +667,8 @@ try {
             Fill $window { param($e) $e.Current.Name -eq '添加待办' } '' 'clear the isolated task draft'
         }
     }
-    SearchNavigation
     ExamHistory
+    SearchNavigation
     ManagedCourses
     [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
     Press $window '世界' 'the world tab'

@@ -65,9 +65,6 @@ body:has(.timetable-page .wk) {
   .corner, .ax { border-right: 1px solid var(--line); }
   .week-controls { position: relative; display: grid; place-content: center; align-content: center; }
   .week-controls time { font-size: 10px; line-height: 1.2; color: var(--now); font-weight: 600; }
-  .layer-action { display: grid; place-items: center; color: var(--muted); width: 100%; }
-  .layer-action::after { content: ""; position: absolute; inset: 0; }
-  .layer-action svg { width: 18px; height: 18px; }
   &[data-due] .week-date { min-height: 32px; }
   .week-date {
     display: flex; justify-content: center; align-items: baseline;

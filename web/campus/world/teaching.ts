@@ -12,8 +12,8 @@ const weeks = (term: TeachingTerm) =>
 type DayPart = 'out' | 'term' | 'break' | 'opening';
 export interface TermDay { date: string; part: DayPart }
 
-export function termGrid(term: TeachingTerm, calendar?: CalendarTerm, following?: CalendarTerm, run = false) {
-    const pause = !run && calendar?.break;
+export function termGrid(term: TeachingTerm, calendar?: CalendarTerm, following?: CalendarTerm) {
+    const pause = calendar?.break;
     const table = query('studev_term_grid', [
         epoch(calendar?.start ?? term.weeks[0]!.start), epoch(calendar?.end ?? term.weeks.at(-1)!.end),
         pause ? epoch(pause.start) : 0, pause ? epoch(pause.end) : 0,

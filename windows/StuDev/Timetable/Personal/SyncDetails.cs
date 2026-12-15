@@ -48,7 +48,8 @@ internal static class SyncDetails
             {
                 var actions = change["actions"]!.AsArray().Select(key => Sync(key!.GetValue<string>()));
                 status.Children.Add(Note(Sync("latest") + " · " + PersonalSheet.When(change["at"]!.GetValue<string>())));
-                status.Children.Add(Note(Sync(change["client"]!.GetValue<string>()) + " · " + string.Join("，", actions)));
+                var device = change["client"] is { } client ? Sync(client.GetValue<string>()) + " · " : "";
+                status.Children.Add(Note(device + string.Join("，", actions)));
             }
             if (controller.Status == "error")
             {
@@ -57,23 +58,28 @@ internal static class SyncDetails
             }
             var current = Campus.Shared.Selected?.Local;
             if (current == null || current.Owner != local.Owner) return;
-            if (controller.Status == "conflict" && controller.Conflict is { Conflicts: { } fields } remote)
+            static string Label(string id) => id.EndsWith("-1") ? "第一学期" : "第二学期";
+            if (controller.Status == "conflict" && controller.Conflict is { Remote.Conflicts: { } fields } dispute)
             {
-                status.Children.Add(Note(Sync("mismatch")));
-                Compare(status, Sync("thisDevice"), current.Plan, fields);
-                Compare(status, Sync("other"), remote.Plan ?? new(), fields);
+                var selected = Label(dispute.Term) + " · ";
+                status.Children.Add(Note(selected + Sync("mismatch")));
+                Compare(status, Sync("thisDevice"), dispute.Local.Plan, fields);
+                Compare(status, Sync("other"), dispute.Remote.Plan ?? new(), fields);
                 foreach (var mine in new[] { true, false })
                 {
                     var label = Sync(mine ? "mine" : "theirs");
-                    status.Children.Add(Kit.TextAction(label, () => PersonalSheet.Confirm(label + "？", Sync("resolveBody"),
-                        () => { App.Window?.Close(); _ = controller.Run(mine: mine); })));
+                    status.Children.Add(Kit.TextAction(label, () => PersonalSheet.Confirm(selected + label + "？", Sync("resolveBody"),
+                        () => { App.Window?.Close(); _ = controller.Run(dispute, mine); })));
                 }
             }
             options.Children.Add(Note(Sync("scope") + Sync("files")));
             options.Children.Add(Note(Sync("stopped")));
-            if (current.Revision > 0 && controller.Status == "ok")
-                options.Children.Add(Kit.TextAction(Sync("clearCloud"), () => PersonalSheet.Confirm(Sync("clearTitle"), Sync("clearBody"),
-                    () => { App.Window?.Close(); _ = controller.Run(clear: true); }), colour: "danger"));
+            if (current.Revision > 0 && !current.Plan.Empty && controller.Status == "ok" && Campus.Shared.Term?.Term is { } id)
+            {
+                string Selected(string key) => Sync(key).Replace("{term}", Label(id));
+                options.Children.Add(Kit.TextAction(Selected("clearCloud"), () => PersonalSheet.Confirm(Selected("clearTitle"), Sync("clearBody"),
+                    () => { App.Window?.Close(); _ = controller.Run(remove: id, before: current); }), colour: "danger"));
+            }
         }
     }
 

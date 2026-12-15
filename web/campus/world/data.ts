@@ -1,25 +1,20 @@
 // Everything the three entries read from one campus release, fetched once per page.
 import type { Exam, ExamChange, ExamSource, ExamVersion, Lab, Room, RoomDay, TeachingClass, TeachingMeeting, TeachingPeriod, TeachingWeek } from '@/world/facts';
-import { DATA_RELEASE, SEMESTER } from '@/world/config';
+import { DATA_RELEASE, SCHOOL_YEAR, semesterOn } from '@/world/config';
+import { momentNow } from './time';
+import type { AcademicTerm, ScheduleRef } from './semester';
 import { validDay, validTime } from './semester';
-import { fetchJson } from '@/world/fetch';
+import { fetchJson, NetworkUnavailable } from '@/world/fetch';
 import type { CourseMaterials } from '@/world/materials';
 
 const base = () => DATA_RELEASE.base;
-// A public sheet, even if it is the newest online, only describes its own term.
-export const examsPublished = DATA_RELEASE.exams === DATA_RELEASE.teaching;
-const labsPublished = DATA_RELEASE.labs === DATA_RELEASE.teaching;
-export const timetablePublished = SEMESTER.term.observed_at !== null;
-function teaching() {
-    if (!timetablePublished) throw new Error('本学期暂无班级课表');
-    return `${base()}/teaching/${DATA_RELEASE.teaching}`;
-}
 const once = <T>(load: () => Promise<T>) => {
     let value: Promise<T> | null = null;
     return () => value ??= load().catch(error => { value = null; throw error; });
 };
 
 export interface CalendarTerm {
+    schedule?: ScheduleRef;
     number: number; start: string; end: string; weeks: number;
     break: { name: string; start: string; end: string } | null;
     holidays: { name: string; start: string; end: string }[];
@@ -48,14 +43,6 @@ export const meetings = (values: TeachingMeeting[]) => rows(values, m => named(m
 const exams = (values: Exam[]) => rows<Exam>(values, dated);
 const labs = (values: Lab[]) => rows(values, l => dated(l) && Array.isArray(l.teachers) && Array.isArray(l.periods));
 
-export const loadClasses = once(async () => fetchJson<TeachingClass[]>(`${teaching()}/classes.json`).then(values =>
-    rows(values, c => typeof c?.id === 'string' && typeof c.name === 'string' && Array.isArray(c.practice))));
-export const loadMeetings = once(async () => fetchJson<TeachingMeeting[]>(`${teaching()}/meetings.json`).then(meetings));
-export const loadCalendar = once(async () => rows((await fetchJson<{ terms: CalendarTerm[] }>(`${base()}/calendar.json`)).terms, term =>
-    Array.isArray(term?.holidays) && Array.isArray(term.events) && [...term.holidays, ...term.events].every(day => {
-        const span = Date.parse(day.end) - Date.parse(day.start);
-        return span >= 0 && span <= 366 * 86400000;
-    })));
 export const loadRuns = once(async () => {
     const runs = await fetchJson<Record<string, MorningRun>>(`${base()}/morning-run.json`);
     if (!runs || typeof runs !== 'object' || Array.isArray(runs)) throw new Error('早锻炼安排不完整');
@@ -69,60 +56,106 @@ export const loadRuns = once(async () => {
 export const loadRoomIndex = once(() => fetchJson<RoomIndex>(`${base()}/rooms/index.json`));
 export const loadMaterials = once(() => fetchJson<CourseMaterials[]>(`${base()}/materials.json`));
 
-const classFiles = new Map<string, Promise<TeachingMeeting[]>>();
-export const loadClassMeetings = async (id: string) => {
-    let file = classFiles.get(id);
-    if (!file) classFiles.set(id, file = fetchJson<{ meetings: TeachingMeeting[] }>(`${teaching()}/classes/${encodeURIComponent(id)}.json`).then(value => meetings(value.meetings)).catch(error => { classFiles.delete(id); throw error; }));
-    return file;
-};
-
-/** A class's exams; a class with none has no file. */
-export const loadExams = once(() => examsPublished ? fetchJson<Exam[]>(`${base()}/exams/${DATA_RELEASE.exams}/exams.json`).then(exams) : Promise.resolve([] as Exam[]));
 /**
  * How a class's exams came to be what they are: every change seen, the sheets they were read from,
  * and when the teaching office's site was last looked at, published or not.
  */
 export interface ExamRecord { changes: ExamChange[]; sources: ExamSource[]; checked: string | null; history: ExamVersion[] }
-const examIndex = once(() => examsPublished ? fetchJson<{ classes: string[]; sources: ExamSource[]; checked: string | null; history: ExamVersion[] }>(`${base()}/exams/${DATA_RELEASE.exams}/index.json`).then(value => ({
-    ...value, classes: rows(value.classes, c => typeof c === 'string'), sources: rows(value.sources, f => typeof f?.file === 'string'),
-    history: rows(value.history, v => typeof v?.id === 'string' && Array.isArray(v.files)),
-})) : Promise.resolve({ classes: [] as string[], sources: [] as ExamSource[], checked: null as string | null, history: [] as ExamVersion[] }));
-const classExamFiles = new Map<string, Promise<{ exams: Exam[]; changes: ExamChange[] }>>();
-function classExamFile(id: string) {
-    let file = classExamFiles.get(id);
-    if (!file) {
-        file = fetchJson<{ exams: Exam[]; changes: ExamChange[] }>(`${base()}/exams/${DATA_RELEASE.exams}/classes/${encodeURIComponent(id)}.json`)
-            .then(value => ({ exams: exams(value.exams), changes: rows(value.changes, c => !!c?.course && typeof c.version === 'string') }))
-            .catch(error => { classExamFiles.delete(id); throw error; });
-        classExamFiles.set(id, file);
-    }
-    return file;
-}
-export const loadExamRecord = async (id: string | null): Promise<ExamRecord> => {
-    const { classes, sources, checked, history } = await examIndex();
-    if (!id || !classes.includes(id)) return { changes: [], sources, checked, history };
-    return { changes: (await classExamFile(id)).changes, sources, checked, history };
-};
-export const loadClassExams = async (id: string): Promise<Exam[]> => {
-    const { classes } = await examIndex();
-    if (!classes.includes(id)) return [];
-    return (await classExamFile(id)).exams;
-};
 
-/** Every lab sitting of the term: for a course, a teacher or a room. */
-export const loadLabs = once(() => labsPublished ? fetchJson<Lab[]>(`${base()}/labs/${DATA_RELEASE.labs}/labs.json`).then(labs) : Promise.resolve([] as Lab[]));
-const labIndex = once(() => labsPublished ? fetchJson<{ classes: string[] }>(`${base()}/labs/${DATA_RELEASE.labs}/index.json`) : Promise.resolve({ classes: [] as string[] }));
-/** A class's lab sittings; a class with none has no file. */
-export const loadClassLabs = async (id: string): Promise<Lab[]> => {
-    if (!(await labIndex()).classes.includes(id)) return [];
-    return labs((await fetchJson<{ labs: Lab[] }>(`${base()}/labs/${DATA_RELEASE.labs}/classes/${encodeURIComponent(id)}.json`)).labs);
-};
+// A class file is the small online projection of the same semester catalogue.
+// A first offline visit may have only the catalogue. Invalid data and HTTP
+// errors stay visible, and a missing history is never reported as unchanged.
+async function classRows<T extends { classes: string[] }>(id: string, slice: () => Promise<T[]>, catalogue: () => Promise<T[]>) {
+    const filter = async () => (await catalogue()).filter(row => row.classes.includes(id));
+    const [read, alternate] = globalThis.navigator?.onLine === false ? [filter, slice] : [slice, filter];
+    try { return await read(); }
+    catch (error) {
+        if (!(error instanceof NetworkUnavailable)) throw error;
+        return alternate();
+    }
+}
+
+/** A release may contain several clocks. Each one owns every cache keyed by a class. */
+function academic(clock: AcademicTerm) {
+    const idTerm = clock.term.term;
+    const { exams: examsPublished, labs: labsPublished } = clock;
+    const timetablePublished = clock.term.observed_at !== null;
+    function teaching() {
+        if (!timetablePublished) throw new Error('本学期暂无班级课表');
+        return `${base()}/teaching/${idTerm}`;
+    }
+    const loadClasses = once(async () => fetchJson<TeachingClass[]>(`${teaching()}/classes.json`).then(values =>
+        rows(values, c => typeof c?.id === 'string' && typeof c.name === 'string' && Array.isArray(c.practice))));
+    const loadMeetings = once(async () => fetchJson<TeachingMeeting[]>(`${teaching()}/meetings.json`).then(meetings));
+    const classFiles = new Map<string, Promise<TeachingMeeting[]>>();
+    const loadClassMeetings = async (id: string) => {
+        let file = classFiles.get(id);
+        if (!file) {
+            const url = `${teaching()}/classes/${encodeURIComponent(id)}.json`;
+            file = classRows(id, async () => meetings((await fetchJson<{ meetings: TeachingMeeting[] }>(url)).meetings), async () => {
+                if (!(await loadClasses()).some(c => c.id === id)) throw new Error('未找到这个班级');
+                return loadMeetings();
+            }).catch(error => { classFiles.delete(id); throw error; });
+            classFiles.set(id, file);
+        }
+        return file;
+    };
+
+    /** A class's exams; a class with none has no file. */
+    const loadExams = once(() => examsPublished ? fetchJson<Exam[]>(`${base()}/exams/${idTerm}/exams.json`).then(exams) : Promise.resolve([] as Exam[]));
+    const examIndex = once(() => examsPublished ? fetchJson<{ classes: string[]; sources: ExamSource[]; checked: string | null; history: ExamVersion[] }>(`${base()}/exams/${idTerm}/index.json`).then(value => ({
+        ...value, classes: rows(value.classes, c => typeof c === 'string'), sources: rows(value.sources, f => typeof f?.file === 'string'),
+        history: rows(value.history, v => typeof v?.id === 'string' && Array.isArray(v.files)),
+    })) : Promise.resolve({ classes: [] as string[], sources: [] as ExamSource[], checked: null as string | null, history: [] as ExamVersion[] }));
+    const classExamFiles = new Map<string, Promise<{ exams: Exam[]; changes: ExamChange[] }>>();
+    function classExamFile(id: string) {
+        let file = classExamFiles.get(id);
+        if (!file) {
+            file = fetchJson<{ exams: Exam[]; changes: ExamChange[] }>(`${base()}/exams/${idTerm}/classes/${encodeURIComponent(id)}.json`)
+                .then(value => ({ exams: exams(value.exams), changes: rows(value.changes, c => !!c?.course && typeof c.version === 'string') }))
+                .catch(error => { classExamFiles.delete(id); throw error; });
+            classExamFiles.set(id, file);
+        }
+        return file;
+    }
+    const loadExamRecord = async (id: string | null): Promise<ExamRecord> => {
+        const { classes, sources, checked, history } = await examIndex();
+        if (!id || !classes.includes(id)) return { changes: [], sources, checked, history };
+        return { changes: (await classExamFile(id)).changes, sources, checked, history };
+    };
+    const loadClassExams = async (id: string): Promise<Exam[]> => {
+        const { classes } = await examIndex();
+        if (!classes.includes(id)) return [];
+        return classRows(id, async () => (await classExamFile(id)).exams, loadExams);
+    };
+
+    /** Every lab sitting of the term: for a course, a teacher or a room. */
+    const loadLabs = once(() => labsPublished ? fetchJson<Lab[]>(`${base()}/labs/${idTerm}/labs.json`).then(labs) : Promise.resolve([] as Lab[]));
+    const labIndex = once(() => labsPublished ? fetchJson<{ classes: string[] }>(`${base()}/labs/${idTerm}/index.json`) : Promise.resolve({ classes: [] as string[] }));
+    /** A class's lab sittings; a class with none has no file. */
+    const loadClassLabs = async (id: string): Promise<Lab[]> => {
+        if (!(await labIndex()).classes.includes(id)) return [];
+        const url = `${base()}/labs/${idTerm}/classes/${encodeURIComponent(id)}.json`;
+        return classRows(id, async () => labs((await fetchJson<{ labs: Lab[] }>(url)).labs), loadLabs);
+    };
+    return { ...clock, timetablePublished, examsPublished, loadClasses, loadMeetings, loadClassMeetings,
+        loadExams, loadExamRecord, loadClassExams, loadLabs, loadClassLabs };
+}
+
+const sources = new Map(SCHOOL_YEAR.map(item => [item.term.term, academic(item)]));
+export function academicData(id = semesterOn(momentNow().date).term.term) {
+    const data = sources.get(id);
+    if (!data) throw new Error('所选学期不在当前学年');
+    return data;
+}
+export const loadClasses = () => academicData().loadClasses();
+export const loadMeetings = () => academicData().loadMeetings();
 
 const days = new Map<string, Promise<RoomDay | null>>();
 /** Who is in which room on a date; null outside the published days. */
 export const loadRoomDay = (date: string) => {
     let day = days.get(date);
-    if (!day) days.set(date, day = loadRoomIndex().then(index => fetch(`${base()}/rooms/${index.term}/${date}.json`, { signal: AbortSignal.timeout(10_000) })).then(response => {
+    if (!day) days.set(date, day = fetch(`${base()}/rooms/${semesterOn(date).term.term}/${date}.json`, { signal: AbortSignal.timeout(10_000) }).then(response => {
         if (response.status === 404) return null;
         if (!response.ok) throw new Error(`教室状态请求失败: HTTP ${response.status}`);
         return response.json() as Promise<RoomDay>;

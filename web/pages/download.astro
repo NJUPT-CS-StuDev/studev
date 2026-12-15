@@ -37,15 +37,8 @@ const clients = [
 ];
 
 const version = PRODUCT_CONFIG.VERSION;
-const targets = [
-  ['windows-x64', 'Windows · x64'],
-  ['macos-arm64', 'macOS · Apple 芯片'],
-  ['macos-x64', 'macOS · Intel'],
-  ['linux-x64', 'Linux · x64'],
-  ['linux-arm64', 'Linux · ARM64'],
-] as const;
-const archives = targets.map(([id, label]) => ({
-  label, file: `studev-${version}-cli-${id}.${id.startsWith('windows') ? 'zip' : 'tar.gz'}`,
+const archives = Object.entries(downloads.CLI).map(([suffix, label]) => ({
+  label, file: `studev-${version}-cli-${suffix}`,
 }));
 const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用于查询课表、考试和空教室。
 先确定操作系统与处理器架构，再从 ${downloads.ASSETS}/ 下载对应的压缩包和 SHA256SUMS。

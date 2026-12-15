@@ -108,7 +108,7 @@ class TimetableCalendar(private val account: String) {
         if (settings.calendarExams) write(context, exams, examRows, scope::keep) else remove(context, exams)
         val rule = facts.run
         if (settings.calendarRun && rule != null) {
-            val rows = settings.scopedRun(facts.term, rule).runDays.map { day ->
+            val rows = settings.scopedRun(facts.term, rule).days.map { day ->
                 val date = LocalDate.parse(day)
                 fun at(minutes: Int) = date.atStartOfDay(CampusDay.zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
                 Entry("run:$day", "早锻炼", at(clock(rule.time[0])), at(clock(rule.time[1])), rule.xianlin?.route?.joinToString(" ↔ ").orEmpty(), "你排好的早锻炼", false, listOf(30))

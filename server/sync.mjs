@@ -1,4 +1,4 @@
-import { mergeSchedule } from './personal.mjs';
+import { mergeSchedules } from './personal.mjs';
 import { fail, readJson, response } from './common.mjs';
 import { isConflict } from './store.mjs';
 import { mergeSettings, mergeTasks, INITIAL_MODIFIED, SECTIONS } from './contract/merge.mjs';
@@ -54,22 +54,21 @@ export function createSyncService({ identity, repo }) {
     const body = await readJson(context.request, 4 * 1024 * 1024);
     if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'SYNC_INVALID', '日程数据无效。');
     if (body.account !== undefined && body.account !== session.user.id) fail(409, 'SYNC_ACCOUNT', '账号已切换，请重新打开日程。');
-    if (!['web', 'android', 'windows', 'cli'].includes(body.client)) fail(400, 'SYNC_INVALID', '请使用最新版应用同步。');
-    const source = { at: new Date(repo.now()).toISOString(), client: body.client };
+    if (body.client !== undefined && !['web', 'android', 'windows', 'cli'].includes(body.client)) fail(400, 'SYNC_INVALID', '请使用最新版应用同步。');
+    const source = { at: new Date(repo.now()).toISOString(), ...(body.client && { client: body.client }) };
     const incoming = syncedTasks(body.tasks), settings = syncedSettings(body.settings), known = syncedKnown(body.known);
     // Only a write is rate limited; a device that brings nothing new costs reads alone.
     let limited;
     const writing = () => (limited ||= repo.throttle('sync', session.user.id, 60));
-    // Resolve the term first. An invalid plan cannot write settings or tasks.
-    const term = body.schedule === undefined ? undefined
-      : await mergeSchedule(repo, session.user.id, body.schedule, writing, source);
+    if (Object.keys(body).some(key => !['account', 'client', 'known', 'tasks', 'settings', 'schedules'].includes(key))) fail(400, 'SYNC_INVALID', '请使用最新版应用同步。');
+    const terms = await mergeSchedules(repo, session.user.id, body.schedules, writing, source);
     const [tasks, kept] = await Promise.all([
       merged(`sync/tasks/${session.user.id}`, 'tasks', stored => mergeTasks(stored ?? [], incoming), known.tasks, writing, source),
       merged(`sync/settings/${session.user.id}`, 'settings', stored => mergeSettings(stored ?? {}, settings), known.settings, writing, source),
     ]);
-    const activity = latestActivity(tasks.activity, kept.activity, term?.activity);
-    const schedule = term && { revision: term.revision, plan: term.plan, conflicts: term.conflicts };
-    return response({ activity, schedule, tasks: tasks.value, settings: kept.value, known: { tasks: tasks.revision, settings: kept.revision } });
+    const activity = latestActivity(tasks.activity, kept.activity, ...terms.map(term => term.activity));
+    const schedules = Object.fromEntries(terms.map(({ term, revision, plan, conflicts }) => [term, { revision, plan, conflicts }]));
+    return response({ activity, ...(terms.length && { schedules }), tasks: tasks.value, settings: kept.value, known: { tasks: tasks.revision, settings: kept.revision } });
   };
   /**
    * What is kept under a key, merged with what came: two devices may send at once, and the second merges again. The
@@ -101,5 +100,5 @@ function latestActivity(...receipts) {
   const latest = sorted[0];
   if (!latest) return undefined;
   const together = sorted.filter(entry => entry.at === latest.at && entry.client === latest.client);
-  return { ...latest, actions: together.flatMap(entry => entry.actions) };
+  return { ...latest, actions: [...new Set(together.flatMap(entry => entry.actions))] };
 }

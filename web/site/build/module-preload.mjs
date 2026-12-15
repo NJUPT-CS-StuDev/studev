@@ -29,9 +29,12 @@ export default function modulePreload() {
                 },
             }] } }),
             'astro:build:done': async ({ dir }) => {
-                for (const file of await readdir(dir, { recursive: true })) {
+                // Vite removes CSS-only chunks after generateBundle. Only preload files that were written.
+                const files = (await readdir(dir, { recursive: true })).map(file => file.replaceAll('\\', '/'));
+                const emitted = new Set(files.map(file => '/' + file));
+                for (const file of files) {
                     if (!file.endsWith('.html')) continue;
-                    const page = new URL(file.replaceAll('\\', '/'), dir);
+                    const page = new URL(file, dir);
                     const html = await readFile(page, 'utf8');
                     const named = new Set([...html.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"/g), ...html.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*\bhref="([^"]+)"/g)].map(match => match[1]));
                     const entries = [...named, ...[...html.matchAll(/\b(?:component|renderer|before-hydration)-url="([^"]+)"/g)].map(match => match[1])];
@@ -45,7 +48,7 @@ export default function modulePreload() {
                     // Low priority: the graph is fetched as soon as the render-blocking styles and fonts are in, not in
                     // their way (measured on Lighthouse's mobile network: first paint 3.2 s with no preloads, 4.2 s
                     // with preloads at the default priority, 2.1 s at low priority; the largest paint no later).
-                    let links = [...closure].filter(path => !named.has(path)).map(path => `<link rel="modulepreload" fetchpriority="low" href="${path}">`).join('');
+                    let links = [...closure].filter(path => emitted.has(path) && !named.has(path)).map(path => `<link rel="modulepreload" fetchpriority="low" href="${path}">`).join('');
                     if (renderer.module && entries.some(path => /MapApp\./.test(path))) {
                         // Only where WebGPU exists: a WebGL-only browser runs the other build and would fetch both.
                         const wasm = renderer.wasm ? `;l=document.createElement('link');l.rel='preload';l.as='fetch';l.type='application/wasm';l.crossOrigin='';l.href=${JSON.stringify(renderer.wasm)};document.head.append(l)` : '';

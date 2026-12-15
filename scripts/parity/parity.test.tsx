@@ -20,7 +20,7 @@ import { append as threadAppend, choose as threadChoose, emptyThread, lineage, p
 import type { CalendarTerm, MorningRun } from '@/world/data';
 import type { Exam, ExamChange, Lab, RoomDay, TeachingMeeting, TeachingPeriod, TeachingTerm } from '@/world/facts';
 import { momentNow } from '@/world/time';
-import { changeLines, examHistory, examImpact, examTime, examVersionSeen, examVersionTime } from '@/world/exams';
+import { changeLines, examHistory, historyGroups, examImpact, examTime, examVersionSeen, examVersionTime } from '@/world/exams';
 import type { ExamRecord } from '@/world/data';
 
 const holidays = holidayMap(golden.calendar as CalendarTerm[]);
@@ -33,6 +33,7 @@ describe('the shared web / Android real-data contract', () => {
         for (const item of golden.examHistory.comparisons) expect(changeLines(item.change as ExamChange)).toEqual(item.lines);
         for (const item of golden.examHistory.classes) {
             const record = item.record as ExamRecord;
+            expect(historyGroups(examHistory(record)).map(group => group.map(v => v.id))).toEqual(item.groups);
             expect(examHistory(record).map(version => ({ id: version.id, time: examVersionTime(version), seen: examVersionSeen(version), impact: examImpact(version.baseline, version.changes), changes: version.changes.map(change => ({ course: change.course.name, kind: change.change, lines: changeLines(change) })) }))).toEqual(item.versions);
         }
     });

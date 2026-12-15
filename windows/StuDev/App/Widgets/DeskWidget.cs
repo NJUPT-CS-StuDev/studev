@@ -46,7 +46,7 @@ public abstract partial class DeskWidget : Window
     protected virtual string Subtitle(CampusLine? line, Moment now)
     {
         var date = $"{Clock.DateLabel(now.Date)} {Clock.Weekdays[Clock.Weekday(now.Date)]}";
-        var term = line?.Term ?? Campus.Shared.Term;
+        var term = line?.Term ?? Campus.Shared.LiveLine?.Term;
         return term is null ? date : $"{date} · {(CampusLine.WeekOf(term, now.Date) is { } w ? $"第 {w} 周" : "假期")}";
     }
 
@@ -206,8 +206,8 @@ public abstract partial class DeskWidget : Window
         var campus = Campus.Shared;
         var now = Moment.Now();
         title.Text = Views.First(v => v.Key == View).Name;
-        subtitle.Text = Subtitle(campus.Line, now);
-        if (campus.Line is not { } line) { Empty(campus.Preferences.Class is null ? "请在 StuDev 中选择班级，课表会显示在这里。" : "正在加载课表…"); return; }
+        subtitle.Text = Subtitle(campus.LiveLine, now);
+        if (campus.LiveLine is not { } line) { Empty(campus.Preferences.Class is null ? "请在 StuDev 中选择班级，课表会显示在这里。" : "正在加载课表…"); return; }
         Draw(campus, line, now);
     }
 

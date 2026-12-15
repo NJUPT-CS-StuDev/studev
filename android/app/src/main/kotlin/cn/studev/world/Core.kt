@@ -14,11 +14,14 @@ internal interface CampusCore : Library {
     fun studev_room_info(words: IntArray, length: Int): Int
     fun studev_hours(words: IntArray, length: Int): Int
     fun studev_run_scope(words: IntArray, length: Int): Int
+    fun studev_run_window(words: IntArray, length: Int): Int
     fun studev_mornings(words: IntArray, length: Int): Int
     fun studev_class_exam(words: IntArray, length: Int): Int
     fun studev_exam_agenda(words: IntArray, length: Int): Int
     fun studev_visits(words: IntArray, length: Int): Int
+    fun studev_history(words: IntArray, length: Int): Int
     fun studev_reminders(words: IntArray, length: Int): Int
+    fun studev_calendar_layers(words: IntArray, length: Int): Int
     fun studev_layers(words: IntArray, length: Int): Int
     fun studev_rooms(words: IntArray, length: Int): Int
     fun studev_term_grid(words: IntArray, length: Int): Int

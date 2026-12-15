@@ -215,7 +215,7 @@ public sealed partial class MapScreen : Screen
         Counts(); FloorButtons(openBuilding); Draw();
         if (openBuilding is not null) await PaintRooms();
         RoomDay? loaded;
-        try { loaded = await repo.RoomDay(roomIndex.Term, date); }
+        try { loaded = await repo.RoomDay(date); }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException or OperationCanceledException) { loaded = null; }
         if (request == dayRequest)
         {

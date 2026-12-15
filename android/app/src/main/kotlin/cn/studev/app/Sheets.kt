@@ -124,7 +124,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
     }
 }
 
-@Composable fun PracticeSheet(practice: Practice, line: CampusLine, week: Int?, state: AcademicState, route: Route, onClose: () -> Unit) {
+@Composable fun PracticeSheet(practice: Practice, line: CampusLine, week: Int?, state: AcademicState, route: Route, hidden: Boolean, onToggle: (() -> Unit)?, onClose: () -> Unit) {
     val context = LocalContext.current
     val first = line.term.weeks.firstOrNull { it.week == practice.weeks.min() }
     val last = line.term.weeks.firstOrNull { it.week == practice.weeks.max() }
@@ -135,11 +135,13 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             KeyRow("周次", Exams.weeksText(practice.weeks), dates)
             KeyRow("进度", Practices.progress(practice.weeks, week))
             TeacherRow(Practices.teachers(practice)) { onClose(); route.timetable("teacher", it) }
-            KeyRow("安排", "课表没有固定时段", "具体时间、地点和要求以指导老师的安排为准。")
+            KeyRow("安排", "无固定课时", "时间和地点请向指导老师确认。")
             KnowledgeRow(null, course, state.repository) { onClose(); route.knowledge(course = it) }
             MaterialsRow(course, state.repository) { url ->
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
+            if (onToggle != null) KeyRow(null, if (hidden) "恢复这门课" else "不上这门课",
+                color = if (hidden) Ink.brand else marks().danger, onClick = { onToggle(); onClose() })
         }
     }
 }
@@ -197,7 +199,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             }
             KeyRow("次数", "${CampusLine.tally(plan, now).count} / ${plan.rule.required}", "编排整个学期", chevron = true, onClick = { onClose(); route.scale = "term"; route.termMode = "run"; route.tab = "timetable" })
             if (isMe) cn.studev.timetable.EventChoices(event, line, model.settings, layout.overlaps)
-            KeyRow(null, "这天没跑", color = mark.danger, onClick = { model.setRun { it.copy(runDays = CampusLine.toggleRun(it.runDays, date)) }; onClose() })
+            KeyRow(null, "这天没跑", color = mark.danger, onClick = { model.setRun { it.copy(days = CampusLine.toggleRun(it.days, date)) }; onClose() })
         }
         return
     }

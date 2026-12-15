@@ -1,7 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { examsPublished, loadClasses, loadClassExams, loadClassMeetings, loadExamRecord, loadExams, loadMeetings, loadRoomDay, timetablePublished } from './data';
+import { academicData, loadRoomDay } from './data';
+import { DATA_RELEASE } from './config';
+const { examsPublished, loadClasses, loadClassExams, loadClassMeetings, loadExamRecord, loadExams, loadMeetings, timetablePublished } = academicData(DATA_RELEASE.teaching);
 import { fetchJson } from './fetch';
 
 it('retries a failed room-day read and retains the real published result', async () => {
@@ -83,6 +85,42 @@ it('shares each class exam file between the calendar and change log, retrying a 
         expect(attempts.get(path(id))).toBe(2);
         if (id !== other) expect(attempts.get(path(other))).toBe(1);
         expect(attempts.get(path('UNLISTED-CLASS'))).toBeUndefined();
+    } finally { vi.unstubAllGlobals(); }
+});
+
+it('reads an unvisited class from each saved semester without manufacturing exam history', async () => {
+    vi.resetModules();
+    const { DATA_RELEASE, SCHOOL_YEAR } = await import('./config');
+    const { academicData } = await import('./data');
+    const local = (url: string) => join('public', decodeURIComponent(new URL(url, 'https://data.example').pathname));
+    const read = async (path: string) => JSON.parse(await readFile(local(path), 'utf8'));
+    vi.stubGlobal('fetch', async (url: string) => {
+        if (url.includes('/classes/')) throw new TypeError('Failed to fetch');
+        return new Response(await readFile(local(url), 'utf8'));
+    });
+    try {
+        for (const { term, exams, labs } of SCHOOL_YEAR) {
+            const data = academicData(term.term);
+            const folder = (kind: string) => `${DATA_RELEASE.base}/${kind}/${term.term}`;
+            const file = (kind: string, id: string) => read(`${folder(kind)}/classes/${encodeURIComponent(id)}.json`);
+            if (data.timetablePublished) {
+                const classes = await data.loadClasses();
+                const id = classes.find(c => c.id === 'B240402')?.id ?? classes[0]?.id;
+                if (id) expect(await data.loadClassMeetings(id)).toEqual((await file('teaching', id)).meetings);
+                await expect(data.loadClassMeetings('UNLISTED-CLASS')).rejects.toThrow('未找到这个班级');
+            }
+            if (exams) {
+                const [id] = (await read(`${folder('exams')}/index.json`)).classes;
+                if (id) {
+                    expect(await data.loadClassExams(id)).toEqual((await file('exams', id)).exams);
+                    await expect(data.loadExamRecord(id)).rejects.toThrow('无法连接校园数据服务');
+                }
+            }
+            if (labs) {
+                const [id] = (await read(`${folder('labs')}/index.json`)).classes;
+                if (id) expect(await data.loadClassLabs(id)).toEqual((await file('labs', id)).labs);
+            }
+        }
     } finally { vi.unstubAllGlobals(); }
 });
 

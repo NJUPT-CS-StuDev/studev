@@ -19,6 +19,7 @@ import cn.studev.world.*
 import cn.studev.timetable.personal.*
 import cn.studev.account.Accounts
 import cn.studev.device.PhoneFacts
+import java.time.LocalDate
 
 data class AcademicState(val repository: AcademicRepository? = null, val term: TeachingTerm? = null, val periods: List<TeachingPeriod> = emptyList(),
     val classes: List<TeachingClass> = emptyList(),
@@ -28,8 +29,9 @@ data class AcademicState(val repository: AcademicRepository? = null, val term: T
     val labs: List<Lab> = emptyList(),
     val rooms: RoomIndex? = null, val busy: Boolean = true, val loadedClass: String? = null,
     val error: String? = null, val downloading: Boolean = false,
-    val calendar: List<CalendarTerm> = emptyList(), val run: MorningRun? = null,
+    val calendar: List<CalendarTerm> = emptyList(), val notice: MorningRun? = null,
     val missing: Set<ScheduleSource> = emptySet()) {
+    fun rule(settings: PersonalSettings) = term?.let { runRule(it, calendar, notice, settings.runs[it.term]?.window) }
     val readingLocal get() = term == null && busy && !downloading
     fun readyFor(prefs: PersonalSettings) = term != null && !busy && error == null &&
         prefs.owner != null && selected.local.owner == prefs.owner && loadedClass == prefs.klass
@@ -73,6 +75,28 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     private val _notice = MutableStateFlow<String?>(null)
     val notice = _notice.asStateFlow()
     private var loading: Job? = null
+    @Volatile private var viewing = CampusDay.now().toLocalDate()
+
+    fun showDate(date: LocalDate) {
+        viewing = date
+        val before = state.value
+        val repo = before.repository ?: return
+        val target = before.calendar.semesterOn(date) ?: return
+        if (before.term?.term == target.schedule?.teaching && !before.busy) return
+        loading?.cancel()
+        editing?.cancel()
+        _state.value = before.copy(busy = true, error = null)
+        loading = viewModelScope.launch {
+            try {
+                val base = try { readCampus(repo) }
+                catch (e: java.io.IOException) { readCampus(repo, local = false) }
+                loadSchedule(base)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                _state.update { it.copy(busy = false, error = "暂时打不开这个学期的课表，请重试。") }
+            }
+        }
+    }
     private var phone: Job? = null
     private var editing: Job? = null
     init {
@@ -81,7 +105,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { releases.check() }
         viewModelScope.launch {
             AcademicRepository.retired.collect { retired ->
-                if (state.value.repository?.release == retired) {
+                if (state.value.repository?.release?.version == retired.version) {
                     try { AcademicRepository.discover(getApplication(), settings.state.value.klass)?.let { take(it) } }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { /* A failed check leaves the saved snapshot and retry available. */ }
@@ -130,16 +154,19 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    private suspend fun readCampus(repo: AcademicRepository, local: Boolean = true) = withContext(Dispatchers.Default) {
-        val facts = if (local) repo.stored else repo
+    private suspend fun readCampus(source: AcademicRepository, local: Boolean = true) = withContext(Dispatchers.Default) {
         val reads = ScheduleReads()
+        val calendar = reads.read(ScheduleSource.Calendar) { (if (local) source.stored else source).calendar() }.orEmpty()
+        val entry = calendar.semesterOn(viewing)
+        val repo = source.forSemester(entry)
+        val facts = if (local) repo.stored else repo
         val classes = async { reads.read(ScheduleSource.Classes) { facts.classes() }.orEmpty() }
         val rooms = async { reads.read(ScheduleSource.Rooms) { facts.rooms() } }
-        val calendar = async { reads.read(ScheduleSource.Calendar) { facts.calendar() }.orEmpty() }
         val runs = async { reads.read(ScheduleSource.Runs) { facts.runs() }.orEmpty() }
         val semester = facts.term()
+        require(semester.term == repo.release.teaching && (entry == null || semester.weeks.first().start == entry.start))
         AcademicState(repo, semester, facts.periods(), classes.await(), rooms = rooms.await(),
-            calendar = calendar.await(), run = runs.await()[semester.term], missing = reads.missing)
+            calendar = calendar, notice = runs.await()[semester.term], missing = reads.missing)
     }
     fun chooseClass(id: String) {
         settings.update { it.copy(klass = id) }
@@ -164,8 +191,12 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             currentCoroutineContext().ensureActive()
             val current = state.value
             if (current.repository !== previous) return
+            if (base.calendar.semesterOn(viewing)?.schedule?.teaching?.let { it != term.term } == true) {
+                loadSchedule(readCampus(repo, local), local)
+                return
+            }
             check(selected.local.owner == owner)
-            val target = if (local && repo === previous) current else base
+            val target = if (local && repo === previous && !current.busy) current else base
             val gaps = target.missing.intersect(setOf(ScheduleSource.Classes, ScheduleSource.Rooms,
                 ScheduleSource.Calendar, ScheduleSource.Runs)) + missing
             _state.value = target.copy(selected = selected, labs = labs, loadedClass = prefs.klass, missing = gaps,
@@ -175,8 +206,8 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
                 allMeetings?.cancel()
                 allMeetings = null
             }
-            syncPhone()
-            sync.select(term.term, selected.local)
+            if (previous?.release?.version != repo.release.version || previous === repo) syncPhone()
+            sync.select(term.term, selected.local, base.calendar.mapNotNull { it.schedule?.teaching })
             if (local && gaps.isNotEmpty()) {
                 val fresh = readCampus(repo, local = false)
                 if (state.value.repository === repo && state.value.selected === selected) loadSchedule(fresh, local = false)
@@ -253,7 +284,10 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             _state.value = before.copy(selected = Selection(), labs = emptyList(), busy = true, error = null)
         if (owner == null) return
         loading = viewModelScope.launch {
-            try { loadSchedule(state.value) }
+            try {
+                val nextTerm = before.calendar.semesterOn(viewing)?.schedule?.teaching
+                loadSchedule(if (nextTerm != null && nextTerm != before.term?.term) readCampus(before.repository) else state.value)
+            }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 val message = (e as? DataUnavailableException)?.message ?: "暂时打不开课表，请再试一次"
@@ -306,7 +340,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         if (!state.readyFor(settings) || settings.owner != presence.value.owner) return null
         val term = state.term ?: return null
         val grade = CampusLine.grade(state.classes.find { it.id == settings.klass }?.grade, term)
-        return state.selected.line(settings, term, state.periods, state.labs, state.holidays, state.run, grade, tasks)
+        return state.selected.line(settings, term, state.periods, state.labs, state.holidays, state.rule(settings), grade, tasks)
     }
     private var allMeetings: Deferred<List<TeachingMeeting>>? = null
     /** Every meeting of the term, for viewing a teacher, a course or a room. */
@@ -315,10 +349,10 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val loading = allMeetings ?: viewModelScope.async { repo.meetings() }.also { allMeetings = it }
         return try { loading.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { allMeetings = null; throw e }
     }
-    fun setRun(change: (PersonalSettings) -> PersonalSettings) {
-        val term = state.value.term?.term ?: return
-        val rule = state.value.run ?: return
-        updatePhone { change(it.scopedRun(term, rule)) }
+    fun setRun(change: (cn.studev.me.RunSettings) -> cn.studev.me.RunSettings) {
+        val snapshot = state.value
+        val term = snapshot.term?.term ?: return
+        updatePhone { prefs -> prefs.editRun(term, requireNotNull(snapshot.rule(prefs)), change) }
     }
     fun updatePhone(change: (PersonalSettings) -> PersonalSettings) { settings.update(change); syncPhone() }
     private suspend fun take(repo: AcademicRepository): Boolean {
@@ -357,13 +391,18 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             if (!state.value.readyFor(expectedSettings) || presence.value.owner != expectedSettings.owner) return@launch
             try {
                 val snapshot = state.value
+                val active = snapshot.calendar.semesterOn(CampusDay.now().toLocalDate())
+                if (active != null && active.schedule?.teaching != snapshot.term?.term) {
+                    DeviceRefreshWorker.enqueue(getApplication())
+                    return@launch
+                }
                 val events = if (expectedSettings.reminders || expectedSettings.calendar || expectedSettings.calendarExams) {
                     val timeline = myLine(snapshot, expectedSettings) ?: return@launch
                     withContext(Dispatchers.Default) { timeline.lessonsAndExams() }
                 } else emptyList()
                 if (snapshot.selected !== state.value.selected || settings.state.value != expectedSettings) return@launch
                 DeviceSchedule.update(getApplication(), events, expectedSettings,
-                    PhoneFacts(snapshot.calendar, snapshot.run, requireNotNull(snapshot.term).term, snapshot.selected.plan, snapshot.missing))?.let { tell("已同步到手机日历") }
+                    PhoneFacts(snapshot.calendar, snapshot.rule(expectedSettings), requireNotNull(snapshot.term).term, snapshot.selected.plan, snapshot.missing))?.let { tell("已同步到手机日历") }
                 CampusWidget.refreshAll(getApplication())
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { tell("同步未完成，请检查权限后重试") }

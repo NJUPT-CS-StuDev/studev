@@ -36,6 +36,14 @@ export const examHistory = (record: ExamRecord) => record.history.map(version =>
     changes: record.changes.filter(change => change.version === version.id),
 })).reverse();
 
+type Edition = ReturnType<typeof examHistory>[number];
+/** Slices still point to the original editions, including duplicate publication dates. */
+export function historyGroups(versions: Edition[]) {
+    if (!versions.length) return [];
+    const spans = query('studev_history', versions.map(v => Number(v.baseline || v.changes.length > 0)));
+    return versions.flatMap((_, i) => spans[i] ? [versions.slice(i, i + spans[i]!)] : []);
+}
+
 export const examImpact = (baseline: boolean, changes: ExamChange[]) => baseline ? '首次记录' : changes.length ? `本班 ${changes.length} 门考试有变动` : words.classUnchanged;
 
 /** Old publications may have only a known date; never invent a time for them. */

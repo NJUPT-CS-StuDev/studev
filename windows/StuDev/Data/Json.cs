@@ -49,7 +49,7 @@ public sealed partial class FactsJson : JsonSerializerContext;
 [JsonSerializable(typeof(LabChoices))]
 [JsonSerializable(typeof(Dictionary<string, Dictionary<string, bool>>))]
 [JsonSerializable(typeof(Dictionary<string, EventChoice>))]
-[JsonSerializable(typeof(RunSettings))]
+[JsonSerializable(typeof(Dictionary<string, RunSettings>))]
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(List<Channel>))]

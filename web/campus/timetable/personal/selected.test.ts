@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TeachingMeeting } from '@/world/facts';
-import { timetablePublished } from '@/world/data';
+import { academicData } from '@/world/data';
+const { timetablePublished } = academicData();
 import { selected, remember, selectGroup } from './selected';
 
 afterEach(() => vi.unstubAllGlobals());

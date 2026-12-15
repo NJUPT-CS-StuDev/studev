@@ -62,6 +62,8 @@ class ParityTest {
         cases.getValue("classes").jsonArray.forEach { item ->
             val test = item.jsonObject
             val record = json.decodeFromJsonElement<ExamRecord>(test.getValue("record"))
+            val groups = Exams.historyGroups(Exams.history(record))
+            assertEquals(test.getValue("groups"), JsonArray(groups.map { group -> JsonArray(group.map { JsonPrimitive(it.id) }) }))
             val actual = JsonArray(Exams.history(record).map { version -> buildJsonObject {
                 put("id", version.id); put("time", Exams.versionTime(version)); put("seen", Exams.versionSeen(version)); put("impact", Exams.impact(version.baseline, version.changes))
                 put("changes", JsonArray(version.changes.map { change -> buildJsonObject {

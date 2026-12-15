@@ -18,8 +18,9 @@ import cn.studev.design.SyncCopy
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 
-@Serializable data class SyncActivity(val at: String, val client: String, val actions: List<String>)
-data class Progress(val owner: String = "", val status: String = "off", val activity: SyncActivity? = null, val conflict: Remote? = null) {
+@Serializable data class SyncActivity(val at: String, val client: String? = null, val actions: List<String>)
+data class Dispute(val term: String, val local: LocalPlan, val remote: Remote)
+data class Progress(val owner: String = "", val status: String = "off", val activity: SyncActivity? = null, val conflict: Dispute? = null) {
     val enabled get() = status != "off"
     val label get() = SyncCopy.labels.getValue(status)
 }
@@ -32,6 +33,7 @@ class Sync(private val context: Context, private val store: TaskStore, private v
     private val updates = MutableStateFlow(Progress())
     val progress = updates.asStateFlow()
     private var term = ""
+    private var terms = emptyList<String>()
     private var selected: LocalPlan? = null
     private var adopted: List<Task>? = null
     private var adoptedSettings: PersonalSettings? = null
@@ -47,7 +49,7 @@ class Sync(private val context: Context, private val store: TaskStore, private v
     fun resume() { foreground = true; retry() }
     fun pause() { foreground = false }
     fun retry() { resumed.value++ }
-    fun select(term: String, local: LocalPlan) {
+    fun select(term: String, local: LocalPlan, published: List<String>) {
         val owner = local.owner
         if (owner != updates.value.owner) {
             generation++
@@ -57,7 +59,9 @@ class Sync(private val context: Context, private val store: TaskStore, private v
             val last = prior.getString("activity", null)?.let { json.decodeFromString<SyncActivity>(it) }
             updates.value = Progress(owner, if (on) "pending" else "off", last)
         }
-        val changed = this.term != term || selected != local
+        val year = (published + term).distinct()
+        val changed = this.term != term || selected != local || year != terms
+        terms = year
         this.term = term
         selected = local
         if (changed) {
@@ -78,13 +82,13 @@ class Sync(private val context: Context, private val store: TaskStore, private v
         clear = false
         if (on) retry()
     }
-    fun resolve(mine: Boolean) {
-        if (updates.value.conflict == null) return
+    fun resolve(dispute: Dispute, mine: Boolean) {
+        if (updates.value.conflict != dispute || updates.value.status != "conflict") return
         choice = mine
         retry()
     }
-    fun clearTerm() {
-        if (updates.value.status != "ok") return
+    fun clearTerm(id: String, before: LocalPlan) {
+        if (updates.value.status != "ok" || term != id || selected != before) return
         clear = true
         retry()
     }
@@ -108,7 +112,8 @@ class Sync(private val context: Context, private val store: TaskStore, private v
         val epoch = generation
         val local = selected ?: return
         val semester = term
-        fun valid() = epoch == generation && current(user) && selected == local && term == semester && updates.value.enabled
+        val year = terms
+        fun valid() = epoch == generation && current(user) && selected == local && term == semester && terms == year && updates.value.enabled
         if (!valid() || local.owner != user) return
         val decision = choice
         val removing = clear
@@ -117,6 +122,10 @@ class Sync(private val context: Context, private val store: TaskStore, private v
         val conflict = updates.value.conflict?.takeIf { decision != null }
         updates.value = updates.value.copy(status = "busy")
         try {
+            val stores = (if (removing) listOf(semester) else year).associateWith { PlanStore(context, it) }
+            val plans = stores.mapValues { (id, state) -> if (id == semester) local else state.read() }
+            if (!valid() || plans.values.any { it.owner != user }) return
+            if (conflict != null && plans[conflict.term] != conflict.local) { retry(); return }
             val sent = store.all.value
             val mine = settings.state.value
             val result = client.request("/sync", buildJsonObject {
@@ -124,18 +133,31 @@ class Sync(private val context: Context, private val store: TaskStore, private v
                 put("client", "android")
                 put("tasks", json.encodeToJsonElement(sent))
                 put("settings", partsOf(mine))
-                put("schedule", local.edits(semester, conflict, decision != false, removing))
+                put("schedules", JsonArray(plans.map { (id, before) ->
+                    before.edits(id, conflict?.takeIf { it.term == id }?.remote, decision != false, removing)
+                }))
                 known?.let { put("known", it) }
             }, authenticated = true, foreground = foreground)
             if (!valid()) return
-            val remote = json.decodeFromJsonElement<Remote>(result.getValue("schedule"))
+            val replies = json.decodeFromJsonElement<Map<String, Remote>>(result.getValue("schedules"))
+            check(plans.keys == replies.keys)
             val activity = result["activity"]?.let { json.decodeFromJsonElement<SyncActivity>(it) }
             val theirs = json.decodeFromJsonElement<List<Task>>(result.getValue("tasks")).map(Tasks::sanitize)
-            val plans = PlanStore(context, semester)
-            val next = when {
-                removing -> plans.detach(local)
-                remote.conflicts.isNotEmpty() -> local
-                else -> plans.adopt(local, remote)
+            var mismatch: Dispute? = null
+            var next = local
+            for ((id, before) in plans) {
+                if (!valid()) return
+                val remote = replies.getValue(id)
+                val state = stores.getValue(id)
+                val after = when {
+                    removing -> state.detach(before)
+                    remote.conflicts.isNotEmpty() -> {
+                        if (mismatch == null) mismatch = Dispute(id, before, remote)
+                        before
+                    }
+                    else -> state.adopt(before, remote)
+                }
+                if (id == semester) next = after
             }
             if (!valid()) return
             known = result["known"]
@@ -151,7 +173,6 @@ class Sync(private val context: Context, private val store: TaskStore, private v
             prefs(user).edit().putString("activity", result["activity"]?.toString()).apply()
             syncedResume = resume
             selected = next
-            val mismatch = remote.takeIf { it.conflicts.isNotEmpty() }
             updates.value = Progress(user, if (mismatch == null) "ok" else "conflict", activity, mismatch)
             if (removing) toggle(user, false)
             if (taken != null || next != local) reload()

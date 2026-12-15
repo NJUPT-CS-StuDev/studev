@@ -9,8 +9,17 @@ import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 
 @Serializable data class DaySpan(val name: String, val start: String, val end: String)
+@Serializable data class ScheduleRef(val teaching: String, val exams: Boolean, val labs: Boolean)
 @Serializable data class CalendarTerm(val number: Int, val start: String, val end: String, val weeks: Int, @SerialName("break") val pause: DaySpan? = null,
-    val holidays: List<DaySpan> = emptyList(), val events: List<DaySpan> = emptyList())
+    val holidays: List<DaySpan> = emptyList(), val events: List<DaySpan> = emptyList(), val schedule: ScheduleRef? = null)
+/** A term owns the break after it. A timetable published early never changes today's term. */
+fun List<CalendarTerm>.semesterOn(date: LocalDate): CalendarTerm? {
+    val day = date.toString()
+    return lastOrNull { it.schedule != null && it.start <= day } ?: firstOrNull { it.schedule != null }
+}
+fun CalendarTerm.landOn(today: LocalDate, current: CalendarTerm?) =
+    if (this == current) today else LocalDate.parse(start)
+
 @Serializable data class CalendarFile(val terms: List<CalendarTerm>)
 @Serializable data class RunPlace(val route: List<String>, val metres: Int, val male_minutes: Int, val female_minutes: Int, val start_scan_end: String? = null, val end_scan_end: String? = null)
 @Serializable data class RunMakeup(val start: String? = null, val end: String? = null, val weeks: List<Int>? = null, val time: List<String>, val source: String)
@@ -64,7 +73,7 @@ val LineEvent.endsAt: Instant get() = date.atStartOfDay(CampusDay.zone).plusMinu
 /** The mornings put down for 早锻炼, and the bonus or penalty the sports office recorded. A morning put down
  *  and gone by counts as run: people mostly go, so only a missed one is touched (taken off). */
 data class RunPlan(val rule: MorningRun, val days: List<String>, val adjust: Int)
-data class RunTally(val done: Int, val planned: Int, val count: Int, val need: Int, val nextBonus: List<Int>?)
+data class RunTally(val done: Int, val planned: Int, val count: Int, val need: Int, val nextBonus: List<Int>?, val segments: List<Int>)
 
 /** A person or room along time: lessons, labs, exams, the school calendar, 早锻炼 and one's own tasks on one line. */
 class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val meetings: List<TeachingMeeting>, val labs: List<Lab>, val exams: List<Exam>,
@@ -172,7 +181,7 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
          * of the person looking, front first. By default an exam; then one's own task, a plan made for that time; then a
          * lab, a lesson, 早锻炼.
          */
-        val LAYER_ORDER = listOf("exam", "task", "lab", "class", "run")
+        val LAYER_ORDER = listOf("exam", "lab", "run", "class", "task")
         fun layers(events: List<LineEvent>, order: List<String> = LAYER_ORDER) = DayLayout(events, order).layers
         fun clusters(events: List<LineEvent>, order: List<String> = LAYER_ORDER) = DayLayout(events, order).clusters
         /** The days without lessons: public holidays, and the school events (运动会, 校庆日) that stop lessons by custom. */

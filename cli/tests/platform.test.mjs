@@ -134,7 +134,7 @@ test('schedule conflicts, other terms and task changes round-trip across clients
   assert.equal(result.revision,1);
   assert.equal((await me('sync status'+args)).activity.client,'cli');
   const next={exams:{rows:[],added:[{...exam,location:'教2-403'}]}};
-  await post('sync',{account:user.id,client:'android',tasks:[],schedule:{term,revision:1,changes:next}},token);
+  await post('sync',{account:user.id,client:'android',tasks:[],schedules:[{term,revision:1,changes:next}]},token);
   const stale=await me('schedule update'+args+' --revision 1',first);
   assert.deepEqual(stale.conflicts,['exams']);
   await me('schedule clear'+args+' --revision 1',undefined,/SCHEDULE_CHANGED/);

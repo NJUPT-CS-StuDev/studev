@@ -31,6 +31,12 @@ object Exams {
         listOfNotNull(campus?.takeIf { it.isNotBlank() }, location.ifBlank { ScheduleCopy.examPlacePending }).joinToString(" ")
     data class Version(val id: String, val observed: String?, val published: String, val baseline: Boolean, val files: List<ExamSource>, val changes: List<ExamChange>)
     fun history(record: ExamRecord) = record.history.map { Version(it.id, it.observed, it.published, it.baseline, it.files, record.changes.filter { change -> change.version == it.id }) }.reversed()
+    fun historyGroups(versions: List<Version>): List<List<Version>> {
+        if (versions.isEmpty()) return emptyList()
+        val spans = IntArray(versions.size) { if (versions[it].baseline || versions[it].changes.isNotEmpty()) 1 else 0 }
+        require(core.studev_history(spans, spans.size) == 1)
+        return versions.indices.filter { spans[it] > 0 }.map { versions.subList(it, it + spans[it]) }
+    }
     fun impact(baseline: Boolean, changes: List<ExamChange>) = if (baseline) "首次记录" else if (changes.isEmpty()) ScheduleCopy.classUnchanged else "本班 ${changes.size} 门考试有变动"
     fun time(value: String): String {
         if (value.length == 10) return LocalDate.parse(value).let { "${it.monthValue}月${it.dayOfMonth}日" }

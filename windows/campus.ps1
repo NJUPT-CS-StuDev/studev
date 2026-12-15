@@ -21,22 +21,27 @@ foreach ($term in @($release.teaching, $release.exams, $release.labs)) {
 }
 if (!$release.teaching) { throw 'The campus release must provide its teaching term.' }
 $facts = Join-Path $root "public$($release.base)"
-$teaching = "teaching/$($release.teaching)"
-$paths = @('calendar.json', 'morning-run.json', "$teaching/term.json", "$teaching/periods.json")
+$paths = @('calendar.json', 'morning-run.json')
 $slices = @()
-$semester = Get-Content -LiteralPath (Join-Path $facts "$teaching/term.json") -Raw | ConvertFrom-Json
-if ($null -ne $semester.observed_at) {
-    $paths += "$teaching/classes.json", "$teaching/meetings.json"
-    $slices += $teaching
-}
-foreach ($kind in @('exams', 'labs')) {
-    if ($release[$kind]) {
-        $term = "$kind/$($release[$kind])"
-        $paths += "$term/index.json"
-        if ($kind -eq 'exams') { $paths += "$term/exams.json" }
-        $slices += $term
+foreach ($folder in Get-ChildItem -LiteralPath (Join-Path $facts 'teaching') -Directory) {
+    $id = $folder.Name
+    $teaching = "teaching/$id"
+    $semester = Get-Content -LiteralPath (Join-Path $facts "$teaching/term.json") -Raw | ConvertFrom-Json
+    if ($semester.term -cne $id) { throw "Wrong term in $teaching" }
+    $paths += "$teaching/term.json", "$teaching/periods.json"
+    if ($null -ne $semester.observed_at) {
+        $paths += "$teaching/classes.json", "$teaching/meetings.json"
+        $slices += $teaching
+    }
+    foreach ($kind in @('exams', 'labs')) {
+        $term = "$kind/$id"
+        if (Test-Path -LiteralPath (Join-Path $facts $term) -PathType Container) {
+            $paths += "$term/index.json", "$term/$kind.json"
+            $slices += $term
+        }
     }
 }
+if ("teaching/$($release.teaching)/term.json" -notin $paths) { throw 'The active term is missing.' }
 foreach ($term in $slices) {
     if (!(Test-Path -LiteralPath (Join-Path $facts "$term/classes") -PathType Container)) { continue }
     $paths += Get-ChildItem -LiteralPath (Join-Path $facts "$term/classes") -File -Filter '*.json' |

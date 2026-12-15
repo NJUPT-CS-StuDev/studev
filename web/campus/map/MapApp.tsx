@@ -6,8 +6,8 @@ import { initialize as initializeRouting, Router, type Mode, type Route } from '
 import type { Position } from 'geojson';
 import { PRODUCT_CONFIG } from '@/world/product';
 import type { Room, RoomDay, TeachingPeriod, TeachingTerm } from '@/world/facts';
-import { SEMESTER } from '@/world/config';
-import { loadCalendar, loadRoomDay, loadRoomIndex } from '@/world/data';
+import { semesterOn, SCHOOL_CALENDAR } from '@/world/config';
+import { loadRoomDay, loadRoomIndex } from '@/world/data';
 import { courseName, roomLabel, unplaced } from '@/world/names';
 import { isClassroom, makeRoomReader, type RoomState } from '@/world/rooms';
 import { addDays, campusTime, dateLabel, durationText, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
@@ -49,11 +49,11 @@ function useWorld() {
     const [world, setWorld] = useState<World | null>(null);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
-        Promise.all([loadSpace(), fetchJson<CampusModel>(`${spaceBase()}/model.json`), loadRoomIndex(), loadCalendar().catch(() => [])]).then(([space, model, index, calendar]) => {
+        Promise.all([loadSpace(), fetchJson<CampusModel>(`${spaceBase()}/model.json`), loadRoomIndex()]).then(([space, model, index]) => {
             const { periods } = index;
-            const { term } = SEMESTER;
+            const { term } = semesterOn(momentNow().date);
             const placedRooms = index.rooms.filter(room => !unplaced(room.id));
-            setWorld({ space, model, rooms: placedRooms, roomById: new Map(placedRooms.map(room => [room.id, room])), periods, term, holidays: holidayMap(calendar), read: makeRoomReader(periods) });
+            setWorld({ space, model, rooms: placedRooms, roomById: new Map(placedRooms.map(room => [room.id, room])), periods, term, holidays: holidayMap(SCHOOL_CALENDAR), read: makeRoomReader(periods) });
         }).catch(reason => setError(reason instanceof Error ? reason.message : String(reason)));
     }, []);
     return { world, error };

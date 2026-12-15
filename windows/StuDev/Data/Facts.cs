@@ -46,9 +46,11 @@ public sealed record Lab(string Id, List<string> Classes, int? Group, ExamCourse
 public sealed record ClassLabs(List<Lab> Labs);
 public sealed record LabIndex(List<string> Classes);
 public sealed record DaySpan(string Name, string Start, string End);
-public sealed record CalendarTerm(int Number, string Start, string End, int Weeks, [property: JsonPropertyName("break")] DaySpan? Pause, List<DaySpan>? Holidays, List<DaySpan>? Events);
+public sealed record ScheduleRef(string Teaching, bool Exams, bool Labs);
+public sealed record CalendarTerm(int Number, string Start, string End, int Weeks, [property: JsonPropertyName("break")] DaySpan? Pause, List<DaySpan>? Holidays, List<DaySpan>? Events, ScheduleRef? Schedule = null);
 public sealed record CalendarFile(List<CalendarTerm> Terms);
-public sealed record MorningRun(int Required, string Start, string End, List<string> Time, List<List<int>> Bonus, int? FailScore, string Source);
+public sealed record RunMakeup(string Source);
+public sealed record MorningRun(int Required, string Start, string End, List<string> Time, List<List<int>> Bonus, int? FailScore, string Source, RunMakeup? Makeup = null);
 public sealed record Room(string Id, string Building, string Floor, string Number, string Campus, List<string> Kinds, List<string> Names, bool? Listed, int? Seats);
 public sealed record RoomIndex(string Term, List<TeachingWeek> Weeks, List<TeachingPeriod> Periods, List<Room> Rooms);
 public sealed record RoomOccupant(string Kind, string Id, string Course, List<string> Teachers, List<string> Classes, List<int> Periods);

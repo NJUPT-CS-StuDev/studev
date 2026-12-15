@@ -7,11 +7,14 @@ interface Runtime {
     studev_room_info(ptr: number, length: number): number;
     studev_hours(ptr: number, length: number): number;
     studev_run_scope(ptr: number, length: number): number;
+    studev_run_window(ptr: number, length: number): number;
     studev_mornings(ptr: number, length: number): number;
     studev_class_exam(ptr: number, length: number): number;
     studev_exam_agenda(ptr: number, length: number): number;
     studev_visits(ptr: number, length: number): number;
+    studev_history(ptr: number, length: number): number;
     studev_reminders(ptr: number, length: number): number;
+    studev_calendar_layers(ptr: number, length: number): number;
     studev_layers(ptr: number, length: number): number;
     memory: WebAssembly.Memory;
     studev_words(length: number): number;

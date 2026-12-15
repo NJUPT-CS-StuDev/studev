@@ -19,7 +19,7 @@ internal sealed class CourseManager
     {
         App.Window?.Menu(Copy.Schedule("addLesson"), page => PersonalMenu.Append(page, "add", new()
         {
-            ["catalog"] = new(() => App.Open("search", "course")),
+            ["catalog"] = new(() => App.Open("search", ("course", campus.Term!.Term))),
             ["custom"] = new(() => CustomCourseSheet.Open(null, () =>
             {
                 courseQuery = "";
@@ -95,7 +95,7 @@ internal sealed class CourseManager
         void Row(string key, string value, string? note = null, Action? open = null) => body.Children.Add(Kit.Row(key, Value(value, note), open));
         Row("来源", course.Source switch { "class" => $"班级课表 · {campus.Preferences.Class}", "custom" => "自定义课程", _ => "从全校课程添加" }, course.Hidden ? "已从个人课表隐藏" : null);
         if (custom is null && first.Course.Name != name) Row("原名", first.Course.Name);
-        CourseInfo.Arrangements(body, campus, course.Meetings);
+        CourseInfo.Arrangements(body, campus.Periods, course.Meetings);
         if (custom is not null)
         {
             Row("", "编辑课程", "修改名称、时间、地点或教师", () => CustomCourseSheet.Open(custom, () => CourseDetails(Choices.ManagedCourses([], [], Choices.Edits(campus.Preferences, term.Term)).Single(c => c.Id == course.Id))));

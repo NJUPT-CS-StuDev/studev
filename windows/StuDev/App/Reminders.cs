@@ -44,7 +44,7 @@ internal static class Reminders
         var campus = Campus.Shared;
         var now = CampusDay.Now();
         var plans = new List<(string Id, string Title, string? Room, DateTime At, DateTime Start)>();
-        if (Device.Settings.Reminders && campus.Line is { } line)
+        if (Device.Settings.Reminders && campus.LiveLine is { } line)
         {
             var lead = Math.Clamp(Device.Settings.Lead, 1, 120);
             for (var d = 0; d < 2; d++)

@@ -117,9 +117,8 @@ if ($Stage -eq 'publish') {
         gh run download $ci.databaseId --repo $repository --pattern 'studev-cli-*' --dir $cli
     }
 }
-$assets = $native + @('linux-x64','linux-arm64','macos-x64','macos-arm64','windows-x64' | ForEach-Object {
-    $extension = if ($_ -eq 'windows-x64') { 'zip' } else { 'tar.gz' }
-    $file = "studev-$version-cli-$_.$extension"
+$assets = $native + @($product.cli.archives.PSObject.Properties.Name | ForEach-Object {
+    $file = "studev-$version-cli-$_"
     $found = @(Get-ChildItem -LiteralPath $cli -Recurse -File -Filter $file)
     if ($found.Count -ne 1) { throw "Expected one CI archive $file." }
     $found[0].FullName

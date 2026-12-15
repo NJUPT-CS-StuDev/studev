@@ -13,7 +13,7 @@ test('publication rejects a changed archive even with the same signature and len
     await assert.rejects(verifyCopy(url, file, async () => new Response(file, { status: 206 })), /does not match/);
 });
 
-const product = { repository: 'example/studev', downloadOrigin: 'https://downloads.test', version: '1.2.3' };
+const product = { repository: 'example/studev', downloadOrigin: 'https://downloads.test', version: '1.2.3', cli: published.cli };
 const apk = { name: 'studev-1.2.3.apk', state: 'uploaded', size: 100 };
 const windows = { name: 'studev-1.2.3-windows.zip', state: 'uploaded', size: 200 };
 
@@ -23,16 +23,25 @@ test('a pushed version with no public release leaves the website on the current 
     assert.equal(await publicRelease(product, async () => Response.json({ draft: true }), unexpected), false);
 });
 
-test('publishing requires both uploaded assets and both reachable public objects', async () => {
+test('publishing requires all download links, the checksums and both reachable public objects', async () => {
+    const cli = Object.keys(product.cli.archives).map(suffix => ({
+        name: `studev-1.2.3-cli-${suffix}`, state: 'uploaded', size: 80,
+    }));
+    const complete = [apk, windows, ...cli, { name: 'SHA256SUMS', state: 'uploaded', size: 90 }];
     const found = async (assets) => Response.json({ assets });
     const checked = [];
     const verify = async (url, size) => { checked.push([url, size]); };
     await assert.rejects(publicRelease(product, () => found([apk]), verify), /missing studev-1.2.3-windows.zip/);
-    await assert.rejects(publicRelease(product, () => found([apk, windows]), async (url) => {
+    for (const asset of complete.slice(2)) {
+        const partial = complete.map(item => item === asset ? { ...item, state: 'starter' } : item);
+        await assert.rejects(publicRelease(product, () => found(partial), verify), error => error.message.endsWith(asset.name));
+    }
+    assert.equal(checked.length, 0);
+    await assert.rejects(publicRelease(product, () => found(complete), async (url) => {
         if (url.endsWith('windows.zip')) throw new Error('HTTP 404');
     }), /404/);
     checked.length = 0;
-    assert.equal(await publicRelease(product, () => found([apk, windows]), verify), true);
+    assert.equal(await publicRelease(product, () => found(complete), verify), true);
     assert.deepEqual(checked, [
         ['https://downloads.test/studev-1.2.3.apk', 100],
         ['https://downloads.test/windows/studev-1.2.3-windows.zip', 200],

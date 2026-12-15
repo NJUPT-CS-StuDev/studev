@@ -1,10 +1,15 @@
+import { SCHOOL_YEAR, semesterOn } from '@/world/config';
 import { schedule as words } from '../../../../design/strings.json';
 import { useEffect, useMemo, useState } from 'react';
 import { layers as layerWords } from '../../../../design/strings.json';
-import { dueOn, eventsOn, examDays, lastLesson, planRuns, runDates, runGone, runTally, toggleRun, type CampusEvent, type RunPlan, type Timeline } from '@/world/events';
-import { updateRun, writePreferences } from '@/world/preferences';
+import { dueOn, eventsOn, examDays, runDates, runGone, toggleRun, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
+import { LAYER_ORDER, calendarLayers } from '@/world/layers';
+import { LayerButton } from '../LayerSheet';
+import { RunPanel, RunProgress } from '../RunPanel';
+import { scopedRun } from '@/world/mornings';
+import { timetableEdits, updateTimetableEdits, updateRun, writePreferences } from '@/world/preferences';
 import { usePreferences } from '@/app/usePreferences';
-import type { CalendarTerm, ExamRecord } from '@/world/data';
+import type { CalendarTerm, ExamRecord, MorningRun } from '@/world/data';
 import type { Exam, Practice } from '@/world/facts';
 import { examAgenda, examPlace, examVisit, examWarning, wasChanged, weeksText } from '@/world/exams';
 import { practiceName, practiceProgress } from '@/world/practice';
@@ -16,7 +21,7 @@ import { dateLabel, daysBetween, WEEKDAYS, weekdayOf, type Moment } from '@/worl
 import { Chevron } from '@/ui/Icons';
 import { TextAction } from '@/ui/Controls';
 
-type TermMode = 'course' | 'other' | 'run';
+type TermMode = 'course' | 'run';
 
 const lead = (days: number) => days === 0 ? '今天' : days === 1 ? '明天' : `${days} 天后`;
 const dayHead = (date: string) => `${dateLabel(date)} ${WEEKDAYS[weekdayOf(date)]}`;
@@ -32,23 +37,10 @@ const ICONS = {
     practice: <svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h10l-2 4 2 4H6" /></svg>,
 };
 
-function RunPanel({ plan, line, now }: { plan: RunPlan; line: Timeline; now: Moment }) {
-    const { rule, adjust } = plan;
-    const tally = runTally(plan, now);
-    return (
-        <div className="runpanel">
-            <div className="runhead"><b>{tally.count}</b><span>/ {rule.required} 次</span></div>
-            <div className="meta">已跑 {tally.done}{adjust ? ` · 奖惩 ${adjust > 0 ? '+' : ''}${adjust}` : ''} · 排上 {tally.planned} · {tally.need ? `还差 ${tally.need}` : '够了'}{tally.nextBonus ? ` · 跑到 ${tally.nextBonus[0]} 次加 ${tally.nextBonus[1]} 分` : ''}</div>
-            <p className="meta">排上的日子过了就算跑过；哪天没跑，点一下去掉。</p>
-            <div className="btns"><button className="btn go" disabled={!tally.need && !tally.planned} onClick={() => updateRun(line.term.term, plan.rule, { days: planRuns(plan, line, now) })}>自动排好剩下的</button></div>
-            <div className="kv"><span className="v">奖惩次数<small>对照南邮小程序的奖惩记录</small></span><span className="stepper"><button className="ib" aria-label="减一次" onClick={() => updateRun(line.term.term, plan.rule, { adjust: adjust - 1 })}>−</button>{adjust > 0 ? `+${adjust}` : adjust}<button className="ib" aria-label="加一次" onClick={() => updateRun(line.term.term, plan.rule, { adjust: adjust + 1 })}>+</button></span></div>
-        </div>
-    );
-}
-
-export function TermView({ terms, examScope, display, line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onMode, onExams, onPick, onOpen, onExamChoices }: {
+export function TermView({ terms, runRule, notice, runLink, onLayers, examScope, display, line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onSemester, onMode, onExams, onPick, onOpen, onExamChoices }: {
     examScope?: string; display: Timeline; line: Timeline; now: Moment; isMe: boolean; record: ExamRecord | null; practice: Practice[]; examPage: boolean; mode: TermMode;
-    terms: CalendarTerm[];
+    onLayers: () => void; runRule: MorningRun; notice?: MorningRun; runLink?: string;
+    terms: CalendarTerm[]; onSemester: (start: string) => void;
     recordFailed: boolean; onRecordRetry: () => void;
     onMode: (mode: TermMode) => void; onExams: () => void; onPick: (date: string) => void; onOpen: (event: CampusEvent) => void;
     /** Takes exams away from one's own line (false) or brings them back (true). */
@@ -71,30 +63,38 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
         document.addEventListener('visibilitychange', mark);
         return () => document.removeEventListener('visibilitychange', mark);
     }, [examScope, latestVersion, examPage, visit]);
-    const plan = isMe ? line.run : null;
+    const plan = useMemo(() => isMe ? line.run ?? scopedRun(prefs.run?.[line.term.term], runRule) : null,
+        [isMe, line.run, prefs.run, line.term.term, runRule]);
     const { upcoming, ended: taken } = examAgenda(line.exams, now);
     const ahead = examDays(upcoming, now.date);
     const hasExams = line.exams.length > 0 || (record?.history.length ?? 0) > 0 || recordFailed;
     const calendar = terms.find(term => term.start === line.term.weeks[0]?.start);
     // The school calendar covers the year: the break after this term, and the term after it, can be seen already.
     const ordered = [...terms].sort((left, right) => left.start.localeCompare(right.start));
-    const termAt = calendar ? ordered.indexOf(calendar) : -1;
-    // The term after this one, for the break's "开学"; the other term of this academic year, for its own tab.
-    const nextTerm = termAt >= 0 ? ordered[termAt + 1] ?? null : null;
-    const otherTerm = calendar ? (calendar.number === 1 ? (nextTerm?.number === 2 ? nextTerm : null) : (ordered[termAt - 1]?.number === 1 ? ordered[termAt - 1]! : null)) : null;
-    const otherDays = otherTerm ? daysBetween(now.date, otherTerm.start) : 0;
-    const showing: TermMode = mode === 'run' && plan ? 'run' : mode === 'other' && otherTerm ? 'other' : 'course';
-    const phase = (item: Span) => item.end < now.date ? '已过' : item.start <= now.date ? '进行中' : lead(daysBetween(now.date, item.start));
-    const runnable = useMemo(() => new Set(plan ? runDates(plan.rule, line.holidays) : []), [plan, line.holidays]);
-    const selected = showing === 'other' ? otherTerm : calendar;
+    const showing: TermMode = mode === 'run' && plan ? 'run' : 'course';
+    const editing = showing === 'run';
+    const stack = useMemo(() => calendarLayers(prefs.layers ?? LAYER_ORDER, editing ? 'run' : null), [prefs.layers, editing]);
+    const runnable = useMemo(() => new Set(plan && showing === 'run' ? [...runDates(plan.rule, line.holidays), ...plan.days] : []), [plan, showing, line.holidays]);
+    const selected = calendar;
     const following = selected ? ordered[ordered.indexOf(selected) + 1] : undefined;
-    const matrix = useMemo(() => examPage ? null : termGrid(line.term, selected ?? undefined, following, showing === 'run'),
-        [examPage, line.term, selected, following, showing]);
-    const last = useMemo(() => examPage || showing !== 'course' ? null : lastLesson(display), [display, examPage, showing]);
+    const matrix = useMemo(() => examPage ? null : termGrid(line.term, selected ?? undefined, following),
+        [examPage, line.term, selected, following]);
     const courses = new Set(line.exams.map(exam => exam.course.code ?? exam.course.name)).size;
     const [openPractice, setOpenPractice] = useState<Practice | null>(null);
     const nowWeek = line.term.weeks.find(week => week.start <= now.date && now.date <= week.end)?.week ?? null;
     const offGrid = [...new Map(practice.filter(item => item.weeks.length > 0).map(item => [`${item.name}|${item.weeks.join()}`, item])).values()].sort((left, right) => left.weeks[0]! - right.weeks[0]! || left.name.localeCompare(right.name));
+    const hidden = new Set(timetableEdits(prefs, line.term.term).hidden);
+    const keyOf = (item: Practice) => `practice:${prefs.class}:${item.name}|${item.weeks.join()}`;
+    const canEdit = isMe && !!prefs.class;
+    const skippedPractice = (item: Practice) => canEdit && hidden.has(keyOf(item));
+    const omitted = offGrid.filter(skippedPractice);
+    const practiceRow = (item: Practice) => {
+        const progress = practiceProgress(item.weeks, nowWeek);
+        return <button key={keyOf(item)} className="tcard-row tcard-link" onClick={() => setOpenPractice(item)}>
+            <span className="grow">{practiceName(item)}{!skippedPractice(item) && <small className={`progress ${progress.state}`}>{progress.text}</small>}</span>
+            <small>{weeksText(item.weeks)}</small><Chevron />
+        </button>;
+    };
     const when = (item: { start: string; end: string }) => item.start === item.end ? dayHead(item.start) : `${dateLabel(item.start)} – ${dateLabel(item.end)}`;
     // The whole term's calendar: what is still to come leads, and what has passed (运动会, 校庆) folds beneath it.
     const calendarItems = [
@@ -120,52 +120,63 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
         const label = date.slice(8) === '01' ? `${Number(date.slice(5, 7))}月` : String(Number(date.slice(8)));
         const today = date === now.date ? 'today' : '';
         if (today) present.add('today');
-        const past = date < now.date;
-        if (showing === 'run' && plan) {
-            if (!runnable.has(date)) return <span key={date} className={`dc none ${today}`}>{label}</span>;
-            const planned = plan.days.includes(date);
-            const state = planned ? (runGone(plan.rule, date, now) ? 'rdone' : 'rplan') : past ? 'rgone' : 'ropen';
-            present.add(state);
-            return <button key={date} className={`dc ${state} ${today}`} aria-label={`${dateLabel(date)} ${state === 'rdone' ? '已跑，点一下去掉' : state === 'rplan' ? '排上了，点一下去掉' : '点一下排上'}`} onClick={() => updateRun(line.term.term, plan.rule, { days: toggleRun(plan.days, date) })}>{label}</button>;
-        }
-        const other = showing === 'other';
         const detail = part === 'opening' ? following : selected;
         const covers = (span: Span) => span.start <= date && date <= span.end;
-        const holiday = detail?.holidays.find(covers)?.name ?? (!other ? line.holidays.get(date) : undefined);
+        const holiday = detail?.holidays.find(covers)?.name ?? line.holidays.get(date);
         const campusEvent = detail?.events.find(covers)?.name;
-        const events = other ? [] : eventsOn(display, date);
-        const exams = events.filter(event => event.kind === 'exam');
-        const planned = events.length > 0 || !other && dueOn(display, date).length > 0;
-        const kind = exams.length ? 'exam' : holiday ? 'hol' : planned ? 'has' : campusEvent ? 'event' : '';
+        const events = eventsOn(display, date);
+        const kinds = events.map(event => event.kind);
+        if (dueOn(display, date).length) kinds.push('task');
+        const canRun = editing && plan && runnable.has(date);
+        const picked = !!plan?.days.includes(date);
+        const gone = !!plan && runGone(plan.rule, date, now);
+        if (canRun && picked) kinds.push('run');
+        const layers = stack(kinds);
+        const top = layers[0];
+        const paint = (kind: EventKind) => kind === 'run' ? gone ? 'rdone' : 'rplan' : kind;
+        const state = canRun ? picked ? gone ? 'rdone' : 'rplan' : gone ? 'rgone' : 'ropen' : '';
+        const kind = top ? paint(top) : holiday ? 'hol' : campusEvent ? 'event' : '';
+        for (const id of layers) present.add(paint(id));
         if (kind) present.add(kind);
+        if (state) present.add(state);
+        const action = canRun ? picked ? gone ? '已跑，点一下去掉' : '已排，点一下去掉' : gone ? '点一下补记' : '点一下排上' : '';
         const note = [part === 'break' ? selected?.break?.name : date === matrix?.opening ? '开学' : '', holiday, campusEvent,
-            exams.length ? '有考试' : planned ? '有安排' : ''].filter(Boolean).join(' · ');
+            ...layers.map(id => layerWords[id]), action].filter(Boolean).join(' · ');
         const props = {
-            className: ['dc', part === 'term' ? '' : part, other && 'calendar', kind, today].filter(Boolean).join(' '),
+            className: ['dc', part === 'term' ? '' : part, kind, state !== kind && state, editing && !canRun && 'inactive', today].filter(Boolean).join(' '),
             title: note || undefined, 'aria-label': [dateLabel(date), note].filter(Boolean).join(' '), 'data-date': date,
         };
-        if (other || (part !== 'term' && !planned)) return <time key={date} dateTime={date} {...props}>{label}</time>;
-        return <button key={date} {...props} onClick={() => exams.length === 1 ? onOpen(exams[0]!) : onPick(date)}>{label}</button>;
+        const content = <>{label}{layers.length > 1 && <span className="daymarks" aria-hidden="true">
+            {layers.slice(1).map(id => <i key={id} className={`k-${paint(id)}`} />)}
+        </span>}</>;
+        const interactive = editing ? canRun : part === 'term' || layers.length > 0 || (part === 'opening' && following?.schedule);
+        if (!interactive) return <time key={date} dateTime={date} {...props}>{content}</time>;
+        const open = () => {
+            if (canRun) return updateRun(line.term.term, plan.rule, { days: toggleRun(plan.days, date) });
+            const exams = events.filter(event => event.kind === 'exam');
+            if (top === 'exam' && exams.length === 1) onOpen(exams[0]!);
+            else onPick(date);
+        };
+        return <button key={date} {...props} onClick={open}>{content}</button>;
     };
     const rows = matrix?.rows.flatMap(week => {
         const current = week.days.some(d => d.part === 'term' && d.date === now.date);
-        const out = [
+        return [
             <div key={week.days[0]!.date + '-week'} className={['wn', week.number < 0 && 'season', current && 'cur'].filter(Boolean).join(' ')}>{week.label}</div>,
             ...week.days.map(cell),
         ];
-        if (last && week.number < line.term.weeks.length && week.days.some(d => d.date === last)) {
-            out.push(<div key="end" className="phase">课程结束 · {dayHead(last)}</div>);
-        }
-        return out;
     });
-    const LEGEND: [string, string, string][] = showing === 'run'
-        ? [['rdone', 'k-done', '已跑'], ['rplan', 'k-plan', '排上'], ['ropen', 'k-open', '可跑，点一下排上'], ['today', 'k-today', '今天']]
-        : [['has', 'k-has', layerWords.planned], ['exam', 'k-exam', '考试'], ['hol', 'k-hol', '不上课'], ['event', 'k-event', '校历活动'], ['today', 'k-today', '今天']];
+    const LEGEND: [string, string, string][] = [
+        ['exam', 'k-exam', layerWords.exam], ['lab', 'k-lab', layerWords.lab],
+        ['rdone', 'k-rdone', '已跑'], ['rplan', 'k-rplan', '已排'], ['ropen', 'k-open', '可排'],
+        ['class', 'k-class', layerWords.class], ['task', 'k-task', layerWords.task],
+        ['hol', 'k-hol', '不上课'], ['event', 'k-event', '校历活动'], ['today', 'k-today', '今天'],
+    ];
     const legend = LEGEND.filter(([state]) => present.has(state));
     const grid = (
         <div>
             <div className="term">
-                <div />
+                {isMe ? <LayerButton open={onLayers} /> : <div />}
                 {WEEKDAYS.slice(1).map(name => <div key={name} className="th">{name.slice(1)}</div>)}
                 {rows}
             </div>
@@ -177,34 +188,17 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
         </div>
     );
     // The year's two terms, in the calendar's order, this one marked; 早锻炼 is a switch on this term's grid, not a page.
-    const yearTabs = [calendar, otherTerm].filter((item): item is CalendarTerm => Boolean(item)).sort((left, right) => left.number - right.number);
+    const active = semesterOn(now.date).term;
     const tabs = <div className="termbar">
-        {yearTabs.length > 1 && <div className="choice termmode" role="tablist">{yearTabs.map(item => { const key: TermMode = item === calendar ? 'course' : 'other'; const on = key === 'other' ? showing === 'other' : showing !== 'other'; return (
-            <button key={item.start} role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => onMode(key)}>{termLabel(item.number)}{item === calendar && <small className="termnow">本学期</small>}</button>
-        ); })}</div>}
-        {plan && showing !== 'other' && <button className={`runtoggle ${showing === 'run' ? 'on' : ''}`} aria-pressed={showing === 'run'} onClick={() => onMode(showing === 'run' ? 'course' : 'run')}>{showing === 'run' ? '完成' : '排早锻炼'}</button>}
+        {SCHOOL_YEAR.length > 1 && <div className="choice termmode" role="tablist" aria-label="学期">{SCHOOL_YEAR.map(({ term }) => {
+            const on = term.term === line.term.term;
+            return <button key={term.term} role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => onSemester(term.weeks[0]!.start)}>
+                {termLabel(term.number)}{term.term === active.term && <small className="termnow">本学期</small>}
+            </button>;
+        })}</div>}
+        {plan && <button className={`runtoggle ${showing === 'run' ? 'on' : ''}`} aria-pressed={showing === 'run'} onClick={() => onMode(showing === 'run' ? 'course' : 'run')}>{showing === 'run' ? '完成' : '排早锻炼'}</button>}
     </div>;
 
-    if (!examPage && showing === 'other') {
-        const items = otherTerm ? [...otherTerm.holidays, ...otherTerm.events].sort((left, right) => left.start.localeCompare(right.start)) : [];
-        return (
-            <>
-                {tabs}
-                {otherTerm ? <div className="termg">
-                    {grid}
-                    <div>
-                        <section className="tcard holiday">
-                            <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.calendar}</i><b>{line.term.year}–{line.term.year + 1} 学年{termLabel(otherTerm.number)}</b><span className="tcard-meta">{otherDays > 0 ? `${otherDays} 天后开学` : otherTerm.end < now.date ? '已结束' : ''}</span></span>
-                            <span className="tcard-lead"><b>{dateLabel(otherTerm.start)} – {dateLabel(otherTerm.end)}</b><span className="tcard-pill">{otherTerm.weeks} 周</span></span>
-                            {items.map(item => <span key={item.name + item.start} className="tcard-row"><span className={`tcard-pill ${otherTerm.events.includes(item) ? 'event' : ''}`}>{phase(item)}</span><span className="grow">{item.name}<small>{when(item)}</small></span></span>)}
-                            {otherTerm.break && <span className="tcard-row"><span className="tcard-pill">{phase(otherTerm.break)}</span><span className="grow">{otherTerm.break.name}<small>{dateLabel(otherTerm.break.start)} – {dateLabel(otherTerm.break.end)} · {daysBetween(otherTerm.break.start, otherTerm.break.end) + 1} 天</small></span></span>}
-                        </section>
-                        {otherDays > 0 && <p className="term-note">这个学期的课表公布后，课程和考试会出现在这里。</p>}
-                    </div>
-                </div> : null}
-            </>
-        );
-    }
     if (examPage) return (
         <>
             <div className="xlist">
@@ -231,7 +225,7 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                         <button className="ib" onClick={() => onExamChoices({ [exam.id]: true })}>恢复</button>
                     </div>)}
                 </details>}
-                {record && <ExamHistory record={record} />}
+                {!!record?.history.length && <ExamHistory record={record} />}
                 {recordFailed && <div className="xtrust"><p>更新记录暂时无法加载</p><TextAction onClick={onRecordRetry}>重试</TextAction></div>}
             </div>
         </>
@@ -242,15 +236,10 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
             <div className={`termg ${showing === 'run' ? 'running' : ''}`}>
                 {grid}
                 <div>
-                    {showing === 'run' && plan && <RunPanel plan={plan} line={line} now={now} />}
-                    {showing === 'course' && <>
-                        {plan && (() => { const tally = runTally(plan, now); return (
-                            <button className="runc" onClick={() => onMode('run')}>
-                                <b>早锻炼 {tally.count} / {plan.rule.required} 次</b>
-                                <div className="bar"><i style={{ width: `${Math.min(100, tally.count / plan.rule.required * 100)}%` }} /></div>
-                                已跑 {tally.done}，排上 {tally.planned}，{tally.need ? `还差 ${tally.need} 次` : '够了'}
-                            </button>
-                        ); })()}
+                    {showing === 'run' && plan && <RunPanel link={runLink} key={line.term.term} calendar={calendar} notice={notice} plan={plan} line={line} now={now} />}
+                    {!editing && display.run && plan && <button className="runc" onClick={() => onMode('run')}>
+                            <span className="runheading">早锻炼 <Chevron /></span><RunProgress plan={plan} now={now} />
+                        </button>}
                         {/* Three kinds of thing ahead, each in the colour the grid gives it: exams, the school calendar, practice. */}
                         {hasExams && <button className="tcard exam" onClick={onExams}>
                             <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.exam}</i><b>考试</b><span className="tcard-meta">{courses ? `${courses} 门` : '更新记录'}{fresh && <i className="dot" aria-label="有新变动" />}<Chevron /></span></span>
@@ -260,12 +249,12 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                             </> : <span className="tcard-row"><span className="faint">查看考试安排</span></span>}
                         </button>}
                         {offGrid.length > 0 && <section className="tcard practice">
-                            <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.practice}</i><b>实践课程</b><span className="tcard-meta">不占课表格子</span></span>
-                            {offGrid.map(item => { const progress = practiceProgress(item.weeks, nowWeek); return (
-                                <button key={`${item.name}|${item.weeks.join()}`} className="tcard-row tcard-link" onClick={() => setOpenPractice(item)}>
-                                    <span className="grow">{practiceName(item)}<small className={`progress ${progress.state}`}>{progress.text}</small></span><small>{weeksText(item.weeks)}</small><Chevron />
-                                </button>
-                            ); })}
+                            <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.practice}</i><b>实践课程</b><span className="tcard-meta">无固定课时</span></span>
+                            {offGrid.filter(item => !skippedPractice(item)).map(practiceRow)}
+                            {omitted.length > 0 && <details className="tcard-past">
+                                <summary><span>已隐藏</span><span className="xcount">{omitted.length} 门</span></summary>
+                                {omitted.map(practiceRow)}
+                            </details>}
                         </section>}
                         {calendarItems.length > 0 && <section className="tcard holiday">
                             <span className="tcard-head"><i className="tcard-icon" aria-hidden="true">{ICONS.calendar}</i><b>校历</b></span>
@@ -275,10 +264,15 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                                 {calendarPast.map(item => <span key={item.name + item.start} className="tcard-row past"><span className="tcard-pill">已过</span><span className="grow">{item.name}<small>{item.text}</small></span></span>)}
                             </details>}
                         </section>}
-                    </>}
                 </div>
             </div>
-            {openPractice && <PracticeSheet practice={openPractice} term={line.term} week={nowWeek} onClose={() => setOpenPractice(null)} />}
+            {openPractice && <PracticeSheet practice={openPractice} term={line.term} week={nowWeek} hidden={skippedPractice(openPractice)}
+                onToggle={canEdit ? () => {
+                    const id = keyOf(openPractice);
+                    updateTimetableEdits(line.term.term, edits => ({ ...edits, hidden: edits.hidden.includes(id)
+                        ? edits.hidden.filter(key => key !== id) : [...edits.hidden, id] }));
+                    setOpenPractice(null);
+                } : undefined} onClose={() => setOpenPractice(null)} />}
         </>
     );
 }

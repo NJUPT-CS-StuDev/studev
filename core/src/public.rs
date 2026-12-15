@@ -145,13 +145,42 @@ struct Range {
     end: String,
 }
 #[derive(Deserialize)]
-struct Breaks {
+pub struct Schedule {
+    pub teaching: String,
+    pub labs: bool,
+    pub exams: bool,
+}
+#[derive(Deserialize)]
+struct CalendarTerm {
+    start: String,
+    schedule: Option<Schedule>,
     holidays: Vec<Range>,
     events: Vec<Range>,
 }
 #[derive(Deserialize)]
 pub struct Calendar {
-    terms: Vec<Breaks>,
+    terms: Vec<CalendarTerm>,
+}
+impl Calendar {
+    /// Breaks stay with the preceding term, including summer courses after the formal end.
+    /// A missing set of teaching, lab or exam facts is never borrowed from a different term.
+    pub fn schedule(&self, date: &str) -> Option<&Schedule> {
+        let available = self.terms.iter().filter(|t| t.schedule.is_some());
+        available
+            .clone()
+            .filter(|t| t.start.as_str() <= date)
+            .max_by_key(|t| &t.start)
+            .or_else(|| available.min_by_key(|t| &t.start))?
+            .schedule
+            .as_ref()
+    }
+
+    pub fn named(&self, term: &str) -> Option<&Schedule> {
+        self.terms
+            .iter()
+            .filter_map(|t| t.schedule.as_ref())
+            .find(|s| s.teaching == term)
+    }
 }
 impl Semester {
     pub fn calendar(&self, calendar: &Calendar) -> Option<Term> {
@@ -246,6 +275,39 @@ pub fn dated(items: Vec<Value>, kind: &str, date: Option<&str>) -> Option<Vec<Va
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn select_the_teaching_term_from_the_first_day_through_the_following_break() {
+        let term = |start: &str, id: &str, exams| CalendarTerm {
+            start: start.into(),
+            schedule: Some(Schedule {
+                teaching: id.into(),
+                labs: exams,
+                exams,
+            }),
+            holidays: Vec::new(),
+            events: Vec::new(),
+        };
+        let calendar = Calendar {
+            terms: vec![
+                term("2027-02-22", "spring", false),
+                term("2026-08-31", "fall", true),
+            ],
+        };
+        for (date, name) in [
+            ("2026-08-31", "fall"),
+            ("2027-02-21", "fall"),
+            ("2027-02-22", "spring"),
+            ("2027-08-28", "spring"),
+        ] {
+            let schedule = calendar.schedule(date).unwrap();
+            assert_eq!(schedule.teaching, name);
+            assert!(std::ptr::eq(schedule, calendar.named(name).unwrap()));
+            assert_eq!(schedule.exams, name == "fall");
+        }
+        assert!(calendar.named("other").is_none());
+        assert!(Calendar { terms: vec![] }.schedule("2027-02-22").is_none());
+    }
+
     #[test]
     fn campus_clock() {
         assert_eq!(day("1970-01-01"), Some(0));

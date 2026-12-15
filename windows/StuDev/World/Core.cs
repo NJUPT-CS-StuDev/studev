@@ -16,6 +16,8 @@ internal static partial class Core
     internal static partial int Hours([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_run_scope")]
     internal static partial int RunScope([In, Out] int[] words, int length);
+    [LibraryImport("studev_core", EntryPoint = "studev_run_window")]
+    internal static partial int RunWindow([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_mornings")]
     internal static partial int Mornings([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_class_exam")]
@@ -24,8 +26,12 @@ internal static partial class Core
     internal static partial int ExamAgenda([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_visits")]
     internal static partial int Visits([In, Out] int[] words, int length);
+    [LibraryImport("studev_core", EntryPoint = "studev_history")]
+    internal static partial int History([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_reminders")]
     internal static partial int Reminders([In, Out] int[] words, int length);
+    [LibraryImport("studev_core", EntryPoint = "studev_calendar_layers")]
+    internal static partial int CalendarLayers([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_layers")]
     internal static partial int Layers([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_term_grid")]

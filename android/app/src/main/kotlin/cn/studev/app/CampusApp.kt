@@ -126,6 +126,8 @@ import cn.studev.world.Moment
     }
     var now by remember { mutableStateOf(Moment.of(CampusDay.now())) }
     LaunchedEffect(Unit) { while (true) { now = Moment.of(CampusDay.now()); delay(30_000) } }
+    val viewing = if (route.tab == "timetable") route.day ?: now.date else now.date
+    LaunchedEffect(viewing, state.calendar) { model.showDate(viewing) }
     LaunchedEffect(notice) { notice?.let { snackbar.showSnackbar(it); model.clearNotice() } }
     LaunchedEffect(deepLink) {
         if (deepLink != null) {

@@ -15,28 +15,66 @@ public static class ExamHistory
         var root = new StackPanel { Margin = new Thickness(0, 24, 0, 24) };
         if (record.Checked is { } at) root.Children.Add(Kit.Text($"公开考表核对时间 · {Exams.Time(at)}", Role.Caption, "muted", wrap: true));
         var versions = Exams.History(record);
-        if (versions.FirstOrDefault(version => version.Changes.Count > 0) is { } last) root.Children.Add(Kit.Text($"本班上次调整 · {Exams.VersionTime(last)}", Role.Caption, "muted", wrap: true));
         var affected = versions.Count(version => version.Changes.Count > 0);
         var heading = Kit.Line(10, Kit.Text("班级考表更新记录", Role.Heading), Kit.Text($"{versions.Count} 版{(affected > 0 ? $" · {affected} 次影响本班" : "")}", Role.Caption, "muted"));
         heading.Margin = new Thickness(0, 20, 0, 14); root.Children.Add(heading);
         Action? closeSelected = null;
-        foreach (var (version, index) in versions.Select((value, index) => (value, index)))
+        foreach (var group in Exams.HistoryGroups(versions))
         {
-            var current = index == 0;
+            if (group.Count == 1) { root.Children.Add(Edition(group[0])); continue; }
+            var dates = string.Join(" – ", new[] { group[^1].Published, group[0].Published }.Distinct().Select(Exams.Time));
+            var info = $"{group.Count} 版未记录本班变动";
+            var gap = new Grid { ColumnSpacing = 14 };
+            gap.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+            gap.ColumnDefinitions.Add(new ColumnDefinition());
+            gap.Children.Add(new Border { Width = 1, Background = Paint.Brush("line") });
+            gap.Children.Add(new Border { Width = 8, Height = 16, CornerRadius = new CornerRadius(4), Background = Paint.Brush("paper"), BorderBrush = Paint.Brush("muted"), BorderThickness = new Thickness(1) });
+            var list = new StackPanel();
+            var expanded = group.Any(v => v.Id == selectedVersion);
+            var toggle = Kit.Disclosure($"{dates} · {info}", expanded, ShowGroup, Kit.Column(3, Kit.Text(dates, Role.Caption, "muted"), Kit.Text(info, Role.Caption, "muted")));
+            toggle.Padding = new Thickness(16, 8, 16, 8);
+            Grid.SetColumn(toggle, 1);
+            gap.Children.Add(toggle);
+            root.Children.Add(gap);
+            root.Children.Add(list);
+            if (expanded) ShowGroup(true);
+
+            void ShowGroup(bool on)
+            {
+                if (on && list.Children.Count == 0)
+                    foreach (var edition in group) list.Children.Add(Edition(edition));
+                if (!on && group.Any(v => v.Id == selectedVersion)) { closeSelected?.Invoke(); selected?.Invoke(null); }
+                list.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+        return root;
+
+        Grid Edition(Exams.Version version)
+        {
+            var current = version == versions[0];
+            var counts = new[] { "added", "changed", "removed" }
+                .Select(kind => (Kind: kind, Count: version.Changes.Count(c => c.Change == kind))).Where(p => p.Count > 0).ToList();
+            var accent = counts.Count == 0 ? current ? "brand" : null
+                : counts.Count == 1 && counts[0].Kind == "added" ? "free"
+                : counts.Count == 1 && counts[0].Kind == "removed" ? "danger" : "warning";
             var open = version.Id == selectedVersion;
             var row = new Grid { ColumnSpacing = 14 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) }); row.ColumnDefinitions.Add(new ColumnDefinition());
             var spine = new Grid();
-            if (index < versions.Count - 1) spine.Children.Add(new Border { Width = 1, Background = Paint.Brush("line"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 28, 0, 0) });
+            if (!current) spine.Children.Add(new Border { Width = 1, Background = Paint.Brush("line"), Height = 30, VerticalAlignment = VerticalAlignment.Top });
+            if (version != versions[^1]) spine.Children.Add(new Border { Width = 1, Background = Paint.Brush("line"), Margin = new Thickness(0, 28, 0, 0) });
             if (current) spine.Children.Add(new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Paint.Brush("brandContainer"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 20, 0, 0) });
-            spine.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Paint.Brush(current ? "brand" : "paper"), BorderBrush = Paint.Brush(current ? "brand" : "muted"), BorderThickness = new Thickness(2), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 24, 0, 0) });
+            spine.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Paint.Brush(accent ?? "paper"), BorderBrush = Paint.Brush(accent ?? "muted"), BorderThickness = new Thickness(2), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 24, 0, 0) });
             row.Children.Add(spine);
             var content = new StackPanel();
             var title = Kit.Column(4, Kit.Text(Exams.VersionTime(version), Role.Body, bold: true, wrap: true));
             if (current) title.Children.Add(new Border { Child = Kit.Text("当前版本", Role.Caption, "onBrandContainer", bold: true), Background = Paint.Brush("brandContainer"), Padding = new Thickness(7, 2, 7, 2), CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left });
-            title.Children.Add(Kit.Text(string.Join(" · ", new[] { Exams.Impact(version.Baseline, version.Changes), Exams.VersionSeen(version) }.OfType<string>()), Role.Caption, "muted", wrap: true));
+            var impact = counts.Count == 0 ? Exams.Impact(version.Baseline, version.Changes)
+                : string.Join(" · ", counts.Select(p => $"{Exams.ChangeName(p.Kind)} {p.Count} 门"));
+            title.Children.Add(Kit.Text(impact, Role.Caption, counts.Count == 0 ? "muted" : accent!, wrap: true));
+            if (Exams.VersionSeen(version) is { } seen) title.Children.Add(Kit.Text(seen, Role.Caption, "muted"));
             var card = new Border { Child = content, BorderBrush = current ? Paint.Faded("brand", .4) : Paint.Brush("line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Paint.Number("radius", "card")), Margin = new Thickness(0, 0, 0, 14) };
-            Grid.SetColumn(card, 1); row.Children.Add(card); root.Children.Add(row);
+            Grid.SetColumn(card, 1); row.Children.Add(card);
             var name = $"{Exams.VersionTime(version)} · {Exams.Impact(version.Baseline, version.Changes)}{(current ? " · 当前版本" : "")}";
             DisclosureButton tap = null!;
             tap = Kit.Disclosure(name, open, on =>
@@ -49,16 +87,19 @@ public static class ExamHistory
             AutomationProperties.SetAutomationId(tap, $"exam-version:{version.Id}");
             content.Children.Add(tap);
             Show(open);
+            return row;
 
             void Show(bool on)
             {
                 tap.Expanded = on;
+                if (on) selectedVersion = version.Id;
+                else if (selectedVersion == version.Id) selectedVersion = null;
                 card.Background = current && on
                     ? Paint.Mix("exam.current", dark => Paint.Blend(Paint.Of("brand", dark), Paint.Of("surfaceRaised", dark), .07))
                     : Paint.Brush(on ? "surfaceRaised" : "surface");
                 if (!on)
                 {
-                    closeSelected = null;
+                    if (selectedVersion == null) closeSelected = null;
                     if (content.Children.Count > 1) content.Children.RemoveAt(1);
                     return;
                 }
@@ -82,7 +123,6 @@ public static class ExamHistory
                 detail.Children.Add(Section(sources)); content.Children.Add(detail);
             }
         }
-        return root;
     }
 
     private static Border Section(UIElement content) => new() { Child = content, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 12, 0, 0), Margin = new Thickness(0, 0, 0, 12) };

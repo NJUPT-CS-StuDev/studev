@@ -7,17 +7,31 @@ public sealed record CustomCourse(string Id, string Name, List<int> Days, List<i
 public sealed record TimetableEdits(List<string> Hidden, List<string> Added, Dictionary<string, string>? Names = null, List<CustomCourse>? Custom = null);
 public sealed record LabChoices(List<string>? Off = null, List<string>? Drop = null, List<string>? Skip = null, List<string>? Classes = null);
 public sealed record EventChoice(string? Avoid = null, long? Layer = null);
-public sealed record RunSettings(List<string> Days, int Adjust = 0, bool? On = null, string? Term = null)
+public sealed record RunWindow(string Start, string End, int Required, List<string> Time)
 {
-    public static RunSettings For(Preferences store, string term, Data.MorningRun? rule)
+    public static RunWindow Of(MorningRun run) => new(run.Start, run.End, run.Required, run.Time);
+}
+
+public sealed record RunSettings(List<string> Days, int Adjust = 0, bool? On = null, RunWindow? Window = null, string? Modified = null)
+{
+    public static Dictionary<string, RunSettings> Plans(Preferences store) => store.Get("run", StorageJson.Default.DictionaryStringRunSettings) ?? [];
+    public RunSettings Scope(MorningRun rule)
     {
-        var saved = store.Get("run", Data.StorageJson.Default.RunSettings);
-        if (saved == null || rule == null) return new([], Term: term);
-        int match = saved.Term == null ? -1 : saved.Term == term ? 1 : 0;
-        var days = saved.Days.Distinct().Order(StringComparer.Ordinal).Where(day => DateOnly.TryParseExact(day, "yyyy-MM-dd", out _)).ToList();
-        int[] words = [Clock.Parse(rule.Start).DayNumber, Clock.Parse(rule.End).DayNumber, match, saved.Adjust, .. days.Select(day => Clock.Parse(day).DayNumber)];
+        var days = Days.Distinct().Order(StringComparer.Ordinal).Where(day => DateOnly.TryParseExact(day, "yyyy-MM-dd", out _)).ToList();
+        int[] words = [Clock.Parse(rule.Start).DayNumber, Clock.Parse(rule.End).DayNumber, Adjust, .. days.Select(day => Clock.Parse(day).DayNumber)];
         if (Core.RunScope(words, words.Length) != 1) throw new InvalidDataException("早锻炼学期有误。");
-        return new(days.Where((_,i) => words[4+i] != 0).ToList(), words[3], words[2] == 1 ? saved.On : null, term);
+        return this with { Days = days.Where((_, i) => words[3 + i] != 0).ToList(), Adjust = words[2] };
+    }
+
+    public static void Update(Preferences store, string term, MorningRun rule, Func<RunSettings, RunSettings> change)
+    {
+        var plans = Plans(store);
+        var before = plans.GetValueOrDefault(term) ?? new([]);
+        var next = change(before.Scope(rule) with { On = true, Window = RunWindow.Of(rule) });
+        var outside = before.Days.Where(day => string.CompareOrdinal(day, rule.Start) < 0 || string.CompareOrdinal(day, rule.End) > 0);
+        plans[term] = next with { Days = outside.Concat(next.Days).Distinct().Order(StringComparer.Ordinal).ToList(),
+            Adjust = Math.Clamp(next.Adjust, -200, 200), Modified = Preferences.Stamp() };
+        store.Set("run", plans, StorageJson.Default.DictionaryStringRunSettings);
     }
 }
 public sealed record ManagedCourse(List<TeachingMeeting> Meetings, string Source, bool Hidden)

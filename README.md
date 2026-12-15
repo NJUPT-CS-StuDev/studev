@@ -6,7 +6,7 @@
 *中心官网 · 社团协作 ｜ 时空联动 · 聚合搜索 · 数字孪生*
 
 [![Website](https://img.shields.io/badge/在线访问-studev.cn-2563eb?style=flat-square)](https://studev.cn/)
-[![Downloads](https://img.shields.io/github/v/release/NJUPT-CS-StuDev/studev?label=Android%20%2B%20Windows&style=flat-square)](https://studev.cn/download/)
+[![Downloads](https://img.shields.io/github/v/release/NJUPT-CS-StuDev/studev?label=Android%20%2B%20Windows%20%2B%20CLI&style=flat-square)](https://studev.cn/download/)
 [![Astro](https://img.shields.io/badge/Astro-7.4-ff5d01?style=flat-square&logo=astro&logoColor=white)](https://astro.build/)
 [![React](https://img.shields.io/badge/React-19.3-087ea4?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -18,7 +18,7 @@
 
 **简体中文** · [English](./README.en.md)
 
-[**在线访问 studev.cn**](https://studev.cn/) · [**下载 Android 和 Windows 客户端**](https://studev.cn/download/) · [**站内架构全景**](https://studev.cn/about/) · [**学生发展中心专栏**](https://studev.cn/club/) · [**用户协议**](https://studev.cn/terms/) · [**隐私政策**](https://studev.cn/privacy/)
+[**在线访问 studev.cn**](https://studev.cn/) · [**下载 Android、Windows 和 CLI**](https://studev.cn/download/) · [**站内架构全景**](https://studev.cn/about/) · [**学生发展中心专栏**](https://studev.cn/club/) · [**用户协议**](https://studev.cn/terms/) · [**隐私政策**](https://studev.cn/privacy/)
 
 </div>
 
@@ -86,12 +86,13 @@ StuDev 用两重身份回应这些问题：学生发展中心的官网与社团�
 
 ### 2. 时空联动：课表、考务与学期全景日历 (`/`)
 
-输入班级代码，或从搜索中打开任意教师、课程、教室课表，即可在**天视图、周视图、学期全景网格**之间自由切换。
+选好班级后，可以在天、周、学期之间切换，也可以从搜索打开教师、课程或教室的课表。周视图切到下学期会从第 1 周开始，点「今天」回到本周。
 
 - **课程颜色**按整份课表分配。同一天出现的课程优先用不同的颜色，实验沿用所属课程的颜色。临时隐藏实验，其他课程的颜色保持不变。
-- **课表显示与顺序**可以勾选、调整考试、个人任务、实验、课程和早锻炼的先后。时间重叠时，点开可以逐项查看，也能把某一次置顶。单周或双周课在本周停开时，空着的位置会显示浅灰提示。
-- **个人日程**。点头像 →「我的日程」，选择「个人考表」或「个人课表」，按页面提示从本科教务系统导出。考表选 .xlsx、.txt 或 .dbf 中的任意一份，课表选「输出PDF」生成的表格或列表原件。核对学期和变动后再保存，原文件留在本机。课程提前结束时，点开最后一次上课的安排，选择「设为最后一节课」。
-- **考试核对**　2026 年 12 月 14 日，教务处对[本学期的两份公开考表](https://jwc.njupt.edu.cn/2026/1214/c1594a313631/page.htm)作了历史性调整，删去班级和任课教师等信息。StuDev 只为安排未变且能与旧表唯一对应的场次沿用原有班级。新增、调整的场次可能漏列，选修、重修或分考场时也可能多列或显示其他考场。请在[本科教务系统](http://jwglxt.njupt.edu.cn/)的「考试信息查询」核对本人时间和考场，留意学委及学院通知。
+- **日程图层**让周课表和学期日历共用同一份显示顺序。默认依次显示考试、实验、早锻炼、课程和待办。学期日历用底色和圆点标记同一天的安排，周课表可以点开重叠时段，单独置顶其中一项。
+- **排早锻炼**时，直接在学期日历上点日期。可自行设定起止日期、时间和目标，学校通知只提供默认值。进度条分为已跑、奖励、已排和待排。时段结束后，已排的日期自动计入已跑，点日期可更正。
+- **个人日程**。打开「日程管理」，选择「个人考表」或「个人课表」，按页面提示从本科教务系统导出。考表选 .xlsx、.txt 或 .dbf 中的任意一份，课表选「输出PDF」生成的表格或列表原件。核对学期和变动后再保存，原文件留在本机。课程提前结束时，点开最后一次上课的安排，选择「设为最后一节课」。
+- **考试核对**。部分公开安排未注明班级，班级考表可能不全。请在[本科教务系统](http://jwglxt.njupt.edu.cn/)核对时间和考场，留意[教务处通知](https://jwc.njupt.edu.cn/1594/list.htm)。
 
 ### 3. 数字孪生：三维校园地图、空教室与步行导航 (`/map/`)
 
@@ -111,7 +112,7 @@ StuDev 用两重身份回应这些问题：学生发展中心的官网与社团�
 
 ## 系统架构与工程设计
 [21 仓分工](6.0.0.md)把可独立使用的引擎与框架分开发布。StuDev 的四个入口共享同一份[业务内核](core/)，三个图形端使用 [Linen UI](https://github.com/hicancan/linen-ui) 和同一份[产品设计](design/README.md)。[架构说明](ARCHITECTURE.md)列出每类数据的来源与边界。
-下图描述当前实现。下一版已确定 [6.0.0 的 21 仓分工与交付计划](6.0.0.md)，包括 `collect-kit` 和 `linen-ui` 独立成仓。详见[架构与边界](ARCHITECTURE.md)及[产品与界面](design/README.md)。
+详见[架构与边界](ARCHITECTURE.md)及[产品与界面](design/README.md)。
 
 ```mermaid
 flowchart TB
@@ -153,7 +154,7 @@ flowchart TB
 studev/
 ├── web/
 │   ├── campus/            # 校园服务界面、数据读取与交互
-│   │   ├── timetable/     # 日、周、学期、考试、任务与个人日程
+│   │   ├── timetable/     # 日、周、学期、考试、待办与日程管理
 │   │   ├── map/           # Twinview 3D 建筑与楼层室内剖面渲染、时间轴空教室与步行导航
 │   │   ├── search/        # Wasm 全文检索客户端与多维分面筛选器
 │   │   └── world/         # 校园数据、运行时绑定和场景共享状态

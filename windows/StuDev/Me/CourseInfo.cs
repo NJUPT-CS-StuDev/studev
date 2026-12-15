@@ -8,7 +8,7 @@ namespace StuDev.Me;
 /** Published course details, shared by one's course manager and the campus course catalogue. */
 public static class CourseInfo
 {
-    public static void Arrangements(StackPanel body, Campus campus, List<TeachingMeeting> meetings)
+    public static void Arrangements(StackPanel body, List<TeachingPeriod> periods, List<TeachingMeeting> meetings)
     {
         var first = meetings[0];
         void Row(string key, string value, string? note = null) {
@@ -22,8 +22,8 @@ public static class CourseInfo
         body.Children.Add(Pages.Section("上课安排"));
         foreach (var meeting in meetings)
         {
-            var start = campus.Periods.FirstOrDefault(period => period.Period == meeting.Periods[0])?.Start;
-            var end = campus.Periods.FirstOrDefault(period => period.Period == meeting.Periods[^1])?.End;
+            var start = periods.FirstOrDefault(period => period.Period == meeting.Periods[0])?.Start;
+            var end = periods.FirstOrDefault(period => period.Period == meeting.Periods[^1])?.End;
             Row("", $"{Clock.Weekdays[meeting.Weekday]} · 第 {meeting.Periods[0]}–{meeting.Periods[^1]} 节{(start is not null && end is not null ? $" · {start}–{end}" : "")}", $"{Lessons.WeeksText(meeting.Weeks)} · {(meeting.Room is { } room ? Names.Room(room) : meeting.Location ?? "地点未定")}");
         }
     }

@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useSource } from '@/app/useSource';
 import { writePreferences } from '@/world/preferences';
-import { loadClasses, timetablePublished } from '@/world/data';
+import { academicData } from '@/world/data';
 import { schedule as words } from '../../../design/strings.json';
 import { Magnifier } from '@/ui/Icons';
 
 const fold = (value: string) => value.normalize('NFKC').toUpperCase().replace(/\s+/g, '');
 
-export function ClassPicker({ onPicked }: { onPicked: () => void }) {
+export function ClassPicker({ term, onPicked }: { term: string; onPicked: () => void }) {
+    const { loadClasses, timetablePublished } = academicData(term);
     const source = useSource(timetablePublished ? loadClasses : undefined);
     const classes = source.state === 'available' ? source.value : [];
     const [query, setQuery] = useState('');

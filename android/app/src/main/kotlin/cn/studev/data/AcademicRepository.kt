@@ -1,6 +1,8 @@
 package cn.studev.data
 
 import cn.studev.widget.WidgetRefreshWorker
+import cn.studev.world.CalendarTerm
+import cn.studev.world.semesterOn
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -23,8 +25,11 @@ import cn.studev.navigation.Wayfind
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
-internal fun DataRelease.newerThan(other: DataRelease) =
-    version != other.version && java.time.Instant.parse(built_at) > java.time.Instant.parse(other.built_at)
+internal fun DataRelease.newerThan(other: DataRelease): Boolean {
+    if (version == other.version) return false
+    val order = java.time.Instant.parse(built_at).compareTo(java.time.Instant.parse(other.built_at))
+    return order > 0 || order == 0 && version > other.version
+}
 
 /** One immutable release per reader. Files are fetched lazily, then kept for offline reads.
  * A remote release never falls back to a different release's shards. */
@@ -36,6 +41,13 @@ class AcademicRepository internal constructor(
 ) {
     /** First draw and local edits only open installed files. Network reads run separately. */
     internal val stored by lazy { AcademicRepository(context, release, bundled) { throw IOException("未保存此项校园数据") } }
+    internal fun forSemester(semester: CalendarTerm?): AcademicRepository {
+        val ref = semester?.schedule ?: return this
+        val id = ref.teaching
+        require(id == release.teaching.substringBeforeLast('-') + "-" + semester.number && semester.number in 1..2)
+        val scoped = release.copy(teaching = id, exams = id.takeIf { ref.exams }, labs = id.takeIf { ref.labs }, rooms = id)
+        return if (scoped == release) this else AcademicRepository(context, scoped, bundled, fetchBytes)
+    }
     val examTerm get() = release.exams?.takeIf { it == release.teaching }
     val labTerm get() = release.labs?.takeIf { it == release.teaching }
     private val campus = CampusV5Files(context.filesDir)
@@ -245,7 +257,7 @@ class AcademicRepository internal constructor(
         val term = timetableRoot()
         val local = packagedRows
         val groups = async {
-            ScheduleReads().read(ScheduleSource.CourseLinks) { local?.read<AgentEntity>("entities/agent", id)?.filter { it.subtype == "agent:teaching-class" }
+            ScheduleReads().read(ScheduleSource.CourseLinks) { local?.read<AgentEntity>("entities/agent", "${release.teaching}/$id")?.filter { it.subtype == "agent:teaching-class" }
                 ?: teachingClasses() }.orEmpty().associateBy { it.id }
         }
         val meetings = local?.read<TeachingMeeting>("$term/meetings", id)
@@ -276,11 +288,14 @@ class AcademicRepository internal constructor(
             ?: read<ClassExams>("exams/${release.exams}/classes/$id.json").changes
         return ExamRecord(changes, index.sources, index.checked, index.history)
     }
-    suspend fun calendar() = read<cn.studev.world.CalendarFile>("calendar.json").terms
+    suspend fun calendar() = read<cn.studev.world.CalendarFile>("calendar.json").terms.sortedBy { it.start }
     suspend fun materials() = read<List<cn.studev.world.CourseMaterials>>("materials.json")
     suspend fun runs() = read<Map<String, cn.studev.world.MorningRun>>("morning-run.json")
     suspend fun rooms() = read<RoomIndex>("rooms/index.json")
-    suspend fun roomDay(term: String, date: String): RoomDay? = try { read<RoomDay>("rooms/$term/$date.json") } catch (_: FileNotFoundException) { null }
+    suspend fun roomDay(date: String): RoomDay? = try {
+        val id = forSemester(calendar().semesterOn(java.time.LocalDate.parse(date))).release.rooms
+        read<RoomDay>("rooms/$id/$date.json")
+    } catch (_: FileNotFoundException) { null }
     companion object {
         internal val retired = kotlinx.coroutines.flow.MutableSharedFlow<DataRelease>(extraBufferCapacity = 1)
         private val locks = Array(64) { Mutex() }
@@ -380,33 +395,34 @@ class AcademicRepository internal constructor(
                     catch (e: IOException) { throw e }
                     catch (e: Exception) { throw IllegalArgumentException("校园线路数据无效",e) }
                 }
-                val term = async { repository.term() }
-                val periods = async { repository.periods() }
-                // Only the semester clock is required to use personal records.
-                // A missing exam or class source cannot veto an unrelated update.
-                val prefetch = listOf(
-                    async { reads.read(ScheduleSource.Classes) { repository.classes() } },
-                    async { reads.read(ScheduleSource.Rooms) { repository.rooms() } },
-                    async { reads.read(ScheduleSource.Calendar) { repository.calendar() } },
-                    async { reads.read(ScheduleSource.Runs) { repository.runs() } },
-                    async { reads.read(ScheduleSource.ExamLinks) { repository.examIndex() } },
-                    async { reads.read(ScheduleSource.Labs) { repository.labIndex() } },
-                )
-                val semester = term.await()
-                require(semester.term == release.teaching && semester.weeks.isNotEmpty() && periods.await().isNotEmpty())
-                map.await()
+                val calendar = async { reads.read(ScheduleSource.Calendar) { repository.calendar() }.orEmpty() }
+                launch { reads.read(ScheduleSource.Rooms) { repository.rooms() } }
+                launch { reads.read(ScheduleSource.Runs) { repository.runs() } }
                 val user = cn.studev.me.CampusSettings(context).state.value
-                val personal = cn.studev.timetable.personal.PlanStore(context, semester.term).read().plan
-                if (klass != null) {
-                    launch { reads.read(ScheduleSource.Courses) { repository.schedule(klass) } }
-                    launch { reads.read(ScheduleSource.Exams) { repository.exams(klass) } }
-                    launch { reads.read(ScheduleSource.Labs) { repository.labs(klass) } }
+                val year = calendar.await().filter { it.schedule != null }
+                require(year.isEmpty() || year.any { it.schedule?.teaching == release.teaching })
+                val sources = year.map { it to repository.forSemester(it) }.ifEmpty { listOf(null to repository) }
+                for ((entry, source) in sources) launch {
+                    // Each published clock is required. Missing class or exam facts never veto personal schedules.
+                    val periods = async { source.periods() }
+                    val semester = source.term()
+                    require(semester.term == source.release.teaching && semester.weeks.isNotEmpty() && periods.await().isNotEmpty())
+                    require(entry == null || semester.weeks.first().start == entry.start)
+                    launch { reads.read(ScheduleSource.Classes) { source.classes() } }
+                    launch { reads.read(ScheduleSource.ExamLinks) { source.examIndex() } }
+                    launch { reads.read(ScheduleSource.Labs) { source.labIndex() } }
+                    val personal = cn.studev.timetable.personal.PlanStore(context, semester.term).read().plan
+                    if (klass != null) {
+                        launch { reads.read(ScheduleSource.Courses) { source.schedule(klass) } }
+                        launch { reads.read(ScheduleSource.Exams) { source.exams(klass) } }
+                        launch { reads.read(ScheduleSource.Labs) { source.labs(klass) } }
+                    }
+                    if (user.labs.classes.isNotEmpty()) launch { reads.read(ScheduleSource.Labs) { source.allLabs() } }
+                    if (personal.courses != null || user.timetableEdits(semester.term).added.isNotEmpty())
+                        launch { reads.read(ScheduleSource.CourseLinks) { source.meetings() } }
+                    if (personal.exams != null) launch { reads.read(ScheduleSource.ExamLinks) { source.allExams() } }
                 }
-                if (user.labs.classes.isNotEmpty()) launch { reads.read(ScheduleSource.Labs) { repository.allLabs() } }
-                if (personal.courses != null || user.timetableEdits(semester.term).added.isNotEmpty())
-                    launch { reads.read(ScheduleSource.CourseLinks) { repository.meetings() } }
-                if (personal.exams != null) launch { reads.read(ScheduleSource.ExamLinks) { repository.allExams() } }
-                prefetch.awaitAll()
+                map.await()
             }
             CampusV5Files(context.filesDir).activate(Json.encodeToString(release))
             WidgetRefreshWorker.refresh(context)

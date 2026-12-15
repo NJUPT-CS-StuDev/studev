@@ -6,15 +6,20 @@ import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import dev.linen.ui.PlainSheet
+import dev.linen.ui.TextAction
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,42 +27,105 @@ import cn.studev.app.*
 import cn.studev.world.*
 import java.time.LocalDate
 
-/** The count, the bonus or penalty and the automatic plan, above the term's mornings. */
-@Composable fun RunPanel(plan: RunPlan, line: CampusLine, now: Moment, model: CampusModel) {
-    val tally = CampusLine.tally(plan, now)
-    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Plain(tally.count.toString(), 34.sp, weight = FontWeight.SemiBold)
-        Plain("/ ${plan.rule.required} 次", 14.sp, Ink.muted, modifier = Modifier.padding(bottom = 6.dp))
+@Composable internal fun RunProgress(plan: RunPlan, tally: RunTally) {
+    val left = tally.segments[2] + tally.need
+    val mark = marks()
+    val colors = listOf(mark.free, mark.exam, Ink.brand.copy(alpha = .52f), Ink.muted.copy(alpha = .24f))
+    val labels = listOf("已跑 ${tally.done}", if (plan.adjust < 0) "扣减 ${-plan.adjust}" else "奖励 ${plan.adjust}", "已排 ${tally.planned}", "待排 ${tally.need}")
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Plain(if (left == 0) "已达目标" else "还要跑 $left 次", 19.sp, weight = FontWeight.SemiBold)
+        Plain("目标 ${plan.rule.required} 次", 13.sp, Ink.muted)
     }
-    val adjustText = if (plan.adjust != 0) " · 奖惩 ${if (plan.adjust > 0) "+" else ""}${plan.adjust}" else ""
-    Plain("已跑 ${tally.done}$adjustText · 排上 ${tally.planned} · ${if (tally.need > 0) "还差 ${tally.need}" else "够了"}" + (tally.nextBonus?.let { " · 跑到 ${it[0]} 次加 ${it[1]} 分" } ?: ""), 13.5.sp, Ink.muted, modifier = Modifier.padding(bottom = 4.dp))
-    Plain("排上的日子过了就算跑过；哪天没跑，点一下去掉。", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
-    ActionButton("自动排好剩下的", go = true, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), enabled = tally.need > 0 || tally.planned > 0) {
-        model.setRun { it.copy(runDays = CampusLine.planRuns(plan, line, now)) }
-    }
-    KeyRow(null, "奖惩次数", "对照南邮小程序的奖惩记录", trailing = {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip("−", { model.setRun { it.copy(runAdjust = it.runAdjust - 1) } })
-            Plain(if (plan.adjust > 0) "+${plan.adjust}" else plan.adjust.toString(), 14.sp)
-            Chip("+", { model.setRun { it.copy(runAdjust = it.runAdjust + 1) } })
+    Row(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(11.dp).clip(RoundedCornerShape(6.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        tally.segments.forEachIndexed { index, count ->
+            if (count > 0) Box(Modifier.weight(count.toFloat()).fillMaxHeight().background(colors[index]))
         }
-    })
+    }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        labels.forEachIndexed { index, label ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(9.dp).background(colors[index], RoundedCornerShape(3.dp)))
+                Plain(label, 13.sp, Ink.muted)
+            }
+        }
+    }
+}
+
+@Composable fun RunPanel(plan: RunPlan, line: CampusLine, now: Moment, model: CampusModel, state: AcademicState, link: String?) {
+    var editing by remember(line.term.term) { mutableStateOf(false) }
+    val browser = LocalUriHandler.current
+    val rule = plan.rule
+    val tally = CampusLine.tally(plan, now)
+    val proposed = remember(line, plan, now) { CampusLine.planRuns(plan, line, now) }
+    val shortage = CampusLine.tally(plan.copy(days = proposed), now).need
+    RunProgress(plan, tally)
+    FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Plain("${dateLabel(LocalDate.parse(rule.start))} – ${dateLabel(LocalDate.parse(rule.end))} · ${rule.time.joinToString("–")}", 13.sp, Ink.muted, modifier = Modifier.align(Alignment.CenterVertically))
+        if (!link.isNullOrBlank()) TextAction("学校通知 ↗", { runCatching { browser.openUri(link) } })
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionButton("调整计划", modifier = Modifier.weight(1f)) { editing = true }
+        ActionButton(if (tally.planned > 0) "重新安排" else "自动安排", go = true, modifier = Modifier.weight(1f),
+            enabled = tally.planned > 0 || tally.need > shortage) { model.setRun { it.copy(days = proposed) } }
+    }
+    if (shortage > 0) Plain(if (tally.planned == 0 && tally.need == shortage) "这段时间已没有可排的日期" else "排满还差 $shortage 次", 13.sp, Ink.muted)
+    if (editing) RunEditor(plan, line, state, model) { editing = false }
     Spacer(Modifier.height(12.dp))
 }
 
-/** One morning in the term grid: run, put down, open or gone. Tapping it puts it down or takes it off. */
-@Composable fun RunCell(date: LocalDate, plan: RunPlan, runnable: Boolean, now: Moment, model: CampusModel, modifier: Modifier = Modifier) {
-    val free = marks().free
-    val planned = date.toString() in plan.days
-    val ran = planned && CampusLine.runGone(plan.rule, date, now)
-    val gone = runnable && !planned && date < now.date
-    val shape = RoundedCornerShape(4.dp)
-    Box(modifier.height(30.dp).padding(horizontal = 1.5.dp).clip(shape)
-        .background(when { !runnable -> Color.Transparent; ran -> free; planned -> free.copy(alpha = .22f); else -> Color.Transparent })
-        .then(if (date == now.date) Modifier.border(2.dp, marks().now, shape) else if (planned && !ran) Modifier.border(1.dp, free, shape) else if (runnable && !gone && !planned) Modifier.border(1.dp, Ink.faint, shape) else Modifier)
-        .then(if (runnable) Modifier.clickable { model.setRun { it.copy(runDays = CampusLine.toggleRun(it.runDays, date)) } } else Modifier),
-        contentAlignment = Alignment.Center) {
-        Plain(dayLabel(date), 12.sp, when { !runnable -> Ink.line; ran -> Color.White; planned -> free; gone -> Ink.faint; else -> Ink.text })
+@Composable private fun RunEditor(plan: RunPlan, line: CampusLine, state: AcademicState, model: CampusModel, close: () -> Unit) {
+    val context = LocalContext.current
+    val (min, max) = runBounds(line.term, state.calendar)
+    var draft by remember { mutableStateOf(plan.rule.window()) }
+    var goal by remember { mutableStateOf(draft.required.toString()) }
+    var adjustment by remember { mutableIntStateOf(plan.adjust) }
+    fun date(value: String, save: (String) -> Unit) {
+        val day = LocalDate.parse(value)
+        DatePickerDialog(context, { _, y, m, d -> save(LocalDate.of(y, m + 1, d).toString()) }, day.year, day.monthValue - 1, day.dayOfMonth).apply {
+            datePicker.minDate = LocalDate.parse(min).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            datePicker.maxDate = LocalDate.parse(max).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }.show()
+    }
+    fun time(index: Int) {
+        val value = clock(draft.time[index])
+        TimePickerDialog(context, { _, hour, minute ->
+            draft = draft.copy(time = draft.time.toMutableList().also { it[index] = hm(hour * 60 + minute) })
+        }, value / 60, value % 60, true).show()
+    }
+    val error = when {
+        draft.start < min || draft.end > max -> "请选择学期内的日期"
+        draft.start > draft.end -> "结束日期不能早于开始日期"
+        draft.time[0] >= draft.time[1] -> "结束时间应晚于开始时间"
+        (goal.toIntOrNull() ?: 0) !in 1..366 -> "目标次数应在 1 到 366 之间"
+        else -> null
+    }
+    PlainSheet("早锻炼计划", close) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            KeyRow("开始日期", draft.start, chevron = true, onClick = { date(draft.start) { draft = draft.copy(start = it) } })
+            KeyRow("结束日期", draft.end, chevron = true, onClick = { date(draft.end) { draft = draft.copy(end = it) } })
+            KeyRow("开始时间", draft.time[0], chevron = true, onClick = { time(0) })
+            KeyRow("结束时间", draft.time[1], chevron = true, onClick = { time(1) })
+            Plain("目标次数", 14.sp, Ink.muted)
+            Field(goal, "目标次数") { goal = it.filter { c -> c in '0'..'9' }.take(3) }
+            KeyRow(null, "奖励与扣减", trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Chip("−", { if (adjustment > -200) adjustment-- })
+                    Plain(if (adjustment > 0) "+$adjustment" else adjustment.toString(), 14.sp)
+                    Chip("+", { if (adjustment < 200) adjustment++ })
+                }
+            })
+            Plain("已排日期过了结束时间就计入已跑，点日期可取消。", 13.sp, Ink.muted)
+            error?.let { Plain(it, 13.sp, marks().danger) }
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.notice?.let { notice ->
+                    ActionButton("采用学校安排", modifier = Modifier.weight(1f)) { draft = notice.window(); goal = notice.required.toString() }
+                }
+                ActionButton("保存", go = true, enabled = error == null, modifier = Modifier.weight(1f)) {
+                    model.setRun { it.copy(window = draft.copy(required = goal.toInt()), adjust = adjustment) }
+                    close()
+                }
+            }
+        }
     }
 }
 

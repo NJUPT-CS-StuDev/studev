@@ -102,7 +102,7 @@ export async function listenStatic(directory, data, served) {
         close: () => new Promise(ok => { server.close(ok); server.closeAllConnections(); }) };
 }
 
-async function authenticData(repo, staged) {
+export async function authenticData(repo, staged) {
     const directory = await realpath(staged ? resolve(staged) : join(repo, 'public'));
     const releaseFile = staged ? join(directory, CAMPUS_RELEASE_V5_PATH.slice(1)) :
         join(repo, '.data/campus-release.json');
