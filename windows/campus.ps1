@@ -22,8 +22,13 @@ foreach ($term in @($release.teaching, $release.exams, $release.labs)) {
 if (!$release.teaching) { throw 'The campus release must provide its teaching term.' }
 $facts = Join-Path $root "public$($release.base)"
 $teaching = "teaching/$($release.teaching)"
-$paths = @('calendar.json', 'morning-run.json', "$teaching/term.json", "$teaching/periods.json", "$teaching/classes.json", "$teaching/meetings.json")
-$slices = @($teaching)
+$paths = @('calendar.json', 'morning-run.json', "$teaching/term.json", "$teaching/periods.json")
+$slices = @()
+$semester = Get-Content -LiteralPath (Join-Path $facts "$teaching/term.json") -Raw | ConvertFrom-Json
+if ($null -ne $semester.observed_at) {
+    $paths += "$teaching/classes.json", "$teaching/meetings.json"
+    $slices += $teaching
+}
 foreach ($kind in @('exams', 'labs')) {
     if ($release[$kind]) {
         $term = "$kind/$($release[$kind])"
@@ -33,6 +38,7 @@ foreach ($kind in @('exams', 'labs')) {
     }
 }
 foreach ($term in $slices) {
+    if (!(Test-Path -LiteralPath (Join-Path $facts "$term/classes") -PathType Container)) { continue }
     $paths += Get-ChildItem -LiteralPath (Join-Path $facts "$term/classes") -File -Filter '*.json' |
         ForEach-Object { "$term/classes/$($_.Name)" }
 }

@@ -136,9 +136,6 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
             if (event.kind == "class" && event.meeting?.let { Courses.identity(it) } == course && (offset > 0 || event.start > now.min)) return event
         return null
     }
-    fun upcomingExams(today: LocalDate) = exams.filter { it.date >= today.toString() }.sortedWith(compareBy({ it.date }, { it.start }))
-    /** Exams still ahead, one entry per day, in order: people prepare by the day, not by the paper. */
-    fun examDays(today: LocalDate) = upcomingExams(today).groupBy { it.date }.map { (date, list) -> Triple(LocalDate.parse(date), daysBetween(today, LocalDate.parse(date)), list) }
     /** The week a "now" view shows: this one while something in it is still ahead, otherwise the week
      *  of the next thing. On a Sunday evening that is next week. */
     fun weekShown(now: Moment): LocalDate {

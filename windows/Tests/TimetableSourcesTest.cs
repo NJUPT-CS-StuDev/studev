@@ -19,14 +19,18 @@ internal static class TimetableSourcesTest
         var schedule = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(facts, coursePath)), FactsJson.Default.ClassSchedule)!;
         var exams = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(facts, examPath)), FactsJson.Default.ClassExams)!.Exams;
         var group = schedule.Klass.Id;
-        var seat = Seat.From(exams.First(e => Seat.From(e) != null))!;
+        var current = exams.First(e => Seat.From(e) != null);
+        var seat = Seat.From(current)!;
+        var examEnd = new Moment(Clock.Parse(current.Date), Clock.Minutes(current.End));
+        equal("still in progress", Exams.Agenda(exams, examEnd with { Min = examEnd.Min - 1 }).Upcoming.Contains(current), JsonValue.Create(true));
+        equal("ends at the printed minute", Exams.Agenda(exams, examEnd).Ended.Contains(current), JsonValue.Create(true));
         var m = schedule.Meetings.First(m => m.Course.Code == seat.Code && m.Teachers.Count > 0);
         var lesson = new Lesson(m.Course.Name, m.Campus ?? "", m.Location ?? "", string.Join("、", m.Teachers.Select(t => t.Name)), m.Weekday, m.Periods, m.Weeks);
         var prefs = Preferences.Load();
         Choices.SaveCustom(prefs, key, new("own", "自行安排", [1], [1, 2], [1, 2]));
         var store = new PlanStore(key);
         const string stamp = "2026-12-15T10:00:00Z";
-        var paths = new[] { coursePath, examPath, $"teaching/{key}/meetings.json", $"exams/{key}/index.json", $"exams/{key}/exams.json", "morning-run.json", "calendar.json" };
+        var paths = new[] { coursePath, examPath, $"teaching/{key}/meetings.json", $"exams/{key}/index.json", $"exams/{key}/exams.json", "morning-run.json", "calendar.json", $"teaching/{key}/term.json" };
         var groupId = m.TeachingClass.Id;
         var resolved = Reader.Project(new Plan(new(stamp, [lesson])), null,
             File.ReadAllBytes(Path.Combine(facts, paths[2]))).Resolved!;
@@ -46,6 +50,15 @@ internal static class TimetableSourcesTest
         equal("new group replaces all old meetings", SelectedCourses.Read(prefs.Owner, key, [groupId], []).Single().Location, JsonValue.Create("新教室"));
         Choices.Hide(prefs, key, groupId);
         equal("removed group", SelectedCourses.Read(prefs.Owner, key, [groupId], []).Count, JsonValue.Create(0));
+        var clockOnly = new Repository(release with { Version = "v5-clock", Base = "/data/v5-clock" }, url =>
+        {
+            if (!url.EndsWith("/term.json")) throw new Exception("Requested a class file without a published timetable.");
+            return Task.FromResult(JsonSerializer.SerializeToUtf8Bytes(term with { ObservedAt = null }, FactsJson.Default.TeachingTerm));
+        });
+        var clockReads = new ScheduleReads();
+        equal("unpublished roster", await clockReads.Read(ScheduleSource.CourseLinks, clockOnly.Classes) == null, JsonValue.Create(true));
+        equal("unpublished meetings", await clockReads.Read(ScheduleSource.CourseLinks, clockOnly.Meetings) == null, JsonValue.Create(true));
+        equal("unpublished class", await clockReads.Read(ScheduleSource.CourseLinks, () => clockOnly.Schedule(group)) == null, JsonValue.Create(true));
         var broken = true;
         var bad = new Repository(release with { Version = "v5-unreadable", Base = "/data/v5-unreadable" }, address =>
         {
@@ -108,7 +121,7 @@ internal static class TimetableSourcesTest
             async Task<byte[]> Download(string address)
             {
                 var path = new Uri(address).AbsolutePath[(origin.Length + 1)..];
-                if (!teaching && path.StartsWith("teaching/") || !testing && path.StartsWith("exams/")) throw new IOException(path);
+                if (!teaching && path.StartsWith("teaching/") && !path.EndsWith("/term.json") || !testing && path.StartsWith("exams/")) throw new IOException(path);
                 if (path == paths[2]) return JsonSerializer.SerializeToUtf8Bytes(schedule.Meetings, FactsJson.Default.ListTeachingMeeting);
                 if (path == paths[4]) return JsonSerializer.SerializeToUtf8Bytes(exams, FactsJson.Default.ListExam);
                 return await File.ReadAllBytesAsync(Path.Combine(facts, path));

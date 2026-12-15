@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
-import { packageFacts } from './package-facts';
+import { packageFacts, type FactTerms } from './package-facts';
 import type { Exam, ExamChange, ExamVersion, Room, Building, TeachingClass, TeachingMeeting } from '../../web/campus/world/facts';
 
 const tempRoot = process.platform === 'win32' ? 'D:/Temp/codex' : '/tmp/codex';
 const read = async <T>(path: string): Promise<T> => JSON.parse(await readFile(path, 'utf8')) as T;
 let taskDir: string, input: string, output: string;
-let release: { map_base: string; data_version: string; teaching: string; exams: string; labs: string; rooms: string };
+let terms: FactTerms;
+let release: { map_base: string; data_version: string; teaching: string; exams: string | null; labs: string | null; rooms: string };
 let places: Array<{ id: string; kind: string; parent?: string; names?: string[] }>;
 beforeAll(async () => {
     await mkdir(tempRoot, { recursive: true });
@@ -16,7 +17,8 @@ beforeAll(async () => {
     release = await read('.data/campus-release.json');
     input = join('.data', release.data_version);
     places = await read(join('public', release.map_base, '仙林/entities.json'));
-    await packageFacts(input, output, { teaching: [release.teaching], exams: [release.exams], labs: [release.labs], rooms: [release.rooms] }, places);
+    terms = await read(join(input, 'index.json'));
+    await packageFacts(input, output, terms, places);
 });
 afterAll(async () => {
     if (taskDir && resolve(taskDir).startsWith(resolve(tempRoot) + sep)) await rm(taskDir, { recursive: true, force: true });
@@ -24,16 +26,27 @@ afterAll(async () => {
 
 describe('the production map and data package contract', () => {
     it('copies real teaching facts and room days byte for byte', async () => {
-        const files = ['term', 'periods', 'classes', 'meetings'].map(name => `teaching/${release.teaching}/${name}.json`);
+        const files = ['term', 'periods', ...(terms.teaching.includes(release.teaching) ? ['classes', 'meetings'] : [])].map(name => `teaching/${release.teaching}/${name}.json`);
         const days = await readdir(join(input, 'rooms', release.rooms));
         files.push(...days.map(day => `rooms/${release.rooms}/${day}`));
         for (const path of files) expect(Buffer.compare(await readFile(join(output, path)), await readFile(join(input, path)))).toBe(0);
     });
-    it('retains all original fields when splitting real class teaching and exam shards', async () => {
+    it('exposes real class shards only when the office supplies a timetable', async () => {
+        if (!terms.teaching.includes(release.teaching)) {
+            const files = await readdir(join(output, 'teaching', release.teaching));
+            expect(files.sort()).toEqual(['periods.json', 'term.json']);
+            return;
+        }
         const classes = await read<TeachingClass[]>(join(input, `teaching/${release.teaching}/classes.json`));
         const meetings = await read<TeachingMeeting[]>(join(input, `teaching/${release.teaching}/meetings.json`));
         for (const klass of classes.filter(item => ['B240402', 'B250105', 'B230402'].includes(item.id))) {
             expect(await read(join(output, `teaching/${release.teaching}/classes/${klass.id}.json`))).toEqual({ class: klass, meetings: meetings.filter(meeting => meeting.classes.includes(klass.id)) });
+        }
+    });
+    it('publishes exam shards independently from class timetables', async () => {
+        if (!release.exams) {
+            expect(await readdir(output)).not.toContain('exams');
+            return;
         }
         const exams = await read<Exam[]>(join(input, `exams/${release.exams}/exams.json`));
         const history = await read<Array<ExamVersion & { changes: Omit<ExamChange, 'version'>[] }>>(join(input, `exams/${release.exams}/history.json`));

@@ -268,7 +268,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
     val official = line.meetings.associate { Courses.identity(it) to Names.course(it.course.name) }
     fun nameOf(task: Task) = task.course?.let { official[it] }
     val allTop = line.tasks.filter { it.parent == null }
-    val allExams = line.upcomingExams(now.date)
+    val allExams = Exams.agenda(line.exams, now).upcoming
     // The courses there is something open for, in the order they first come up.
     val filters = (allTop.filter { it.done == null }.map(::nameOf) + allExams.map { Names.course(it.course.name) }).filterNotNull().distinct()
     val picked = only?.takeIf { it in filters }

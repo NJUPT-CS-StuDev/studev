@@ -6,7 +6,7 @@ import { updateRun, writePreferences } from '@/world/preferences';
 import { usePreferences } from '@/app/usePreferences';
 import type { CalendarTerm, ExamRecord } from '@/world/data';
 import type { Exam, Practice } from '@/world/facts';
-import { examPlace, examVisit, examWarning, wasChanged, weeksText } from '@/world/exams';
+import { examAgenda, examPlace, examVisit, examWarning, wasChanged, weeksText } from '@/world/exams';
 import { practiceName, practiceProgress } from '@/world/practice';
 import { PracticeSheet } from '../PracticeSheet';
 import { ExamHistory } from '../ExamHistory';
@@ -108,8 +108,8 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
         return () => document.removeEventListener('visibilitychange', mark);
     }, [examScope, latestVersion, examPage, visit]);
     const plan = isMe ? line.run : null;
-    const ahead = examDays(line, now.date);
-    const taken = useMemo(() => line.exams.filter(exam => exam.date < now.date).sort((left, right) => right.date.localeCompare(left.date) || right.start.localeCompare(left.start)), [line.exams, now.date]);
+    const { upcoming, ended: taken } = examAgenda(line.exams, now);
+    const ahead = examDays(upcoming, now.date);
     const hasExams = line.exams.length > 0 || (record?.history.length ?? 0) > 0 || recordFailed;
     const calendar = terms.find(term => term.start === line.term.weeks[0]?.start);
     // The school calendar covers the year: the break after this term, and the term after it, can be seen already.
@@ -245,7 +245,7 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
         <>
             <div className="xlist">
                 {/* The first thing to know: how soon, and what. */}
-                <div className="xhead">{ahead[0] ? <><b>{lead(ahead[0].days)}考试</b><span>{ahead[0].exams.map(exam => examWarning(exam) + courseShort(exam.course.name)).join('、')}</span></> : <span>{words.empty}</span>}</div>
+                {ahead[0] && <div className="xhead"><b>{lead(ahead[0].days)}考试</b><span>{ahead[0].exams.map(exam => examWarning(exam) + courseShort(exam.course.name)).join('、')}</span></div>}
                 {ahead.map((day, at) => <section key={day.date} className="xgroup">
                     <div className={`xdate ${at === 0 ? 'next' : ''}`}><small>{Number(day.date.slice(5, 7))}月</small><b>{Number(day.date.slice(8))}</b><small>{WEEKDAYS[weekdayOf(day.date)]}</small></div>
                     <div className="xitems">{day.exams.map(exam => (
@@ -256,7 +256,7 @@ export function TermView({ terms, examScope, display, line, now, isMe, record, r
                     ))}</div>
                 </section>)}
                 <p className="exam-disclaimer">{words.official}</p>
-                {taken.length > 0 && <details className="xhist"><summary><span>已考</span><span className="xcount">{taken.length} 场<Chevron /></span></summary>{taken.map(exam => examRow(exam, dateLabel(exam.date)))}</details>}
+                {taken.length > 0 && <details className="xhist"><summary><span>{words.examEnded}</span><span className="xcount">{taken.length} 场<Chevron /></span></summary>{taken.map(exam => examRow(exam, dateLabel(exam.date)))}</details>}
                 {/* Taken away: out of the way, folded at the bottom, each one a tap from coming back. */}
                 {skipped.length > 0 && <details className="xhist xskipped">
                     <summary><span>已隐藏<small>不提醒</small></span><span className="xcount">{skipped.length} 场<Chevron /></span></summary>

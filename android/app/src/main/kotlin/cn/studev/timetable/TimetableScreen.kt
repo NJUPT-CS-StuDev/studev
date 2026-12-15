@@ -127,7 +127,7 @@ import java.time.LocalDate
     val sub = when (scale) {
         "list" -> if (pending > 0) "$pending 件要做" else "没有要做的事"
         // Two lines, so the narrow header never breaks inside a date.
-        "exam" -> if (isMe) "${term.year}–${term.year + 1} 学年 · ${termName(term.number)}" else "公开考表 · 显示 ${line.exams.count { it.date >= now.date.toString() }} 场"
+        "exam" -> if (isMe) "${term.year}–${term.year + 1} 学年 · ${termName(term.number)}" else "公开考表 · 显示 ${Exams.agenda(line.exams, now).upcoming.size} 场"
         "term" -> "本学期 · " + (line.weekOf(now.date)?.let { "第 $it / ${term.weeks.size} 周" } ?: "${term.weeks.size} 周") + (lastDay?.let { " · 课上到 ${dateLabel(it)}" } ?: "")
         "week" -> (if (ahead == 1) "下周 · " else if (ahead > 1) "$ahead 周后 · " else "") + "${dateLabel(monday)} – ${dateLabel(monday.plusDays(6))}"
         else -> if (week != null) "第 $week 周" else "假期"
@@ -329,7 +329,7 @@ private fun goneSummary(events: List<LineEvent>): String {
         CampusLine.daysBetween(now.date, event.date) == 1 -> "下一项 · 明天"
         else -> "下一项 · ${dateLabel(event.date)}"
     }
-    val exam = line.examDays(now.date).firstOrNull()
+    val exam = Exams.agenda(line.exams, now).days(now.date).firstOrNull()
     val mark = marks()
     Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
@@ -375,8 +375,9 @@ private fun goneSummary(events: List<LineEvent>): String {
     val scope = settings.klass?.takeIf { isMe }?.let { "${line.term.term}:$source:$it" }
     val visit = settings.examVisits[scope]
     val seen = visit?.opened ?: visit?.baseline
-    val ahead = remember(line, now.date) { line.examDays(now.date) }
-    val taken = line.exams.filter { it.date < now.date.toString() }.sortedWith(compareByDescending<Exam> { it.date }.thenByDescending { it.start })
+    val agenda = remember(line, now) { Exams.agenda(line.exams, now) }
+    val ahead = agenda.days(now.date)
+    val taken = agenda.ended
     val hasExams = line.exams.isNotEmpty() || record?.history?.isNotEmpty() == true || recordState.failed
     // The academic year's two terms: this one, and the other one of the same year (the next, or the one gone by).
     val ordered = state.calendar.sortedBy { it.start }
@@ -452,14 +453,14 @@ private fun goneSummary(events: List<LineEvent>): String {
         }
         if (examPage) {
             item {
-                if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, ahead.flatMap { it.third }, skipped.size, onSwitch, onManage)
+                if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, agenda.upcoming, skipped.size, onSwitch, onManage)
                 else cn.studev.timetable.personal.Announcement(line.term.term, false, record)
             }
-            item {
+            if (ahead.isNotEmpty()) item {
                 Column(Modifier.padding(top = 4.dp, bottom = 14.dp)) {
-                    val first = ahead.firstOrNull()
-                    Plain(if (first != null) "${lead(first.second)}考试" else ScheduleCopy.empty, if (first == null) 16.sp else 22.sp, weight = FontWeight.SemiBold)
-                    if (first != null) Plain(first.third.joinToString("、") { Names.courseShort(it.course.name) }, 14.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
+                    val first = ahead.first()
+                    Plain("${lead(first.second)}考试", 22.sp, weight = FontWeight.SemiBold)
+                    Plain(first.third.joinToString("、") { Names.courseShort(it.course.name) }, 14.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
                 }
             }
             ahead.forEachIndexed { at, (date, _, exams) ->
@@ -493,7 +494,7 @@ private fun goneSummary(events: List<LineEvent>): String {
             }
             item { Plain(ScheduleCopy.official, 13.sp, Ink.muted, modifier = Modifier.padding(vertical = 12.dp)) }
             if (taken.isNotEmpty()) item {
-                Column(Modifier.fillMaxWidth().topHairline(hairline).clickable { takenOpen = !takenOpen }.padding(vertical = 11.dp)) { Plain("已考 ${taken.size} 场", 13.5.sp, Ink.muted) }
+                Column(Modifier.fillMaxWidth().topHairline(hairline).clickable { takenOpen = !takenOpen }.padding(vertical = 11.dp)) { Plain("${ScheduleCopy.examEnded} ${taken.size} 场", 13.5.sp, Ink.muted) }
                 if (takenOpen) taken.forEach { examRow(it, dateLabel(LocalDate.parse(it.date))) }
             }
             // Taken away: out of the way, folded at the bottom, each one a tap from coming back.

@@ -13,7 +13,7 @@ public sealed record TwinAsset(string Url, long Bytes, string Sha256);
 public sealed record TwinArtifacts(TwinAsset Manifest, TwinAsset Pack);
 public sealed record AppRelease(string VersionName, int VersionCode);
 public sealed record TeachingWeek(int Week, string Start, string End);
-public sealed record TeachingTerm(string Term, int Year, int Number, List<TeachingWeek> Weeks, string ObservedAt);
+public sealed record TeachingTerm(string Term, int Year, int Number, List<TeachingWeek> Weeks, string? ObservedAt);
 public sealed record TeachingPeriod(int Period, string Start, string End, string? Part);
 public sealed record Practice(string Name, List<int> Weeks, string Text);
 public sealed record TeachingClass(string Id, string Name, string? Grade, string? College, string? Major, string? Campus, int? Students, List<Practice> Practice);

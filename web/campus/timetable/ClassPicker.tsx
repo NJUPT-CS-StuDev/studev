@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useSource } from '@/app/useSource';
 import { writePreferences } from '@/world/preferences';
-import { loadClasses } from '@/world/data';
+import { loadClasses, timetablePublished } from '@/world/data';
 import { schedule as words } from '../../../design/strings.json';
 import { Magnifier } from '@/ui/Icons';
 
 const fold = (value: string) => value.normalize('NFKC').toUpperCase().replace(/\s+/g, '');
 
 export function ClassPicker({ onPicked }: { onPicked: () => void }) {
-    const source = useSource(loadClasses);
+    const source = useSource(timetablePublished ? loadClasses : undefined);
     const classes = source.state === 'available' ? source.value : [];
     const [query, setQuery] = useState('');
     const matches = useMemo(() => {
@@ -16,6 +16,7 @@ export function ClassPicker({ onPicked }: { onPicked: () => void }) {
         if (!needle) return [];
         return classes.filter(item => fold(`${item.name} ${item.major ?? ''}`).includes(needle)).slice(0, 30);
     }, [classes, query]);
+    if (!timetablePublished) return <div className="wrap narrow picker"><p role="status">{words.classUnavailable}</p></div>;
     return (
         <div className="wrap narrow picker">
             {source.state === 'unavailable' || (source.state === 'available' && !classes.length)

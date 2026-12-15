@@ -149,11 +149,6 @@ export function nextLesson(line: Timeline, course: string, now: Moment, identity
     return null;
 }
 
-export function upcomingExams(line: Timeline, today: string) {
-    return line.exams.filter(exam => exam.date >= today).sort((left, right) => left.date.localeCompare(right.date) || left.start.localeCompare(right.start))
-        .map(exam => ({ exam, days: daysBetween(today, exam.date) }));
-}
-
 /** A morning put down counts as run once its time is over. */
 export const runGone = (rule: MorningRun, date: string, now: Moment) => date < now.date || (date === now.date && now.min >= minutesOf(rule.time[1]));
 
@@ -197,8 +192,8 @@ export function lastLesson(line: Timeline): string | null {
 }
 
 /** Exams still ahead, one entry per day, in order: people prepare by the day, not by the paper. */
-export function examDays(line: Timeline, today: string) {
+export function examDays(upcoming: Exam[], today: string) {
     const days = new Map<string, Exam[]>();
-    for (const { exam } of upcomingExams(line, today)) days.set(exam.date, [...(days.get(exam.date) ?? []), exam]);
+    for (const exam of upcoming) days.set(exam.date, [...(days.get(exam.date) ?? []), exam]);
     return [...days].map(([date, exams]) => ({ date, days: daysBetween(today, date), exams }));
 }

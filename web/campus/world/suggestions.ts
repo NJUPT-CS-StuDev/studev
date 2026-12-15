@@ -3,7 +3,8 @@
 // show what a task can carry (a deadline, a course). Nothing is added without being asked for.
 import { courseIdentity, linkedCourse } from '@/world/courses';
 import { readPreferences, writePreferences } from './preferences';
-import { upcomingExams, type Timeline } from './events';
+import type { Timeline } from './events';
+import { examAgenda } from './exams';
 import { courseShort } from './names';
 import type { Task } from './tasks';
 import { addDays, type Moment } from './time';
@@ -16,7 +17,7 @@ const OFFERED = 3;
 
 export function suggestTasks(line: Timeline, now: Moment, setAside: readonly string[]): Suggestion[] {
     const titles = new Set(line.tasks.filter(task => !task.deleted).map(task => task.title));
-    const exams = upcomingExams(line, addDays(now.date, 1)).map(({ exam }): Suggestion => {
+    const exams = examAgenda(line.exams, { date: addDays(now.date, 1), min: 0 }).upcoming.map((exam): Suggestion => {
         const course = courseIdentity(linkedCourse(exam, line.meetings));
         return { key: `exam:${exam.id}`, task: { title: `复习${courseShort(exam.course.name)}`, course, due: { date: addDays(exam.date, -1) } } };
     });

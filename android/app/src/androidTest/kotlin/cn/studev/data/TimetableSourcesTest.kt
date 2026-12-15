@@ -11,6 +11,10 @@ import cn.studev.timetable.personal.*
 import cn.studev.timetable.CatalogCourse
 import cn.studev.world.CalendarFile
 import cn.studev.world.CustomCourse
+import cn.studev.world.Exams
+import cn.studev.world.Moment
+import cn.studev.world.clock
+import java.time.LocalDate
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -38,6 +42,9 @@ class TimetableSourcesTest {
         val courses = installed.schedule(group.id)
         val exams = installed.exams(group.id)
         val exam = exams.first { it.seat() != null }
+        val examEnd = Moment(LocalDate.parse(exam.date), clock(exam.end))
+        assertTrue(exam in Exams.agenda(exams, examEnd.copy(min = examEnd.min - 1)).upcoming)
+        assertTrue(exam in Exams.agenda(exams, examEnd).ended)
         val m = courses.first { it.course.code == exam.course.code && it.teachers.isNotEmpty() }
         val lesson = Lesson(m.course.name, m.campus.orEmpty(), m.location.orEmpty(),
             m.teachers.joinToString("、") { it.name }, m.weekday, m.periods, m.weeks)
@@ -67,6 +74,14 @@ class TimetableSourcesTest {
             val chosen = settings.copy(klass = null, timetable = mapOf(term to TimetableEdits(added = listOf(id))))
             val owner = requireNotNull(settings.owner)
             selectedCourses(ctx, owner, term, listOf(id), listOf(CatalogCourse(selected)))
+            val clockOnly = AcademicRepository(ctx, installed.release.copy(version = "v5-clock", base = "/data/v5-clock"), installed.release) { address ->
+                assertTrue("No timetable or roster was published", URI(address).path.endsWith("/term.json"))
+                dataJson.encodeToString(clock.copy(observed_at = null)).encodeToByteArray()
+            }
+            val clockReads = ScheduleReads()
+            assertNull(clockReads.read(ScheduleSource.CourseLinks) { clockOnly.classes() })
+            assertNull(clockReads.read(ScheduleSource.CourseLinks) { clockOnly.meetings() })
+            assertNull(clockReads.read(ScheduleSource.CourseLinks) { clockOnly.schedule(group.id) })
             val absent = AcademicRepository(ctx, installed.release.copy(version = "v5-absent", base = "/data/v5-absent"), installed.release) { address ->
                 val path = URI(address).path.removePrefix("/data/v5-absent/")
                 if (path.endsWith("meetings.json")) throw IOException(path)

@@ -230,11 +230,16 @@ abstract class CampusDataTask @Inject constructor(private val fs: FileSystemOper
         }
         val data = assetDir.dir("data").get().asFile
         val groups = mutableMapOf<String, MutableSet<String>>()
-        index(data.resolve("teaching/${metadata["teaching"]}/meetings.json")) { meeting ->
-            val id = (meeting["teaching_class"] as Map<*, *>)["id"] as String
-            val classes = (meeting["classes"] as List<*>).map { it as String }
-            groups.getOrPut(id) { linkedSetOf() }.addAll(classes)
-            classes
+        val semester = data.resolve("teaching/${metadata["teaching"]}")
+        val term = JsonSlurper().parse(semester.resolve("term.json")) as Map<*, *>
+        if (term["observed_at"] != null) {
+            check(semester.resolve("classes.json").isFile)
+            index(semester.resolve("meetings.json")) { meeting ->
+                val id = (meeting["teaching_class"] as Map<*, *>)["id"] as String
+                val classes = (meeting["classes"] as List<*>).map { it as String }
+                groups.getOrPut(id) { linkedSetOf() }.addAll(classes)
+                classes
+            }
         }
         index(data.resolve("entities/agent.json")) { groups[it["id"]].orEmpty() }
         metadata["labs"]?.let { index(data.resolve("labs/$it/labs.json")) }

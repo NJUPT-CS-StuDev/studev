@@ -24,8 +24,7 @@ public static partial class Suggestions
     public static List<Suggestion> Suggest(CampusLine line, Moment now, IReadOnlyCollection<string> setAside)
     {
         var titles = line.Tasks.Where(t => t.Deleted != true).Select(t => t.Title).ToHashSet();
-        var tomorrow = Clock.Text(now.Date.AddDays(1));
-        var exams = line.Exams.Where(x => string.CompareOrdinal(x.Date, tomorrow) >= 0).OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal)
+        var exams = Exams.Agenda(line.Exams, new Moment(now.Date.AddDays(1), 0)).Upcoming
             .Select(x => new Suggestion($"exam:{x.Id}", new PersonalTask { Id = "", Title = $"复习{Names.CourseShort(x.Course.Name)}", Modified = "",
                 Course = CourseIdentity.Linked(x.Course.Code, x.Course.Name, line.Meetings), Due = new Deadline(Clock.Text(Clock.Parse(x.Date).AddDays(-1))) }));
         var seen = new HashSet<string>();

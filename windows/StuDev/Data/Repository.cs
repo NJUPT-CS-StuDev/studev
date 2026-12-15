@@ -348,11 +348,14 @@ public sealed class Repository
     }
 
     private string Teaching => $"teaching/{Release.Teaching}";
-    public Task<TeachingTerm> Term() => Read($"{Teaching}/term.json", FactsJson.Default.TeachingTerm);
+    private TeachingTerm? semester;
+    public async Task<TeachingTerm> Term() => semester ??= await Read($"{Teaching}/term.json", FactsJson.Default.TeachingTerm);
+    internal async Task<string> TimetableRoot() => (await Term()).ObservedAt is null
+        ? throw new InvalidDataException("本学期暂无班级课表") : Teaching;
     public Task<List<TeachingPeriod>> Periods() => Read($"{Teaching}/periods.json", FactsJson.Default.ListTeachingPeriod);
-    public Task<List<TeachingClass>> Classes() => Read($"{Teaching}/classes.json", FactsJson.Default.ListTeachingClass, rows => rows.TrueForAll(c => c?.Id != null && c.Name != null && c.Practice != null));
-    public Task<ClassSchedule> Schedule(string klass) => Read($"{Teaching}/classes/{klass}.json", FactsJson.Default.ClassSchedule, s => s.Klass?.Id == klass && ScheduleReads.Valid(s.Meetings));
-    public Task<List<TeachingMeeting>> Meetings() => Read($"{Teaching}/meetings.json", FactsJson.Default.ListTeachingMeeting, ScheduleReads.Valid);
+    public async Task<List<TeachingClass>> Classes() => await Read($"{await TimetableRoot()}/classes.json", FactsJson.Default.ListTeachingClass, rows => rows.TrueForAll(c => c?.Id != null && c.Name != null && c.Practice != null));
+    public async Task<ClassSchedule> Schedule(string klass) => await Read($"{await TimetableRoot()}/classes/{klass}.json", FactsJson.Default.ClassSchedule, s => s.Klass?.Id == klass && ScheduleReads.Valid(s.Meetings));
+    public async Task<List<TeachingMeeting>> Meetings() => await Read($"{await TimetableRoot()}/meetings.json", FactsJson.Default.ListTeachingMeeting, ScheduleReads.Valid);
     public Task<RoomIndex> Rooms() => Read("rooms/index.json", FactsJson.Default.RoomIndex);
     public async Task<RoomDay?> RoomDay(string term, string date)
     {

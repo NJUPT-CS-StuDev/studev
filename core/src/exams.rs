@@ -271,8 +271,68 @@ pub fn project(plan: &ExamPlan, catalog: Option<&[Value]>, reference: &[Value]) 
     )
 }
 
+/// Partition the visible sittings at the end of each half-open time interval.
+/// In: current minute, scratch, then (days from today, start, end) in campus time.
+/// Out: active/upcoming count, next change today, then the two ordered lists of input indices.
+/// A change of section never changes attendance, reminders, or the underlying evidence.
+pub fn agenda(words: &mut [i32]) -> Option<()> {
+    let [now, next, items @ ..] = words else {
+        return None;
+    };
+    if !(0..1440).contains(&*now) || !items.len().is_multiple_of(3) {
+        return None;
+    }
+    *next = 1440;
+    let mut order = Vec::with_capacity(items.len() / 3);
+    let mut count = 0;
+    for (i, row) in items.chunks_exact(3).enumerate() {
+        let [day, start, end] = *row.first_chunk::<3>()?;
+        if !(0..end).contains(&start) || end > 1440 {
+            return None;
+        }
+        let ended = day < 0 || (day == 0 && end <= *now);
+        if !ended {
+            count += 1;
+            if day == 0 {
+                *next = (*next).min(end);
+            }
+        }
+        order.push((ended, (day, start, end), i as i32));
+    }
+    order.sort_by(|(past, a, _), (other, b, _)| {
+        past.cmp(other)
+            .then_with(|| if *past { b.cmp(a) } else { a.cmp(b) })
+    });
+    *now = count;
+    for (slot, (_, _, i)) in items.iter_mut().zip(order) {
+        *slot = i;
+    }
+    Some(())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn agenda_moves_each_sitting_once_at_its_end_even_when_others_overlap() {
+        let cases = [
+            (599, [4, 600, 2, 1, 4, 3, 0]),
+            (600, [3, 660, 1, 4, 3, 2, 0]),
+            (660, [1, 1440, 3, 1, 4, 2, 0]),
+        ];
+        for (minute, expected) in cases {
+            let mut input = [
+                minute, 0, -1, 610, 700, 0, 540, 660, 0, 480, 600, 1, 530, 620, 0, 540, 660,
+            ];
+            super::agenda(&mut input).unwrap();
+            assert_eq!(input[..expected.len()], expected);
+        }
+        let mut empty = [0, 0];
+        super::agenda(&mut empty).unwrap();
+        assert_eq!(empty, [0, 1440]);
+        assert!(super::agenda(&mut [1, 0, 1, 2, 2]).is_none());
+        assert!(super::agenda(&mut [1, 0, 1, 2]).is_none());
+    }
+
     use super::*;
 
     fn project(seats: &[Seat], catalog: Option<&[Value]>) -> Result<Value> {

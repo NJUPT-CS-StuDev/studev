@@ -78,19 +78,26 @@ internal static class ExamNotice
             CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 8), Child = body };
     }
 
-    public static StackPanel Make(Selection selected, string term, ExamRecord? record, bool showClass, string? klass, List<Exam> upcoming, int hidden, Action change)
+    public static StackPanel Make(Selection selected, string term, ExamRecord? record, bool published, bool showClass, string? klass, List<Exam> upcoming, int hidden, Action change)
     {
         var body = Kit.Column(7);
         body.Margin = new Thickness(0, 0, 0, 16);
         var rows = selected.Rows;
         var imported = selected.Plan.Exams;
         var mine = imported != null && !showClass;
-        var mixed = mine && imported!.At == null && klass != null;
+        var mixed = mine && imported!.At == null && rows.Retained is { Count: > 0 };
+        var prompt = mine || selected.Reference.Count > 0 ? null : !published ? Copy.Schedule("examNoPublic")
+            : klass == null ? Copy.Schedule("examStartLocal")
+            : record == null ? Copy.Schedule("examCheckClass") : Copy.Schedule("examNoReference");
         var count = upcoming.Count;
         var manual = mixed ? upcoming.Count(e => rows.Exams.Any(x => x.Id == e.Id)) : 0;
-        body.Children.Add(Kit.Text(mixed ? Copy.Schedule("examMixed") : mine ? $"我的考试 · {count} 场待考" : $"班级参考 · 显示 {count} 场", Role.Heading, wrap: true));
-        var source = !mine ? klass ?? "尚未选择班级" : imported!.At is { } stamp ? $"{PersonalSheet.When(stamp)} 导入"
-            : mixed ? $"{Copy.Schedule("examManual")} {manual} 场 · {Copy.Schedule("examClass")} {count - manual} 场" : Copy.Schedule("examManual");
+        var title = Copy.Schedule(mixed ? "examMixed" : mine || prompt != null ? "examMine" : "examClass");
+        var status = prompt != null || mixed || count == 0 && hidden > 0 ? ""
+            : count > 0 ? $" · {count} 场待考" : $" · {Copy.Schedule("examNoneAhead")}";
+        body.Children.Add(Kit.Text(title + status, Role.Heading, wrap: true));
+        var source = prompt ?? (!mine ? klass : imported!.At is { } stamp ? $"{PersonalSheet.When(stamp)} 导入"
+            : mixed ? count == 0 ? Copy.Schedule("examNoneAhead") : $"{Copy.Schedule("examManual")} {manual} 场 · {Copy.Schedule("examClass")} {count - manual} 场"
+            : Copy.Schedule("examManual"));
         body.Children.Add(Note(source + (hidden > 0 ? $" · 另有 {hidden} 场已隐藏" : "") + (showClass ? " · 个人提醒不变" : "")));
         var actions = new WrapRow();
         if (!showClass) actions.Children.Add(Kit.TextAction(Copy.Schedule("addExam"), () => ManualExam.Open(term, selected)));

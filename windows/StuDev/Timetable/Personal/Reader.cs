@@ -152,7 +152,7 @@ public static partial class Reader
             ? await reads.Read(ScheduleSource.ExamLinks, () => Rows($"exams/{key}/exams.json")) : null;
         var stamp = exams == null ? null : await reads.Read(ScheduleSource.ExamLinks, () => repo.ExamRecord(null));
         var meetings = plan.Courses != null
-            ? await reads.Read(ScheduleSource.CourseLinks, () => Rows($"teaching/{repo.Release.Teaching}/meetings.json")) : null;
+            ? await reads.Read(ScheduleSource.CourseLinks, async () => await Rows($"{await repo.TimetableRoot()}/meetings.json")) : null;
         return await Task.Run(() => Project(plan, exams, meetings, reference) with { Checked = stamp?.Checked });
     }
 

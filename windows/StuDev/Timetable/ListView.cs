@@ -92,7 +92,7 @@ public static class ListView
         var tones = CourseTones.Of(line);
         string? NameOf(PersonalTask t) => t.Course is { } c ? courses.GetValueOrDefault(c) : null;
         var allTop = campus.Tasks.Live.Where(t => t.Parent is null).ToList();
-        var allExams = line.Exams.Where(x => string.CompareOrdinal(x.Date, Clock.Text(now.Date)) >= 0).OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal).ToList();
+        var allExams = Exams.Agenda(line.Exams, now).Upcoming;
         // The courses there is something open for, in the order they first come up.
         var filters = allTop.Where(t => t.Done is null).Select(NameOf).Concat(allExams.Select(x => Names.Course(x.Course.Name))).OfType<string>().Distinct().ToList();
         var shown = only is not null && filters.Contains(only) ? only : null;

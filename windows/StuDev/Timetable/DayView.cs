@@ -123,7 +123,7 @@ public static class DayView
         var caption = during ? $"进行中，至 {Clock.Hm(e.End)}" : today ? $"下一项 · 还有 {Clock.Duration(e.Start - now.Min)}" : $"下一项 · {(e.Date.DayNumber - now.Date.DayNumber == 1 ? "明天" : Clock.DateLabel(e.Date))}";
         var words = Kit.Column(2, Kit.Text(caption, Role.Caption, "muted"), Kit.Text($"{Clock.Hm(e.Start)} {e.Name}", Role.Heading), Kit.Text(e.Room is not null ? Names.Room(e.Room) : "课表未注明地点", Role.Label, "muted"));
         ((TextBlock)words.Children[0]).FontSize = 12.5;
-        var upcoming = line.Exams.Where(x => string.CompareOrdinal(x.Date, Clock.Text(now.Date)) >= 0).OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal).ToList();
+        var upcoming = Exams.Agenda(line.Exams, now).Upcoming;
         if (upcoming.Count > 0)
         {
             var first = upcoming[0].Date; var days = Clock.Parse(first).DayNumber - now.Date.DayNumber;
