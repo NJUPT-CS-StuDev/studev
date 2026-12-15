@@ -1,14 +1,12 @@
 import './personal.css';
 import { Info } from 'lucide-react';
-import { Chevron } from '@/ui/Icons';
-import { Sheet } from '@/ui/Sheet';
 import { schedule as words } from '../../../../design/strings.json';
 import { useMemo, useState } from 'react';
 import { AddSitting, RelatedExams } from './RelatedExams';
 import type { Timeline } from '@/world/events';
 import type { Exam, TeachingMeeting } from '@/world/facts';
 import { examsPublished, type ExamRecord } from '@/world/data';
-import { examTime, writtenPlace } from '@/world/exams';
+import { writtenPlace } from '@/world/exams';
 import { ExamReviews } from './ExamReviews';
 import { seatOf, when } from './model';
 import type { Personal } from './usePersonal';
@@ -16,23 +14,20 @@ import type { Personal } from './usePersonal';
 const announcement = `studev:exam-notice:${words.noticeTerm}`;
 const label = (e: Exam) => `${e.course.name} · ${e.date} ${e.start}–${e.end} · ${writtenPlace(e)}`;
 
-export function Registrar({ record }: { record?: ExamRecord | null }) {
-    const sources = record?.sources ?? [];
-    const day = sources.map(s => s.published?.slice(0, 10)).filter(Boolean).sort().at(-1);
-    const notices = [...new Set(sources.filter(s => day && s.published?.startsWith(day)).map(s => s.notice))];
+function RegistrarLink() {
+    return <a className="text-action" href={words.registrarUrl} target="_blank" rel="noreferrer">{words.registrar} ↗</a>;
+}
+
+export function Registrar() {
     return <div className="personal-actions">
-        <a className="text-action" href={words.registrarUrl} target="_blank" rel="noreferrer">{words.registrar} ↗</a>
-        {record === undefined && <a className="text-action" href={words.portalUrl} target="_blank" rel="noreferrer">{words.portal} ↗</a>}
-        {day && notices.map((url, i) => <a key={url} className="text-action" href={url} target="_blank" rel="noreferrer">
-            {examTime(day)}{words.publicNotice}{notices.length > 1 && ' ' + (i + 1)} ↗
-        </a>)}
+        <RegistrarLink />
+        <a className="text-action" href={words.portalUrl} target="_blank" rel="noreferrer">{words.portal} ↗</a>
     </div>;
 }
 
-export function ExamAnnouncement({ term, record, individual = false }: { term: string; record: ExamRecord | null; individual?: boolean }) {
+export function ExamAnnouncement({ term, individual = false }: { term: string; individual?: boolean }) {
     const updated = term === words.noticeTerm;
     const [closed, setClosed] = useState(() => { try { return Boolean(localStorage.getItem(announcement)); } catch { return false; } });
-    const [more, setMore] = useState(false);
     const full = !closed && updated && !individual;
     function fold() {
         setClosed(!closed);
@@ -41,23 +36,15 @@ export function ExamAnnouncement({ term, record, individual = false }: { term: s
     return <aside className={`exam-advice${individual ? ' personal' : ''}`}>
         <Info size={18} aria-hidden />
         <div>
-            {full && <><h3>{words.noticeTitle}</h3><p>{words.notice}{words.temporary}</p></>}
-            <p>{individual ? words.personal : <><strong>{words.reference}</strong>{words.check}</>}</p>
-            <Registrar record={record} />
+            {!individual && <h3>{words.noticeTitle}</h3>}
+            {full && <p>{words.notice}</p>}
+            <p>{individual ? words.personal : words.check}</p>
             <div className="personal-actions">
-                <button className="text-action" onClick={() => setMore(true)}>{updated ? words.changesGuide : words.checkGuide}<Chevron /></button>
+                <a className="text-action" href={words.noticeUrl} target="_blank" rel="noreferrer">{words.noticeLink} ↗</a>
+                <RegistrarLink />
                 {updated && !individual && <button className="text-action" aria-expanded={full} onClick={fold}>{full ? '收起' : '展开公告'}</button>}
             </div>
         </div>
-        {more && <Sheet title="怎样核对自己的考试？" className="personal-sheet exam-explanation" onClose={() => setMore(false)}>
-            {updated && <>
-                <h3>{words.noticeTitle}</h3><p>{words.notice}</p><p>{words.change}</p>
-                <div className="local-tip"><p>{words.school}</p><p>{words.college}</p></div>
-                <h3>班级参考从哪里来？</h3><p>{words.why}</p>
-            </>}
-            <h3>到教务系统逐场核对</h3><p>{words.path}</p><Registrar />
-            <p>{words.official}</p>
-        </Sheet>}
     </aside>;
 }
 
@@ -93,7 +80,7 @@ export function ExamNotice({ courses, known, onAdd, personal, term, record, refe
             </div>
         </div>
         {mine && <ExamReviews rows={rows} plan={plan} term={term} onChange={personal.save} />}
-        <ExamAnnouncement term={term} record={record} individual={Boolean(mine && imported.at)} />
+        <ExamAnnouncement term={term} individual={Boolean(mine && imported.at)} />
         {!showClass && <RelatedExams courses={courses} exams={recorded} term={term} personal={personal} />}
         {imported?.at && extra.length > 0 && <details>
             <summary>班级考表里还有 {extra.length} 场</summary>

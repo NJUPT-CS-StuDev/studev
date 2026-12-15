@@ -23,20 +23,14 @@
   .exam-scope .personal-actions { margin:0; }
   .exam-advice { display:flex; gap:10px; margin:12px 0; border-radius:12px; padding:14px 16px 10px; background:color-mix(in srgb,var(--exam) 9%,var(--paper)); }
   .exam-advice>svg { flex:none; margin-top:2px; color:color-mix(in srgb,var(--exam) 55%,var(--ink)); }
-  .exam-advice>div:not(.sheet-wrap) { flex:1; min-width:0; }
+  .exam-advice>div { flex:1; min-width:0; }
   .exam-advice.personal { background:var(--surface-sunken); }
   .exam-advice.personal>svg { color:var(--brand); }
-  .exam-advice h3,.exam-explanation h3 { margin:0; font-size:15px; font-weight:600; }
+  .exam-advice h3 { margin:0; font-size:15px; font-weight:600; }
   .exam-advice p { margin:4px 0; }
-  .exam-advice .personal-actions { justify-content:space-between; margin-top:4px; }
+  .exam-advice .personal-actions { gap:0 16px; margin-top:4px; }
   .exam-advice .text-action { display:inline-flex; align-items:center; font-size:13px; min-height:32px; }
-  .exam-advice .text-action[aria-expanded] { color:var(--muted); }
-  .exam-advice .text-action svg { height:14px; width:14px; }
-  .exam-explanation h3 { margin:18px 0 6px; }
-  .exam-explanation .local-tip { display:block; margin:12px 0; }
-  .exam-explanation .local-tip p { margin:0; }
-  .exam-explanation .local-tip p+p { margin-top:8px; }
-  .exam-explanation .text-action { margin-top:12px; }
+  .exam-advice .text-action[aria-expanded] { margin-inline-start:auto; color:var(--muted); }
   .exam-disclaimer { margin:12px 0 18px; color:var(--muted); font-size:13px; line-height:1.6; }
   .manual-exams { margin:0 0 16px; }
   .manual-exams>.text-action { margin:10px 0; }
