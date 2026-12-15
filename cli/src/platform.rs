@@ -1,9 +1,8 @@
 use anyhow::{Context, Result, bail, ensure};
-use futures_util::StreamExt;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::collections::HashSet;
-use std::{env, time::Duration};
+use std::env;
 use url::Url;
 
 pub const PAGE_LIMIT: usize = 6 * 1024 * 1024;
@@ -49,12 +48,7 @@ impl Endpoint {
     pub fn from_env() -> Result<Self> {
         Ok(Self {
             origin: origin(&setting("STUDEV_PLATFORM_URL")?)?,
-            client: reqwest::Client::builder()
-                .no_proxy()
-                .redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(Duration::from_secs(10))
-                .timeout(Duration::from_secs(120))
-                .build()?,
+            client: crate::http::client()?,
         })
     }
     /// Both state reads use bounded pages and opaque, purpose-bound cursors.
@@ -108,24 +102,7 @@ impl Endpoint {
             .send()
             .await
             .map_err(|_| anyhow::anyhow!("platform request failed"))?;
-        if !resp.status().is_success() {
-            bail!("platform returned HTTP {}", resp.status().as_u16())
-        }
-        ensure!(
-            resp.content_length().unwrap_or(0) <= PAGE_LIMIT as u64,
-            "platform response too large"
-        );
-        let mut raw = Vec::new();
-        let mut stream = resp.bytes_stream();
-        while let Some(c) = stream.next().await {
-            let c = c.map_err(|_| anyhow::anyhow!("platform response truncated"))?;
-            ensure!(
-                c.len() <= PAGE_LIMIT - raw.len(),
-                "platform response too large"
-            );
-            raw.extend_from_slice(&c);
-        }
-        serde_json::from_slice(&raw).map_err(|_| anyhow::anyhow!("invalid platform JSON response"))
+        crate::http::read_json(resp, PAGE_LIMIT).await
     }
 }
 #[cfg(test)]

@@ -1,4 +1,6 @@
+mod campus;
 mod commands;
+mod http;
 mod mcp;
 mod platform;
 mod snapshot;
