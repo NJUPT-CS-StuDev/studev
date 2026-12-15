@@ -77,34 +77,27 @@ public sealed record ModelChoice(string ProviderId, string ModelId)
 }
 
 /** A conversation kept on this device. */
-public sealed record SavedChat(string Id, string Title, long Updated, ChatThread Thread, List<string>? Forks = null,
-    List<string>? RuntimeModels = null, ModelChoice? Choice = null, bool StartsRuntime = false,
+public sealed record SavedChat(string Id, string Title, long Updated, ChatThread Thread, ModelChoice? Choice = null,
     string? ProjectId = null, bool Pinned = false, bool Archived = false)
 {
-    public string ConversationId(string at, ChatThread? from = null) => (from ?? Thread).Lineage(at).LastOrDefault(node => Forks?.Contains(node.Id) == true)?.Id ?? Id;
     public JsonObject ToJson()
     {
         var json = new JsonObject { ["id"] = Id, ["title"] = Title, ["updated"] = Updated, ["thread"] = Thread.ToJson() };
-        if (Forks is { Count: > 0 }) json["forks"] = new JsonArray([.. Forks.Select(id => (JsonNode)JsonValue.Create(id)!)]);
-        if (RuntimeModels is { Count: > 0 }) json["runtimeModels"] = new JsonArray([.. RuntimeModels.Select(id => (JsonNode)JsonValue.Create(id)!)]);
         if (Choice is not null) json["modelChoice"] = Choice.ToJson();
-        if (StartsRuntime) json["startsRuntime"] = true;
         if (ProjectId is not null) json["projectId"] = ProjectId;
         if (Pinned) json["pinned"] = true;
         if (Archived) json["archived"] = true;
         return json;
     }
     public static SavedChat Of(JsonObject json) => new((string)json["id"]!, json["title"]?.GetValue<string>() ?? "",
-        (long)json["updated"]!, ChatThread.Of(json["thread"]!.AsObject()), json["forks"]?.AsArray().Select(id => (string)id!).ToList(),
-        json["runtimeModels"]?.AsArray().Select(id => (string)id!).Distinct().ToList(), ModelChoice.Of(json["modelChoice"]), (bool?)json["startsRuntime"] == true,
+        (long)json["updated"]!, ChatThread.Of(json["thread"]!.AsObject()), ModelChoice.Of(json["modelChoice"]),
         (string?)json["projectId"], (bool?)json["pinned"] == true, (bool?)json["archived"] == true);
 
     internal JsonObject ToProjectJson(JsonArray proposals)
     {
         var document = ToJson();
-        document.Remove("modelChoice"); document.Remove("startsRuntime"); document.Remove("projectId");
+        document.Remove("modelChoice"); document.Remove("projectId");
         if (Choice is { } selected) document["model"] = new JsonObject { ["provider"] = selected.ProviderId, ["model"] = selected.ModelId };
-        if (StartsRuntime) document["resetRuntime"] = true;
         document["proposals"] = proposals;
         return document;
     }
@@ -123,7 +116,7 @@ public sealed record SavedChat(string Id, string Title, long Updated, ChatThread
         foreach (var node in chat.Thread.Nodes)
             if (!seen.Contains(node.Parent) || !seen.Add(node.Id) || (string?)node.Message["role"] is not ("user" or "assistant" or "tool"))
                 throw new IOException("对话里的消息关系格式有误，原文件已保留。");
-        return chat with { ProjectId = project, Choice = choice, StartsRuntime = (bool?)json["resetRuntime"] == true };
+        return chat with { ProjectId = project, Choice = choice };
     }
 }
 

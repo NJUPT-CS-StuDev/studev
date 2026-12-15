@@ -1,3 +1,4 @@
+import { assistant as copy } from '../../../design/strings.json';
 import { useEffect, useRef, useState } from 'react';
 import { Toggle } from '@/ui/Controls';
 import { discoverRemoteTools, readRemoteConnections, remoteUrl, saveRemoteConnections, type RemoteConnection } from './remoteMcp';
@@ -36,14 +37,14 @@ export default function RemoteMcpSettings() {
         try { save(readRemoteConnections().map(item => item.id === connection.id ? { ...item, enabled: !item.enabled } : item)); setStatus(''); }
         catch { setStatus('无法保存 MCP 设置。'); }
     }
-    return <section className="remote-mcp-settings" aria-label="外部 MCP">
-        <h3 className="sh gap">外部 MCP</h3>
+    return <section className="remote-mcp-settings" aria-label={copy.externalTools}>
+        <h3 className="sh gap">{copy.externalTools}</h3>
         <p className="fine">连接你信任的 HTTPS MCP 服务。启用后，模型可调用其只读工具，工具参数会发送给该服务。</p>
         {!draft && connections.map(connection => <div className="kv" key={connection.id}>
             <button className="v remote-mcp-name" type="button" onClick={() => edit(connection)}>{connection.name}</button>
             <button type="button" className="remote-mcp-switch" role="switch" aria-label={`启用 ${connection.name}`} aria-checked={connection.enabled} onClick={() => enable(connection)}><Toggle on={connection.enabled} /></button>
         </div>)}
-        {!draft && connections.length < 8 && <div className="ai-project-actions"><button className="btn" type="button" onClick={() => edit()}>添加 MCP 服务</button></div>}
+        {!draft && connections.length < 8 && <div className="ai-project-actions"><button className="btn" type="button" onClick={() => edit()}>{copy.addExternal}</button></div>}
         {draft && <form className="ai-project-settings" onSubmit={event => { event.preventDefault(); void connect(); }}>
             <label>名称<input className="tf" type="text" maxLength={60} required value={draft.name} onChange={event => patch({ name: event.target.value })} disabled={busy} /></label>
             <label>MCP 地址<input className="tf" type="url" maxLength={2048} required value={draft.url} placeholder="https://mcp.context7.com/mcp" onChange={event => patch({ url: event.target.value })} disabled={busy} /></label>

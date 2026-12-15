@@ -10,6 +10,7 @@ public static class Product
     public static string Version { get; } = Root.GetProperty("version").GetString()!;
     public static string Origin { get; } = Root.GetProperty("origin").GetString()!;
     public static string CampusOrigin { get; } = Root.GetProperty("campusOrigin").GetString()!;
+    public static string RuntimeDownload { get; } = Root.GetProperty("runtimeDownload").GetString()!;
     public static string DownloadOrigin { get; } = Root.GetProperty("downloadOrigin").GetString()!;
     /** The campus shown when one has chosen none. */
     public static string Campus { get; } = Root.GetProperty("campus").GetProperty("id").GetString()!;

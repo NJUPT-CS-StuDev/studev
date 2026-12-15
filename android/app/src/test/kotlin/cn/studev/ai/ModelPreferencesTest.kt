@@ -7,55 +7,38 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ModelPreferencesTest {
-    @Test fun retiredBrowserProviderClearsItsCredentialsAndChoosesTheProvidedModel() {
-        val values = mutableMapOf<String, Any>(
-            "use" to "own", "runtime" to true, "base" to "https://retired.example/v1",
-            "model" to "retired-model", "key" to "retired-test-key",
-        )
+    @Test fun openingSettingsDoesNotWriteAndOnlyAnExplicitChoiceSelectsAPersonalModel() {
+        val values = mutableMapOf<String, Any>()
         val prefs = preferences(values)
-
         assertEquals(ModelCatalog(), ModelPreferences.read(prefs))
-        assertEquals(setOf("catalog"), values.keys)
-        assertFalse(values.getValue("catalog").toString().contains("retired-test-key"))
-        assertEquals(ModelCatalog(), ModelPreferences.read(prefs))
-    }
-
-    @Test fun ordinaryHttpsApiConfigurationSurvivesRemovalOfTheOldFlag() {
+        assertTrue(values.isEmpty())
         val own = Own("https://api.example/v1", "own-model", "own-test-key")
-        val values = mutableMapOf<String, Any>(
-            "use" to "own", "runtime" to false, "base" to own.base, "model" to own.model, "key" to own.key,
-        )
-
-        val prefs = preferences(values)
+        val service = ModelService("study", "Study", own.base, own.key, models = listOf(OfferedModel(own.model)))
+        val choice = ModelSelection(service.id, own.model)
+        ModelPreferences.update(prefs) { it.saving(service) }
+        assertNull(ModelPreferences.read(prefs).preferred.provider)
+        ModelPreferences.update(prefs) { it.copy(preferred = choice) }
         val kept = ModelPreferences.read(prefs)
-        val selected = kept.preferred
-        assertEquals(own, kept.direct(selected))
-        assertEquals("api.example", kept.service(selected.provider)?.name)
+        assertEquals(choice, kept.preferred)
+        assertEquals(own, kept.direct(kept.preferred))
         assertEquals(setOf("catalog"), values.keys)
-        assertEquals(selected, ModelPreferences.read(prefs).preferred)
-        assertEquals(own, ModelPreferences.read(prefs).direct(selected))
         assertNull(Models.addressError(own.base))
         assertNotNull(Models.addressError("http://127.0.0.1:9316/v1"))
         assertNotNull(Models.addressError("http://localhost:9316/v1"))
     }
 
-    @Test fun oldChatStillKeepsItsChosenBranchAndDropsRemoteMetadata() {
+    @Test fun savedChatKeepsItsChosenBranchAndModel() {
         fun message(role: String, text: String) = buildJsonObject { put("role", role); put("content", text) }
         val thread = ChatThread().append("", "question", message("user", "Question"))
             .append("question", "answer", message("assistant", "Answer"))
             .append("question", "alternate", message("assistant", "Alternate answer"))
         val pick = ModelSelection("service-id", "model-id")
         val chat = SavedChat("chat", "My chat", 42, thread, pick)
-        val old = JsonObject(chat.toJson() + mapOf(
-            "forks" to JsonArray(listOf(JsonPrimitive("alternate"))),
-            "runtimeModels" to JsonArray(listOf(JsonPrimitive("retired-model"))),
-        ))
-
-        val migrated = SavedChat.of(old)
-        assertEquals(pick, migrated.selection)
-        assertEquals(chat.toJson(), migrated.toJson())
-        assertEquals(listOf("question", "alternate"), migrated.thread.path().map { it.id })
-        assertEquals(listOf("question", "answer"), migrated.thread.choose("answer").path().map { it.id })
+        val reopened = SavedChat.of(chat.toJson())
+        assertEquals(pick, reopened.selection)
+        assertEquals(chat.toJson(), reopened.toJson())
+        assertEquals(listOf("question", "alternate"), reopened.thread.path().map { it.id })
+        assertEquals(listOf("question", "answer"), reopened.thread.choose("answer").path().map { it.id })
     }
 
     @Test fun aDisabledOrRemovedChoiceNeverResolvesToAnotherService() {
@@ -87,7 +70,7 @@ class ModelPreferencesTest {
         return type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
             when (method.name) {
                 "contains" -> values.containsKey(args[0] as String)
-                "getString", "getBoolean" -> values[args[0] as String] ?: args[1]
+                "getString" -> values[args[0] as String] ?: args[1]
                 "edit" -> editor()
                 else -> error("Unexpected preference read: ${method.name}")
             }

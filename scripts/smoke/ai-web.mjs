@@ -4,6 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export async function inspectAiTrace(page, { root, output, name }) {
+    await page.addInitScript(() => {
+        window.localRequests = [];
+        window.addEventListener('message', event => {
+            const payload = event.data;
+            if (payload?.protocol === 'lrmcp.web.v1' && payload.kind === 'request') window.localRequests.push(payload.method);
+        });
+    });
     const welcome = await page.goto(new URL('/ai/', page.url()).href, { waitUntil: 'domcontentloaded' });
     assert.equal(welcome?.status(), 200);
     const composer = page.getByRole('textbox', { name: '问点什么', exact: true });
@@ -16,6 +23,24 @@ export async function inspectAiTrace(page, { root, output, name }) {
     assert.equal(await navigation.getByRole('link', { name: 'AI', exact: true }).getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('.ai-bar .ai-title').textContent(), 'StuDev AI');
     await page.screenshot({ path: join(output, `${name}-ai-welcome.png`), fullPage: false });
+    const permissions = page.getByRole('button', { name: /工具权限，/ });
+    await permissions.click();
+    await page.getByRole('button', { name: '管理工具', exact: true }).click();
+    const toggle = page.getByRole('switch', { name: 'Local Runtime', exact: true });
+    await toggle.waitFor();
+    assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+    assert.deepEqual(await page.evaluate(() => window.localRequests), []);
+    assert.deepEqual(await page.locator('.sh').filter({ hasText: /StuDev MCP|外部 MCP|实验功能/ }).allTextContents(), ['StuDev MCP', '外部 MCP', '实验功能']);
+    assert.equal(await page.locator('.runtime-row a').getAttribute('href'), 'https://github.com/hicancan/local-runtime-mcp/releases/latest');
+    await toggle.click();
+    await page.getByRole('button', { name: '重试', exact: true }).waitFor();
+    assert.match(await page.locator('.runtime-row + [role=status]').innerText(), /未连接/);
+    assert((await page.evaluate(() => window.localRequests)).includes('capabilities.list'));
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+    assert.equal(await page.locator('.runtime-row + [role=status]').count(), 0);
+    await page.keyboard.press('Escape');
+    await toggle.waitFor({ state: 'hidden' });
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }));
     await page.getByRole('button', { name: '分享 StuDev', exact: true }).click();
     const share = page.getByRole('dialog', { name: '分享 StuDev' });

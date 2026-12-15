@@ -24,20 +24,9 @@ internal static class ModelSettings
         {
             var count = provider.Models.Count(model => model.Enabled);
             page.Children.Add(Kit.Row("", Summary(provider.Name, $"{(provider.Enabled ? "已启用" : "已停用")} · {count} 个模型已启用"),
-                () => Edit(provider, provider.Runtime, refresh)));
+                () => Edit(provider, refresh)));
         }
-        page.Children.Add(Kit.TextAction("添加 API 服务商", () => Edit(null, false, refresh)));
-        var experiment = new Grid { ColumnSpacing = 16 };
-        experiment.ColumnDefinitions.Add(new ColumnDefinition());
-        experiment.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        experiment.Children.Add(Summary(ModelProviders.RuntimeExperiment, "通过 Local Runtime MCP 使用这台电脑上的浏览器模型"));
-        var toggle = Kit.Switch(providers.RuntimeEnabled, on => { providers.SetRuntimeEnabled(on); refresh(); }, ModelProviders.RuntimeExperiment);
-        toggle.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(toggle, 1);
-        experiment.Children.Add(toggle);
-        page.Children.Add(Kit.Row("", experiment));
-        if (providers.RuntimeEnabled && providers.Find(ModelProviders.RuntimeId) is null)
-            page.Children.Add(Kit.TextAction("连接 Local Runtime MCP", () => Edit(null, true, refresh)));
+        page.Children.Add(Kit.TextAction("添加 API 服务商", () => Edit(null, refresh)));
     }
 
     private static StackPanel Summary(string name, string description) =>
@@ -51,14 +40,13 @@ internal static class ModelSettings
         Fill = new ImageBrush { ImageSource = FreeAvatarImage(), Stretch = Stretch.UniformToFill },
     };
 
-    private static void Edit(ModelProvider? provider, bool runtime, Action refresh)
+    private static void Edit(ModelProvider? provider, Action refresh)
     {
         var service = ModelProviders.Shared;
-        if (runtime && !service.RuntimeEnabled) return;
-        var title = provider?.Name ?? (runtime ? ModelProviders.RuntimeName : "添加 API 服务商");
+        var title = provider?.Name ?? "添加 API 服务商";
         var name = Kit.Field(provider?.Name ?? "", "例如 DeepSeek、腾讯云", "服务商名称");
-        var address = Kit.Field(provider?.Address ?? (runtime ? Models.Runtime.Base : ""), "https://api.deepseek.com", "接口地址");
-        var secretLabel = runtime ? "模型专用密钥" : "API 密钥";
+        var address = Kit.Field(provider?.Address ?? "", "https://api.deepseek.com", "接口地址");
+        const string secretLabel = "API 密钥";
         var secret = new PasswordBox { Password = provider?.Key ?? "", PlaceholderText = secretLabel, MinHeight = Paint.Number("size", "control"), FontSize = 14.5 };
         AutomationProperties.SetName(secret, secretLabel);
         var enabled = new CheckBox { Content = "启用服务商", IsChecked = provider?.Enabled ?? true };
@@ -73,7 +61,7 @@ internal static class ModelSettings
         {
             var label = Kit.Text(text, Role.Label, "muted"); label.Margin = new Thickness(0, 4, 0, -6); return label;
         }
-        if (!runtime) { column.Children.Add(Label("服务商名称")); column.Children.Add(name); }
+        column.Children.Add(Label("服务商名称")); column.Children.Add(name);
         column.Children.Add(Label("接口地址")); column.Children.Add(address);
         column.Children.Add(Label(secretLabel)); column.Children.Add(secret);
         column.Children.Add(enabled);
@@ -109,7 +97,7 @@ internal static class ModelSettings
             Report("正在加载模型列表…");
             try
             {
-                var found = await Models.FetchModelsAsync(Http, root, key, runtime, cancelDiscovery.Token);
+                var found = await Models.FetchModelsAsync(Http, root, key, cancelDiscovery.Token);
                 if (cancelDiscovery.IsCancellationRequested || root != address.Text.Trim() || key != secret.Password.Trim()) return;
                 var existing = models.Select(model => model.Id).ToHashSet(StringComparer.Ordinal);
                 models.AddRange(found.Where(existing.Add).Select(id => new ProviderModel(id, false)));
@@ -149,14 +137,13 @@ internal static class ModelSettings
 
         void Save()
         {
-            if (runtime && !service.RuntimeEnabled) return;
-            var label = runtime ? ModelProviders.RuntimeName : name.Text.Trim();
+            var label = name.Text.Trim();
             var root = address.Text.Trim();
             var key = secret.Password.Trim();
             if (label.Length == 0) { Report("请输入服务商名称。", true); return; }
-            if (Models.AddressError(root, runtime) is { } wrong) { Report(wrong, true); return; }
+            if (Models.AddressError(root) is { } wrong) { Report(wrong, true); return; }
             if (key.Length == 0) { Report($"请填写{secretLabel}。", true); return; }
-            var id = provider?.Id ?? (runtime ? ModelProviders.RuntimeId : Guid.NewGuid().ToString("N"));
+            var id = provider?.Id ?? Guid.NewGuid().ToString("N");
             service.Put(new(id, label, root, key, enabled.IsChecked == true, models.ToList()));
             App.Window?.Close(); refresh();
         }

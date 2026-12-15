@@ -39,7 +39,7 @@ internal static class ToolMenu
         }
         var web = browser?.Where(tool => available.ContainsKey(tool.Alias))
             .Select(tool => new ToolMenuItem(tool.Alias, tool.Title, tool.InputSchema["required"] is not JsonArray { Count: > 0 })).ToList();
-        if (web is { Count: > 0 }) yield return ("Web MCP", web);
+        if (web is { Count: > 0 }) yield return ("Local Runtime", web);
         var other = external?.Where(tool => available.ContainsKey(tool.Alias))
             .Select(tool => new ToolMenuItem(tool.Alias, tool.Title, tool.InputSchema["required"] is not JsonArray { Count: > 0 })).ToList();
         if (other is { Count: > 0 }) yield return ("外部 MCP", other);

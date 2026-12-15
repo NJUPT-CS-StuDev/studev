@@ -50,19 +50,14 @@ public sealed partial class AiScreen : Screen
         public string Draft = "";
         public (string Label, string Text)? Skill;
         public string Error = "";
-        public JsonObject? RuntimeRequest;
-        public string? RuntimeFirstAssistant;
-        public ModelChoice? RequestChoice;
         public Reply? Reply;
     }
-    private sealed class Reply(string from, bool runtime)
+    private sealed class Reply(string from)
     {
         public readonly string From = from;
-        public readonly bool Runtime = runtime;
         public readonly HashSet<string> Fresh = [];
         public readonly CancellationTokenSource Stop = new();
         public string Said = "";
-        public string? Stage;
         public string? Update;
         public DocStream? Stream;
         public bool Dirty;
@@ -91,7 +86,6 @@ public sealed partial class AiScreen : Screen
         set => Campus.Shared.Preferences.Change("memory", new JsonObject { ["on"] = value.On, ["text"] = value.Text });
     }
     private ModelChoice choice = ModelChoice.Free;
-    private bool startsRuntime;
     private string? editing;
     private bool compact, conversationsOpen;
     private readonly DispatcherTimer frame = new() { Interval = TimeSpan.FromMilliseconds(40) };
@@ -121,14 +115,7 @@ public sealed partial class AiScreen : Screen
         SizeChanged += (_, change) => { var narrow = change.NewSize.Width < 760; if (compact != narrow) { compact = narrow; conversationsOpen = false; Draw(); } };
         Paint.Turned += Draw;
         Account.Shared.Changed += () => DispatcherQueue.TryEnqueue(Draw);
-        providers.Changed += () => DispatcherQueue.TryEnqueue(() =>
-        {
-            if (!providers.RuntimeEnabled)
-                foreach (var state in conversations.Values)
-                    if (state.Reply is { Runtime: true } reply) reply.Stop.Cancel();
-            if (providers.RuntimeEnabled && error == ModelProviders.RuntimeDisabled) error = "";
-            Draw();
-        });
+        providers.Changed += () => DispatcherQueue.TryEnqueue(Draw);
         toolAccess.Changed += () => DispatcherQueue.TryEnqueue(Draw);
         externalMcp.Changed += () => DispatcherQueue.TryEnqueue(Draw);
         Draw();
@@ -150,7 +137,7 @@ public sealed partial class AiScreen : Screen
             foreach (var item in kept["chats"]!.AsArray())
             {
                 var chat = SavedChat.Of(item!.AsObject());
-                chats.Add(chat with { Choice = chat.Choice ?? providers.PreviousChoice ?? ModelChoice.Free });
+                chats.Add(chat);
                 keptProposals[chat.Id] = ReadProposals(item.AsObject());
             }
             ReadProject();
@@ -158,12 +145,10 @@ public sealed partial class AiScreen : Screen
             if (chats.FirstOrDefault(c => c.Id == current && c.ProjectId == activeProject) is { } open)
             {
                 thread = open.Thread; proposals = keptProposals.GetValueOrDefault(open.Id) ?? [];
-                choice = open.Choice ?? ModelChoice.Free; startsRuntime = open.StartsRuntime;
+                choice = open.Choice ?? ModelChoice.Free;
             }
             else current = null;
-            if (providers.PreviousChoice is not null) WriteChats();
         }
-        providers.CompleteImport();
     }
     private void WriteChats() => Storage.Write(Storage.PathFor("ai/chats.json"), new JsonObject
     {
@@ -179,17 +164,14 @@ public sealed partial class AiScreen : Screen
     private void Choose(ModelChoice next)
     {
         if (choice == next) return;
-        var resetRuntime = next.ProviderId == ModelProviders.RuntimeId && thread.Nodes.Count > 0;
         if (chats.FirstOrDefault(chat => chat.Id == current) is { } open)
         {
-            var updated = open with { Choice = next, StartsRuntime = resetRuntime };
+            var updated = open with { Choice = next };
             if (!PersistProjectChat(updated)) { Draw(); return; }
             chats = chats.Select(chat => chat.Id == open.Id ? updated : chat).ToList();
             if (!Bound(updated.ProjectId)) WriteChats();
         }
-        startsRuntime = resetRuntime;
         choice = next;
-        Selected.RuntimeRequest = null; Selected.RuntimeFirstAssistant = null;
         error = "";
         Draw();
     }
@@ -202,7 +184,7 @@ public sealed partial class AiScreen : Screen
         var before = chats.FirstOrDefault(c => c.Id == id);
         keptProposals[id] = proposals; current = id;
         var updated = new SavedChat(id, before?.Title ?? "", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), thread,
-            before?.Forks, before?.RuntimeModels, choice, startsRuntime, activeProject, before?.Pinned == true, before?.Archived == true);
+            choice, activeProject, before?.Pinned == true, before?.Archived == true);
         if (!PersistProjectChat(updated)) return false;
         chats = [updated, .. chats.Where(c => c.Id != id)];
         if (first || !Bound(updated.ProjectId)) WriteChats();
@@ -213,7 +195,7 @@ public sealed partial class AiScreen : Screen
         var found = chats.FirstOrDefault(c => c.Id == id && c.ProjectId == activeProject);
         followsLatest = true; readingOffset = 0; openResources.Clear();
         thread = found?.Thread ?? ChatThread.Empty; proposals = found is null ? [] : keptProposals.GetValueOrDefault(found.Id) ?? [];
-        choice = found?.Choice ?? ModelChoice.Free; startsRuntime = found?.StartsRuntime == true;
+        choice = found?.Choice ?? ModelChoice.Free;
         var previous = current;
         current = found?.Id ?? Guid.NewGuid().ToString(); editing = null; openSteps.Clear();
         if (previous is not null && previous != current && !Running(previous) && chats.All(item => item.Id != previous)) conversations.Remove(previous);
@@ -255,9 +237,8 @@ public sealed partial class AiScreen : Screen
         }
         if (clearDraft) { draft = ""; draftSkill = null; followsLatest = true; }
         parent ??= thread.Tip();
-        var fork = parent != thread.Tip();
         var id = Guid.NewGuid().ToString();
-        App.Watch(Run(thread.Append(parent, id, new JsonObject { ["role"] = "user", ["content"] = asked }, preferredTools), id, fork, skill: skill));
+        App.Watch(Run(thread.Append(parent, id, new JsonObject { ["role"] = "user", ["content"] = asked }, preferredTools), id, skill: skill));
     }
 
     private List<JsonObject> ToolsFor(Situation situation, Own? provider) =>
@@ -311,7 +292,7 @@ public sealed partial class AiScreen : Screen
         refreshHistory?.Invoke();
         if (id == current) DrawMain();
     }
-    private async Task Run(ChatThread start, string at, bool fork = false, JsonObject? retryRequest = null, string? firstAssistant = null, string? skill = null)
+    private async Task Run(ChatThread start, string at, string? skill = null)
     {
         if (providers.Resolve(choice, out var provider) is { } unavailable) { error = unavailable; Draw(); return; }
         Situation situation;
@@ -328,8 +309,6 @@ public sealed partial class AiScreen : Screen
         var preferredTools = lineage.LastOrDefault(node => (string?)node.Message["role"] == "user")?.PreferredTools ?? [];
         if (preferredTools.Any(name => !names.Contains(name)))
         { error = "选中的工具暂时无法使用，请移除或更换工具后再发送。"; Draw(); return; }
-        if (retryRequest?["tools"] is JsonArray previous && previous.OfType<JsonObject>().Any(tool => !names.Contains(Assistant.ToolName(tool))))
-        { error = "可用工具有变化，请重新发送问题。"; Draw(); return; }
         var id = current ??= Guid.NewGuid().ToString();
         var state = Selected;
         if (state.Reply is not null) return;
@@ -338,25 +317,17 @@ public sealed partial class AiScreen : Screen
         var head = projectHeads.GetValueOrDefault(id);
         var choiceAtSend = choice;
         var initial = chats.FirstOrDefault(c => c.Id == id)
-            ?? new SavedChat(id, "", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), start, Choice: choiceAtSend, StartsRuntime: startsRuntime, ProjectId: project);
+            ?? new SavedChat(id, "", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), start, Choice: choiceAtSend, ProjectId: project);
         var branch = start; var tip = at;
-        var runtime = provider?.Runtime == true;
-        firstAssistant ??= runtime && (fork || startsRuntime) ? Guid.NewGuid().ToString() : null;
-        var conversationId = retryRequest?["conversation_id"]?.GetValue<string>() ?? firstAssistant ?? initial.ConversationId(at, start);
-        var reply = new Reply(at, runtime);
-        state.Reply = reply; state.Error = ""; state.RuntimeRequest = retryRequest; state.RuntimeFirstAssistant = firstAssistant;
-        state.RequestChoice = choiceAtSend;
+        var reply = new Reply(at);
+        state.Reply = reply; state.Error = "";
         editing = null;
-        var resetRuntime = initial.StartsRuntime;
         void Save()
         {
             var before = chats.FirstOrDefault(c => c.Id == id) ?? initial;
             var saved = before with
             {
                 Thread = branch, Updated = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                StartsRuntime = before.Choice == choiceAtSend ? resetRuntime : before.StartsRuntime,
-                RuntimeModels = runtime && before.RuntimeModels?.Contains(provider!.Model) != true ? [.. before.RuntimeModels ?? [], provider!.Model] : before.RuntimeModels,
-                Forks = state.RuntimeFirstAssistant is { } forkId && before.Forks?.Contains(forkId) != true ? [.. before.Forks ?? [], forkId] : before.Forks,
             };
             if (folder is not null)
             {
@@ -369,19 +340,17 @@ public sealed partial class AiScreen : Screen
             if (folder is null) WriteChats();
             if (current == id)
             {
-                thread = branch; proposals = keptProposals.GetValueOrDefault(id) ?? []; startsRuntime = saved.StartsRuntime;
+                thread = branch; proposals = keptProposals.GetValueOrDefault(id) ?? [];
             }
             RefreshConversation(id);
         }
         void Grow(JsonObject message)
         {
-            var node = (string?)message["role"] == "assistant" && firstAssistant is not null ? firstAssistant : Guid.NewGuid().ToString();
-            if (node == firstAssistant) { firstAssistant = null; state.RuntimeFirstAssistant = null; resetRuntime = false; }
+            var node = Guid.NewGuid().ToString();
             reply.Fresh.Add(node); branch = branch.Append(tip, node, message); tip = node;
             Save();
         }
-        var history = lineage.Select(n => n.Message).ToList();
-        if (!runtime) history = Recent(history);
+        var history = Recent(lineage.Select(n => n.Message).ToList());
         history = ToolHistory(history, names, provider is null);
         using var source = reply.Stop; var cancel = source.Token;
         using var tools = new CampusTools(campus, available, fact => Remember(fact, project, folder), proposal => { keptProposals[id] = [.. keptProposals.GetValueOrDefault(id) ?? [], proposal]; });
@@ -394,19 +363,19 @@ public sealed partial class AiScreen : Screen
             {
                 var last = round == Assistant.Rounds - 1;
                 cancel.ThrowIfCancellationRequested();
-                reply.Said = ""; reply.Update = null; reply.Stage = null; reply.Stream = new DocStream(); reply.Dirty = true;
+                reply.Said = ""; reply.Update = null; reply.Stream = new DocStream(); reply.Dirty = true;
                 JsonObject answer;
                 var preferred = round == 0 ? preferredTools : null;
                 var offered = declined.Count == 0 ? available : available.Where(tool => !declined.Contains(Assistant.ToolName(tool))).ToList();
                 try
                 {
                     answer = provider is not null
-                        ? await AskOwn(state, reply, provider, history, situation, offered, preferred, last, cancel, conversationId, round == 0 ? retryRequest : null)
+                        ? await AskOwn(reply, provider, history, situation, offered, preferred, last, cancel)
                         : await AskFree(reply, history, situation, offered, externalTools, preferred, last, cancel);
                 }
                 finally { reply.Stream.Dispose(); reply.Stream = null; }
                 history = [.. history, answer]; Grow(answer);
-                if (answer["tool_calls"] is not JsonArray calls || calls.Count == 0) { state.RuntimeRequest = null; state.RuntimeFirstAssistant = null; return; }
+                if (answer["tool_calls"] is not JsonArray calls || calls.Count == 0) return;
                 foreach (var item in calls)
                 {
                     cancel.ThrowIfCancellationRequested();
@@ -457,7 +426,6 @@ public sealed partial class AiScreen : Screen
                 try { Grow(new JsonObject { ["role"] = "assistant", ["content"] = reply.Said }); }
                 catch (Exception failure) when (ProjectFolder.IsProblem(failure)) { state.Error = ProjectMessage(failure, "未能保存部分回答。"); }
             }
-            state.RuntimeRequest = null; state.RuntimeFirstAssistant = null;
         }
         catch (Exception failure) when (failure is InvalidOperationException or HttpRequestException or IOException or PlatformFailure or JsonException)
         { state.Error = failure is IOException && folder is not null ? ProjectMessage(failure, "未能保存项目对话。") : failure is HttpRequestException or IOException ? "暂时连不上 AI，请检查网络后重试。" : failure.Message; }
@@ -471,13 +439,11 @@ public sealed partial class AiScreen : Screen
         reply.Update = reply.Stream.Push(piece);
         reply.Dirty = true;
     }
-    private async Task<JsonObject> AskOwn(Conversation state, Reply reply, Own mine, List<JsonObject> history, Situation situation, List<JsonObject> available,
-        IReadOnlyList<string>? preferredTools, bool last, CancellationToken cancel, string conversationId, JsonObject? retryRequest = null)
+    private async Task<JsonObject> AskOwn(Reply reply, Own mine, List<JsonObject> history, Situation situation, List<JsonObject> available,
+        IReadOnlyList<string>? preferredTools, bool last, CancellationToken cancel)
     {
-        if (Models.AddressError(mine.Base, mine.Runtime) is { } wrong) throw new InvalidOperationException(wrong);
-        var payload = retryRequest?.DeepClone().AsObject() ?? assistant.Request(mine.Model, history, situation, DateTimeOffset.UtcNow,
-            last, mine.Runtime, conversationId, offered: available, preferredTools: preferredTools);
-        if (mine.Runtime) { if (retryRequest is not null) payload["retry"] = true; state.RuntimeRequest = payload.DeepClone().AsObject(); }
+        if (Models.AddressError(mine.Base) is { } wrong) throw new InvalidOperationException(wrong);
+        var payload = assistant.Request(mine.Model, history, situation, DateTimeOffset.UtcNow, last, available, preferredTools);
         using var request = new HttpRequestMessage(HttpMethod.Post, Models.Endpoint(mine.Base))
         { Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json") };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
@@ -490,8 +456,7 @@ public sealed partial class AiScreen : Screen
             if (!response.IsSuccessStatusCode)
             {
                 var text = await response.Content.ReadAsStringAsync(cancel);
-                string? detail = null, code = null; try { var failure = JsonNode.Parse(text)?["error"]; detail = (string?)failure?["message"]; code = (string?)failure?["code"]; } catch (JsonException) { }
-                if (mine.Runtime) throw new InvalidOperationException(assistant.RuntimeError(code, detail ?? $"本地模型未能完成请求（{(int)response.StatusCode}）。"));
+                string? detail = null; try { detail = (string?)JsonNode.Parse(text)?["error"]?["message"]; } catch (JsonException) { }
                 throw new InvalidOperationException((int)response.StatusCode switch
                 {
                     401 => "API 密钥无效，请在「模型」设置中更新密钥。", 402 => "模型服务账户余额不足。", 429 => "请求过于频繁，请稍后再试。",
@@ -499,15 +464,10 @@ public sealed partial class AiScreen : Screen
                     var status => $"模型服务未返回回答（{status}）" + (detail is not null ? $"：{detail}" : ""),
                 });
             }
-            var completion = assistant.Read(mine.Runtime, last ? [] : available.Select(Assistant.ToolName));
+            var completion = assistant.Read(last ? [] : available.Select(Assistant.ToolName));
             using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancel), Encoding.UTF8);
             while (await reader.ReadLineAsync(cancel) is { } line)
             {
-                if (mine.Runtime && line.StartsWith(": stage ", StringComparison.Ordinal))
-                {
-                    reply.Stage = assistant.RuntimeStage(line[8..]);
-                    reply.Dirty = true;
-                }
                 OnDelta(reply, completion.Take(line));
             }
             return completion.Result();
@@ -736,22 +696,9 @@ public sealed partial class AiScreen : Screen
         if (Running(id)) return;
         var removed = chats.FirstOrDefault(chat => chat.Id == id);
         if (removed is null || Bound(removed.ProjectId)) return;
-        var provider = providers.Find(ModelProviders.RuntimeId);
         chats = chats.Where(c => c.Id != id).ToList(); keptProposals.Remove(id); conversations.Remove(id);
         if (current == id) Open(null);
         else { WriteChats(); Draw(); }
-        if (providers.RuntimeEnabled && removed?.RuntimeModels is { Count: > 0 } && provider is { Key.Length: > 0 })
-            App.Watch(CloseModelPages(removed, new(provider.Address, "", provider.Key, true)));
-    }
-    private async Task CloseModelPages(SavedChat removed, Own provider)
-    {
-        try { await Models.CloseConversationsAsync(Http, provider, removed.RuntimeModels ?? [], [removed.Id, .. removed.Forks ?? []]); }
-        catch (Exception failure) when (failure is HttpRequestException or OperationCanceledException or InvalidOperationException)
-        {
-            var reason = failure is InvalidOperationException ? failure.Message : failure is OperationCanceledException ? "本地模型服务没有及时响应，网页尚未关闭。" : "无法连接本地模型服务，网页尚未关闭。";
-            var body = Kit.Column(12, Pages.SheetHead(Pages.SheetTitle("对话已删除"), () => App.Window?.Close()), Kit.Text($"本机记录已删除。{reason}", Role.Body, "muted", wrap: true));
-            body.Padding = new Thickness(22, 20, 22, 18); App.Window?.Sheet(body, 420);
-        }
     }
 
     private void DrawMain()
@@ -871,9 +818,8 @@ public sealed partial class AiScreen : Screen
     {
         var selected = providers.Find(choice.ProviderId);
         var picked = selected?.ModelName(choice.ModelId) ?? choice.ModelId;
-        var runtimeOff = choice.ProviderId == ModelProviders.RuntimeId && !providers.RuntimeEnabled;
-        var selection = runtimeOff ? "本机浏览器模型已关闭" : $"{selected?.Name ?? "服务商已移除"} · {picked}";
-        var label = Kit.Text(runtimeOff ? selection : picked, Role.Label);
+        var selection = $"{selected?.Name ?? "服务商已移除"} · {picked}";
+        var label = Kit.Text(picked, Role.Label);
         label.MaxWidth = compact ? 168 : 285;
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         var content = Kit.Line(6, label, Kit.Icon(Icons.Chevron, 13, "muted"));
@@ -1199,7 +1145,7 @@ public sealed partial class AiScreen : Screen
                 if (error.Length > 0)
                 {
                     var feedback = Kit.Text(error, Role.Label, "danger", wrap: true);
-                    var retry = Kit.TextAction("重试", () => { if (!busy) App.Watch(Selected.RequestChoice == choice && Selected.RuntimeRequest is { } failed ? Run(thread, thread.Tip(), retryRequest: failed, firstAssistant: Selected.RuntimeFirstAssistant) : Run(thread, question.Id)); }, Icons.Again);
+                    var retry = Kit.TextAction("重试", () => { if (!busy) App.Watch(Run(thread, question.Id)); }, Icons.Again);
                     turn.Children.Add(Kit.Column(4, feedback, retry));
                 }
                 answerEnd = new Border { Height = 1, Margin = new Thickness(0, -8, 0, 0) };
@@ -1214,7 +1160,7 @@ public sealed partial class AiScreen : Screen
             {
                 var tools = Kit.Line(2);
                 if (answer is not null) tools.Children.Add(Icon("复制", Icons.Copy, () => Copy(answer)));
-                tools.Children.Add(Icon("重新回答", Icons.Again, () => { if (!busy) App.Watch(Run(thread, question.Id, fork: true)); }, enabled: !busy));
+                tools.Children.Add(Icon("重新回答", Icons.Again, () => { if (!busy) App.Watch(Run(thread, question.Id)); }, enabled: !busy));
                 tools.Children.Add(Branches(replies[0].Id));
                 turn.Children.Add(tools);
             }
@@ -1244,7 +1190,7 @@ public sealed partial class AiScreen : Screen
         if (ActiveReply is not { Stream: not null } reply) { live.Child = null; return; }
         if (reply.Update is null)
         {
-            live.Child = reply.Stage is { } stage ? Kit.Text(stage, Role.Caption, "muted", wrap: true) : null;
+            live.Child = null;
             return;
         }
         live.Child = Doc.Make(Doc.BlocksOf(reply.Update), true, Link);

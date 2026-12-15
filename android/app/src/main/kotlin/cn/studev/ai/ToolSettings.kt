@@ -1,5 +1,7 @@
 package cn.studev.ai
 
+import cn.studev.design.AssistantCopy
+
 import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
@@ -70,9 +72,9 @@ internal object CampusToolPreferences {
         }
         return
     }
-    PlainSheet("MCP", onClose) {
+    PlainSheet(AssistantCopy.tools, onClose) {
         Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
-            Plain("StuDev MCP", 14.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(vertical = 10.dp))
+            Plain(AssistantCopy.campusTools, 14.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(vertical = 10.dp))
             for (group in groups) {
                 val entry = group.jsonObject
                 val label = entry.getValue("label").jsonPrimitive.content
@@ -84,14 +86,14 @@ internal object CampusToolPreferences {
                     KeyRow(null, name.jsonPrimitive.content, trailing = { Toggle(on) { enable(id, it) } }, onClick = { enable(id, !on) })
                 }
             }
-            Plain("远程 MCP", 14.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+            Plain(AssistantCopy.externalTools, 14.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
             for (server in servers) {
                 val detail = if (server.enabled) "已启用 · ${server.tools.size} 项只读工具" else "已停用"
                 KeyRow(null, server.name, detail,
                     trailing = { Toggle(server.enabled) { on -> if (on && server.tools.isEmpty()) editing = server else save(server.copy(enabled = on)) } },
                     onClick = { editing = server })
             }
-            TextAction("添加远程 MCP", { editing = RemoteServer(UUID.randomUUID().toString()) })
+            TextAction(AssistantCopy.addExternal, { editing = RemoteServer(UUID.randomUUID().toString()) })
         }
     }
 }
@@ -110,7 +112,7 @@ internal object CampusToolPreferences {
         val clean = source.copy(name = source.name.trim(), url = source.url.trim(), key = source.key.trim())
         return if (clean.url == original.url && clean.key == original.key) clean else clean.copy(enabled = false, tools = emptyList())
     }
-    PlainSheet(if (existing) "远程 MCP" else "添加远程 MCP", onBack, back = onBack, backLabel = "返回") {
+    PlainSheet(if (existing) AssistantCopy.externalTools else AssistantCopy.addExternal, onBack, back = onBack, backLabel = "返回") {
         Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(source.name, { changed(source.copy(name = it.take(60))) }, Modifier.fillMaxWidth(),
                 label = { Text("名称") }, singleLine = true, enabled = !connecting, shape = shape)

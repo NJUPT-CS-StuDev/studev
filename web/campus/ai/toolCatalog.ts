@@ -5,17 +5,16 @@ import permissionModes from '../../../design/permission-modes.json';
 import type { Message } from './stream';
 import type { RemoteTool } from './remoteMcp';
 
-/** A tool lent through Local Runtime: a page tool another site offers (namespaced, like icourse.outline) or one of
- * lrmcp's own machine tools. `readOnly` is its own annotation; anything else changes something and asks first. */
-export type BrowserTool = { capability: string; label: string; definition: ModelTool; readOnly: boolean; machine: boolean };
+/** Each workflow comes from the owner-granted catalogue. Only an explicit read-only declaration is read-only. */
+export type BrowserTool = { capability: string; label: string; definition: ModelTool; readOnly: boolean };
 export type ToolItem = { label: string; group: string; definition: ModelTool; browser?: BrowserTool; remote?: RemoteTool };
-export type LocalRuntimeSnapshot = { state: 'unknown' | 'ready' | 'offline'; models: string[]; granted: BrowserTool[] };
+export type LocalRuntimeSnapshot = { state: 'disabled' | 'unknown' | 'ready' | 'offline' | 'unauthorized'; granted: BrowserTool[] };
 export type PermissionMode = 'review' | 'read' | 'approved';
-/** `runtime` says whether this site uses Local Runtime at all; which of its tools are lent is the extension's to decide. */
-export type ToolPreferences = { disabledCampus: string[]; runtime: boolean; mode?: PermissionMode };
+/** `localRuntime` says whether this site uses Local Runtime at all; which of its tools are lent is the extension's to decide. */
+export type ToolPreferences = { disabledCampus: string[]; localRuntime: boolean; mode?: PermissionMode };
 const STORAGE = 'studev_ai_tools';
 export const TOOL_SETTINGS_CHANGED = 'studev:tool-settings';
-export const BROWSER_GROUP = '网页工具';
+export const BROWSER_GROUP = 'Local Runtime';
 export const campusToolGroups = groups;
 export const toolPermissionModes = permissionModes as { id: PermissionMode; label: string; description: string }[];
 export const campusToolLabels = Object.fromEntries(groups.flatMap(group => Object.entries(group.tools)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
@@ -25,8 +24,8 @@ export function readToolPreferences(): ToolPreferences {
         const saved = JSON.parse(localStorage.getItem(STORAGE) ?? 'null');
         const names = (value: unknown) => Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : [];
         const mode = toolPermissionModes.find(item => item.id === saved?.mode)?.id ?? 'read';
-        return { disabledCampus: names(saved?.disabledCampus), runtime: saved?.runtime !== false, mode };
-    } catch { return { disabledCampus: [], runtime: true }; }
+        return { disabledCampus: names(saved?.disabledCampus), localRuntime: saved?.localRuntime === true, mode };
+    } catch { return { disabledCampus: [], localRuntime: false }; }
 }
 /** 审批 asks before every outside tool; 默认 asks before anything that writes; 自动 asks for nothing. */
 export function needsToolConfirmation(mode: PermissionMode, item: ToolItem): boolean {
@@ -64,21 +63,27 @@ export function browserToolCatalog(value: unknown): BrowserTool[] {
             !object(item.inputSchema) || item.inputSchema.type !== 'object' || typeof item.description !== 'string' || !item.description.trim()) continue;
         const name = browserToolId(item.name);
         if (name.length > 64 || entries.has(name)) continue;
-        const machine = !item.name.includes('.');
         const readOnly = item.annotations.readOnlyHint === true && item.annotations.destructiveHint !== true;
-        const label = MACHINE_LABELS[item.name] ?? (typeof item.title === 'string' && item.title.trim() ? item.title.trim() : item.name === 'icourse.outline' ? '查看 MOOC 课程目录' : item.name);
-        entries.set(name, { capability: item.name, label, readOnly, machine, definition: { type: 'function', function: { name, description: `${label}。${item.description}`, parameters: item.inputSchema } } });
+        const label = MACHINE_LABELS[item.name] || (typeof item.title === 'string' && item.title.trim()) || item.name;
+        entries.set(name, { capability: item.name, label, readOnly, definition: { type: 'function', function: { name, description: `${label}。${item.description}`, parameters: item.inputSchema } } });
     }
     return [...entries.values()];
 }
 
-export async function listBrowserTools(signal?: AbortSignal): Promise<BrowserTool[]> {
-    return browserToolCatalog(await createLRMCPClient().listCapabilities({ signal, timeoutMs: 3500 }));
+export async function discoverRuntime(signal: AbortSignal): Promise<LocalRuntimeSnapshot> {
+    if (!readToolPreferences().localRuntime) return { state: 'disabled', granted: [] };
+    try {
+        const rows = await createLRMCPClient().listCapabilities({ signal, timeoutMs: 3500 });
+        return { state: 'ready', granted: browserToolCatalog(rows) };
+    } catch (error) {
+        const denied = error instanceof Error && /not.granted|not.authorized|permission.denied|no local runtime grant|grant has expired/i.test(error.message);
+        return { state: denied ? 'unauthorized' : 'offline', granted: [] };
+    }
 }
 
 export async function invokeBrowserTool(tool: BrowserTool, input: unknown, signal: AbortSignal): Promise<unknown> {
     if (signal.aborted) throw signal.reason;
-    if (!readToolPreferences().runtime) throw new Error('本网站已停用 Local Runtime。');
+    if (!readToolPreferences().localRuntime) throw new Error('本网站已停用 Local Runtime。');
     if (!object(input)) throw new Error('模型提供的工具参数无效。');
     try {
         const value = await createLRMCPClient().invoke(tool.capability, input, { signal, timeoutMs: 15000 });
@@ -101,16 +106,15 @@ export function toolCatalog(situation: Situation, preferences: ToolPreferences, 
         const definition = available.get(name);
         return definition && label && !preferences.disabledCampus.includes(name) ? [{ label, group: group.label, definition }] : [];
     }));
-    return [...campus, ...(preferences.runtime ? browser : [])
+    return [...campus, ...(preferences.localRuntime ? browser : [])
         .map(tool => ({ label: tool.label, group: BROWSER_GROUP, definition: tool.definition, browser: tool })),
         ...remote.map(tool => ({ label: tool.label, group: tool.connection.name, definition: tool.definition, remote: tool }))];
 }
 
 /** What this tab can reach besides the campus tools, as facts for the assistant (assistant.mjs phrases them). */
 export function reachOf(runtime: LocalRuntimeSnapshot, preferences: ToolPreferences, canUseBrowser: boolean, remote: readonly RemoteTool[]): Reach {
-    const on = preferences.runtime ? runtime.granted : [];
-    return { runtime: runtime.state, models: runtime.models.slice(0, 24), on: on.map(tool => tool.label).slice(0, 24),
-        off: runtime.granted.filter(tool => !on.includes(tool)).map(tool => tool.label).slice(0, 24), free: !canUseBrowser,
+    return { runtime: preferences.localRuntime ? runtime.state : 'disabled',
+        on: preferences.localRuntime ? runtime.granted.map(tool => tool.label.slice(0, 60)).slice(0, 24) : [], free: !canUseBrowser,
         remote: [...new Set(remote.map(tool => tool.connection.name))].slice(0, 24) };
 }
 

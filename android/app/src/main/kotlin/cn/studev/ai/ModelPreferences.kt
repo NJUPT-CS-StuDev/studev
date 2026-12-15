@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.net.URI
 
 private const val CATALOG = "catalog"
 
@@ -49,18 +48,7 @@ internal object ModelPreferences {
 
     fun read(prefs: SharedPreferences): ModelCatalog {
         prefs.getString(CATALOG, null)?.let { return runCatching { json.decodeFromString<ModelCatalog>(it) }.getOrDefault(ModelCatalog()) }
-        val base = prefs.getString("base", null).orEmpty().trim()
-        val key = prefs.getString("key", null).orEmpty().trim()
-        val model = prefs.getString("model", null).orEmpty().trim()
-        // Import only the former direct HTTPS configuration. Retired browser credentials are discarded.
-        val next = if (!prefs.getBoolean("runtime", false) && key.isNotEmpty() && model.isNotEmpty() && Models.addressError(base) == null) {
-            val host = URI(base).host
-            val source = ModelService("imported-api", if (host == "api.deepseek.com") "DeepSeek" else host, base, key, models = listOf(OfferedModel(model)))
-            val preferred = if (prefs.getString("use", "free") == "own") ModelSelection(source.id, model) else ModelSelection()
-            ModelCatalog(listOf(source), preferred)
-        } else ModelCatalog()
-        prefs.edit().putString(CATALOG, json.encodeToString(next)).remove("use").remove("base").remove("key").remove("model").remove("runtime").apply()
-        return next
+        return ModelCatalog()
     }
 
     fun update(prefs: SharedPreferences, change: (ModelCatalog) -> ModelCatalog) {

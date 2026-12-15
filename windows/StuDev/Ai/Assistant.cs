@@ -78,12 +78,11 @@ public sealed class Assistant(JsonObject contract, List<JsonObject> tools)
     internal static string ToolName(JsonObject tool) => (string)tool["function"]!["name"]!;
 
     /** The request a provider is sent: OpenAI's chat completions, as every provider speaks it. */
-    public JsonObject Request(string model, List<JsonObject> messages, Situation s, DateTimeOffset now, bool last = false, bool runtime = false,
-        string? conversationId = null, bool retry = false, IReadOnlyList<JsonObject>? offered = null, IReadOnlyList<string>? preferredTools = null)
+    public JsonObject Request(string model, List<JsonObject> messages, Situation s, DateTimeOffset now, bool last = false,
+        IReadOnlyList<JsonObject>? offered = null, IReadOnlyList<string>? preferredTools = null)
     {
         var request = new JsonObject { ["model"] = model, ["stream"] = true };
-        if (!runtime) { request["max_tokens"] = 4096; request["temperature"] = 0.2; }
-        else { if (string.IsNullOrWhiteSpace(conversationId)) throw new InvalidOperationException("对话还未就绪，请重新打开。"); request["conversation_id"] = conversationId; if (retry) request["retry"] = true; }
+        request["max_tokens"] = 4096; request["temperature"] = 0.2;
         var available = offered ?? ToolsFor(s);
         if (!last) request["tools"] = new JsonArray([.. available.Select(t => t.DeepClone())]);
         var finish = last ? "\n" + (string)contract["finish"]! : "";
@@ -95,10 +94,7 @@ public sealed class Assistant(JsonObject contract, List<JsonObject> tools)
         return request;
     }
 
-    public string RuntimeError(string? code, string fallback) => code is not null && contract["runtimeErrors"]?[code] is JsonValue value && value.TryGetValue<string>(out var text) ? text : fallback;
-    public string? RuntimeStage(string stage) => contract["runtimeStages"]?[stage]?.GetValue<string>();
-    public Completion Read(bool runtime = false, IEnumerable<string>? offered = null) =>
-        new(offered?.ToHashSet(StringComparer.Ordinal) ?? names, runtime ? RuntimeError : null);
+    public Completion Read(IEnumerable<string>? offered = null) => new(offered?.ToHashSet(StringComparer.Ordinal) ?? names);
 
     /** A streamed answer read line by line. */
     const string Bar = "[|｜]";
@@ -123,7 +119,7 @@ public sealed class Assistant(JsonObject contract, List<JsonObject> tools)
         return calls;
     }
 
-    public sealed class Completion(HashSet<string> names, Func<string?, string, string>? runtimeError = null)
+    public sealed class Completion(HashSet<string> names)
     {
         private readonly StringBuilder content = new();
         private string? finish;
@@ -142,7 +138,7 @@ public sealed class Assistant(JsonObject contract, List<JsonObject> tools)
             {
                 var message = error is JsonObject detail ? detail["message"] : error;
                 var diagnostic = message is JsonValue value && value.TryGetValue<string>(out var said) ? said : "模型服务未能完成请求。";
-                throw new InvalidOperationException(runtimeError is null ? diagnostic : runtimeError(error is JsonObject coded ? (string?)coded["code"] : null, diagnostic));
+                throw new InvalidOperationException(diagnostic);
             }
             if (envelope?["choices"]?.AsArray().FirstOrDefault() is not JsonObject choice) return "";
             var delta = choice["delta"] as JsonObject ?? [];
@@ -196,13 +192,12 @@ public sealed class Assistant(JsonObject contract, List<JsonObject> tools)
 }
 
 /** One's own provider: where, which model, and the key, which never leaves this device. */
-public sealed record Own(string Base, string Model, string Key, bool Runtime = false);
+public sealed record Own(string Base, string Model, string Key);
 
 /** Which model answers, as web/campus/ai/model.ts. */
 public static class Models
 {
     public static readonly Own Starting = new("https://api.deepseek.com", "deepseek-chat", "");
-    public static readonly Own Runtime = new("http://127.0.0.1:9316/v1", "deepseek-web", "", true);
     public static string Endpoint(string @base) { var root = @base.Trim().TrimEnd('/'); return root.EndsWith("/chat/completions") ? root : root + "/chat/completions"; }
     public static List<string> ModelsEndpoints(string @base)
     {
@@ -212,9 +207,9 @@ public static class Models
         var first = root + "/models";
         return Regex.IsMatch(root, @"/v\d+$") ? [first] : [first, root + "/v1/models"];
     }
-    public static async Task<List<string>> FetchModelsAsync(HttpClient http, string @base, string key, bool runtime = false, CancellationToken cancel = default)
+    public static async Task<List<string>> FetchModelsAsync(HttpClient http, string @base, string key, CancellationToken cancel = default)
     {
-        if (AddressError(@base, runtime) is not null) throw new InvalidOperationException("请输入有效的接口地址");
+        if (AddressError(@base) is not null) throw new InvalidOperationException("请输入有效的接口地址");
         var trimmed = key.Trim();
         if (trimmed.Length == 0) throw new InvalidOperationException("请先填写 API 密钥");
         foreach (var url in ModelsEndpoints(@base))
@@ -230,38 +225,16 @@ public static class Models
         }
         throw new InvalidOperationException("服务未提供模型列表，可手动填写模型 ID");
     }
-    public static string? AddressError(string @base, bool runtime = false)
+    public static string? AddressError(string @base)
     {
-        var said = runtime ? "Local Runtime MCP 地址须指向这台电脑，例如 http://127.0.0.1:9316/v1。" : "接口地址应以 https:// 开头，请只填写地址。";
-        if (!Uri.TryCreate(@base.Trim(), UriKind.Absolute, out var uri)) return said;
-        var transport = runtime ? (uri.Host is "localhost" or "127.0.0.1" or "[::1]") && (uri.Scheme is "https" or "http") : uri.Scheme == "https";
-        return transport && uri.Host.Length > 0 && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 ? null : said;
-    }
-    public static async Task CloseConversationsAsync(HttpClient http, Own own, IEnumerable<string> models, IEnumerable<string> ids)
-    {
-        if (!own.Runtime || own.Key.Length == 0) return;
-        if (AddressError(own.Base, true) is { } wrong) throw new InvalidOperationException(wrong);
-        var root = Endpoint(own.Base)[..^"/chat/completions".Length];
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var pages = models.Distinct().SelectMany(model => ids.Distinct().Select(id => (Model: model, Id: id)));
-        Exception? failure = null;
-        foreach (var batch in pages.Chunk(4))
-        {
-            var results = await Task.WhenAll(batch.Select(async page =>
-            {
-                try
-                {
-                    using var request = new HttpRequestMessage(HttpMethod.Delete, $"{root}/conversations/{Uri.EscapeDataString(page.Id)}?model={Uri.EscapeDataString(page.Model)}");
-                    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", own.Key);
-                    using var response = await http.SendAsync(request, timeout.Token);
-                    if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.NotFound)
-                        throw new InvalidOperationException($"本地模型服务未能关闭对应网页（{(int)response.StatusCode}）。");
-                    return (Exception?)null;
-                }
-                catch (Exception error) when (error is HttpRequestException or OperationCanceledException or InvalidOperationException) { return error; }
-            }));
-            failure ??= results.FirstOrDefault(result => result is not null);
-        }
-        if (failure is not null) throw failure;
+        const string invalid = "请输入 HTTPS 接口地址或本机服务地址。";
+        var text = @base.Trim();
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Host.Length == 0 ||
+            uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0) return invalid;
+        // A model server running on the same PC can use its numeric loopback address.
+        // An ordinary network provider always needs TLS. Both clients reject redirects.
+        if (uri.Scheme == Uri.UriSchemeHttps) return null;
+        return uri.Host == "127.0.0.1" && text.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) && uri.Port > 0
+            ? null : invalid;
     }
 }

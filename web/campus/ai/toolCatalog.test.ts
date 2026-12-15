@@ -1,20 +1,20 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Completion, completionRequest } from '../../../server/contract/assistant.mjs';
-import { browserToolCatalog, browserToolId, needsToolConfirmation, reachOf, toolCatalog, toolHistory } from './toolCatalog';
+import { readToolPreferences, discoverRuntime, invokeBrowserTool, browserToolCatalog, browserToolId, needsToolConfirmation, reachOf, toolCatalog, toolHistory } from './toolCatalog';
 
-const outline = { name: 'icourse.outline', description: 'Read the open course outline.',
+const outline = { name: 'icourse.outline', title: '查看 MOOC 课程目录', description: 'Read the open course outline.',
     annotations: { readOnlyHint: true, destructiveHint: false }, inputSchema: { type: 'object', properties: {}, additionalProperties: false } };
 const situation = { week: null, class: null, campus: '仙林', memory: null };
 
 describe('one available catalog for the picker and the model', () => {
     test('lists lent tools with their effect and requires an explicit opt-in before offering one', () => {
         const browser = browserToolCatalog([outline, { ...outline, name: 'mooc.submit', annotations: { destructiveHint: true, readOnlyHint: true } }, outline,
-            { ...outline, name: 'filesystem_write_text', annotations: { readOnlyHint: false } }, { ...outline, name: 'no-annotations', annotations: undefined }]);
-        expect(browser.map(tool => [tool.capability, tool.readOnly, tool.machine])).toEqual([['icourse.outline', true, false], ['mooc.submit', false, false], ['filesystem_write_text', false, true]]);
-        expect(browser[2]?.label).toBe('写入文本文件');
+            { ...outline, name: 'draft.save', title: '保存草稿', annotations: { readOnlyHint: false } }, { ...outline, name: 'no-annotations', annotations: undefined }]);
+        expect(browser.map(tool => [tool.capability, tool.readOnly])).toEqual([['icourse.outline', true], ['mooc.submit', false], ['draft.save', false]]);
+        expect(browser[2]?.label).toBe('保存草稿');
         const disabledCampus = ['search'];
-        expect(toolCatalog(situation, { disabledCampus, runtime: false }, browser).map(tool => tool.definition.function.name)).not.toContain(browserToolId(outline.name));
-        const catalog = toolCatalog(situation, { disabledCampus, runtime: true }, browser.slice(0, 1));
+        expect(toolCatalog(situation, { disabledCampus, localRuntime: false }, browser).map(tool => tool.definition.function.name)).not.toContain(browserToolId(outline.name));
+        const catalog = toolCatalog(situation, { disabledCampus, localRuntime: true }, browser.slice(0, 1));
         const name = browserToolId(outline.name);
         const request = completionRequest('deepseek', [], situation, 0, false, { tools: catalog.map(tool => tool.definition), preferred: [name] });
         expect(request.tools?.map(tool => tool.function.name)).not.toContain('search');
@@ -38,7 +38,7 @@ describe('one available catalog for the picker and the model', () => {
 
     test('admits the same tools while varying confirmation based on their actual effects', () => {
         const write = { ...outline, name: 'filesystem_write_text', annotations: { readOnlyHint: false } };
-        const items = toolCatalog({ ...situation, memory: '' }, { disabledCampus: [], runtime: true }, browserToolCatalog([outline, write]));
+        const items = toolCatalog({ ...situation, memory: '' }, { disabledCampus: [], localRuntime: true }, browserToolCatalog([outline, write]));
         const item = (name: string) => items.find(tool => tool.definition.function.name === name)!;
         expect(needsToolConfirmation('review', item('search'))).toBe(false);
         expect(needsToolConfirmation('review', item(browserToolId(outline.name)))).toBe(true);
@@ -62,18 +62,32 @@ describe('one available catalog for the picker and the model', () => {
         ]);
     });
 
-    test('tells the model what this tab reaches, from facts, in the shared phrases', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    test('requires a deliberate opt-in even when old settings had the previous default', async () => {
+        for (const entry of [null, '{}', '{', '{"runtime":true}', '{"localRuntime":1}', '{"localRuntime":false}']) {
+            vi.stubGlobal('localStorage', { getItem: () => entry });
+            expect(readToolPreferences().localRuntime).toBe(false);
+            const signal = new AbortController().signal;
+            expect(await discoverRuntime(signal)).toEqual({ state: 'disabled', granted: [] });
+            await expect(invokeBrowserTool(browserToolCatalog([outline])[0]!, {}, signal)).rejects.toThrow('停用');
+        }
+        vi.stubGlobal('localStorage', { getItem: () => '{"localRuntime":true}' });
+        expect(readToolPreferences().localRuntime).toBe(true);
+    });
+
+    test('reports only the actual workflow grants and clears the last snapshot on disable', () => {
         const browser = browserToolCatalog([outline]);
-        const none = { disabledCampus: [], runtime: false };
-        const ready = reachOf({ state: 'ready', models: ['DeepSeek 网页'], granted: [] }, none, true, []);
-        expect(ready).toEqual({ runtime: 'ready', models: ['DeepSeek 网页'], on: [], off: [], free: false, remote: [] });
-        const prompt = completionRequest('deepseek', [], situation, 0, false, { reach: ready }).messages[0]?.content;
-        expect(prompt).toContain('lrmcp）已连接');
-        expect(prompt).toContain('DeepSeek 网页');
-        expect(prompt).toContain('还没有网页工具授权给本网站');
-        const granted = reachOf({ state: 'ready', models: [], granted: browser }, none, true, []);
-        expect(completionRequest('deepseek', [], situation, 0, false, { reach: granted }).messages[0]?.content).toContain('已授权但没打开的网页工具：查看 MOOC 课程目录');
-        const offline = reachOf({ state: 'offline', models: [], granted: [] }, none, true, []);
-        expect(completionRequest('deepseek', [], situation, 0, false, { reach: offline }).messages[0]?.content).toContain('没有连上');
+        const prompt = (state: 'ready' | 'offline' | 'unauthorized', granted = browser, localRuntime = true) => {
+            const reach = reachOf({ state, granted }, { disabledCampus: [], localRuntime }, true, []);
+            return completionRequest('deepseek', [], situation, 0, false, { reach }).messages[0]?.content;
+        };
+        expect(prompt('ready')).toContain('lrmcp）已连接');
+        expect(prompt('ready')).toContain('查看 MOOC 课程目录');
+        expect(prompt('ready', [])).toContain('没有授权');
+        expect(prompt('offline')).toContain('没有连上');
+        expect(prompt('unauthorized')).toContain('为本站授权');
+        expect(prompt('ready', browser, false)).toContain('未启用');
+        expect(prompt('ready', browser, false)).not.toContain('查看 MOOC 课程目录');
     });
 });

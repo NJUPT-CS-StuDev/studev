@@ -1,7 +1,15 @@
 {
   "assistant": {
     "title": "StuDev AI",
-    "welcome": "有什么可以帮你？"
+    "welcome": "有什么可以帮你？",
+    "tools": "工具",
+    "campusTools": "StuDev MCP",
+    "externalTools": "外部 MCP",
+    "addExternal": "添加 MCP 服务",
+    "experiments": "实验功能",
+    "runtime": "Local Runtime",
+    "beta": "Beta",
+    "download": "下载"
   },
   "shortCourses": {
     "习近平新时代中国特色社会主义思想概论": "习概",

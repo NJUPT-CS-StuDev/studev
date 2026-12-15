@@ -48,16 +48,14 @@ export const ROUNDS = 8;
 /** The request a provider is sent, OpenAI's chat completions as every provider speaks it; `last`, it may call no more tools. */
 /** @typedef {{type:'function',function:{name:string,description:string,parameters:object}}} ModelTool */
 /** What this device can reach besides the campus tools, as facts the client saw; phrased here for every client.
- * @typedef {{runtime: 'ready'|'offline'|'unknown', models: string[], on: string[], off: string[], free: boolean, remote: string[]}} Reach */
+ * @typedef {{runtime: 'disabled'|'ready'|'offline'|'unknown'|'unauthorized', on: string[], free: boolean, remote: string[]}} Reach */
 /** @param {Reach} reach */
 export function reachText(reach) {
     const said = assistant.reach, list = values => values.join('、');
     const lines = [said.intro, said[reach.runtime]];
     if (reach.runtime === 'ready') {
-        if (reach.models.length) lines.push(said.models.replace('{list}', list(reach.models)));
         if (reach.on.length) lines.push(said.on.replace('{list}', list(reach.on)));
-        if (reach.off.length) lines.push(said.off.replace('{list}', list(reach.off)));
-        if (!reach.on.length && !reach.off.length) lines.push(said.none);
+        if (!reach.on.length) lines.push(said.none);
         if (reach.free && reach.on.length) lines.push(said.free);
     }
     lines.push(reach.remote.length ? said.remote.replace('{list}', list(reach.remote)) : said.noRemote);
@@ -66,8 +64,8 @@ export function reachText(reach) {
 /** Why a reach is not usable, or null. */
 export function reachError(value) {
     const names = list => Array.isArray(list) && list.length <= 24 && list.every(item => typeof item === 'string' && item.length > 0 && item.length <= 60);
-    if (!value || typeof value !== 'object' || !['ready', 'offline', 'unknown'].includes(value.runtime) || typeof value.free !== 'boolean') return '连接状态无效。';
-    return ['models', 'on', 'off', 'remote'].every(key => names(value[key])) ? null : '连接状态无效。';
+    if (!value || typeof value !== 'object' || !['disabled', 'ready', 'offline', 'unknown', 'unauthorized'].includes(value.runtime) || typeof value.free !== 'boolean') return '连接状态无效。';
+    return ['on', 'remote'].every(key => names(value[key])) ? null : '连接状态无效。';
 }
 /** @typedef {{tools?: ModelTool[], preferred?: string[], external?: ModelTool[], reach?: Reach}} ToolContext */
 /** @param {ToolContext} context */
