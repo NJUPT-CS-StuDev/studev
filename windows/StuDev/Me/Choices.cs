@@ -93,11 +93,26 @@ public static class Choices
         }
         return $"{term}:{e.Kind}:{(series ? "course:" : "")}{id}";
     }
+    public static string DefaultAvoid(LineEvent e) => e.Task?.Done is not null ? "allow" : e.Kind is "exam" or "task" ? "must" : "prefer";
+
+    public static void Change(LineEvent e, string term, Dictionary<string, EventChoice> saved, bool series, Func<EventChoice, EventChoice> edit)
+    {
+        void Write(string key, EventChoice next)
+        {
+            if (next.Avoid is null && next.Layer is null) saved.Remove(key);
+            else saved[key] = next;
+        }
+        var target = PreferenceKey(e, term, series);
+        Write(target, edit(saved.GetValueOrDefault(target) ?? new()));
+        var own = PreferenceKey(e, term);
+        if (series && own != target && saved.TryGetValue(own, out var single)) Write(own, single with { Avoid = null });
+    }
+
     public static EventChoice Preference(LineEvent e, string term, Dictionary<string, EventChoice>? preferences)
     {
         var series = preferences?.GetValueOrDefault(PreferenceKey(e, term, true));
         var own = preferences?.GetValueOrDefault(PreferenceKey(e, term));
-        return new(own?.Avoid ?? series?.Avoid ?? (e.Task?.Done is not null ? "allow" : e.Kind is "exam" or "task" ? "must" : "prefer"), own?.Layer ?? series?.Layer ?? 0);
+        return new(own?.Avoid ?? series?.Avoid ?? DefaultAvoid(e), own?.Layer ?? 0);
     }
     public static List<TeachingMeeting> CustomMeetings(CustomCourse course) => course.Days.Select(day => new TeachingMeeting(
         $"custom:{course.Id}:{day}", new(null, course.Name, null, null, null, null, null, null, null),

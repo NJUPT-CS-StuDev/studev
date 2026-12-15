@@ -3,7 +3,8 @@
 // in place; then its steps and a note. Everything is kept as it is changed.
 import { useEffect, useState, type ReactNode } from 'react';
 import { courseIdentity } from '@/world/courses';
-import { nextLesson, type Timeline } from '@/world/events';
+import { arrange } from '@/world/layers';
+import { eventsOn, nextLesson, type Timeline } from '@/world/events';
 import { courseName, courseShort } from '@/world/names';
 import { DAY_REMINDERS, deleteTask, newTaskId, saveTask, TIMED_REMINDERS, toggleDone, type Task } from '@/world/tasks';
 import { addDays, dayWord, hm, minutesOf, momentNow, weekdayOf } from '@/world/time';
@@ -25,6 +26,8 @@ function quickDays(today: string) {
 
 export function TaskSheet({ task, line, top, onClose }: { task: Task; line: Timeline; top?: ReactNode; onClose: () => void }) {
     const now = momentNow();
+    const day = task.date && task.start !== undefined ? eventsOn(line, task.date) : [];
+    const planned = day.find(item => item.task?.id === task.id);
     const [title, setTitle] = useState(task.title);
     const [note, setNote] = useState(task.note ?? '');
     const [step, setStep] = useState('');
@@ -101,9 +104,7 @@ export function TaskSheet({ task, line, top, onClose }: { task: Task; line: Time
                     onKeyDown={event => { if (event.key === 'Enter' && step.trim()) { saveTask({ id: newTaskId(), title: step.trim(), parent: task.id }); setStep(''); } }} />
             </div>
             <textarea className="tnote" rows={3} value={note} placeholder="备注" onChange={event => setNote(event.target.value)} onBlur={() => note.trim() !== (task.note ?? '') && save({ note: note.trim() || undefined })} />
-            <details className="tmore"><summary>更多</summary>
-                <EventChoices line={line} event={{ kind: 'task', id: task.id, date: task.date ?? task.due?.date ?? line.term.weeks[0]!.start, name: task.title, short: task.title, start: task.start ?? 0, end: task.end ?? 1440, room: null, teachers: [], task }} />
-            </details>
+            {planned && <EventChoices line={line} event={planned} overlaps={arrange(day, undefined, planned).overlaps} />}
             <div className="btns">
                 <button className="btn danger-text" onClick={() => { deleteTask(task.id); onClose(); }}>删除</button>
                 <button className="btn go" onClick={() => { toggleDone(task); if (!task.done) onClose(); }}>{task.done ? '标为未完成' : '完成'}</button>

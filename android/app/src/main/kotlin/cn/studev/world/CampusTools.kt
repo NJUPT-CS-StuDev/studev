@@ -171,13 +171,12 @@ class CampusTools(private val context: android.content.Context, private val repo
         /** Said as people say it, as toolDay in web/campus/world/tools.ts: 11月16日 周一, 08:00–09:35. */
         private fun toolDay(day: LocalDate) = "${dateLabel(day)} ${WEEKDAYS[day.dayOfWeek.value]}"
         private val KINDS = mapOf("class" to "课", "lab" to "实验", "exam" to "考试", "run" to "早锻炼", "task" to "任务")
-        private val AVOID = mapOf("must" to "必须避开", "prefer" to "尽量避开", "allow" to "可以重叠")
         fun timeline(line: CampusLine, from: String, to: String): JsonArray {
             val start = date(from); val end = date(to); val days = CampusLine.daysBetween(start, end)
             require(days in 0..13) { "一次最多查询14天。" }
             return JsonArray((0..days).map { offset -> val day = start.plusDays(offset.toLong()); buildJsonObject {
                 put("date", day.toString()); put("day", toolDay(day))
-                put("events", JsonArray(line.on(day).map { event -> buildJsonObject { if (event.task != null) put("task", event.id); put("kind", KINDS.getValue(event.kind)); put("name", event.name); put("time", "${hm(event.start)}–${hm(event.end)}"); put("room", event.room); event.avoid?.let { put("avoid", AVOID.getValue(it)) } } }))
+                put("events", JsonArray(line.on(day).map { event -> buildJsonObject { if (event.task != null) put("task", event.id); put("kind", KINDS.getValue(event.kind)); put("name", event.name); put("time", "${hm(event.start)}–${hm(event.end)}"); put("room", event.room); event.avoid?.let { put("avoid", cn.studev.design.PlanningCopy.labels.getValue(it)) } } }))
                 put("due", JsonArray(line.dueOn(day).map { task -> val due = task.due!!; buildJsonObject { put("task", task.id); put("title", task.title); put("when", "${toolDay(LocalDate.parse(due.date))} ${due.time?.let(::hm) ?: "当天"}"); put("done", task.done != null) } }))
             } })
         }

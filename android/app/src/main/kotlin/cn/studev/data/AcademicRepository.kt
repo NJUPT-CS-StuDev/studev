@@ -5,7 +5,8 @@ import cn.studev.me.PersonalSettings
 import cn.studev.timetable.personal.*
 import cn.studev.timetable.CatalogCourse
 import cn.studev.world.Courses
-import cn.studev.timetable.CourseCatalog
+import cn.studev.world.LabChoices
+import cn.studev.world.Labs
 import cn.studev.world.CampusLine
 
 import android.content.Context
@@ -258,10 +259,10 @@ class AcademicRepository private constructor(
      * Lab sources are independent of lecture attendance: one's own class and explicitly selected extra classes.
      * If these external files cannot be fetched, the teaching-office timetable still stands on its own.
      */
-    suspend fun personalLabs(id: String, choices: cn.studev.me.LabChoices): List<Lab> {
+    suspend fun personalLabs(id: String, choices: LabChoices): List<Lab> {
         val own = try { labs(id) } catch (_: DataUnavailableException) { emptyList() }
         val extra = if (choices.classes.isEmpty()) emptyList() else try { allLabs() } catch (_: DataUnavailableException) { emptyList() }
-        return cn.studev.timetable.CourseCatalog.effectiveLabs(own, choices.classes, extra)
+        return Labs.combine(own, choices.classes, extra)
     }
     suspend fun examRecord(id: String?): ExamRecord {
         val index = examIndex() ?: return ExamRecord(emptyList(), emptyList(), null, emptyList())
@@ -288,7 +289,7 @@ class AcademicRepository private constructor(
         val grade = CampusLine.grade(classes.find { it.id == settings.klass }?.grade, term)
         val own = selection(settings, term, if (edits.added.isEmpty()) emptyList() else catalog(), classes)
         val labs = settings.klass?.let { personalLabs(it, settings.labs) }.orEmpty()
-        return Courses.named(CampusLine(term, periods(), own.meetings, CourseCatalog.attendingLabs(labs, settings.labs),
+        return Courses.named(CampusLine(term, periods(), own.meetings, Labs.attending(labs, settings.labs),
             own.attending(settings, release.exams), CampusLine.holidays(calendar()), settings.runPlan(term.term, runs()[term.term], grade), tasks,
             courseMeetings = (own.base + own.uncut).distinctBy { it.id }), edits.names, settings.events)
     }

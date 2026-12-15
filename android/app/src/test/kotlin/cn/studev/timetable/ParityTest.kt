@@ -322,12 +322,12 @@ class ParityTest {
         assertEquals(labs.getValue("tones").jsonObject.mapValues { it.value.jsonPrimitive.int }, CourseTones.of(labLine))
         assertEquals(labs.getValue("last").jsonPrimitive.content, labLine.lastLesson().toString())
         labs.getValue("choices").jsonArray.forEach { item ->
-            val choices = json.decodeFromJsonElement<cn.studev.me.LabChoices>(item.jsonObject.getValue("choices"))
-            assertEquals(item.jsonObject.getValue("expected").jsonArray.map { it.jsonPrimitive.content }, CourseCatalog.attendingLabs(classLabs, choices).map { it.id })
+            val choices = json.decodeFromJsonElement<LabChoices>(item.jsonObject.getValue("choices"))
+            assertEquals(item.jsonObject.getValue("expected").jsonArray.map { it.jsonPrimitive.content }, Labs.attending(classLabs, choices).map { it.id })
         }
         labs.getValue("personal").jsonArray.forEach { item ->
             val extra = item.jsonObject.getValue("extraClasses").jsonArray.map { it.jsonPrimitive.content }
-            val got = CourseCatalog.effectiveLabs(classLabs, extra, json.decodeFromJsonElement(item.jsonObject.getValue("all")))
+            val got = Labs.combine(classLabs, extra, json.decodeFromJsonElement(item.jsonObject.getValue("all")))
             assertEquals(item.jsonObject.getValue("expected").jsonArray.map { it.jsonPrimitive.content }, got.map { it.id })
         }
     }

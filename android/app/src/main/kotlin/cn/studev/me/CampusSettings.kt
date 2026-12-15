@@ -3,6 +3,7 @@ package cn.studev.me
 import cn.studev.device.DeviceRefreshWorker
 import cn.studev.widget.WidgetRefreshWorker
 import cn.studev.world.Courses
+import cn.studev.world.LabChoices
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,10 +25,6 @@ data class TimetableEdits(
 ) {
     val isEmpty get() = hidden.isEmpty() && added.isEmpty() && names.isEmpty() && custom.isEmpty()
 }
-
-/** Lab sheets left out, lab courses not taken and single sittings missed. */
-@Serializable
-data class LabChoices(val off: List<String> = emptyList(), val drop: List<String> = emptyList(), val skip: List<String> = emptyList(), val classes: List<String> = emptyList())
 
 /** Suggestions put aside and whether dragging a task has been explained, as hints in web/campus/world/preferences.ts. */
 @Serializable

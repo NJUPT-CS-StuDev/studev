@@ -76,14 +76,14 @@ import cn.studev.world.*
                 if (labs.isNotEmpty()) {
                     Plain("相关实验", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
                     labs.forEach { lab ->
-                        val sheetOff = CourseCatalog.labSheet(lab) in settings.labs.off
-                        val courseOff = CourseCatalog.labCourseKey(lab) in settings.labs.drop
+                        val sheetOff = Labs.sheet(lab) in settings.labs.off
+                        val courseOff = Labs.courseKey(lab) in settings.labs.drop
                         val skipped = lab.id in settings.labs.skip
                         KeyRow(null, "${dateLabel(java.time.LocalDate.parse(lab.date))} ${lab.start}–${lab.end}", "${lab.project} · ${lab.room?.let(Names::room) ?: lab.location ?: "地点未定"}" + if (sheetOff || courseOff) " · 已隐藏整${if (sheetOff) "份实验表" else "门实验"}" else "",
                             trailing = if (!sheetOff && !courseOff) ({ Toggle(!skipped) { on -> model.setLabs { if (on) it.copy(skip = it.skip - lab.id) else it.copy(skip = (it.skip + lab.id).distinct()) } } }) else null)
                     }
-                    labs.distinctBy(CourseCatalog::labCourseKey).forEach { lab ->
-                        val key = CourseCatalog.labCourseKey(lab)
+                    labs.distinctBy(Labs::courseKey).forEach { lab ->
+                        val key = Labs.courseKey(lab)
                         KeyRow(null, if (key in settings.labs.drop) "恢复这门实验" else "隐藏这门实验", "理论课的选择不受影响", onClick = { model.setLabs { if (key in it.drop) it.copy(drop = it.drop - key) else it.copy(drop = (it.drop + key).distinct()) } })
                     }
                 }

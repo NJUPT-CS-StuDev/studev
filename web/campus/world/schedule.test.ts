@@ -7,7 +7,7 @@ import { eventsOn, dueOn, holidayMap, layers, type Timeline } from './events';
 import { attendingLabs, labCourseKey, personalLabs } from '@/world/labs';
 import { courseIdentity } from '@/world/courses';
 import { availableSlots } from './planning';
-import { preferenceKey } from './schedule';
+import { changePreference, eventPreference, preferenceKey } from './schedule';
 import { reminderAt, type Task } from './tasks';
 import { calendarFile, taskEntries } from '@/timetable/model/calendar';
 import type { CalendarTerm } from './data';
@@ -69,6 +69,19 @@ describe('independent attendance, deadlines and planning', () => {
         expect(y(0)).toBe(0);
         expect(y(1440)).toBe(1);
         for (let t = 1; t <= 1440; t++) expect(y(t)).toBeGreaterThan(y(t - 1));
+    });
+    it('restores a course rule immediately on a pinned exception and keeps pinning local to the sitting', () => {
+        const lab = eventsOn(line, '2026-11-09').find(event => event.lab && event.start === 590)!;
+        const term = line.term.term;
+        let saved = changePreference(lab, term, {}, { avoid: 'must', series: true });
+        saved = changePreference(lab, term, saved, { layer: 117 });
+        saved = changePreference(lab, term, saved, { avoid: 'allow', series: false });
+        expect(eventPreference(lab, term, saved)).toEqual({ layer: 117, avoid: 'allow' });
+        saved = changePreference(lab, term, saved, { avoid: undefined, series: false });
+        expect(eventPreference(lab, term, saved)).toEqual({ layer: 117, avoid: 'must' });
+        saved = changePreference(lab, term, saved, { layer: undefined });
+        expect(eventPreference(lab, term, saved)).toEqual({ layer: 0, avoid: 'must' });
+        expect(changePreference(lab, term, saved, { avoid: undefined, series: true })).toEqual({});
     });
     it('changes only the picture when a single lab is brought to front', () => {
         const date = '2026-11-09', events = eventsOn(line, date), lab = events.find(event => event.lab && event.start === 590)!;

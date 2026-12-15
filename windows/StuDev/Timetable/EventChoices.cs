@@ -1,42 +1,50 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using StuDev.Data;
 using StuDev.Me;
 using StuDev.Ui;
 using StuDev.World;
+using static StuDev.Copy;
 
 namespace StuDev.Timetable;
 
 internal static class EventChoices
 {
-    private static readonly (string Key, string Label)[] Rules = [("must","必须避开"),("prefer","尽量避开"),("allow","允许重叠")];
+    private static readonly (string Key, string Label)[] Rules = [("must", Planning("must")), ("prefer", Planning("prefer")), ("allow", Planning("allow"))];
 
-    public static FrameworkElement Make(Campus campus, CampusLine line, LineEvent e)
+    public static FrameworkElement Make(Campus campus, CampusLine line, LineEvent e, DayLayout day)
     {
         var store = campus.Preferences;
         var term = line.Term.Term;
-        var scope = new CheckBox { Content = e.Kind == "lab" ? "应用到这门实验的全部时段" : "应用到这门课的全部时段", IsChecked = e.Kind == "class" };
-        var content = new StackPanel { Spacing = 8 };
-        var button = new Expander { Header = "时间冲突", Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        var controls = new Border();
-        if (e.Kind is "class" or "lab") content.Children.Add(scope);
-        content.Children.Add(controls);
-        var own = Choices.PreferenceKey(e, term);
         var owner = store.Owner;
+        var own = Choices.PreferenceKey(e, term);
+        var lab = e.Kind == "lab";
+        var repeat = lab || e.Kind == "class";
         Dictionary<string, EventChoice> Read() => store.Get("events", StorageJson.Default.DictionaryStringEventChoice) ?? [];
-        void Change(bool series, Func<EventChoice,EventChoice> update)
+        var series = e.Kind == "class" && Read().GetValueOrDefault(own)?.Avoid is null;
+        var root = new StackPanel();
+        var details = new StackPanel { Visibility = Visibility.Collapsed, Spacing = 8, Margin = new Thickness(0, 0, 0, 12) };
+        var title = Kit.Text(Planning("title"), Role.Body, wrap: true);
+        var value = Kit.Text("", Role.Label, "muted");
+        var pin = Kit.Text("", Role.Label, "brand");
+        FrameworkElement header = null!, toggle = null!;
+        header = Kit.Row("", Label(title, value), () => {
+            details.Visibility = details.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            Draw();
+        });
+        root.Children.Add(header);
+        root.Children.Add(details);
+        var layered = !line.HiddenLayers.Contains(e.Kind) && day.Overlaps.Any(item => !line.HiddenLayers.Contains(item.Kind));
+        toggle = Kit.Row("", Label(Kit.Text(Planning("overlap"), Role.Body, wrap: true), pin),
+            () => Change(false, c => c with { Layer = c.Layer is null ? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() : null }));
+        if (layered) root.Children.Add(toggle);
+
+        void Change(bool whole, Func<EventChoice, EventChoice> update)
         {
             if (owner != store.Owner || term != campus.Term?.Term) return;
             var events = Read();
-            void Put(string key, EventChoice choice)
-            {
-                if (choice.Layer is null && choice.Avoid is null) events.Remove(key);
-                else events[key] = choice;
-            }
-            var key = Choices.PreferenceKey(e, term, series);
-            Put(key, update(events.GetValueOrDefault(key) ?? new()));
-            if (series && own != key && events.TryGetValue(own, out var single))
-                Put(own, single with { Avoid = null });
+            Choices.Change(e, term, events, whole, update);
             store.Set("events", events, StorageJson.Default.DictionaryStringEventChoice);
             Draw();
         }
@@ -44,17 +52,39 @@ internal static class EventChoices
         {
             var saved = Read();
             var current = Choices.Preference(e, term, saved);
-            button.Header = "时间冲突 · " + Rules.First(pair => pair.Key == current.Avoid).Label;
-            var panel = new StackPanel { Spacing = 8 };
-            panel.Children.Add(Kit.Choice(Rules, current.Avoid!, value => Change(scope.IsChecked == true, c => c with { Avoid = value })));
-            panel.Children.Add(Kit.Text("自动排任务时会按这个选择避开时段。上课和提醒照常。", Role.Caption, "muted", wrap: true));
-            panel.Children.Add(Kit.TextAction("恢复默认规则", () => Change(scope.IsChecked == true, c => c with { Avoid = null })));
-            panel.Children.Add(Kit.Button("将这一次置顶", () => Change(false, c => c with { Layer = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() })));
-            if (saved.GetValueOrDefault(own)?.Layer != null)
-                panel.Children.Add(Kit.TextAction("取消置顶", () => Change(false, c => c with { Layer = null })));
-            controls.Child = panel;
+            var sitting = saved.GetValueOrDefault(own);
+            var inherited = repeat ? saved.GetValueOrDefault(Choices.PreferenceKey(e, term, true))?.Avoid : null;
+            value.Text = Planning(current.Avoid!);
+            pin.Text = Planning(sitting?.Layer is null ? "pin" : "unpin");
+            AutomationProperties.SetName(toggle, Planning("overlap") + " " + pin.Text);
+            AutomationProperties.SetName(header, title.Text + " " + value.Text);
+            if (details.Visibility != Visibility.Visible) return;
+            details.Children.Clear();
+            if (repeat) details.Children.Add(Kit.Choice([("once", Planning("once")), ("series", Planning(lab ? "lab" : "course"))],
+                series ? "series" : "once", key => { series = key == "series"; Draw(); }));
+            var picked = series ? inherited ?? Choices.DefaultAvoid(e) : current.Avoid!;
+            details.Children.Add(Kit.Choice(Rules, picked, next => Change(series, c => c with { Avoid = next })));
+            var note = Kit.Text(Planning(picked + "Note"), Role.Caption, "muted", wrap: true);
+            if ((series ? inherited : sitting?.Avoid) is null) details.Children.Add(note);
+            else
+            {
+                var reset = series || inherited is null ? "reset" : lab ? "followLab" : "followCourse";
+                details.Children.Add(Label(note, Kit.TextAction(Planning(reset), () => Change(series, c => c with { Avoid = null }))));
+            }
         }
         Draw();
-        return button;
+        return root;
+    }
+
+    private static Grid Label(FrameworkElement label, FrameworkElement value)
+    {
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        label.VerticalAlignment = value.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(value, 1);
+        grid.Children.Add(label);
+        grid.Children.Add(value);
+        return grid;
     }
 }

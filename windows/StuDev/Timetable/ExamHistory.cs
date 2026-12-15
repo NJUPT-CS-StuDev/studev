@@ -79,7 +79,7 @@ public static class ExamHistory
 
     private static Border Section(UIElement content) => new() { Child = content, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 12, 0, 0), Margin = new Thickness(0, 0, 0, 12) };
 
-    public static FrameworkElement Sources(List<ExamSource> files)
+    private static FrameworkElement Sources(List<ExamSource> files)
     {
         var sources = new StackPanel();
         foreach (var group in files.GroupBy(source => source.Notice))
@@ -108,6 +108,6 @@ public static class ExamHistory
         }
         return sources;
     }
-    private static void Browse(string url) => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url));
+    internal static void Browse(string url) => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url));
 
 }

@@ -1,4 +1,4 @@
-import { schedule as words } from '../../../design/strings.json';
+import { planning, schedule as words } from '../../../design/strings.json';
 import definitions from '../../../server/contract/tools.json';
 import { dueOn, eventsOn, type Timeline } from './events';
 import { availableSlots } from './planning';
@@ -41,13 +41,12 @@ export function taskProposal(args: Record<string, unknown>, line: Timeline): Tas
 /** What the tools give the model is said as people say it, so that it says it back that way: 11月16日 周一, 08:00–09:35. */
 const toolDay = (date: string) => `${dateLabel(date)} ${WEEKDAYS[weekdayOf(date)]}`;
 const KINDS = { class: '课', lab: '实验', exam: '考试', run: '早锻炼', task: '任务' } as const;
-const AVOID = { must: '必须避开', prefer: '尽量避开', allow: '可以重叠' } as const;
 export function readTimeline(line: Timeline, from: string, to: string) {
     const count = daysBetween(toolDate(from), toolDate(to));
     if (count < 0 || count > 13) throw new Error('一次最多查询 14 天。');
     return Array.from({ length: count + 1 }, (_, i) => {
         const date = addDays(from, i);
-        return { date, day: toolDay(date), events: eventsOn(line, date).map(event => ({ ...(event.task ? { task: event.id } : {}), kind: KINDS[event.kind], name: event.name, time: `${hm(event.start)}–${hm(event.end)}`, room: event.room, ...(event.avoid ? { avoid: AVOID[event.avoid] } : {}) })),
+        return { date, day: toolDay(date), events: eventsOn(line, date).map(event => ({ ...(event.task ? { task: event.id } : {}), kind: KINDS[event.kind], name: event.name, time: `${hm(event.start)}–${hm(event.end)}`, room: event.room, ...(event.avoid ? { avoid: planning[event.avoid] } : {}) })),
             due: dueOn(line, date).map(task => ({ task: task.id, title: task.title, when: task.due!.time !== undefined ? `${toolDay(task.due!.date)} ${hm(task.due!.time)}` : `${toolDay(task.due!.date)} 当天`, done: Boolean(task.done) })) };
     });
 }
