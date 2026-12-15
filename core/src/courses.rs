@@ -1,4 +1,4 @@
-use crate::{key, normalize};
+use crate::{consensus, key, normalize};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -59,26 +59,28 @@ impl Lesson {
     }
 }
 
-fn unique<'a>(rows: &[&Lesson], catalog: &[&'a Value]) -> Option<&'a Value> {
+fn candidates<'a>(rows: &[&Lesson], catalog: &[&'a Value]) -> Vec<&'a Value> {
     let weeks = json!(rows
         .iter()
         .flat_map(|r| r.weeks.iter())
         .collect::<BTreeSet<_>>());
-    let mut hits = catalog.iter().copied().filter(|entry| {
-        entry["weeks"] == weeks
-            && rows.iter().all(|row| {
-                row.teachers().all(|name| {
-                    entry["teachers"].as_array().is_some_and(|teachers| {
-                        teachers.iter().any(|teacher| {
-                            teacher["name"] == name
-                                && (rows.len() == 1 || teacher["weeks"] == json!(row.weeks))
+    catalog
+        .iter()
+        .copied()
+        .filter(|entry| {
+            entry["weeks"] == weeks
+                && rows.iter().all(|row| {
+                    row.teachers().all(|name| {
+                        entry["teachers"].as_array().is_some_and(|teachers| {
+                            teachers.iter().any(|teacher| {
+                                teacher["name"] == name
+                                    && (rows.len() == 1 || teacher["weeks"] == json!(row.weeks))
+                            })
                         })
                     })
                 })
-            })
-    });
-    let one = hits.next()?;
-    hits.next().is_none().then_some(one)
+        })
+        .collect()
 }
 
 /// A co-taught meeting can have a separate printed row for each teacher.
@@ -119,9 +121,11 @@ pub fn project(rows: &[Lesson], catalog: &[Value]) -> Value {
     let mut meetings = Vec::new();
     for (index, group) in groups {
         let entries = slots.get(&index).map(Vec::as_slice).unwrap_or_default();
-        if let Some(one) = unique(&group, entries) {
-            meetings.push(one.clone());
-            continue;
+        if group.iter().any(|row| row.weeks != group[0].weeks) {
+            if let [one] = candidates(&group, entries).as_slice() {
+                meetings.push((*one).clone());
+                continue;
+            }
         }
         let mut by_weeks = BTreeMap::new();
         for row in group {
@@ -131,8 +135,9 @@ pub fn project(rows: &[Lesson], catalog: &[Value]) -> Value {
                 .push(row);
         }
         for rows in by_weeks.values() {
-            if let Some(one) = unique(rows, entries) {
-                meetings.push(one.clone());
+            let hits = candidates(rows, entries);
+            if let [one] = hits.as_slice() {
+                meetings.push((*one).clone());
             } else {
                 let mut lesson = rows[0].clone();
                 lesson.teacher = rows
@@ -142,7 +147,17 @@ pub fn project(rows: &[Lesson], catalog: &[Value]) -> Value {
                     .into_iter()
                     .collect::<Vec<_>>()
                     .join("、");
-                meetings.push(lesson.meeting());
+                // An identical timetable can belong to different teaching groups.
+                // Keep the student's own identity and only use a unanimous subject.
+                let mut row = lesson.meeting();
+                if let Some(code) = consensus(hits.iter().map(|e| {
+                    e["course"]["code"]
+                        .as_str()
+                        .filter(|c| !c.trim().is_empty())
+                })) {
+                    row["course"]["code"] = json!(code);
+                }
+                meetings.push(row);
                 local += 1;
             }
         }
@@ -163,6 +178,29 @@ mod tests {
             location: "教1-101".into(),
             teacher: teacher.into(),
             weeks,
+        }
+    }
+
+    #[test]
+    fn a_shared_subject_is_not_a_shared_teaching_group() {
+        let lesson = lesson("甲", vec![1, 2]);
+        let mut a = lesson.meeting();
+        a["course"]["code"] = json!("0012");
+        a["teaching_class"]["id"] = json!("a");
+        a["room"] = json!("not-a-personal-room");
+        let mut b = a.clone();
+        b["teaching_class"]["id"] = json!("b");
+        let rows = &[lesson];
+        let local = project(rows, &[]);
+        for catalog in [[a.clone(), b.clone()], [b.clone(), a.clone()]] {
+            let projected = project(rows, &catalog);
+            let mut expected = local.clone();
+            expected["meetings"][0]["course"]["code"] = json!("0012");
+            assert_eq!(projected, expected);
+        }
+        for other in [json!("12"), json!(""), Value::Null] {
+            b["course"]["code"] = other;
+            assert_eq!(project(rows, &[a.clone(), b.clone()]), local);
         }
     }
 
