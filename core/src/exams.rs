@@ -1,4 +1,4 @@
-use crate::{key, normalize, table, Result};
+use crate::{import::ExamPlan, key, normalize, table, Result};
 use chrono::{NaiveDate, NaiveTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -33,6 +33,14 @@ impl Seat {
                 &normalize(&self.location),
             ],
         )
+    }
+    // Raw and effective keys both have to remain available for a lossless undo.
+    pub(crate) fn reserve(&self, active: &str, used: &mut BTreeSet<String>) -> Result<()> {
+        let raw = self.id();
+        if (raw != active && !used.insert(raw)) || !used.insert(active.to_owned()) {
+            return Err("这场考试已在你的考表里。请先核对是否有重复添加的场次。".into());
+        }
+        Ok(())
     }
     pub(crate) fn subject(&self) -> String {
         if self.code.is_empty() {
@@ -170,15 +178,13 @@ pub fn parse(bytes: &[u8], term: &str) -> Result<Vec<Seat>> {
 
 /// Code identifies a subject, never a sitting or a student. A new time or
 /// another room is evidence for review, not evidence of personal attendance.
-pub fn project(
-    seats: &[Seat],
-    manual: &[Seat],
-    catalog: Option<&[Value]>,
-    reference: &[Value],
-) -> Result<Value> {
+pub fn project(plan: &ExamPlan, catalog: Option<&[Value]>, reference: &[Value]) -> Result<Value> {
     let mut by_code: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
     for e in catalog.unwrap_or_default() {
-        if let Some(code) = e["course"]["code"].as_str() {
+        if let Some(code) = e["course"]["code"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+        {
             by_code
                 .entry(code.trim().to_ascii_uppercase())
                 .or_default()
@@ -189,12 +195,13 @@ pub fn project(
     let mut exams = Vec::new();
     let mut matched = Vec::new();
     let mut covered = BTreeSet::new();
-    for (index, original) in seats.iter().chain(manual).enumerate() {
+    let mut pending = 0_usize;
+    for (index, original) in plan.rows.iter().chain(&plan.added).enumerate() {
         let seat = original.effective();
-        let added = index >= seats.len();
-        if !unique.insert(seat.id()) {
-            return Err("这场考试已在个人考表中，请勿重复添加。".into());
-        }
+        let id = seat.id();
+        original.reserve(&id, &mut unique)?;
+        let skipped = plan.skip.contains(&id);
+        let added = index >= plan.rows.len();
         let candidates = by_code
             .get(&seat.code.to_ascii_uppercase())
             .map(Vec::as_slice)
@@ -225,20 +232,43 @@ pub fn project(
             // Attendance choices are scoped to the printed sitting, even when
             // a release renumbers it or temporarily omits its public row.
             row = (*one).clone();
-            row["id"] = json!(seat.id());
+            row["id"] = json!(id);
         } else if catalog.is_some()
             && (!added || !candidates.is_empty() || original.confirmation.is_some())
         {
             if let Some(review) =
                 crate::review::compare(original, &seat, candidates, !same.is_empty())
             {
-                row["review"] = review;
+                if !skipped {
+                    row["review"] = review;
+                    pending += 1;
+                } else if plan.dismissed.get(&id).map(String::as_str) != review["revision"].as_str()
+                {
+                    // Changed evidence is a separate notice. It cannot revive a
+                    // skipped sitting, count as pending or enter the calendar.
+                    row["revisit"] = review;
+                }
             }
+        }
+        if skipped {
+            row["skipped"] = json!(true);
         }
         exams.push(row);
     }
-    Ok(json!({"exams":exams,"matched":matched,"covered":covered,
-        "unavailable":(!seats.is_empty() || !manual.is_empty()) && catalog.is_none()}))
+    // An imported exam file is its own roster. With only manual additions,
+    // supplement it with class rows not already represented by the same sitting.
+    let retained: Vec<_> = reference
+        .iter()
+        .filter(|e| {
+            plan.rows.is_empty()
+                && !e["id"].as_str().is_some_and(|id| covered.contains(id))
+                && !matched.contains(&&e["id"])
+        })
+        .collect();
+    Ok(
+        json!({"exams":exams,"matched":matched,"retained":retained,"pending":pending,
+        "unavailable":(!plan.rows.is_empty() || !plan.added.is_empty()) && catalog.is_none()}),
+    )
 }
 
 #[cfg(test)]
@@ -246,7 +276,14 @@ mod tests {
     use super::*;
 
     fn project(seats: &[Seat], catalog: Option<&[Value]>) -> Result<Value> {
-        super::project(seats, &[], catalog, &[])
+        super::project(
+            &ExamPlan {
+                rows: seats.to_vec(),
+                ..Default::default()
+            },
+            catalog,
+            &[],
+        )
     }
     fn record() -> Seat {
         Seat {
@@ -269,9 +306,16 @@ mod tests {
         let mut other = own.exam();
         other["location"] = json!("另一间");
         other["id"] = json!("different");
-        let result =
-            super::project(&[], std::slice::from_ref(&own), None, &[entry, other]).unwrap();
-        assert_eq!(result["covered"], json!(["same"]));
+        let result = super::project(
+            &ExamPlan {
+                added: vec![own],
+                ..Default::default()
+            },
+            None,
+            &[entry, other.clone()],
+        )
+        .unwrap();
+        assert_eq!(result["retained"], json!([other]));
         assert_eq!(result["exams"][0]["source"], "手动添加");
         assert!(result["exams"][0]["review"].is_null());
     }

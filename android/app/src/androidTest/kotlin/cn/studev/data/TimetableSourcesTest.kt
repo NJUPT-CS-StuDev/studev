@@ -141,7 +141,7 @@ class TimetableSourcesTest {
                     val link = related(mixed.meetings, mixed.exams).links.single { it.exam == sitting.id }
                     assertEquals(where, "name", link.basis)
                     assertEquals(where, withoutClass.exams.size + 1, repo.timetable(settings.copy(klass = null)).line.exams.size)
-                    val hidden = combined.attending(mapOf(sitting.id to false))
+                    val hidden = cn.studev.timetable.personal.attend(combined, listOf(sitting), mapOf(sitting.id to false))
                     store.save(store.read(), hidden)
                     val reduced = repo.timetable(settings).line
                     assertEquals(where, students.exams.map { it.id }, reduced.exams.map { it.id })

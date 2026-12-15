@@ -68,6 +68,31 @@ public static partial class Reader
         return await Task.Run(() => Parse(bytes, exams, term, before));
     }
 
+    public static Plan Attend(Plan previous, IEnumerable<Exam> exams, bool attending) =>
+        Read(StorageJson.Default.Plan, writer =>
+        {
+            writer.WriteString("kind", "attend");
+            writer.WritePropertyName("previous");
+            JsonSerializer.Serialize(writer, previous, StorageJson.Default.Plan);
+            writer.WriteStartObject("choices");
+            foreach (var exam in exams)
+            {
+                writer.WriteStartObject(exam.Id);
+                writer.WriteBoolean("attend", attending);
+                if ((exam.Review?.Revision ?? exam.Revisit?.Revision) is { } revision) writer.WriteString("revision", revision);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndObject();
+        });
+
+    public static Plan ForgetExams(Plan previous) =>
+        Read(StorageJson.Default.Plan, writer =>
+        {
+            writer.WriteString("kind", "forgetexams");
+            writer.WritePropertyName("previous");
+            JsonSerializer.Serialize(writer, previous, StorageJson.Default.Plan);
+        });
+
     public static Plan Manual(string term, Plan previous, int? index, Seat? seat) =>
         Read(StorageJson.Default.Plan, writer =>
         {
@@ -137,10 +162,8 @@ public static partial class Reader
             writer.WriteString("kind", "project");
             if (plan.Exams is { } own)
             {
-                writer.WritePropertyName("seats");
-                JsonSerializer.Serialize(writer, own.Rows, StorageJson.Default.ListSeat);
-                writer.WritePropertyName("manual");
-                JsonSerializer.Serialize(writer, own.Added ?? [], StorageJson.Default.ListSeat);
+                writer.WritePropertyName("personal");
+                JsonSerializer.Serialize(writer, own, StorageJson.Default.ExamPlan);
                 if (reference != null)
                 {
                     writer.WritePropertyName("reference");

@@ -34,7 +34,17 @@ export async function parse(kind: Kind, file: File, term: string, plan: Plan): P
 export function project({ courses, exams }: Plan, meetings: TeachingMeeting[], catalog: Exam[] | null, reference: Exam[] = []): Promise<Projection> {
     if (!courses && !exams) return Promise.resolve(empty);
     return read<Projection>({ kind: 'project', meetings, exams: catalog,
-        seats: exams?.rows ?? [], manual: exams?.added ?? [], reference, lessons: courses?.rows ?? [] });
+        personal: exams, reference, lessons: courses?.rows ?? [] });
+}
+
+export function attend(previous: Plan, exams: Exam[], changes: Record<string, boolean>) {
+    const choices = Object.fromEntries(exams.filter(e => Object.hasOwn(changes, e.id)).map(e =>
+        [e.id, { attend: changes[e.id], revision: (e.review ?? e.revisit)?.revision }]));
+    return read<Plan>({ kind: 'attend', previous, choices });
+}
+
+export function forgetExams(previous: Plan) {
+    return read<Plan>({ kind: 'forgetexams', previous });
 }
 
 export function manual(term: string, previous: Plan, index?: number, seat?: Seat) {

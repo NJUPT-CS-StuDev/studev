@@ -43,6 +43,12 @@ pub struct Confirmation {
     pub slot: Slot,
 }
 
+pub fn valid_revision(value: &str) -> bool {
+    value
+        .strip_prefix("personal/review/")
+        .is_some_and(|s| !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 impl Seat {
     fn with_slot(&self, slot: &Slot) -> Self {
         Self {
@@ -65,12 +71,7 @@ impl Seat {
         if let Some(choice) = &mut choice {
             if !choice.at.ends_with('Z')
                 || chrono::DateTime::parse_from_rfc3339(&choice.at).is_err()
-                || !choice
-                    .revision
-                    .strip_prefix("personal/review/")
-                    .is_some_and(|s| {
-                        !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_hexdigit())
-                    })
+                || !valid_revision(&choice.revision)
             {
                 return Err("核对信息不完整，请重新打开这场考试。".into());
             }
@@ -188,8 +189,8 @@ mod tests {
         json!({"exams":{"rows":[original()],"at":NOW},"last":{"unchanged":{"period":4}}})
     }
     fn effective(plan: &Value, catalog: Option<&[Value]>) -> Value {
-        let seats: Vec<Seat> = serde_json::from_value(plan["exams"]["rows"].clone()).unwrap();
-        let answer = exams::project(&seats, &[], catalog, &[]).unwrap();
+        let personal = serde_json::from_value(plan["exams"].clone()).unwrap();
+        let answer = exams::project(&personal, catalog, &[]).unwrap();
         assert_eq!(answer["exams"].as_array().unwrap().len(), 1);
         answer["exams"][0].clone()
     }
@@ -211,7 +212,6 @@ mod tests {
     #[test]
     fn choose_another_sitting_undo_reimport_and_recheck_without_duplicate_attendance() {
         let mut source = plan();
-        source["exams"]["skip"] = json!([original().id()]);
         let shifted = public("2026-12-26", "教2－403");
         let other = public("2026-12-26", "教2－404");
         let mut across = public("2026-12-26", "教2－403");
@@ -229,6 +229,7 @@ mod tests {
             2
         );
         assert_eq!(pending["review"]["sameRoom"], json!(Slot::of(&shifted)));
+        source["exams"]["skip"] = json!([original().id()]);
         let chosen = confirm(&source, &pending, &pending["review"]["sameRoom"]);
         assert_eq!(chosen["last"], source["last"]);
         assert_eq!(chosen["exams"]["rows"][0]["date"], "2026-12-16");
@@ -305,11 +306,7 @@ mod tests {
     #[test]
     fn a_confirmed_manual_room_is_rechecked_on_withdrawal_but_not_on_network_failure() {
         let mut source = json!({"exams":{"rows":[],"added":[original()]}});
-        let show = |plan: &Value, catalog: Option<&[Value]>| {
-            let manually: Vec<Seat> =
-                serde_json::from_value(plan["exams"]["added"].clone()).unwrap();
-            exams::project(&[], &manually, catalog, &[]).unwrap()["exams"][0].clone()
-        };
+        let show = effective;
         let shifted = public("2026-12-26", "教2-403");
         assert!(show(&source, Some(&[]))["review"].is_null());
         let pending = show(&source, Some(from_ref(&shifted)));
@@ -317,6 +314,65 @@ mod tests {
         assert_eq!(show(&source, None)["date"], shifted["date"]);
         assert!(show(&source, None)["review"].is_null());
         assert_eq!(show(&source, Some(&[]))["review"]["reason"], "unlisted");
+    }
+
+    #[test]
+    fn declining_one_sitting_silences_only_the_evidence_already_seen() {
+        let source = plan();
+        let old = original().id();
+        let catalog = [public("2026-12-26", "教2－403")];
+        let project = |value: &Value, data: Option<&[Value]>| {
+            let personal = serde_json::from_value(value["exams"].clone()).unwrap();
+            exams::project(&personal, data, &[]).unwrap()
+        };
+        let decide = |value: &Value, attend: bool, revision: &Value| {
+            let input = json!({"kind":"attend","previous":value,"choices":{(old.clone()):{"attend":attend,"revision":revision}}});
+            crate::run(&serde_json::to_vec(&input).unwrap(), &[]).unwrap()
+        };
+        let current = project(&source, Some(&catalog));
+        let evidence = &current["exams"][0]["review"]["revision"];
+        assert_eq!(current["pending"], 1);
+        let skipped = decide(&source, false, evidence);
+        for data in [
+            None,
+            Some(catalog.as_slice()),
+            Some([public("2026-12-26", "教2 - 403")].as_slice()),
+        ] {
+            let result = project(&skipped, data);
+            assert_eq!(result["pending"], 0);
+            let row = &result["exams"][0];
+            assert!(row["review"].is_null() && row["revisit"].is_null());
+            assert_eq!(row["skipped"], true);
+            assert_eq!(row["date"], "2026-12-16");
+        }
+        let again = import::exams(skipped.clone(), NOW.into(), vec![original()]).unwrap();
+        assert_eq!(&again["next"], &skipped);
+        let updated = [public("2026-12-28", "教2-403")];
+        let result = project(&skipped, Some(&updated));
+        let row = &result["exams"][0];
+        assert_eq!(result["pending"], 0);
+        assert_eq!(row["skipped"], true);
+        assert!(row["review"].is_null() && row["revisit"]["revision"].is_string());
+        let declined = decide(&skipped, false, &row["revisit"]["revision"]);
+        assert!(effective(&declined, Some(&updated))["revisit"].is_null());
+        let restored = decide(&declined, true, &Value::Null);
+        assert!(restored["exams"]["dismissed"].is_null());
+        assert_eq!(project(&restored, Some(&catalog)), current);
+        let offline = decide(&source, false, &Value::Null);
+        assert_eq!(
+            effective(&offline, Some(&updated))["revisit"]["sameRoom"]["date"],
+            "2026-12-28"
+        );
+        assert!(effective(&offline, None)["revisit"].is_null());
+        let mut shifted = original();
+        shifted.location = "教2-405".into();
+        let imported = import::exams(declined, NOW.into(), vec![shifted]).unwrap();
+        assert!(imported["next"]["exams"]["dismissed"].is_null());
+        assert_eq!(imported["next"]["exams"]["skip"], json!([]));
+        assert_eq!(imported["changes"][0]["recheck"], true);
+        let cleared = import::forget(skipped).unwrap();
+        assert!(cleared["exams"].is_null());
+        assert_eq!(cleared["last"], source["last"]);
     }
 
     #[test]

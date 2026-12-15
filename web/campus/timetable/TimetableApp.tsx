@@ -2,6 +2,7 @@ import { selectGroup } from './personal/selected';
 import { DATA_RELEASE } from '@/world/config';
 import { PersonalSheet, type SchedulePage } from './personal/PersonalSheet';
 import { ExamNotice, ExamAnnouncement } from './personal/ExamNotice';
+import { attend } from './personal/reader';
 import { usePersonal } from './personal/usePersonal';
 import { endOf, affected } from './personal/model';
 // The timetable: pick who, unfold along time. Everything on screen is in the address.
@@ -63,7 +64,8 @@ export default function TimetableApp() {
     const [manage, setManage] = useState<SchedulePage>();
     const [reference, setReference] = useState(false);
     const { loaded, error, previewRows } = useTimeline(who, prefs, ready, preview, tasks, personal);
-    const reviewCount = personal.rows.exams.filter(exam => exam.review).length;
+    const reviewCount = personal.rows.pending;
+    const [attendanceError, setAttendanceError] = useState('');
     const manager = manage && <PersonalSheet key={personal.account} start={manage} personal={personal} term={DATA_RELEASE.teaching} onClose={() => setManage(undefined)} />;
     const [open, setOpen] = useState<CampusEvent | null>(null);
     useEffect(() => { setOpen(null); setReference(false); }, [personal.account, personal.plan.exams]);
@@ -173,16 +175,11 @@ export default function TimetableApp() {
         hideCourse: (id: string) => id.startsWith('custom:') ? updateTimetableEdits(term.term, edits => ({ ...edits, custom: (edits.custom ?? []).filter(course => `custom:${course.id}` !== id) })) : updateTimetableEdits(term.term, edits => edits.added.includes(id)
             ? { ...edits, added: edits.added.filter(item => item !== id) } : { ...edits, hidden: [...edits.hidden, id] }),
         examChoices: (choices: Record<string, boolean>) => {
-            const owned = personal.plan.exams;
-            const skip = new Set(owned?.skip);
-            const shared: Record<string, boolean> = {};
-            for (const [id, attend] of Object.entries(choices)) {
-                if (personal.rows.exams.some(exam => exam.id === id)) {
-                    if (attend) skip.delete(id); else skip.add(id);
-                } else if (loaded.reference.some(exam => exam.id === id)) shared[id] = attend;
-            }
-            if (owned && JSON.stringify([...skip]) !== JSON.stringify(owned.skip ?? []))
-                personal.save({ ...personal.plan, exams: { ...owned, skip: [...skip] } });
+            setAttendanceError('');
+            const mine = personal.rows.exams.filter(e => Object.hasOwn(choices, e.id));
+            if (mine.length) void attend(personal.plan, mine, choices).then(personal.save)
+                .catch(error => setAttendanceError(error instanceof Error ? error.message : '未能保存，请再试一次。'));
+            const shared = Object.fromEntries(loaded.reference.filter(e => Object.hasOwn(choices, e.id)).map(e => [e.id, choices[e.id]!]));
             if (prefs.class && Object.keys(shared).length) updateExamAttendance(term.term, prefs.class, shared);
         },
         labs: (key: 'skip' | 'drop', value: string) => writePreferences(current => ({ ...current, labs: { ...current.labs, [key]: [...new Set([...(current.labs?.[key] ?? []), value])] } })),
@@ -247,6 +244,7 @@ export default function TimetableApp() {
                 </div>}
                 {setup === 'class' && <Sheet title={words.chooseClass} onClose={() => setSetup(undefined)}><ClassPicker onPicked={() => setSetup(undefined)} /></Sheet>}
                 {setup === 'course' && <CustomCourses term={term.term} weeks={term.weeks.length} periods={loaded.periods.length} onClose={() => setSetup(undefined)} />}
+                {isMe && attendanceError && <p role="alert">{attendanceError}</p>}
                 {selectionFailed && preview && <p role="alert">没能保存这门课，请检查浏览器可用空间后再试。</p>}
                 {error && <p role="status" className="fine">{error} <button className="text-action" onClick={loaded.retry}>{words.retry}</button></p>}
                 {isMe && personal.rows.coursesPending && <p role="status">全校课表暂时无法读取，正在使用你导入的课表。</p>}

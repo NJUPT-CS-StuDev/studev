@@ -295,7 +295,11 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val current = state.value
         val repo = current.repository ?: return
         val mine = choices.filterKeys { id -> current.selected.rows.exams.any { it.id == id } }
-        if (mine.isNotEmpty()) savePersonal(current.selected.plan.attending(mine))
+        if (mine.isNotEmpty()) {
+            val selected = current.selected
+            try { savePersonal(attend(selected.plan, selected.rows.exams, mine), selected.local) }
+            catch (_: IllegalStateException) { tell("日程未保存，请重新核对本机内容。") }
+        }
         val shared = choices.filterKeys { id -> current.selected.reference.any { it.id == id } }
         if (shared.isEmpty()) return
         val klass = settings.state.value.klass ?: return

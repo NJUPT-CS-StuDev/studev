@@ -158,7 +158,11 @@ on the device. Students choose whether to sync the resulting schedule.
 An exam keeps the original sitting and an optional `confirmation` with `at`,
 `revision` (a digest of the relevant public alternatives) and `slot` (date,
 start, end, campus and location). One row owns both the original and effective
-sitting. Only the effective one enters the calendar. Undo removes the confirmation.
+sitting. Undo removes the confirmation. Only effective sittings that the student
+attends enter the calendar. `skip` lists the excluded sitting IDs. For these IDs
+alone, `dismissed` may hold the revision seen when the student declined. New
+evidence for an excluded sitting appears separately from pending reviews.
+Restoring a sitting clears its dismissal. A changed sitting never inherits one.
 Another row cannot claim either sitting. A file or seat number is never needed.
 
 To change the plan, include the observed `revision` and a `changes` object.

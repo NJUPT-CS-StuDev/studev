@@ -24,12 +24,12 @@ internal static class ExamReviews
         body.Children.Add(content);
     }
 
-    private static void Options(StackPanel body, ExamReview check, Action<ExamPlaceTime> choose)
+    private static void Options(StackPanel body, ExamReview check, Action<ExamPlaceTime>? choose)
     {
         if (check.Count == 0 || (check.Count == 1 && check.SameRoom != null)) return;
         Fold(body, $"{Copy.Schedule("reviewOptions")} · {check.Sessions.Count} 个时段，{check.Count} 个考场", list =>
         {
-            list.Children.Add(Note(Copy.Schedule("reviewPick")));
+            if (choose != null) list.Children.Add(Note(Copy.Schedule("reviewPick")));
             foreach (var session in check.Sessions)
             {
                 list.Children.Add(Kit.Text(Time(session.Date, session.Start, session.End), Role.Label, bold: true, wrap: true));
@@ -38,7 +38,7 @@ internal static class ExamReviews
                     {
                         var rooms = new WrapRow();
                         foreach (var room in site.Rooms)
-                            rooms.Children.Add(Kit.Button(room, () => choose(new(session.Date, session.Start, session.End, site.Campus, room))));
+                            rooms.Children.Add(choose == null ? Note(room, "ink") : Kit.Button(room, () => choose(new(session.Date, session.Start, session.End, site.Campus, room))));
                         section.Children.Add(rooms);
                     });
             }
@@ -74,10 +74,11 @@ internal static class ExamReviews
 
         foreach (var (seat, exam) in entries)
         {
-            if (exam.Review is not { } check) continue;
+            if ((exam.Review ?? exam.Revisit) is not { } check) continue;
             var view = Kit.Column(7,
                 Kit.Text(exam.Course.Name, Role.Body, bold: true, wrap: true), Note(Copy.Schedule(check.Reason)),
                 Note(Copy.Schedule("reviewCurrent")), Note(Label(seat.Current), "ink"));
+            if (exam.Skipped) view.Children.Insert(1, Note(Copy.Schedule("reviewSkipped"), "ink"));
             if (check.SameRoom is { } same)
             {
                 view.Children.Add(Note(Copy.Schedule("reviewProposed")));
@@ -86,11 +87,24 @@ internal static class ExamReviews
             view.Children.Add(Note(Copy.Schedule(check.Sessions.Count > 1 ? "reviewMany" : "reviewVerify")));
             view.Children.Add(Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))));
             var actions = new WrapRow();
-            if (check.SameRoom is { } exact)
-                actions.Children.Add(Kit.Action(Copy.Schedule("reviewChoose"), () => Choose(view, exam, exact), true));
-            actions.Children.Add(Kit.Button(Copy.Schedule("reviewKeep"), () => Choose(view, exam, seat.Current)));
+            if (exam.Skipped)
+            {
+                void Answer(bool attending)
+                {
+                    try { save(Reader.Attend(plan, [exam], attending)); }
+                    catch (InvalidDataException ex) { view.Children.Add(Note(ex.Message, "danger")); }
+                }
+                actions.Children.Add(Kit.Button(Copy.Schedule("reviewRestore"), () => Answer(true)));
+                actions.Children.Add(Kit.Button(Copy.Schedule("reviewDecline"), () => Answer(false)));
+            }
+            else
+            {
+                if (check.SameRoom is { } exact)
+                    actions.Children.Add(Kit.Action(Copy.Schedule("reviewChoose"), () => Choose(view, exam, exact), true));
+                actions.Children.Add(Kit.Button(Copy.Schedule("reviewKeep"), () => Choose(view, exam, seat.Current)));
+            }
             view.Children.Add(actions);
-            Options(view, check, slot => Choose(view, exam, slot));
+            Options(view, check, exam.Skipped ? null : slot => Choose(view, exam, slot));
             body.Children.Add(new Border {
                 Child = Kit.Column(0, view), Background = Paint.Brush("surface"), Padding = new Thickness(14),
                 CornerRadius = new CornerRadius(Paint.Number("radius","card"))
@@ -104,7 +118,7 @@ internal static class ExamReviews
             {
                 var choice = seat.Confirmation!;
                 var view = Kit.Column(5, Kit.Text(seat.Name, Role.Body, bold: true, wrap: true),
-                    Note(Label(choice.Slot), "ink"), Note(PersonalSheet.When(choice.At) + " 核对" + (exam.Review == null ? "" : " · 安排有变")));
+                    Note(Label(choice.Slot), "ink"), Note(PersonalSheet.When(choice.At) + " 核对" + (exam.Review == null && exam.Revisit == null ? "" : " · 安排有变")));
                 view.Children.Add(Kit.TextAction(Copy.Schedule("reviewUndo"), () => Choose(view, exam, seat.Original, true)));
                 list.Children.Add(Kit.Column(0, view));
             }

@@ -32,7 +32,6 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
         var selected = new Selection(local, rows, uncut, reference);
         var candidates = selected.Candidates;
         var examChoices = preferences.Get("examAttendance", StorageJson.Default.DictionaryStringDictionaryStringBoolean)?.GetValueOrDefault($"{term.Term}:{klass}") ?? [];
-        foreach (var id in local.Plan.Exams?.Skip ?? []) examChoices[id] = false;
         var attendingExams = ExamAttendance.Select(candidates, examChoices);
         var runRule = runs.Result?.GetValueOrDefault(term.Term);
         var run = RunSettings.For(preferences, term.Term, runRule);
