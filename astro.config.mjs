@@ -33,9 +33,14 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
-    // .data is the data pipeline's cache, not part of the site. Watching it costs a dev server nearly a gigabyte of
-    // file handles, and on Windows a watched directory cannot be renamed, which breaks the pipeline's atomic swaps.
-    server: { watch: { ignored: ['**/.data/**'] } },
+    // Only source files participate in hot reload. Native builds and immutable
+    // snapshots contain hundreds of thousands of files and are replaced atomically.
+    server: { watch: { ignored: [
+      /[\\/]\.data(?:[\\/]|$)/,
+      /[\\/](?:android[\\/](?:app|kernels|build|\.gradle)|windows[\\/](?:StuDev|kernels|Tests)|cli[\\/]target)(?:[\\/]|$)/,
+      /[\\/]core[\\/]target[\\/](?:debug|release|browser|[^\\/]+[\\/](?:debug|release)[\\/](?:build|deps|incremental|\.fingerprint))(?:[\\/]|$)/,
+      /[\\/]public[\\/](?:data|space|knowledge|texts|search|world)(?:[\\/]|$)/,
+    ] } },
     // The campus renderer loads its own wasm beside its modules; pre-bundling would move the modules away from it.
     optimizeDeps: { exclude: ['twinview'] },
   },
