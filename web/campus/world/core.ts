@@ -17,6 +17,7 @@ interface Runtime {
     studev_words(length: number): number;
     studev_drop_words(ptr: number, length: number): void;
     studev_rooms(ptr: number, length: number): number;
+    studev_term_grid(ptr: number, length: number): number;
     studev_calendar(ptr: number, length: number): number;
     studev_lessons(ptr: number, length: number): number;
 }

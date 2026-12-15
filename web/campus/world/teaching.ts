@@ -1,4 +1,5 @@
 import { query } from './core';
+import type { CalendarTerm } from './data';
 import type { TeachingMeeting, TeachingPeriod, TeachingTerm } from './facts';
 import { minutesOf } from './time';
 
@@ -7,6 +8,29 @@ const day = (epoch: number) => new Date(epoch * 86_400_000).toISOString().slice(
 const calendar = new WeakMap<TeachingTerm, { first: number; days: Int32Array }>();
 const weeks = (term: TeachingTerm) =>
     [term.weeks.length, ...term.weeks.flatMap(w => [w.week, epoch(w.start), epoch(w.end)])];
+
+type DayPart = 'out' | 'term' | 'break' | 'opening';
+export interface TermDay { date: string; part: DayPart }
+
+export function termGrid(term: TeachingTerm, calendar?: CalendarTerm, following?: CalendarTerm, run = false) {
+    const pause = !run && calendar?.break;
+    const table = query('studev_term_grid', [
+        epoch(calendar?.start ?? term.weeks[0]!.start), epoch(calendar?.end ?? term.weeks.at(-1)!.end),
+        pause ? epoch(pause.start) : 0, pause ? epoch(pause.end) : 0,
+        following ? epoch(following.start) : 0, following ? epoch(following.end) : 0,
+        ...Array(55 * 8).fill(0),
+    ]);
+    const parts: DayPart[] = ['out', 'term', 'break', 'opening'];
+    const rows = Array.from({ length: table[1]! }, (_, index) => {
+        const monday = table[0]! + index * 7;
+        const at = 4 + index * 8;
+        const number = table[at]!;
+        const label = number > 0 ? String(number) : number === -1 ? calendar!.break!.name : number === -2 ? '开学' : '';
+        const days: TermDay[] = Array.from({ length: 7 }, (_, i) => ({ date: day(monday + i), part: parts[table[at + i + 1]!]! }));
+        return { number, label, days };
+    });
+    return { rows, duration: table[2]!, opening: table[3] ? day(table[3]) : null };
+}
 
 export function weekOfDate(term: TeachingTerm, date: string) {
     if (!term.weeks.length) return null;

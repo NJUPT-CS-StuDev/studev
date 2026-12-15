@@ -28,6 +28,8 @@ internal static partial class Core
     internal static partial int Reminders([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_layers")]
     internal static partial int Layers([In, Out] int[] words, int length);
+    [LibraryImport("studev_core", EntryPoint = "studev_term_grid")]
+    internal static partial int TermGrid([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_calendar")]
     internal static partial int Calendar([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_lessons")]

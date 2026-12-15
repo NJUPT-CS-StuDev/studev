@@ -9,6 +9,29 @@ private fun MutableList<Int>.calendar(weeks: List<TeachingWeek>) {
     for (w in weeks) { add(w.week); add(epoch(w.start)); add(epoch(w.end)) }
 }
 
+internal enum class DayPart { Out, Term, Break, Opening }
+internal data class TermDay(val date: LocalDate, val part: DayPart)
+internal data class TermRow(val number: Int, val label: String, val days: List<TermDay>)
+internal data class TermGrid(val rows: List<TermRow>, val duration: Int, val opening: LocalDate?)
+
+internal fun termGrid(term: TeachingTerm, calendar: CalendarTerm?, following: CalendarTerm?, run: Boolean): TermGrid {
+    val pause = calendar?.pause?.takeUnless { run }
+    val data = IntArray(4 + 55 * 8)
+    data[0] = epoch(calendar?.start ?: term.weeks.first().start)
+    data[1] = epoch(calendar?.end ?: term.weeks.last().end)
+    if (pause != null) { data[2] = epoch(pause.start); data[3] = epoch(pause.end) }
+    if (following != null) { data[4] = epoch(following.start); data[5] = epoch(following.end) }
+    check(core.studev_term_grid(data, data.size) == 1)
+    val rows = List(data[1]) { i ->
+        val monday = LocalDate.ofEpochDay(data[0].toLong() + i * 7L)
+        val at = 4 + i * 8
+        val number = data[at]
+        val label = when (number) { -1 -> requireNotNull(pause).name; -2 -> "开学"; 0 -> ""; else -> number.toString() }
+        TermRow(number, label, List(7) { offset -> TermDay(monday.plusDays(offset.toLong()), DayPart.entries[data[at + offset + 1]]) })
+    }
+    return TermGrid(rows, data[2], data[3].takeIf { it != 0 }?.let { LocalDate.ofEpochDay(it.toLong()) })
+}
+
 class TeachingCalendar(weeks: List<TeachingWeek>) {
     private val first = weeks.firstOrNull()?.let { epoch(it.start) } ?: 0
     private val days = weeks.lastOrNull()?.let { last ->

@@ -16,6 +16,7 @@ const dataOrigin = new URL(product.campusOrigin);
 const { schedule: scheduleCopy } = JSON.parse(await readFile(join(root, 'design/strings.json'), 'utf8'));
 const knowledge = JSON.parse(await readFile(join(root, `public${release.base}/knowledge/knowledge.json`), 'utf8'));
 const teaching = JSON.parse(await readFile(join(root, `public${release.base}/teaching/${release.teaching}/classes.json`), 'utf8'));
+const { terms: schoolTerms } = JSON.parse(await readFile(join(root, 'public' + release.base + '/calendar.json'), 'utf8'));
 const person = teaching.find(item => item.id === 'B240402');
 assert(person, 'The released class is available for the actual UI test');
 const examIndex = JSON.parse(await readFile(join(root, `public/data/${release.version}/exams/${release.exams}/index.json`), 'utf8'));
@@ -319,6 +320,29 @@ async function timetableNavigation(page, name) {
         const tab = terms.filter({ hasText: term });
         await tab.click();
         assert.equal(await tab.getAttribute('aria-selected'), 'true');
+        const selected = schoolTerms.find(t => t.number === (term === '第一学期' ? 1 : 2));
+        const grid = page.locator('.term');
+        await grid.locator('[data-date="' + selected.start + '"]').waitFor();
+        assert.equal(await grid.locator('.th').count(), 7, 'weekdays occur once for the entire semester and vacation');
+        const cells = await grid.evaluate(el => {
+            const headings = Array.from(el.querySelectorAll('.th'), h => h.getBoundingClientRect().x);
+            return Array.from(el.querySelectorAll('[data-date]'), node => {
+                const date = node.dataset.date;
+                const weekday = (new Date(date).getUTCDay() + 6) % 7;
+                return { date, aligned: Math.abs(node.getBoundingClientRect().x - headings[weekday]) < 1,
+                    leave: node.classList.contains('break'), opening: node.classList.contains('opening') };
+            });
+        });
+        assert.equal(cells.length, new Set(cells.map(c => c.date)).size);
+        assert(cells.every(c => c.aligned), 'every date has its weekday column, even when a vacation starts midweek');
+        if (selected.break) {
+            const { start, end } = selected.break;
+            const dates = cells.filter(c => c.leave).map(c => c.date);
+            assert.deepEqual(dates, Array.from({ length: (Date.parse(end) - Date.parse(start)) / 86400000 + 1 },
+                (_, i) => new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10)));
+            const following = schoolTerms.find(t => Date.parse(t.start) === Date.parse(end) + 86400000);
+            assert.equal(cells.find(c => c.opening)?.date, following?.start);
+        }
         await screenshot(page, name + '-' + term);
     }
     await terms.filter({ hasText: '第一学期' }).click();

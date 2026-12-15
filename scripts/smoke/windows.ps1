@@ -330,7 +330,7 @@ function ExamHistory {
     Capture 'practice-detail'
     Press $window '关闭' 'return from practice details'
     Press $window { param($e) $e.Current.Name.StartsWith('第二学期') } 'open the published second term'
-    Find $window $Pressable { param($e) $e.Current.Name.StartsWith('暑假 ·') } 'the second term has its published summer break' | Out-Null
+    Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name.StartsWith('暑假 ·') } 'the second term has its published summer break' | Out-Null
     Capture 'timetable-second-term'
     [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     Press $window '考试' 'open the personal exam arrangements'

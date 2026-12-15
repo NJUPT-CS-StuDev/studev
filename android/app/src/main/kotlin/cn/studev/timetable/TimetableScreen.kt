@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -377,7 +378,6 @@ private fun goneSummary(events: List<LineEvent>): String {
     val termAt = calendar?.let { ordered.indexOf(it) } ?: -1
     val nextTerm = ordered.getOrNull(termAt + 1).takeIf { termAt >= 0 }
     val otherTerm = calendar?.let { if (it.number == 1) nextTerm?.takeIf { next -> next.number == 2 } else ordered.getOrNull(termAt - 1)?.takeIf { previous -> previous.number == 1 } }
-    val holidays = (calendar?.holidays.orEmpty() + otherTerm?.holidays.orEmpty() + (nextTerm?.takeIf { it != otherTerm }?.holidays.orEmpty())).distinct()
     val mode = when { route.termMode == "run" && plan != null -> "run"; route.termMode == "other" && otherTerm != null -> "other"; else -> "course" }
     val run = plan.takeIf { mode == "run" }
     androidx.lifecycle.compose.LifecycleResumeEffect(scope, latestVersion, examPage) {
@@ -391,9 +391,12 @@ private fun goneSummary(events: List<LineEvent>): String {
         onPauseOrDispose { }
     }
     val fresh = !examPage && Exams.fresh(record, seen)
-    val termStart = LocalDate.parse(line.term.weeks.first().start)
-    val termEnd = LocalDate.parse(calendar?.end ?: line.term.weeks.last().end)
-    val last = remember(grid) { grid.lastLesson() }
+    val selected = if (mode == "other") otherTerm else calendar
+    val following = selected?.let { ordered.getOrNull(ordered.indexOf(it) + 1) }
+    val matrix = remember(line.term, selected, following, mode, examPage) {
+        if (examPage) null else termGrid(line.term, selected, following, run != null)
+    }
+    val last = remember(grid, examPage, mode) { if (!examPage && mode == "course") grid.lastLesson() else null }
     val courses = line.exams.map { it.course.code ?: it.course.name }.distinct().size
     val offGrid = practice.filter { it.weeks.isNotEmpty() }.distinctBy { it.name to it.weeks }.sortedWith(compareBy({ it.weeks.first() }, { it.name }))
     var selectedPractice by remember(line.term.term, practice, examPage) { mutableStateOf<Practice?>(null) }
@@ -408,28 +411,30 @@ private fun goneSummary(events: List<LineEvent>): String {
     fun eventOf(exam: Exam) = line.on(LocalDate.parse(exam.date)).firstOrNull { it.exam?.id == exam.id }
     @Composable fun examRow(exam: Exam, lead: String) =
         AheadRow(lead, exam.warning + Names.course(exam.course.name) + if (Exams.wasChanged(record, exam)) " · 改过" else "", (if (lead == exam.start) "到 ${exam.end}" else "${exam.start}–${exam.end}") + " · ${Exams.place(exam)}") { eventOf(exam)?.let(onOpen) }
-    // What each day is, decided once: an exam outranks a lesson, being rarer and mattering more.
-    val dates = remember(line) { line.term.weeks.flatMap { week -> (0L until 7L).map { LocalDate.parse(week.start).plusDays(it) } } }
-    val states = remember(grid, run, now.date, now.min, mode) {
-        dates.associateWith { date ->
-            val past = date < now.date
-            when {
-                date < termStart || date > termEnd -> "out"
-                run != null -> if (date !in runnable) "none" else if (date.toString() in run.days) (if (CampusLine.runGone(run.rule, date, now)) "rdone" else "rplan") else if (past) "rgone" else "ropen"
-                else -> {
-                    val events = grid.on(date)
-                    when {
-                        // The term is shown whole: what has gone by looks the same as what is to come.
-                        events.any { it.kind == "exam" } -> "exam"
-                        date in line.holidays -> "hol"
-                        events.isNotEmpty() || grid.dueOn(date).isNotEmpty() -> "has"
-                        else -> ""
-                    }
-                }
+    val states = remember(matrix, grid, mode, run, now.date, if (run == null) 0 else now.min, selected, following) {
+        matrix?.rows.orEmpty().flatMap { it.days }.filterNot { it.part == DayPart.Out }.associate { day ->
+            val date = day.date
+            val text = date.toString()
+            val detail = if (day.part == DayPart.Opening) following else selected
+            fun covers(span: DaySpan) = span.start <= text && text <= span.end
+            val holiday = detail?.holidays?.firstOrNull(::covers)?.name ?: if (mode != "other") line.holidays[date] else null
+            val activity = detail?.events?.firstOrNull(::covers)?.name
+            val events = if (mode == "other" || run != null) emptyList() else grid.on(date)
+            val planned = events.isNotEmpty() || (mode != "other" && run == null && grid.dueOn(date).isNotEmpty())
+            val kind = when {
+                run != null -> if (date !in runnable) "none" else if (text in run.days) (if (CampusLine.runGone(run.rule, date, now)) "rdone" else "rplan") else if (date < now.date) "rgone" else "ropen"
+                events.any { it.kind == "exam" } -> "exam"
+                holiday != null -> "hol"
+                planned -> "has"
+                activity != null -> "event"
+                else -> ""
             }
+            val season = if (day.part == DayPart.Break) selected?.pause?.name else if (matrix?.opening == date) "开学" else null
+            val note = listOfNotNull(dateLabel(date), season, holiday, activity, if (kind == "exam") "有考试" else if (planned) "有安排" else null).joinToString(" ")
+            date to DayCell(kind, note, mode != "other" && (day.part == DayPart.Term || planned))
         }
     }
-    val present = states.values.toSet() + (if (now.date in states) setOf("today") else emptySet())
+    val present = states.values.map { it.kind }.toSet() + if (now.date in states) setOf("today") else emptySet()
     // The year's two terms in the calendar's order, this one marked; 早锻炼 is a switch on this term's grid, not a page.
     val yearTabs = listOfNotNull(calendar, otherTerm).sortedBy { it.number }.map { item -> (if (item == calendar) "course" else "other") to (termName(item.number) + if (item == calendar) " · 本学期" else "") }
     // The pages sit above the list, so the list never starts scrolled past them while they appear.
@@ -440,10 +445,6 @@ private fun goneSummary(events: List<LineEvent>): String {
         if (plan != null && mode != "other") ActionButton(if (mode == "run") "完成" else "排早锻炼", go = mode == "run") { route.termMode = if (mode == "run") "course" else "run" }
     }
     LazyColumn(Modifier.fillMaxSize()) {
-        if (!examPage && mode == "other" && otherTerm != null) {
-            item { OtherTerm(otherTerm, line.term.year, holidays, now.date) }
-            return@LazyColumn
-        }
         if (examPage) {
             item {
                 if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, agenda.upcoming, skipped.size, onSwitch, onManage)
@@ -511,35 +512,36 @@ private fun goneSummary(events: List<LineEvent>): String {
             if (recordState.failed) item { Column(Modifier.padding(vertical = 24.dp)) { Plain("暂时看不了更新记录", 13.sp, Ink.muted); TextAction("重试", onClick = recordState.retry) } }
             return@LazyColumn
         }
+        if (matrix == null) return@LazyColumn
         item {
             if (run != null) RunPanel(run, line, now, model)
             Row { Spacer(Modifier.width(28.dp)); WEEKDAYS.drop(1).forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Plain(it.drop(1), 11.5.sp, Ink.faint) } } }
-            line.term.weeks.forEach { week ->
-                val current = week.start <= now.date.toString() && now.date.toString() <= week.end
-                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.width(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Plain(week.week.toString(), 11.5.sp, if (current) Ink.brand else Ink.faint, if (current) FontWeight.SemiBold else FontWeight.Normal)
-                    }
-                    (0L until 7L).forEach { offset ->
-                        val date = LocalDate.parse(week.start).plusDays(offset)
-                        val cell = states[date].orEmpty()
-                        val today = date == now.date
-                        if (cell == "out") Spacer(Modifier.weight(1f).height(30.dp))
-                        else if (run != null) RunCell(date, run, date in runnable, now, model, Modifier.weight(1f))
-                        else {
-                            val shape = RoundedCornerShape(4.dp)
-                            val fill = when (cell) { "exam" -> mark.exam; "has" -> Ink.sunken; else -> Color.Transparent }
-                            val ink = when (cell) { "exam" -> mark.onExam; "" -> Ink.faint; "hol" -> mark.holiday; else -> Ink.text }
-                            Box(Modifier.weight(1f).height(30.dp).padding(horizontal = 1.5.dp).clip(shape).background(fill)
-                                .then(if (today) Modifier.border(2.dp, mark.now, shape) else Modifier)
-                                .clickable { grid.on(date).singleOrNull { it.kind == "exam" }?.let(onOpen) ?: onPick(date) },
-                                contentAlignment = Alignment.Center) { Plain(dayLabel(date), 12.sp, ink, if (cell == "exam" || cell == "hol") FontWeight.SemiBold else FontWeight.Normal) }
-                        }
+        }
+        items(matrix.rows.size) { index ->
+            val week = matrix.rows[index]
+            val current = week.days.any { it.part == DayPart.Term && it.date == now.date }
+            Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Plain(week.label, if (week.number < 0) 11.sp else 11.5.sp,
+                    if (current) Ink.brand else if (week.number < 0) Ink.muted else Ink.faint,
+                    if (current) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.width(28.dp), maxLines = 1)
+                week.days.forEach { day ->
+                    val date = day.date
+                    val cell = states[date]
+                    if (cell == null) Spacer(Modifier.weight(1f).height(30.dp))
+                    else if (run != null) RunCell(date, run, date in runnable, now, model, Modifier.weight(1f))
+                    else TermDate(day, cell, date == now.date, Modifier.weight(1f)) {
+                        grid.on(date).singleOrNull { it.kind == "exam" }?.let(onOpen) ?: onPick(date)
                     }
                 }
-                if (mode == "course" && last != null && week.start <= last.toString() && last.toString() <= week.end && week.week < line.term.weeks.size) PhaseLine("课程结束 · ${dayHead(last)}")
             }
-            if (mode == "course") calendar?.pause?.let { rest -> BreakBand(rest, nextTerm, holidays, now.date) }
+            if (last != null && week.number < line.term.weeks.size && week.days.any { it.date == last }) PhaseLine("课程结束 · ${dayHead(last)}")
+        }
+        item {
+            if (matrix.duration > 0) selected?.pause?.let { rest ->
+                val opening = matrix.opening?.let { " · ${dateLabel(it)}开学" }.orEmpty()
+                Plain("${rest.name} · ${dateLabel(LocalDate.parse(rest.start))} – ${dateLabel(LocalDate.parse(rest.end))} · ${matrix.duration} 天$opening",
+                    13.sp, Ink.muted, modifier = Modifier.padding(top = 12.dp))
+            }
             FlowRow(Modifier.padding(top = 14.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (mode == "run") {
                     if ("rdone" in present) Swatch(mark.free, null, "已跑")
@@ -548,11 +550,13 @@ private fun goneSummary(events: List<LineEvent>): String {
                 } else {
                     if ("has" in present) Swatch(Ink.sunken, hairline, LayersCopy.planned)
                     if ("exam" in present) Swatch(mark.exam, null, "考试")
+                    if ("event" in present) Swatch(Color.Transparent, mark.free, "校历活动")
                     if ("hol" in present) Swatch(Color.Transparent, null, "不上课", "休", mark.holiday)
                 }
                 if ("today" in present) Swatch(Color.Transparent, mark.now, "今天", edgeWidth = 2.dp)
             }
         }
+        if (mode == "other" && otherTerm != null) item { OtherTerm(otherTerm, line.term.year, now.date) }
         if (mode == "course") item {
             if (plan != null) {
                 val tally = CampusLine.tally(plan, now)
@@ -588,13 +592,13 @@ private fun goneSummary(events: List<LineEvent>): String {
                         trailing = { Plain(Exams.weeksText(item.weeks), 12.5.sp, Ink.muted) }, onClick = { selectedPractice = item })
                 }
             }
-            val calendarAhead = (calendar?.holidays.orEmpty() + calendar?.events.orEmpty() + listOfNotNull(calendar?.pause)).filter { it.start >= now.date.toString() }.sortedBy { it.start }
+            val calendarAhead = (calendar?.holidays.orEmpty() + calendar?.events.orEmpty() + listOfNotNull(calendar?.pause)).filter { it.end >= now.date.toString() }.sortedBy { it.start }
             if (calendarAhead.isNotEmpty()) {
                 Plain("校历", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
                 calendarAhead.forEach { item ->
                     val start = LocalDate.parse(item.start); val end = LocalDate.parse(item.end)
                     val custom = if (item in calendar?.events.orEmpty()) " · 按惯例全天停课" else ""
-                    AheadRow(lead(CampusLine.daysBetween(now.date, start)), item.name, (if (start == end) dayHead(start) else "${dateLabel(start)} – ${dateLabel(end)}") + custom, null)
+                    AheadRow(if (start <= now.date) "进行中" else lead(CampusLine.daysBetween(now.date, start)), item.name, (if (start == end) dayHead(start) else "${dateLabel(start)} – ${dateLabel(end)}") + custom, null)
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -634,74 +638,41 @@ private fun goneSummary(events: List<LineEvent>): String {
 private fun termName(number: Int) = "第${"一二三"[number - 1]}学期"
 private fun lead(days: Long) = when { days < 0 -> "已过"; days == 0L -> "今天"; days == 1L -> "明天"; else -> "$days 天后" }
 
-/** What a day is on the school calendar beyond the term shown: a holiday, a calendar event, a break day, a term day. */
-private fun calendarMark(date: LocalDate, rest: DaySpan?, holidays: List<DaySpan>, term: CalendarTerm?): String {
-    val text = date.toString()
-    return when {
-        holidays.any { it.start <= text && text <= it.end } -> "hol"
-        term?.events?.any { it.start <= text && text <= it.end } == true -> "event"
-        rest != null && rest.start <= text && text <= rest.end -> "brk"
-        term != null && term.start <= text && text <= term.end -> "term"
-        else -> "out"
-    }
-}
+private data class DayCell(val kind: String, val note: String, val interactive: Boolean)
 
-/** Whole weeks, Monday first, covering a span of the calendar: the same grid as the term's, for what lies beyond it. */
-@Composable private fun CalendarGrid(from: LocalDate, to: LocalDate, now: LocalDate, numbered: Boolean, markOf: (LocalDate) -> String) {
+@Composable private fun TermDate(day: TermDay, cell: DayCell, today: Boolean, modifier: Modifier, open: () -> Unit) {
     val mark = marks()
-    Row { Spacer(Modifier.width(28.dp)); WEEKDAYS.drop(1).forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Plain(it.drop(1), 11.5.sp, Ink.faint) } } }
-    var monday = from.minusDays(from.dayOfWeek.value - 1L)
-    var index = 1
-    while (monday <= to) {
-        val start = monday
-        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(28.dp)) { if (numbered) Plain(index.toString(), 11.5.sp, Ink.faint) }
-            (0L until 7L).forEach { offset ->
-                val date = start.plusDays(offset)
-                val kind = if (date < from || date > to) "out" else markOf(date)
-                val shape = RoundedCornerShape(4.dp)
-                if (kind == "out") Spacer(Modifier.weight(1f).height(30.dp))
-                else Box(Modifier.weight(1f).height(30.dp).padding(horizontal = 1.5.dp).clip(shape)
-                    .background(if (kind == "brk") Ink.sunken.copy(alpha = .6f) else Color.Transparent)
-                    .then(if (kind == "event") Modifier.border(1.dp, mark.free.copy(alpha = .6f), shape) else Modifier)
-                    .then(if (date == now) Modifier.border(2.dp, mark.now, shape) else Modifier), contentAlignment = Alignment.Center) {
-                    val label = if (date.dayOfMonth == 1) "${date.monthValue}月" else date.dayOfMonth.toString()
-                    Plain(label, 12.sp, when (kind) { "hol" -> mark.holiday; "event" -> mark.free; "brk" -> Ink.faint; else -> Ink.text }, if (kind == "hol" || kind == "event") FontWeight.SemiBold else FontWeight.Normal)
-                }
-            }
-        }
-        monday = monday.plusDays(7)
-        index++
+    val shape = RoundedCornerShape(4.dp)
+    val fill = when (cell.kind) {
+        "exam" -> mark.exam
+        "has" -> Ink.sunken
+        else -> if (day.part == DayPart.Break) Ink.brand.copy(alpha = .07f) else Color.Transparent
+    }
+    val ink = when (cell.kind) {
+        "exam" -> mark.onExam
+        "hol" -> mark.holiday
+        "event" -> mark.free
+        "has" -> Ink.text
+        else -> if (day.part == DayPart.Break) Ink.muted else if (cell.interactive) Ink.faint else Ink.text
+    }
+    val outline = when {
+        today -> Modifier.border(2.dp, mark.now, shape)
+        cell.kind == "event" -> Modifier.border(1.dp, mark.free.copy(alpha = .5f), shape)
+        else -> Modifier
+    }
+    Box(modifier.height(30.dp).padding(horizontal = 1.5.dp).clip(shape).background(fill).then(outline)
+        .semantics { contentDescription = cell.note }.then(if (cell.interactive) Modifier.clickable(onClick = open) else Modifier),
+        contentAlignment = Alignment.Center) {
+        Plain(dayLabel(day.date), 12.sp, ink, if (cell.kind in listOf("exam", "event", "hol")) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
-/** The break after the term, folded: how long it is and when the next term starts, opening to its weeks. */
-@Composable private fun BreakBand(rest: DaySpan, next: CalendarTerm?, holidays: List<DaySpan>, now: LocalDate) {
-    var open by remember { mutableStateOf(false) }
-    val start = LocalDate.parse(rest.start)
-    val end = LocalDate.parse(rest.end)
-    val days = java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, Ink.line, RoundedCornerShape(14.dp))) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Plain(rest.name, 14.5.sp, weight = FontWeight.SemiBold)
-            Plain("${dateLabel(start)} – ${dateLabel(end)} · $days 天" + (next?.let { " · ${dateLabel(LocalDate.parse(it.start))}开学" } ?: ""), 13.sp, Ink.muted, modifier = Modifier.weight(1f))
-            Plain(if (open) "⌄" else "›", 16.sp, Ink.faint)
-        }
-        if (open) Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
-            CalendarGrid(start, next?.let { LocalDate.parse(it.start).plusDays(6) } ?: end, now, false) { calendarMark(it, rest, holidays, next) }
-        }
-    }
-}
-
-/** The academic year's other term, from the school calendar: its weeks, holidays and events, and its break. */
-@Composable private fun OtherTerm(term: CalendarTerm, year: Int, holidays: List<DaySpan>, now: LocalDate) {
+@Composable private fun OtherTerm(term: CalendarTerm, year: Int, now: LocalDate) {
     val mark = marks()
     val start = LocalDate.parse(term.start)
     val end = LocalDate.parse(term.end)
     val untilStart = java.time.temporal.ChronoUnit.DAYS.between(now, start)
     Column {
-        CalendarGrid(start, end, now, true) { calendarMark(it, null, holidays, term) }
-        term.pause?.let { BreakBand(it, null, holidays, now) }
         Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Plain("$year–${year + 1} 学年${termName(term.number)}", 17.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -711,7 +682,7 @@ private fun calendarMark(date: LocalDate, rest: DaySpan?, holidays: List<DaySpan
             (term.holidays + term.events).sortedBy { it.start }.forEach { item ->
                 val event = item in term.events
                 Row(Modifier.fillMaxWidth().topHairline(Ink.line).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SmallTag(lead(java.time.temporal.ChronoUnit.DAYS.between(now, LocalDate.parse(item.start))), (if (event) mark.free else mark.holiday).copy(alpha = .16f), if (event) mark.free else mark.holiday)
+                    SmallTag(if (item.start <= now.toString() && now.toString() <= item.end) "进行中" else lead(java.time.temporal.ChronoUnit.DAYS.between(now, LocalDate.parse(item.start))), (if (event) mark.free else mark.holiday).copy(alpha = .16f), if (event) mark.free else mark.holiday)
                     Column(Modifier.weight(1f)) {
                         Plain(item.name, 14.5.sp)
                         Plain(if (item.start == item.end) dateLabel(LocalDate.parse(item.start)) else "${dateLabel(LocalDate.parse(item.start))} – ${dateLabel(LocalDate.parse(item.end))}", 12.5.sp, Ink.muted)

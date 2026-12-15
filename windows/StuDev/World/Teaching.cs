@@ -6,11 +6,39 @@ namespace StuDev.World;
 internal sealed record LessonDate(int Week, DateOnly? Date, int Status);
 internal sealed record ScheduledLesson(TeachingMeeting Meeting, int Start, int End, List<LessonDate> Dates);
 
+internal enum DayPart { Out, Term, Break, Opening }
+internal readonly record struct TermDay(DateOnly Date, DayPart Part);
+internal sealed record TermRow(int Number, string Label, TermDay[] Days);
+internal sealed record TermGrid(TermRow[] Rows, int Duration, DateOnly? Opening);
+
 internal static class Teaching
 {
     private static readonly DateOnly Epoch = new(1970, 1, 1);
     private static readonly ConditionalWeakTable<TeachingTerm, int[]> Days = new();
     private static int Day(string text) => Clock.Parse(text).DayNumber - Epoch.DayNumber;
+
+    public static TermGrid Grid(TeachingTerm term, CalendarTerm? calendar, CalendarTerm? following, bool run)
+    {
+        var pause = run ? null : calendar?.Pause;
+        var data = new int[4 + 55 * 8];
+        data[0] = Day(calendar?.Start ?? term.Weeks[0].Start);
+        data[1] = Day(calendar?.End ?? term.Weeks[^1].End);
+        if (pause != null) { data[2] = Day(pause.Start); data[3] = Day(pause.End); }
+        if (following != null) { data[4] = Day(following.Start); data[5] = Day(following.End); }
+        if (Core.TermGrid(data, data.Length) != 1) throw new InvalidDataException("校历日期超出范围。");
+        var rows = new TermRow[data[1]];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var monday = Epoch.AddDays(data[0] + i * 7);
+            var at = 4 + i * 8;
+            var number = data[at];
+            var label = number switch { -1 => pause!.Name, -2 => "开学", 0 => "", _ => number.ToString() };
+            var days = new TermDay[7];
+            for (int j = 0; j < 7; j++) days[j] = new(monday.AddDays(j), (DayPart)data[at + 1 + j]);
+            rows[i] = new(number, label, days);
+        }
+        return new(rows, data[2], data[3] == 0 ? null : Epoch.AddDays(data[3]));
+    }
 
     private static void Calendar(List<int> data, TeachingTerm term)
     {
