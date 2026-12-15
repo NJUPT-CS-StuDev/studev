@@ -19,7 +19,11 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
     /// Exams one has taken away from one's own line: shown greyed, never reminded of.
     public List<Exam> SkippedExams { get; init; } = [];
     public Dictionary<DateOnly, string> Holidays { get; } = holidays;
-    private readonly Dictionary<int, TeachingPeriod> byPeriod = periods.ToDictionary(period => period.Period);
+    private readonly Lazy<ILookup<DateOnly, ScheduledLesson>> classes = new(() =>
+        Teaching.Lessons(term, meetings, holidays.Keys, periods)
+            .Where(lesson => lesson.Start >= 0)
+            .SelectMany(lesson => lesson.Dates.Where(d => d.Status == 1).Select(d => (Day: d.Date!.Value, Lesson: lesson)))
+            .ToLookup(s => s.Day, s => s.Lesson));
     public List<TeachingPeriod> Periods { get; } = periods;
     public List<TeachingMeeting> CourseMeetings { get; init; } = meetings;
     public List<PersonalTask> Tasks { get; set; } = [];
@@ -34,25 +38,18 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
     public static readonly string[] LayerOrder = ["exam", "task", "lab", "class", "run"];
 
     public int? WeekOf(DateOnly date) => WeekOf(Term, date);
-    public static int? WeekOf(TeachingTerm term, DateOnly date)
-    {
-        var text = Clock.Text(date);
-        return term.Weeks.FirstOrDefault(week => string.CompareOrdinal(text, week.Start) >= 0 && string.CompareOrdinal(text, week.End) <= 0)?.Week;
-    }
+    public static int? WeekOf(TeachingTerm term, DateOnly date) => Teaching.Week(term, date);
 
     public List<LineEvent> On(DateOnly date)
     {
         var events = new List<LineEvent>();
-        var week = WeekOf(date); var weekday = Clock.Weekday(date); var text = Clock.Text(date);
-        // The school calendar decides: nobody has lessons on a public holiday.
-        if (week is { } w && !Holidays.ContainsKey(date))
-            foreach (var meeting in Meetings)
-            {
-                if (meeting.Weekday != weekday || !meeting.Weeks.Contains(w)) continue;
-                if (!byPeriod.TryGetValue(meeting.Periods[0], out var first) || !byPeriod.TryGetValue(meeting.Periods[^1], out var last)) continue;
-                events.Add(new("class", $"{meeting.Id}@{text}", date, Names.Course(meeting.Course.Name), Names.CourseShort(meeting.Course.Name),
-                    Clock.Minutes(first.Start), Clock.Minutes(last.End), meeting.Room ?? meeting.Location, meeting.Teachers.Select(t => t.Name).ToList(), Meeting: meeting));
-            }
+        var text = Clock.Text(date);
+        foreach (var lesson in classes.Value[date])
+        {
+            var meeting = lesson.Meeting;
+            events.Add(new("class", $"{meeting.Id}@{text}", date, Names.Course(meeting.Course.Name), Names.CourseShort(meeting.Course.Name),
+                lesson.Start, lesson.End, meeting.Room ?? meeting.Location, meeting.Teachers.Select(t => t.Name).ToList(), Meeting: meeting));
+        }
         // A lab is set for its date, so it stands even on a day the calendar stops lessons.
         foreach (var lab in Labs.Where(lab => lab.Date == text))
             events.Add(new("lab", lab.Id, date, Names.Course(lab.Course.Name), Names.CourseShort(lab.Course.Name), Clock.Minutes(lab.Start), Clock.Minutes(lab.End), lab.Room ?? lab.Place, lab.Teachers, Lab: lab));

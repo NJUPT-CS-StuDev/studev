@@ -1,8 +1,9 @@
 // The timeline written as iCalendar, once, from the person's own timetable: what they see is what
 // their calendar gets. Keeping a calendar up to date is the Android app's job.
-import type { Exam, Lab, TeachingMeeting } from '@/world/facts';
+import type { Exam, Lab } from '@/world/facts';
 import type { CalendarTerm } from '@/world/data';
-import { weekOfDate, type RunPlan, type Timeline } from '@/world/events';
+import type { RunPlan, Timeline } from '@/world/events';
+import { lessons } from '@/world/teaching';
 import { examWarning } from '@/world/exams';
 import { courseName, roomLabel } from '@/world/names';
 import { addDays, minutesOf } from '@/world/time';
@@ -89,18 +90,17 @@ export function calendarFile(name: string, entries: Entry[], stamp: Date): strin
 
 /** Each lesson is one weekly series over the dates the timeline holds it: its weeks, minus holidays. */
 export function lessonEntries(line: Timeline): Entry[] {
-    return line.meetings.flatMap((meeting: TeachingMeeting) => {
-        const first = line.periods.find(period => period.period === meeting.periods[0]);
-        const last = line.periods.find(period => period.period === meeting.periods[1]);
-        const dates = line.term.weeks.filter(week => meeting.weeks.includes(week.week)).map(week => addDays(week.start, meeting.weekday - 1)).filter(date => !line.holidays.has(date));
-        if (!first || !last || !dates.length) return [];
+    return lessons(line.term, line.meetings, line.holidays, line.periods).flatMap(({meeting, dates: occurrences, start, end}) => {
+        const active = occurrences.filter(day => day.status === 1).sort((a, b) => a.week - b.week);
+        const dates = active.map(day => day.date);
+        if (start < 0 || !dates.length) return [];
         const skip: string[] = [];
         for (let date = dates[0]!; date < dates.at(-1)!; date = addDays(date, 7)) if (!dates.includes(date)) skip.push(date);
-        const weeks = dates.map(date => weekOfDate(line.term, date));
+        const weeks = active.map(day => day.week);
         return [{
             uid: `${meeting.id}`, summary: personalCourseName(meeting, line.courseMeetings ?? line.meetings, line.names) ?? courseName(meeting.course.name), location: roomLabel(meeting.room ?? meeting.location),
             description: [`第 ${weeks[0]}–${weeks.at(-1)} 周`, meeting.teachers.map(teacher => teacher.name).join('、')].filter(Boolean).join(' · '),
-            date: dates[0]!, start: minutesOf(first.start), end: minutesOf(last.end), until: dates.at(-1)!, skip, reminders: [LESSON_REMINDER],
+            date: dates[0]!, start, end, until: dates.at(-1)!, skip, reminders: [LESSON_REMINDER],
         }];
     });
 }

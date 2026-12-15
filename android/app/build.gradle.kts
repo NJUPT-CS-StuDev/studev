@@ -196,7 +196,7 @@ abstract class VerifyNativeInputsTask : DefaultTask() {
             "The Android Wayfind kernels must be rebuilt at the commit in android/wayfind.rev."
         }
         val names = listOf("wasm_search", "wayfind", "docstream", "twinview").map { "${it}_native" }
-        for (abi in listOf("arm64-v8a", "x86_64")) for (name in names + "studev_schedule") {
+        for (abi in listOf("arm64-v8a", "x86_64")) for (name in names + "studev_core") {
             val owner = if (name == "twinview_native") kernels.resolve("twin") else kernels
             check(owner.resolve("jniLibs/$abi/lib$name.so").isFile) {
                 "Native kernels missing. Run kernels.ps1 and twin-kernel.ps1 from android/."
@@ -385,9 +385,16 @@ dependencies {
     implementation(libs.profileinstaller)
     baselineProfile(project(":baselineprofile"))
     testImplementation(libs.junit)
+    testImplementation(libs.jna)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
     debugImplementation(libs.compose.ui.tooling)
+}
+
+
+// Host JVM tests call the same Rust library as the APK, built for the host ABI.
+tasks.withType<Test>().configureEach {
+    systemProperty("jna.library.path", rootProject.file("../core/target/release").absolutePath)
 }

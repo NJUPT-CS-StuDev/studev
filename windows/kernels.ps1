@@ -50,8 +50,8 @@ if (!$TwinviewCheckout) {
     $TwinviewCheckout = Get-KernelSource $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($TwinviewPath) $locked
 }
 & (Join-Path $PSScriptRoot 'twinview-kernel.ps1') -RendererCheckout $TwinviewCheckout -Destination $destination
-$schedule = Join-Path $PSScriptRoot '../schedule'
-& cargo build --manifest-path "$schedule/Cargo.toml" --release --locked --target x86_64-pc-windows-msvc --target-dir "$schedule/target"
-if ($LASTEXITCODE -ne 0) { throw 'Building the personal schedule reader failed' }
-Copy-Item -LiteralPath "$schedule/target/x86_64-pc-windows-msvc/release/studev_schedule.dll" -Destination $destination -Force
+$core = Join-Path $PSScriptRoot '../core'
+& cargo build --manifest-path "$core/Cargo.toml" --release --locked --target x86_64-pc-windows-msvc --target-dir "$core/target"
+if ($LASTEXITCODE -ne 0) { throw 'Building the StuDev core failed' }
+Copy-Item -LiteralPath "$core/target/x86_64-pc-windows-msvc/release/studev_core.dll" -Destination $destination -Force
 Write-Host "The Windows kernels and their C# bindings are ready in $destination"

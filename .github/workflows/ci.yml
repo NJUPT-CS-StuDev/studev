@@ -21,10 +21,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - run: cargo test --manifest-path schedule/Cargo.toml --locked
+      - run: cargo test --manifest-path core/Cargo.toml --locked
       - run: cargo test --manifest-path cli/Cargo.toml --locked
       - run: npm ci
-      - run: npm run schedule
+      - run: npm run core
       - uses: ./.github/actions/campus
       - run: npm run typecheck
       - run: npm run test:campus

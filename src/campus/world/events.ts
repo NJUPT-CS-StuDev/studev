@@ -1,3 +1,4 @@
+import { lessonsOn, weekOfDate } from './teaching';
 import { examWarning } from './exams';
 // A person or room unfolded along time: lessons, labs, exams, the school calendar, 早锻炼 and one's own tasks on one line.
 import type { Exam, Lab, TeachingMeeting, TeachingPeriod, TeachingTerm } from '@/world/facts';
@@ -72,7 +73,7 @@ export interface Timeline {
     courseMeetings?: TeachingMeeting[];
 }
 
-export const weekOfDate = (term: TeachingTerm, date: string) => term.weeks.find(week => week.start <= date && date <= week.end)?.week ?? null;
+export { weekOfDate };
 /**
  * The days without lessons, by name. The school calendar writes public holidays and a few school
  * events (运动会, 校庆日); it does not say the events stop lessons, but they do, all day, by custom.
@@ -90,28 +91,11 @@ export function holidayMap(terms: CalendarTerm[]) {
 const isRunDay = (rule: MorningRun, holidays: Map<string, string>, date: string) =>
     date >= rule.start && date <= rule.end && weekdayOf(date) <= 5 && !holidays.has(date);
 
-const lessonEvent = (meeting: TeachingMeeting, date: string, periods: TeachingPeriod[]): CampusEvent | null => {
-    const first = periods.find(period => period.period === meeting.periods[0]);
-    const last = periods.find(period => period.period === meeting.periods[1]);
-    if (!first || !last) return null;
-    return {
-        kind: 'class', id: `${meeting.id}@${date}`, date, name: courseName(meeting.course.name), short: courseShort(meeting.course.name),
-        start: minutesOf(first.start), end: minutesOf(last.end), room: meeting.room ?? meeting.location, teachers: meeting.teachers.map(teacher => teacher.name), meeting,
-    };
-};
-
 export function eventsOn(line: Timeline, date: string): CampusEvent[] {
-    const week = weekOfDate(line.term, date);
-    const weekday = weekdayOf(date);
-    const out: CampusEvent[] = [];
-    // The school calendar decides: nobody has lessons on a public holiday.
-    if (week && !line.holidays.has(date)) {
-        for (const meeting of line.meetings) {
-            if (meeting.weekday !== weekday || !meeting.weeks.includes(week)) continue;
-            const event = lessonEvent(meeting, date, line.periods);
-            if (event) out.push(event);
-        }
-    }
+    const out: CampusEvent[] = lessonsOn(line, date).map(({ meeting, start, end }) => ({
+        kind: 'class', id: meeting.id + '@' + date, date, name: courseName(meeting.course.name), short: courseShort(meeting.course.name),
+        start, end, room: meeting.room ?? meeting.location, teachers: meeting.teachers.map(teacher => teacher.name), meeting,
+    }));
     // A lab is set for its date, so it stands even on a day the school calendar stops lessons: the sheet does not
     // say it moved, and the day's name shows beside it for the person to judge.
     for (const lab of line.labs) {

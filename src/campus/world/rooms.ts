@@ -1,3 +1,4 @@
+import { query } from './core';
 // A room at a moment: free or not, and for how long.
 import type { Room, RoomDay, RoomOccupant, TeachingPeriod } from '@/world/facts';
 import { minutesOf } from './time';
@@ -11,31 +12,38 @@ export interface RoomState {
 }
 export const isClassroom = (room: Room) => Boolean(room.listed) && room.kinds.some(kind => campusConfig.classrooms.eligibleKinds.some(word => kind.includes(word)));
 
+const tiers = ['other', 'long', 'mid', 'short', 'busy'] as const;
+
 export const makeRoomReader = (periods: TeachingPeriod[]) => {
-    const sorted = [...periods].sort((left, right) => left.period - right.period);
-    const clock = new Map(sorted.map(period => [period.period, { start: minutesOf(period.start), end: minutesOf(period.end) }]));
-    const dayEnd = Math.max(...[...clock.values()].map(period => period.end));
-    const freeIn = (day: RoomDay, id: string, period: number) => day.free
-        ? day.free[String(period)]?.includes(id) ?? false
-        : !(day.occupied[id] ?? []).some(occupant => occupant.periods[0] <= period && period <= occupant.periods[1]);
-    return (day: RoomDay | null, id: string, min: number): RoomState => {
-        const occupants = (day?.occupied[id] ?? []).map(occupant => ({ ...occupant, start: clock.get(occupant.periods[0])!.start, end: clock.get(occupant.periods[1])!.end })).sort((left, right) => left.start - right.start);
-        if (!day) return { tier: 'other', busy: false, until: min, minutes: 0, occupants, current: null };
-        const current = occupants.find(occupant => occupant.start <= min && min < occupant.end) ?? null;
-        const running = sorted.find(period => clock.get(period.period)!.start <= min && min < clock.get(period.period)!.end);
-        if (current || (running && !freeIn(day, id, running.period))) {
-            let until = current?.end ?? clock.get(running!.period)!.end;
-            for (const period of sorted) {
-                const span = clock.get(period.period)!;
-                if (span.start >= until && span.start - until <= 25 && !freeIn(day, id, period.period)) until = span.end;
-            }
-            return { tier: 'busy', busy: true, until, minutes: 0, occupants, current };
+    const clock = periods.flatMap(p => [p.period, minutesOf(p.start), minutesOf(p.end)]);
+    let prior: RoomDay | null | undefined, minute: number;
+    const results = new Map<string, RoomState>();
+    function prepare(day: RoomDay | null, min: number) {
+        const free = new Map<string, number>();
+        for (const [period, ids] of Object.entries(day?.free ?? {}))
+            for (const id of ids) free.set(id, (free.get(id) ?? 0) | 1 << Number(period));
+        const words = [min, periods.length, ...clock];
+        const rows = [...new Set(['', ...Object.keys(day?.occupied ?? {}), ...free.keys()])].map(id => {
+            const uses = [...(day?.occupied[id] ?? [])].sort((a, b) => a.periods[0] - b.periods[0]);
+            const offset = words.length + 2;
+            words.push(!day ? -2 : day.free ? free.get(id) ?? 0 : -1, uses.length, 0, 0, 0, 0);
+            for (const use of uses) words.push(...use.periods);
+            return { id, uses, offset };
+        });
+        const data = query('studev_rooms', words);
+        results.clear();
+        for (const { id, uses, offset } of rows) {
+            const occupants = uses.map((use, i) => ({ ...use, start: data[offset + 4 + i * 2]!, end: data[offset + 5 + i * 2]! }));
+            const tier = tiers[data[offset]!]!;
+            results.set(id, { tier, busy: tier === 'busy', until: data[offset + 1]!, minutes: data[offset + 2]!,
+                occupants, current: occupants[data[offset + 3]!] ?? null });
         }
-        if (min >= dayEnd) return { tier: 'short', busy: false, until: dayEnd, minutes: 0, occupants, current: null };
-        const next = sorted.find(period => clock.get(period.period)!.start >= min && !freeIn(day, id, period.period));
-        const until = next ? clock.get(next.period)!.start : dayEnd;
-        const minutes = until - min;
-        return { tier: minutes >= 180 ? 'long' : minutes >= 60 ? 'mid' : 'short', busy: false, until, minutes, occupants, current: null };
+        prior = day;
+        minute = min;
+    }
+    return (day: RoomDay | null, id: string, min: number) => {
+        if (prior !== day || minute !== min) prepare(day, min);
+        return results.get(id) ?? results.get('')!;
     };
 };
 

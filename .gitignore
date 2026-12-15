@@ -9,7 +9,6 @@ dist/
 # dependencies
 node_modules/
 **/target/
-/src/platform/server/colligo.wasm
 
 # logs
 npm-debug.log*

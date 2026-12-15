@@ -165,7 +165,7 @@ Operator snapshots exclude personal schedules.
 
 ## Collections
 
-Colligo defines participation, timing and shared field rules. StuDev owns
+Collect Kit defines participation, timing and shared field rules. StuDev owns
 authentication, authorization, record storage, signed attachments and the HTTP
 contract. Operator exports use the [machine routes](../../cli/docs/platform-state-export.md).
 

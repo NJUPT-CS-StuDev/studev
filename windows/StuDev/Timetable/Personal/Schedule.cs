@@ -15,28 +15,21 @@ public sealed record CoursesFile(string At, List<Lesson> Rows);
 public sealed record ExamsFile(string At, List<Seat> Rows, List<Seat>? Added = null, List<string>? Skip = null);
 public sealed record End(string Date, int Period, string Name)
 {
-    private bool Later(DateOnly date, TeachingMeeting meeting) =>
-        string.CompareOrdinal(Clock.Text(date), Date) > 0 || Clock.Text(date) == Date && meeting.Periods[^1] > Period;
-
-    private static DateOnly? On(TeachingTerm term, TeachingMeeting row, int week) =>
-        term.Weeks.Find(w => w.Week == week) is { } w ? Clock.Parse(w.Start).AddDays(row.Weekday - 1) : null;
-
     public List<string> Affected(CampusLine line, List<TeachingMeeting> rows, string id) =>
-        (from m in rows where m.TeachingClass.Id == id
-         from week in m.Weeks
-         let date = On(line.Term, m, week)
-         where date.HasValue && !line.Holidays.ContainsKey(date.Value) && Later(date.Value, m)
-         select $"{Clock.Text(date.Value)} 第 {string.Join("–", m.Periods)} 节").Order(StringComparer.Ordinal).ToList();
+        Teaching.Lessons(line.Term, rows, line.Holidays.Keys, bound: key => key == id ? (Date, Period) : null)
+            .SelectMany(lesson => lesson.Dates.Where(day => day.Status == 3)
+                .Select(day => $"{Clock.Text(day.Date!.Value)} 第 {string.Join("–", lesson.Meeting.Periods)} 节"))
+            .Order(StringComparer.Ordinal).ToList();
 
     public static List<TeachingMeeting> Finish(TeachingTerm term, List<TeachingMeeting> rows, Dictionary<string, End>? last)
     {
         if (last is not { Count: > 0 }) return rows;
         List<TeachingMeeting> result = [];
-        foreach (var meeting in rows)
+        foreach (var lesson in Teaching.Lessons(term, rows, bound: key => last.TryGetValue(key, out var end) ? (end.Date, end.Period) : null))
         {
-            if (!last.TryGetValue(meeting.TeachingClass.Id, out var end)) { result.Add(meeting); continue; }
-            var weeks = meeting.Weeks.Where(w => On(term, meeting, w) is not { } date || !end.Later(date, meeting)).ToList();
-            if (weeks.Count > 0) result.Add(meeting with { Weeks = weeks });
+            var weeks = lesson.Dates.Where(day => day.Status < 3).Select(day => day.Week).ToList();
+            if (weeks.Count == lesson.Dates.Count) result.Add(lesson.Meeting);
+            else if (weeks.Count > 0) result.Add(lesson.Meeting with { Weeks = weeks });
         }
         return result;
     }

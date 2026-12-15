@@ -2,6 +2,8 @@
 //! bytes separately. No file path, credentials, network or filesystem access.
 mod courses;
 mod exams;
+pub mod rooms;
+pub mod teaching;
 mod timetable;
 mod wire;
 mod workbook;

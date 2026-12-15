@@ -1,4 +1,4 @@
-import { validAnswer } from 'colligo';
+import { validAnswer } from 'collect-kit';
 import { randomUUID } from '../crypto.mjs';
 import { fail, text } from '../common.mjs';
 
@@ -16,7 +16,7 @@ function boolean(value, fallback = false) {
   if (typeof value !== 'boolean') fail(400, 'INVALID_FIELD', '开关设置无效。');
   return value;
 }
-// StuDev owns input normalization, limits and localized errors. Colligo
+// StuDev owns input normalization, limits and localized errors. Collect Kit
 // checks the normalized value against the definition for the chosen round.
 function accepts({ id, label, required, type, options, min, max }, value) {
   const kind = type === 'number' ? { type, min, max } : options ? { type, options } : { type };

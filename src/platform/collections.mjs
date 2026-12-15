@@ -1,4 +1,4 @@
-import { acceptsSubmissions, deadlineReached as reached, participation } from 'colligo';
+import { acceptsSubmissions, deadlineReached as reached, participation } from 'collect-kit';
 import product from '../../product.json' with { type: 'json' };
 
 export const pinnedCollectionLinks = [
