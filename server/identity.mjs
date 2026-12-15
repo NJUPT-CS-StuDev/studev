@@ -103,7 +103,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
       if (!index || !ID.test(index.id)) fail(503, 'IDENTITY_UNAVAILABLE', '账号初始化暂未完成，请稍后重试。');
       const existing = await repo.latest(userKey(index.id));
       if (existing) {
-        if (existing.qq !== qq || existing.role !== 'owner') fail(503, 'OWNER_CONFIGURATION_CONFLICT', '所有者配置需要维护。');
+        if (existing.qq !== qq || existing.role !== 'owner') fail(503, 'OWNER_CONFIGURATION_CONFLICT', '站长配置需要维护。');
         return;
       }
       const user = { id: index.id, qq, nickname: text(env.PLATFORM_OWNER_NICKNAME || 'StuDev Owner', '昵称', 40, true), email: `${qq}@qq.com`, emailVerified: false,
@@ -158,7 +158,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
       if (required || staff || owner || csrf) fail(401, 'AUTH_REQUIRED', '请先登录。');
       return null;
     }
-    if (owner && user.role !== 'owner') fail(403, 'OWNER_REQUIRED', '此操作仅限所有者。');
+    if (owner && user.role !== 'owner') fail(403, 'OWNER_REQUIRED', '此操作仅限站长。');
     if (staff && !staffRole(user.role)) fail(403, 'STAFF_REQUIRED', '此操作仅限管理员。');
     const state = setupStatus(user, session);
     if (!allowEnrollment && needsSetup(state)) fail(403, 'AUTH_SETUP_REQUIRED', '请先完成身份资料、密码修改与安全验证。');
@@ -243,7 +243,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
   async function claimStudent(studentId, id) {
     const existing = await repo.get(studentKey(studentId));
     if (existing) {
-      if (existing.id !== id) fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '该学号已绑定其他账号，请核实或联系所有者。');
+      if (existing.id !== id) fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '该学号已绑定其他账号，请核实或联系站长。');
       return;
     }
     try { await repo.putNew(studentKey(studentId), { id }); }
@@ -251,7 +251,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
       // Do not remove a claim after transport ambiguity: a successful write may already exist.
       if (!isConflict(error)) throw error;
       const winner = await repo.get(studentKey(studentId));
-      if (!winner || winner.id !== id) fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '该学号已绑定其他账号，请核实或联系所有者。');
+      if (!winner || winner.id !== id) fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '该学号已绑定其他账号，请核实或联系站长。');
     }
   }
   async function bindStudent(current, studentId, realName) {
@@ -263,7 +263,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
       if (!intent) {
         // Reject the usual typo/occupied-ID case without leaving a binding intent.
         const existing = await repo.get(studentKey(studentId));
-        if (existing && existing.id !== current.id) fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '该学号已绑定其他账号，请核实或联系所有者。');
+        if (existing && existing.id !== current.id) fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '该学号已绑定其他账号，请核实或联系站长。');
         const proposed = { studentId, realName };
         try { await repo.putNew(key, proposed); intent = proposed; }
         catch (error) {
@@ -273,7 +273,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
           intent = await repo.get(key);
         }
       }
-      if (intent?.studentId !== studentId || intent?.realName !== realName) fail(409, 'PROFILE_BINDING_PENDING', '此账号已有待完成的身份绑定，请使用原学号与姓名重试或联系所有者核查。');
+      if (intent?.studentId !== studentId || intent?.realName !== realName) fail(409, 'PROFILE_BINDING_PENDING', '此账号已有待完成的身份绑定，请使用原学号与姓名重试或联系站长核查。');
     }
     await claimStudent(studentId, current.id);
   }
@@ -331,7 +331,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
     return user;
   }
   async function deleteUser(user) {
-    if (user.role === 'owner') fail(403, 'CANNOT_DELETE_OWNER', '不能删除所有者账号。');
+    if (user.role === 'owner') fail(403, 'CANNOT_DELETE_OWNER', '不能删除站长账号。');
     await saveUser(user, { status: 'disabled', securityVersion: secretToken() }, { syncIndex: false });
     if (user.qq) await repo.remove(`identity/qq/${user.qq}.json`);
     if (user.studentId) await repo.remove(studentKey(user.studentId));
@@ -471,7 +471,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
           fail(409, 'ACCOUNT_PENDING_REVIEW', '此学号已有预录账号，请联系管理员核实并激活。');
         }
         if (claimedUser.realName !== realName) {
-          fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '学号与预录姓名不匹配，请核实或联系所有者。');
+          fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '学号与预录姓名不匹配，请核实或联系站长。');
         }
         if (claimedUser.qq && claimedUser.qq !== qq) {
           fail(409, 'ACCOUNT_PENDING_REVIEW', '此学号已预录绑定其他 QQ，请联系管理员核实。');
@@ -479,14 +479,14 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
         const qqIndexKey = `identity/qq/${qq}.json`;
         const existingQq = await repo.get(qqIndexKey);
         if (existingQq && existingQq.id !== claimedUser.id) {
-          fail(409, 'QQ_ALREADY_REGISTERED', '此 QQ 号已注册，请登录或联系所有者。');
+          fail(409, 'QQ_ALREADY_REGISTERED', '此 QQ 号已注册，请登录或联系站长。');
         }
         if (!existingQq) {
           try { await repo.putNew(qqIndexKey, { id: claimedUser.id }); }
           catch (error) {
             if (!isConflict(error)) throw error;
             const winner = await repo.get(qqIndexKey);
-            if (!winner || winner.id !== claimedUser.id) fail(409, 'QQ_ALREADY_REGISTERED', '此 QQ 号已注册，请登录或联系所有者。');
+            if (!winner || winner.id !== claimedUser.id) fail(409, 'QQ_ALREADY_REGISTERED', '此 QQ 号已注册，请登录或联系站长。');
           }
         }
         const orgs = await loadOrganizations(repo);
@@ -505,15 +505,15 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
 
       const indexKey = `identity/qq/${qq}.json`;
       let index = await repo.get(indexKey);
-      if (index && await repo.latest(userKey(index.id))) fail(409, 'QQ_ALREADY_REGISTERED', '此 QQ 号已注册，请登录或联系所有者。');
+      if (index && await repo.latest(userKey(index.id))) fail(409, 'QQ_ALREADY_REGISTERED', '此 QQ 号已注册，请登录或联系站长。');
       if (!index) {
-        if (studentClaim) fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '该学号已绑定账号，请核实或联系所有者。');
+        if (studentClaim) fail(409, 'STUDENT_ID_ALREADY_REGISTERED', '该学号已绑定账号，请核实或联系站长。');
         const proposed = { id: randomUUID(), registration: { studentId, realName, nickname, passwordHash: await hashPassword(password), createdAt: iso(now) } };
         try { await repo.putNew(indexKey, proposed); index = proposed; }
         catch (error) { if (!isConflict(error)) throw error; index = await repo.get(indexKey); }
       }
       if (!index || !ID.test(index.id) || !index.registration || index.registration.studentId !== studentId || index.registration.realName !== realName || !await verifyPassword(password, index.registration.passwordHash)) {
-        fail(409, 'REGISTRATION_PENDING', '此 QQ 号有待完成的注册，请使用原填写资料重试或联系所有者核查。');
+        fail(409, 'REGISTRATION_PENDING', '此 QQ 号有待完成的注册，请使用原填写资料重试或联系站长核查。');
       }
       const { id } = index, { passwordHash } = index.registration;
       if (await repo.latest(userKey(id))) fail(409, 'QQ_ALREADY_REGISTERED', '此 QQ 号已注册，请登录。');
@@ -575,7 +575,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
       const current = auth.user;
       const studentId = body.studentId === undefined && current.studentId ? current.studentId : normalizeStudentId(body.studentId);
       const realName = body.realName === undefined && current.realName ? current.realName : normalizeRealName(body.realName);
-      if ((current.studentId && studentId !== current.studentId) || (current.realName && realName !== current.realName)) fail(403, 'IDENTITY_LOCKED', '学号与真实姓名绑定后不可自行修改，请联系所有者核对。');
+      if ((current.studentId && studentId !== current.studentId) || (current.realName && realName !== current.realName)) fail(403, 'IDENTITY_LOCKED', '学号与真实姓名绑定后不可自行修改，请联系站长核对。');
       const changedIdentity = studentId !== current.studentId || realName !== current.realName;
       const nickname = body.nickname === undefined ? current.nickname : text(body.nickname, '昵称', 40);
       const signature = body.signature === undefined ? (current.signature || '') : text(body.signature, '个性签名', 120, false);
@@ -617,7 +617,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
       const auth = await authenticate(request, { required: true, csrf: true });
       const body = await readJson(request, 8192);
       await repo.throttle('account-delete', auth.user.id, 3, 600);
-      if (auth.user.role === 'owner') fail(403, 'CANNOT_DELETE_OWNER', '不能删除所有者账号。');
+      if (auth.user.role === 'owner') fail(403, 'CANNOT_DELETE_OWNER', '不能删除站长账号。');
       if (!await verifyPassword(body.password, auth.user.passwordHash)) fail(401, 'PASSWORD_INVALID', '当前密码不正确。');
       const url = await mailLink(auth.user, 'delete', '/login/', 30);
       await mailer.deliver({ to: auth.user.email, subject: 'StuDev 确认注销账号',
@@ -682,7 +682,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
     if (method === 'POST' && route === '/auth/totp/disable') {
       const auth = await authenticate(request, { required: true, csrf: true });
       const body = await readJson(request, 8192);
-      if (auth.user.role === 'owner') fail(403, 'STAFF_TOTP_REQUIRED', '所有者账号必须保留认证器验证。');
+      if (auth.user.role === 'owner') fail(403, 'STAFF_TOTP_REQUIRED', '站长账号必须保留认证器验证。');
       await repo.throttle('totp-disable', auth.user.id, 5, 60);
       if (!await verifyPassword(body.password, auth.user.passwordHash)) fail(401, 'PASSWORD_INVALID', '当前密码不正确。');
       await consumeFactor(auth.user, body.code);
@@ -806,7 +806,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
     if (['POST', 'DELETE'].includes(method) && management) {
       const auth = await authenticate(request, { staff: true, csrf: true });
       const user = await loadUser(management[1]);
-      if (auth.user.role !== 'owner' && user.role !== 'user') fail(403, 'OWNER_REQUIRED', '管理员账号由所有者管理。');
+      if (auth.user.role !== 'owner' && user.role !== 'user') fail(403, 'OWNER_REQUIRED', '管理员账号由站长管理。');
       if (management[2] === '/delete' || method === 'DELETE') {
         await deleteUser(user);
         await repo.audit(auth.user.id, 'identity.user.deleted', user.id, { studentId: user.studentId, qq: user.qq });
@@ -831,10 +831,10 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
       const role = body.role === undefined ? user.role : body.role;
       const status = body.status === undefined ? user.status : body.status;
       if (!['owner', 'admin', 'user'].includes(role) || !['active', 'disabled', 'pending'].includes(status)) fail(400, 'INVALID_ROLE', '账号角色或状态无效。');
-      if (user.role === 'owner' && (role !== 'owner' || status !== 'active')) fail(403, 'LAST_OWNER_PROTECTED', '不能停用或降级平台所有者。');
-      if (role === 'owner' && user.role !== 'owner') fail(403, 'OWNER_PROVISIONING_REQUIRED', '所有者由受控初始化配置管理。');
+      if (user.role === 'owner' && (role !== 'owner' || status !== 'active')) fail(403, 'LAST_OWNER_PROTECTED', '不能停用或降级站长。');
+      if (role === 'owner' && user.role !== 'owner') fail(403, 'OWNER_PROVISIONING_REQUIRED', '站长由受控初始化配置管理。');
       const studentId = body.studentId === undefined ? (user.studentId || '') : normalizeStudentId(body.studentId);
-      if (auth.user.role !== 'owner' && role !== user.role) fail(403, 'OWNER_REQUIRED', '角色由所有者管理。');
+      if (auth.user.role !== 'owner' && role !== user.role) fail(403, 'OWNER_REQUIRED', '角色由站长管理。');
       const realName = body.realName === undefined ? (user.realName || '') : normalizeRealName(body.realName);
       const rawNick = body.nickname === undefined ? undefined : String(body.nickname).trim();
       const nickname = rawNick === undefined ? user.nickname : text(rawNick, '昵称', 40);
@@ -844,7 +844,7 @@ export function createIdentity({ repo, env, now = Date.now, academicYear, mailer
       if (body.identityVerified !== undefined && typeof body.identityVerified !== 'boolean') fail(400, 'INVALID_FIELD', '身份核验状态无效。');
       let identityVerified = body.identityVerified !== undefined ? body.identityVerified : (identityChanged ? false : (user.identityVerified === true));
       if (identityVerified && !profileComplete({ ...user, studentId, realName })) fail(409, 'PROFILE_REQUIRED', '账号需先补齐学号与真实姓名，再核验身份。');
-      if (body.memberships !== undefined && auth.user.role !== 'owner') fail(403, 'OWNER_REQUIRED', '组织归属由所有者统一维护。');
+      if (body.memberships !== undefined && auth.user.role !== 'owner') fail(403, 'OWNER_REQUIRED', '组织归属由站长统一维护。');
       const orgs = await loadOrganizations(repo);
       const memberships = body.memberships === undefined ? user.memberships : validateMemberships(body.memberships, orgs, appointmentYear());
       const signature = body.signature === undefined ? (user.signature || '') : text(body.signature, '个性签名', 120, false);

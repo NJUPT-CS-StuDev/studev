@@ -417,7 +417,7 @@ export function renderManagedMembers() {
 }
 
 const auditLabels: Record<string, string> = {
-  'identity.owner.initialized': '初始化所有者',
+  'identity.owner.initialized': '初始化站长',
   'identity.registered': '注册账号',
   'identity.profile.bound': '绑定实名身份',
   'identity.profile.updated': '修改个人资料',

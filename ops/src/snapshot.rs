@@ -240,18 +240,6 @@ pub async fn snapshot() -> Result<Value> {
     }
     Ok(json!({"snapshot":m,"pruned":pruned}))
 }
-fn valid_owner(v: &Value) -> bool {
-    v.pointer("/user/role") == Some(&json!("owner"))
-        && v["mfaVerified"] == true
-        && [
-            "mfaRequired",
-            "enrollmentRequired",
-            "profileRequired",
-            "passwordChangeRequired",
-        ]
-        .iter()
-        .all(|k| v[*k] == false)
-}
 fn validate_archive(
     src: impl Read,
     m: &Stats,
@@ -306,21 +294,6 @@ fn validate_archive(
     ensure!(begin && end, "incomplete archive");
     Ok(())
 }
-pub async fn require_local_owner() -> Result<()> {
-    ensure!(
-        env::var_os("CI").is_none() && env::var_os("GITHUB_ACTIONS").is_none(),
-        "owner operation is local-only"
-    );
-    let ep = Endpoint::from_env()?;
-    let user = ep
-        .get("/api/platform/auth/session", &[], "STUDEV_PLATFORM_TOKEN")
-        .await?;
-    ensure!(
-        valid_owner(&user),
-        "requires an MFA-verified fully enrolled owner"
-    );
-    Ok(())
-}
 fn read_identity() -> Result<age::x25519::Identity> {
     let p = std::path::PathBuf::from(setting("STUDEV_AGE_IDENTITY_FILE")?);
     ensure!(p.is_absolute(), "identity needs a local absolute path");
@@ -360,7 +333,6 @@ pub async fn restore(id: &str, check: bool, output: Option<&str>) -> Result<Valu
         check != output.is_some(),
         "select exactly one: --check or --into-new <new absolute local fixture file>"
     );
-    require_local_owner().await?;
     let dest = output.map(std::path::Path::new);
     if let Some(p) = dest {
         ensure!(
@@ -394,6 +366,6 @@ pub async fn restore(id: &str, check: bool, output: Option<&str>) -> Result<Valu
             .map_err(|_| anyhow::anyhow!("destination already exists or cannot be committed"))?;
     }
     Ok(
-        json!({"verified":"owner-local-decryption","result":if check{"check-only"}else{"local-development-blob"},"remoteWrites":0,"summary":m.summary,"consistency":m.consistency}),
+        json!({"verified":"archive-decryption","result":if check{"check-only"}else{"local-development-blob"},"remoteWrites":0,"summary":m.summary,"consistency":m.consistency}),
     )
 }

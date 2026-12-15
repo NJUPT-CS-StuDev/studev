@@ -119,7 +119,7 @@ flowchart TB
     data --> rules["StuDev 业务内核 · Rust"]
     files["本机教务文件"] --> rules
     rules --> clients["Web · Android · Windows"]
-    rules --> tools["CLI 与 MCP · 公开校园查询"]
+    rules --> tools["CLI 与 MCP · 校园与账号业务"]
     ui["Linen UI · 产品设计"] --> clients
     clients <-->|按需同步个人日程| platform["StuDev 平台 · 账号、表单和同步"]
     framework["Collect Kit · 通用收集规则"] --> platform
@@ -142,7 +142,8 @@ flowchart TB
 
 1. [core](./core/) 计算教学周、可用教室、课次与重叠关系，在本机解析教务文件并核对安排。公开查询也供 CLI 和 MCP 调用。个人选择只影响本人的日程，空教室仍按公共排课计算。
 2. 三端用[同一批真实样本](./scripts/parity/)验证校历、上课节次、导航和提醒规则。「最后一节」保留所选节次，只截断本学期同一教学班的后续课程。
-3. [Collect Kit](https://github.com/hicancan/collect-kit) 负责通用收集规则。[StuDev 平台](./server/)负责身份、权限、存储和接口。[CLI 与 MCP](./cli/)共用一张命令表，通过平台授权的导出接口获取数据。
+3. [Collect Kit](https://github.com/hicancan/collect-kit) 负责通用收集规则。[StuDev 平台](./server/)负责身份、权限、存储和接口。[CLI 与 MCP](./cli/)共用业务命令，沿用同一账号和服务端授权。
+4. [studev-ops](./ops/) 供维护者和自动化作业自行构建，按作业使用独立凭据，不随客户端分发。
 
 ---
 
@@ -164,6 +165,7 @@ studev/
 ├── windows/               # 原生 Windows 客户端与跨端测试
 ├── core/                  # StuDev 业务内核，编译为 WebAssembly、原生库并链接到 CLI
 ├── cli/                   # 命令行与 MCP 共用命令表
+├── ops/                   # 备份、验证、恢复和迁移
 ├── server/                # 授权服务、公共协议与服务测试
 ├── scripts/               # 数据发布、跨端回放与打包工具
 ├── design/                # 三端共用文案和设计变量

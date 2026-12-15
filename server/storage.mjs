@@ -9,7 +9,7 @@ export function metadataStore() {
 
 // Attachments live in one S3-compatible object store at a time. product.json names the stores the platform can use
 // (endpoint, bucket, region) and the current one; a store's credentials are STORAGE_<ID>_ACCESS_KEY_ID and
-// STORAGE_<ID>_SECRET_ACCESS_KEY. Use studev state move before changing storage.store.
+// STORAGE_<ID>_SECRET_ACCESS_KEY. Use studev-ops move before changing storage.store.
 export const storagePrefix = 'studev-submissions/';
 export const currentStore = product.storage.store;
 

@@ -53,13 +53,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build the locked CLI without backup credentials
+      - name: Build the locked operations tool without backup credentials
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/platform-target
         run: |
-          cargo build --locked --release --manifest-path cli/Cargo.toml
-          "$CARGO_TARGET_DIR/release/studev" state snapshot --help >/dev/null
-          "$CARGO_TARGET_DIR/release/studev" state mirror --help >/dev/null
+          cargo build --locked --release --manifest-path ops/Cargo.toml
+          "$CARGO_TARGET_DIR/release/studev-ops" snapshot --help >/dev/null
+          "$CARGO_TARGET_DIR/release/studev-ops" mirror --help >/dev/null
 
       # Separate destination buckets: retention may delete old snapshots but it
       # must never be authorized to delete attachments. No age identity here.
@@ -78,7 +78,7 @@ jobs:
           umask 077
           : "${STUDEV_PLATFORM_URL:?}" "${STUDEV_STATE_EXPORT_TOKEN:?}" "${STUDEV_AGE_RECIPIENT:?}"
           : "${STUDEV_R2_ENDPOINT:?}" "${STUDEV_R2_BUCKET:?}" "${STUDEV_R2_ACCESS_KEY_ID:?}" "${STUDEV_R2_SECRET_ACCESS_KEY:?}"
-          "$RUNNER_TEMP/platform-target/release/studev" state snapshot
+          "$RUNNER_TEMP/platform-target/release/studev-ops" snapshot
 
       # No EdgeOne control-plane token and no owner credential. Source key must
       # be read-only. Use a dedicated attachment backup bucket and its own key.
@@ -102,4 +102,4 @@ jobs:
           : "${STUDEV_SOURCE_S3_ENDPOINT:?}" "${STUDEV_SOURCE_S3_REGION:?}" "${STUDEV_SOURCE_S3_BUCKET:?}"
           : "${STUDEV_SOURCE_S3_ACCESS_KEY_ID:?}" "${STUDEV_SOURCE_S3_SECRET_ACCESS_KEY:?}"
           : "${STUDEV_R2_ENDPOINT:?}" "${STUDEV_R2_BUCKET:?}" "${STUDEV_R2_ACCESS_KEY_ID:?}" "${STUDEV_R2_SECRET_ACCESS_KEY:?}"
-          "$RUNNER_TEMP/platform-target/release/studev" state mirror
+          "$RUNNER_TEMP/platform-target/release/studev-ops" mirror

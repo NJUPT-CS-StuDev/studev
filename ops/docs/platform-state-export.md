@@ -9,10 +9,10 @@ a web view, hand a platform session to a DNS provider, or infer a grant from CLI
 | Application: account/session | Existing platform session and account; sensitive owner operations additionally require MFA. Do not use the export token. |
 | Application: organizations, collections and submissions | The existing platform handlers own membership and organization checks. The owner operates platform-wide; an administrator manages collections only where authorized; an ordinary member can act only on their own permitted submissions. CLI/MCP must not add a role override. |
 | Application: state export | An independently provisioned machine principal has exactly `state:export` on the two routes below. A normal member, admin or owner web/native login does not imply this machine capability. |
-| Application: restore | Not a machine capability. Require a verified owner on a local console, private age identity held locally, validated complete archive and an empty/quiesced destination. Never add a generic remote put/delete endpoint for arbitrary record keys. A dry run is not a restore. |
+| Recovery | Reading an existing backup requires storage access and the backup decryption identity. The offline operator can verify or create a new local file without a running account service. There is no remote restore API. |
 | Object storage: mirror | Read current authoritative attachment references, use separate source-read and destination-prefix permissions; never delete or change the source. A state export credential alone cannot read either provider's file bytes. |
-| Object storage: move | This changes the physical primary, not merely a backup prefix. Owner/CI infrastructure authorization and a verified copy/cutover/rollback plan are separate from snapshot. |
-| Infrastructure: deployment, environment, domain, certificate, DNS | Dedicated provider credentials only for the owner or explicitly authorized CI. Scope each to the intended project, zone and operation. An account/organization role or machine export token grants no provider permissions. |
+| Object storage: move | The infrastructure operator reads a fresh manifest, verifies both stores and prepares missing objects with a matching plan digest and scoped target writes. Deployment performs any primary switch separately. |
+| Infrastructure | Deployment, cloud settings, certificates and DNS each require provider grants scoped to the intended project, zone and operation. Application roles confer no provider permissions. |
 
 ## Machine grant
 

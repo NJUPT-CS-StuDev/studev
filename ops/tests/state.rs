@@ -48,10 +48,7 @@ impl Fixture {
                 let h = header.to_ascii_lowercase();
                 let mode = m.lock().unwrap().clone();
                 let mut status = "200 OK";
-                let v = if h.starts_with("get /api/platform/auth/session ") {
-                    assert!(h.contains("authorization: bearer user-test"));
-                    json!({"user":{"role":if mode=="member"{"user"}else{"owner"}},"mfaVerified":true,"mfaRequired":false,"passwordChangeRequired":false,"enrollmentRequired":false,"profileRequired":false,"csrfToken":"fixture-secret-never-print"})
-                } else {
+                let v = {
                     assert!(h.contains("authorization: bearer export-test"));
                     assert!(h.starts_with("get /api/platform/state/export"));
                     let second = h.contains("?cursor=page-2");
@@ -89,11 +86,10 @@ impl Fixture {
         }
     }
     fn cmd(&self) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_studev"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_studev-ops"));
         cmd.env_clear()
             .env("STUDEV_PLATFORM_URL", &self.url)
             .env("STUDEV_STATE_EXPORT_TOKEN", "export-test")
-            .env("STUDEV_PLATFORM_TOKEN", "user-test")
             .env("STUDEV_AGE_RECIPIENT", &self.recipient)
             .env("STUDEV_AGE_IDENTITY_FILE", self.root.path().join("key"))
             .env("STUDEV_DEV_BACKUP_DIR", self.root.path().join("objects"))
@@ -122,14 +118,14 @@ impl Fixture {
         *self.mode.lock().unwrap() = s.into();
     }
     fn snapshot(&self) -> String {
-        let v = self.ok(&["state", "snapshot"]);
+        let v = self.ok(&["snapshot"]);
         assert_eq!(v["snapshot"]["summary"]["records"], 2);
         assert_eq!(v["snapshot"]["summary"]["pages"], 2);
         v["snapshot"]["id"].as_str().unwrap().into()
     }
 }
 #[test]
-fn encrypted_roundtrip_and_owner_only_restore() {
+fn encrypted_roundtrip_and_offline_recovery() {
     let f = Fixture::new();
     let id = f.snapshot();
     let obj = f
@@ -140,43 +136,69 @@ fn encrypted_roundtrip_and_owner_only_restore() {
     let data = fs::read(&obj).unwrap();
     assert!(data.starts_with(b"age-encryption.org/v1"));
     assert!(!data.windows(22).any(|v| v == b"sensitive-fixture-only"));
-    f.ok(&["state", "snapshot", "verify", "--id", &id]);
-    f.ok(&["state", "restore", "--id", &id, "--check"]);
+    f.ok(&["snapshot", "verify", "--id", &id]);
+    f.ok(&["restore", "--id", &id, "--check"]);
     let p = f.root.path().join("recovered.jsonl");
-    f.ok(&[
-        "state",
-        "restore",
-        "--id",
-        &id,
-        "--into-new",
-        p.to_str().unwrap(),
-    ]);
+    f.ok(&["restore", "--id", &id, "--into-new", p.to_str().unwrap()]);
     let recovered = fs::read_to_string(&p).unwrap();
     assert_eq!(recovered.lines().count(), 3);
     assert!(recovered.contains("sensitive-fixture-only"));
     assert!(
-        !f.run(&[
-            "state",
-            "restore",
-            "--id",
-            &id,
-            "--into-new",
-            p.to_str().unwrap()
-        ])
-        .status
-        .success()
-    );
-    assert_eq!(fs::read_to_string(&p).unwrap(), recovered);
-    f.set("member");
-    assert!(
-        !f.run(&["state", "restore", "--id", &id, "--check"])
+        !f.run(&["restore", "--id", &id, "--into-new", p.to_str().unwrap()])
             .status
             .success()
     );
+    assert_eq!(fs::read_to_string(&p).unwrap(), recovered);
+    // The application and all account services can be down during recovery.
+    let offline = || {
+        let mut cmd = f.cmd();
+        cmd.env_remove("STUDEV_PLATFORM_URL")
+            .env_remove("STUDEV_STATE_EXPORT_TOKEN")
+            .env_remove("STUDEV_AGE_RECIPIENT")
+            .env("CI", "true");
+        cmd
+    };
     assert!(
-        !f.cmd()
-            .env("CI", "true")
-            .args(["state", "restore", "--id", &id, "--check"])
+        offline()
+            .args(["restore", "--id", &id, "--check"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let new_path = f.root.path().join("offline-recovery.jsonl");
+    assert!(
+        offline()
+            .args([
+                "restore",
+                "--id",
+                &id,
+                "--into-new",
+                new_path.to_str().unwrap()
+            ])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert_eq!(fs::read_to_string(new_path).unwrap(), recovered);
+    let mut wrong = offline();
+    wrong.env_remove("STUDEV_AGE_IDENTITY_FILE").env(
+        "STUDEV_PLATFORM_TOKEN",
+        "an-account-is-not-a-decryption-key",
+    );
+    assert!(
+        !wrong
+            .args(["restore", "--id", &id, "--check"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let mut read = offline();
+    read.env_remove("STUDEV_AGE_IDENTITY_FILE");
+    assert!(
+        read.args(["snapshot", "verify", "--id", &id])
             .output()
             .unwrap()
             .status
@@ -186,11 +208,7 @@ fn encrypted_roundtrip_and_owner_only_restore() {
     let n = bad.len();
     bad[n - 1] ^= 1;
     fs::write(&obj, bad).unwrap();
-    assert!(
-        !f.run(&["state", "snapshot", "verify", "--id", &id])
-            .status
-            .success()
-    );
+    assert!(!f.run(&["snapshot", "verify", "--id", &id]).status.success());
 }
 #[test]
 fn no_publish_on_failed_traversal() {
@@ -198,8 +216,8 @@ fn no_publish_on_failed_traversal() {
     let id = f.snapshot();
     for mode in ["failure", "cycle", "duplicate", "corrupt", "missing-cursor"] {
         f.set(mode);
-        assert!(!f.run(&["state", "snapshot"]).status.success(), "{mode}");
-        let l = f.ok(&["state", "snapshot", "list"]);
+        assert!(!f.run(&["snapshot"]).status.success(), "{mode}");
+        let l = f.ok(&["snapshot", "list"]);
         assert_eq!(l["snapshots"].as_array().unwrap().len(), 1);
         assert_eq!(l["snapshots"][0]["id"], id);
     }
@@ -210,7 +228,7 @@ fn retention_only_after_new_manifest() {
     let first = f.snapshot();
     let a = f.snapshot();
     let b = f.snapshot();
-    let l = f.ok(&["state", "snapshot", "list"]);
+    let l = f.ok(&["snapshot", "list"]);
     let ids = l["snapshots"]
         .as_array()
         .unwrap()
@@ -219,7 +237,7 @@ fn retention_only_after_new_manifest() {
         .collect::<Vec<_>>();
     assert_eq!(ids, vec![&b, &a]);
     assert!(
-        !f.run(&["state", "snapshot", "verify", "--id", &first])
+        !f.run(&["snapshot", "verify", "--id", &first])
             .status
             .success()
     );
@@ -227,15 +245,15 @@ fn retention_only_after_new_manifest() {
 #[test]
 fn no_session_secrets_or_path_arguments() {
     let f = Fixture::new();
-    let r = f.ok(&["account", "show"]);
-    assert!(r.get("csrfToken").is_none());
+    assert!(!f.run(&["account", "show"]).status.success());
+    assert!(!f.run(&["mcp", "stdio"]).status.success());
     assert!(
-        !f.run(&["state", "snapshot", "verify", "--id", "../../unrelated"])
+        !f.run(&["snapshot", "verify", "--id", "../../unrelated"])
             .status
             .success()
     );
     assert!(
-        !f.run(&["state", "move", "--url", "https://elsewhere.invalid/"])
+        !f.run(&["move", "--url", "https://elsewhere.invalid/"])
             .status
             .success()
     );

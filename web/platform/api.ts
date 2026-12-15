@@ -58,7 +58,7 @@ export class PlatformError extends Error {
 }
 let currentSession: Session | null = null;
 let sessionRequest: Promise<Session | null> | null = null;
-export const roleLabels = { owner: '所有者', admin: '管理员', user: '用户' } satisfies Record<Role, string>;
+export const roleLabels = { owner: '站长', admin: '管理员', user: '用户' } satisfies Record<Role, string>;
 export const labels: Record<string, string> = { ...roleLabels, active: '启用', disabled: '停用', pending: '待注册' };
 function extractQq(user: { qq?: string; avatarUrl?: string }): string {
     if (user.qq && /^[1-9]\d{4,11}$/.test(user.qq.trim())) return user.qq.trim();

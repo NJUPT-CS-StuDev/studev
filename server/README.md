@@ -1,6 +1,10 @@
 # Shared community accounts
 
-Web, Android and Windows use the same `/api/platform` identity endpoints and errors:
+The site owner (站长, `owner`), administrators and ordinary users share this identity system.
+Appointments and collection scope further restrict business operations. The platform role
+does not grant storage access, recovery, DNS or deployment rights. See [operations](../ops/README.md).
+
+Web, Android, Windows and the CLI use the same `/api/platform` identity endpoints and errors:
 
 - `POST /auth/register`: `studentId`, `realName`, optional `nickname`, `qq`, `password`.
   Registration is open to every student as `user`. No invitation or email
@@ -25,7 +29,7 @@ Web, Android and Windows use the same `/api/platform` identity endpoints and err
 - Mail is Resend's free plan (`RESEND_API_KEY`), capped at 90 a day so it is
   refused here before Resend refuses it. Every password change or reset also mails
   the account a note.
-  All three clients manage profiles, passwords, authenticators and login devices
+  All four clients manage profiles, passwords, authenticators and login devices
   in their own interface. Password-reset and account-deletion links confirm
   mailbox access on the website; native clients request these mails in the app.
 - `POST /auth/refresh`: `deviceId`, plus a bearer client's `refreshToken`.
@@ -154,7 +158,7 @@ and failure stage (and HTTP status when relevant) without prompts or credentials
 A device using its own provider key calls that provider directly.
 
 A successful edit carries one optional `activity` with server acceptance time `at`,
-the declared `client` (web, android or windows) and server-derived `actions`.
+the declared `client` (web, android, windows or cli) and server-derived `actions`.
 The last change travels with each record. Reads and retries return the same
 receipt. The ordinary exchange returns the latest change across tasks, settings and the term,
 combining edits from the same exchange. There is no device ID, user-supplied
@@ -199,7 +203,7 @@ Operator snapshots exclude personal schedules.
 
 Collect Kit defines participation, timing and shared field rules. StuDev owns
 authentication, authorization, record storage, signed attachments and the HTTP
-contract. Operator exports use the [machine routes](../../cli/docs/platform-state-export.md).
+contract. Operator exports use the [machine routes](../ops/docs/platform-state-export.md).
 
 Collections live at `/forms/` on desktop and mobile Web. Android and Windows
 open a collection in the browser and share the account service with Web.
@@ -295,10 +299,10 @@ contains the submission ID, status, late flag and timestamps. Answers,
 identity and attachment names require account authorization. File uploads and
 downloads go directly to one S3-compatible object store. `product.json` names
 the stores the platform can use (OSCA, R2) and the current one. To switch stores, pause writes and run
-`studev state move --from ID --to ID`. Review the plan and repeat with
+`studev-ops move --from ID --to ID`. Review the plan and repeat with
 `--confirm DIGEST` to copy missing objects and verify their bytes and ETags.
 Change `storage.store` only after the final check. For backup use
-`studev state mirror`. See the [command reference](../../cli/README.md).
+`studev-ops mirror`. See the [command reference](../ops/README.md).
 OSCA is the primary store for students in mainland China. Storage calls from the backend, browser uploads, and starting and
 confirming a submission all repeat after a dropped connection or a 5xx, since
 each of them is safe to repeat. The page computes each file's MD5 and the

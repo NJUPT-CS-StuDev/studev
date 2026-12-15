@@ -21,7 +21,7 @@ function fixture({ mailer } = {}) {
     async delete(key) { values.delete(key); },
     async list({ prefix }) { return { blobs: [...values.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })) }; },
   };
-  const env = { PLATFORM_ORIGIN: ORIGIN, PLATFORM_OWNER_STUDENT_ID: 'TESTOWNER01', PLATFORM_OWNER_REAL_NAME: '合成测试所有者', PLATFORM_OWNER_QQ: '10000111', PLATFORM_OWNER_NICKNAME: 'Test Owner', PLATFORM_OWNER_PASSWORD_HASH: ownerHash,
+  const env = { PLATFORM_ORIGIN: ORIGIN, PLATFORM_OWNER_STUDENT_ID: 'TESTOWNER01', PLATFORM_OWNER_REAL_NAME: '合成测试站长', PLATFORM_OWNER_QQ: '10000111', PLATFORM_OWNER_NICKNAME: 'Test Owner', PLATFORM_OWNER_PASSWORD_HASH: ownerHash,
     PLATFORM_SESSION_SECRET: 'synthetic-platform-session-secret-'.repeat(2), PLATFORM_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') };
   const now = () => clock;
   const repo = createRepository(store, { now, secret: env.PLATFORM_SESSION_SECRET });
@@ -43,7 +43,7 @@ function fixture({ mailer } = {}) {
     const setup = await call('/auth/totp/setup', 'POST', { password: CHANGED }, auth);
     const confirmed = await call('/auth/totp/confirm', 'POST', { code: factor(setup.secret) }, auth);
     const current = await call('/auth/session', 'GET', undefined, auth);
-    await call('/auth/profile', 'POST', { studentId: 'TESTOWNER01', realName: '合成测试所有者', revision: current.user.revision }, auth);
+    await call('/auth/profile', 'POST', { studentId: 'TESTOWNER01', realName: '合成测试站长', revision: current.user.revision }, auth);
     return { ...auth, ...(await call('/auth/session', 'GET', undefined, auth)), secret: setup.secret, recoveryCodes: confirmed.recoveryCodes, cookie: auth.cookie,
       nextFactor: () => { advance(); return factor(setup.secret); } };
   }

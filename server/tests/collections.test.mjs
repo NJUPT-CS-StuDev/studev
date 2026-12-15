@@ -25,7 +25,7 @@ async function collectionsFixture() {
   let clock = Date.UTC(2026, 10, 22, 12);
   const store = memoryBlob(), gateway = memoryGateway(product.storage.stores[currentStore].endpoint);
   const { env } = await testEnvironment();
-  const owner = { id: 'owner-test', studentId: 'OWNER01', realName: '所有者姓名', nickname: '所有者昵称', identityVerified: true, role: 'owner', memberships: [] };
+  const owner = { id: 'owner-test', studentId: 'OWNER01', realName: '站长姓名', nickname: '站长昵称', identityVerified: true, role: 'owner', memberships: [] };
   const admin = { id: 'admin-test', studentId: 'ADMIN01', realName: '甲部门管理员', role: 'admin', memberships: [{ organizationId: orgA, title: '部长' }] };
   const outsider = { id: 'other-admin', studentId: 'ADMIN02', realName: '乙部门管理员', role: 'admin', memberships: [{ organizationId: orgB, title: '部长' }] };
   const alice = { id: 'alice-test', studentId: 'TEST1001', realName: '甲学生', role: 'user', memberships: [{ organizationId: orgA }] };
@@ -908,8 +908,8 @@ test('dynamic org tree, batch pre-import without QQ, and seamless pending studen
     PLATFORM_OWNER_QQ: '10000001',
     PLATFORM_OWNER_PASSWORD_HASH: ownerPasswordHash,
     PLATFORM_OWNER_STUDENT_ID: 'B24040201',
-    PLATFORM_OWNER_REAL_NAME: '所有者',
-    PLATFORM_OWNER_NICKNAME: '所有者',
+    PLATFORM_OWNER_REAL_NAME: '站长',
+    PLATFORM_OWNER_NICKNAME: '站长',
   };
   const repo = createRepository(store, { secret: env.PLATFORM_SESSION_SECRET, now: () => clock });
   const identity = createIdentity({ repo, env, now: () => clock });
@@ -956,7 +956,7 @@ test('dynamic org tree, batch pre-import without QQ, and seamless pending studen
   // 2. Owner batch-imports B240402 students (including owner itself -> appends membership, plus new pending student without QQ)
   const batch = await rawCall('/admin/users/batch', {
     method: 'POST', cookie, csrf,
-    body: { organizationId: 'class:B240402', lines: 'B24040201 所有者\nB24040209 新同学' },
+    body: { organizationId: 'class:B240402', lines: 'B24040201 站长\nB24040209 新同学' },
   });
   assert.equal(batch.status, 201);
   assert.equal(batch.body.created, 1);

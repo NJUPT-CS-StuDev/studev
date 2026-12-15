@@ -31,7 +31,7 @@ export function settingsTaken(prefs: Preferences, merged: Settings): Preferences
 const same = (left: Task[], right: Task[]) => left.length === right.length && left.every(task => right.some(other => other.id === task.id && other.modified === task.modified));
 
 type Label = keyof typeof import('../../../design/strings.json').sync;
-export interface SyncActivity { at: string; client: 'web' | 'android' | 'windows'; actions: Label[] }
+export interface SyncActivity { at: string; client: 'web' | 'android' | 'windows' | 'cli'; actions: Label[] }
 
 type Status = 'off' | 'busy' | 'pending' | 'ok' | 'error' | 'offline' | 'conflict';
 type Known = { tasks: number; settings: number };

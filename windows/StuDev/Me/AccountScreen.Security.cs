@@ -75,7 +75,7 @@ public sealed partial class AccountScreen
             {
                 await Account.Shared.DisableTotp(password, code); ClearSecrets(); notice = "认证器已解绑，请重新登录。";
             })), () => state is not null && password.Length > 0 && code.Trim().Length > 0);
-        else page.Children.Add(Kit.Text("所有者账号需保留认证器验证。", Role.Caption, "muted", wrap: true));
+        else page.Children.Add(Kit.Text("站长账号需保留认证器验证。", Role.Caption, "muted", wrap: true));
 
         if (me.Role != "owner")
         {

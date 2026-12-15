@@ -46,6 +46,8 @@ test('download links name immutable packages without depending on a weekly site 
   const files = ['windows-x64.zip', 'macos-x64.tar.gz', 'macos-arm64.tar.gz', 'linux-x64.tar.gz', 'linux-arm64.tar.gz']
     .map(target => `studev-${product.version}-cli-${target}`).concat('SHA256SUMS');
   assert.ok(prompt.includes(prefix) && prompt.includes('studev --version'));
+  assert.ok(prompt.includes('["mcp","stdio"]'));
+  assert.ok(prompt.includes('STUDEV_MCP_TOOLS=campus_courses,campus_exams,campus_rooms'));
   for (const file of files) assert.ok(hrefs.includes(prefix + file) && prompt.includes(file), file);
   assert.deepEqual(hrefs.filter(href => href?.startsWith(`${product.downloadOrigin}/windows/`)),
     [`${product.downloadOrigin}/windows/studev-${product.version}-windows.zip`]);

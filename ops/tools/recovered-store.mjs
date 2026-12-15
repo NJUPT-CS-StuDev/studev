@@ -2,7 +2,7 @@
 import { open } from 'node:fs/promises';
 import { memoryBlob } from '../../server/tests/fixtures.mjs';
 
-// Load the authenticated recovery output from "studev state restore --into-new"
+// Load the authenticated recovery output from "studev-ops restore --into-new"
 // into precisely the Blob implementation used by the local platform tests.
 // The caller supplies it as the fresh, isolated store for its test handler.
 export async function recoveredStore(path) {
