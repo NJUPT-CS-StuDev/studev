@@ -909,7 +909,7 @@ try {
         await page.getByLabel(/^周次/).fill('1-8');
         await page.getByLabel('地点（可不填）', { exact: true }).fill('教1-101');
         await page.getByLabel('教师（选填）', { exact: true }).fill('验收教师');
-        await page.getByRole('button', { name: '添加课程', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: '添加课程', exact: true }).click();
         await page.getByRole('button', { name: '查看课程详情：验收自定义课程', exact: true }).click();
         await heading(page, '验收自定义课程');
         const custom = (await prefs(page)).timetable[release.teaching].custom;
