@@ -14,14 +14,15 @@ internal static class NextClassCommand
         try
         {
             var preferences = Preferences.Load();
-            var repo = await Repository.Open();
-            var classes = repo.Classes(); var term = repo.Term(); var periods = repo.Periods(); var calendar = repo.Calendar();
-            await Task.WhenAll(classes, term, periods, calendar);
-            var local = new Personal.PlanStore(term.Result.Term).Read();
-            var klass = classes.Result.FirstOrDefault(item => item.Id == preferences.Class)?.Id;
-            if (klass == null && local.Plan.Courses == null) return State("class_required");
-            var personal = await PersonalLine.Read(repo, preferences, local, klass, term.Result, periods.Result, calendar.Result);
-            if (personal.Line.NextClass(Moment.Now()) is not { } next) return State("no_upcoming_class");
+            var repo = (await Repository.Open()).Stored;
+            var reads = new ScheduleReads();
+            var term = await repo.Term();
+            var local = new Personal.PlanStore(term.Term).Read();
+            var calendar = await reads.Read(ScheduleSource.Calendar, repo.Calendar) ?? [];
+            var personal = await PersonalLine.Read(repo, preferences, local, preferences.Class, term, await repo.Periods(), calendar, reads);
+            if (personal.Line.NextClass(Moment.Now()) is not { } next)
+                return State(reads.Missing.Contains(ScheduleSource.Courses) && local.Plan.Courses == null ||
+                    reads.Missing.Contains(ScheduleSource.Added) ? "timetable_unavailable" : "no_upcoming_class");
             return new JsonObject {
                 ["state"] = "found",
                 ["name"] = next.Name,

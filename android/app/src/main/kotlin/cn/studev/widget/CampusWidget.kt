@@ -37,6 +37,8 @@ import cn.studev.app.Tone
 import cn.studev.app.darkTone
 import cn.studev.app.lightTone
 import cn.studev.data.AcademicRepository
+import cn.studev.data.timetable
+import cn.studev.data.unread
 import cn.studev.me.CampusSettings
 import cn.studev.world.*
 import java.time.Clock
@@ -83,15 +85,14 @@ open class CampusWidget : GlanceAppWidget() {
             val settings = CampusSettings(context).state.value
             val now = clock.instant()
             val moment = now.atZone(CampusDay.zone).let { Moment(it.toLocalDate(), it.hour * 60 + it.minute) }
-            var unavailable = false
-            val line = try {
-                AcademicRepository.open(context).line(settings, cn.studev.me.TaskStore.live(cn.studev.me.TaskStore(context).all.value))
-                    .takeIf { settings.klass != null || it.meetings.isNotEmpty() || it.exams.isNotEmpty() }
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { unavailable = true; null }
+            val snapshot = try {
+                val tasks = cn.studev.me.TaskStore.live(cn.studev.me.TaskStore(context).all.value)
+                AcademicRepository.open(context).stored.timetable(settings, tasks)
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val line = snapshot?.line
             val json = when {
-                settings.klass == null && line == null -> placeholder("StuDev", "打开 StuDev 选择班级")
-                line == null || unavailable -> placeholder("课表还没下载", "联网打开一次就有了")
-                else -> published(line, settings.hiddenLayers, moment, settings.widgetView, settings.theme, settings.layers)
+                line == null -> placeholder("StuDev", "打开应用查看日程")
+                else -> published(line, settings.hiddenLayers, moment, settings.widgetView, settings.theme, settings.layers, snapshot.missing.unread(snapshot.plan))
             }.toString()
             if (account.presence.value.owner != settings.owner) return@withContext null
             for ((widget, id) in placed) {
@@ -125,13 +126,14 @@ private fun row(event: LineEvent, tones: Map<String, Int>, meetings: List<cn.stu
     event.room?.takeIf(Names::placed)?.let { put("nav", it) }
 }
 
-private fun published(attending: CampusLine, hidden: List<String>, now: Moment, view: String, theme: String, order: List<String>) = buildJsonObject {
+private fun published(attending: CampusLine, hidden: List<String>, now: Moment, view: String, theme: String, order: List<String>, unavailable: String?) = buildJsonObject {
     val line = attending.visible(hidden)
     val tones = CourseTones.of(attending)
     val due = line.dueOn(now.date).filter { it.done == null }
     val shown = if (due.isEmpty()) Glance.day(line, now).events else line.on(now.date).filter { it.end > now.min && it.task?.done == null }
+    unavailable?.let { put("unavailable", it) }
     put("due", buildJsonArray { due.forEach { add(it.title + (it.due?.time?.let { time -> " ${hm(time)}" } ?: "")) } })
-    put("title", shown.firstOrNull()?.date?.let { date -> (when (date) { now.date -> "今天"; now.date.plusDays(1) -> "明天"; else -> "${date.monthValue}月${date.dayOfMonth}日" }) + " " + WEEKDAYS[date.dayOfWeek.value] } ?: if (due.isNotEmpty()) "今天 · ${due.size} 项截止" else "近期没有课")
+    put("title", shown.firstOrNull()?.date?.let { date -> (when (date) { now.date -> "今天"; now.date.plusDays(1) -> "明天"; else -> "${date.monthValue}月${date.dayOfMonth}日" }) + " " + WEEKDAYS[date.dayOfWeek.value] } ?: if (due.isNotEmpty()) "今天 · ${due.size} 项截止" else unavailable ?: "近期没有课")
     put("hint", if (shown.isEmpty() && due.isNotEmpty()) "今天截止 · " + due.joinToString("、") { it.title } else ""); put("view", view); put("theme", theme)
     put("rows", buildJsonArray { shown.take(5).forEach { add(row(it, tones, line.courseMeetings)) } })
     val monday = line.weekShown(now)
@@ -383,7 +385,7 @@ private fun examTone(dark: Boolean) = if (dark) Tone(Tokens.Color.Dark.exam, Tok
             Text("任务", style = TextStyle(color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
             Text("＋", style = TextStyle(color = muted, fontSize = 18.sp))
         }
-        if (groups.isEmpty()) { Text(line["hint"]?.jsonPrimitive?.content?.takeIf { line["list"] == null } ?: "这一周没有要做的事", style = TextStyle(color = muted, fontSize = 13.sp)); return@Column }
+        if (groups.isEmpty()) { Text(line["hint"]?.jsonPrimitive?.content?.takeIf { line["list"] == null } ?: line["unavailable"]?.jsonPrimitive?.content ?: "这一周没有要做的事", style = TextStyle(color = muted, fontSize = 13.sp)); return@Column }
         groups.forEach { group ->
             // A group's name goes only with at least one of its items under it.
             if (room < 2) return@forEach

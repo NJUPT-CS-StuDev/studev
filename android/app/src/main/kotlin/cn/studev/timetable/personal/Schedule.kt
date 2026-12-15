@@ -1,7 +1,7 @@
 package cn.studev.timetable.personal
 
 import java.time.LocalDate
-import cn.studev.world.lessons
+import cn.studev.world.*
 import kotlinx.serialization.Serializable
 import cn.studev.data.*
 import cn.studev.me.PersonalSettings
@@ -54,6 +54,12 @@ fun affected(term: TeachingTerm, rows: List<TeachingMeeting>, holidays: Set<Loca
 data class Selection(val local: LocalPlan = LocalPlan(), val rows: Projection = Projection(),
     val published: List<TeachingMeeting> = emptyList(), val base: List<TeachingMeeting> = emptyList(), val uncut: List<TeachingMeeting> = emptyList(),
     val meetings: List<TeachingMeeting> = emptyList(), val reference: List<Exam> = emptyList()) {
+    fun line(settings: PersonalSettings, term: TeachingTerm, periods: List<TeachingPeriod>, labs: List<Lab>,
+        holidays: Map<LocalDate, String>, rule: MorningRun?, grade: Int?, tasks: List<cn.studev.world.Task>) =
+        Courses.named(CampusLine(term, periods, meetings, Labs.attending(labs, settings.labs),
+            attending(settings, term.term), holidays, settings.runPlan(term.term, rule, grade), tasks,
+            courseMeetings = (base + uncut).distinctBy { it.id }), settings.timetableEdits(term.term).names, settings.events)
+
     val plan get() = local.plan
     val candidates get() = if (plan.exams == null) reference else rows.exams
     private fun choices(settings: PersonalSettings, term: String?) = plan.exams?.skip?.associateWith { false }

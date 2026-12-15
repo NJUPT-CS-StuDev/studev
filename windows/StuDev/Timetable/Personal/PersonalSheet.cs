@@ -151,7 +151,7 @@ internal static class PersonalSheet
                 if (await picker.PickSingleFileAsync() is not { } file) return;
                 var draft = await Reader.Open(file.Path, exams, term.Term, plan);
                 var next = draft.Next;
-                var projection = await Reader.Project(repo, next);
+                var projection = await Reader.Project(repo.Stored, next, new Data.ScheduleReads());
                 if (!body.IsLoaded || campus.Selected != selection) return;
                 var preview = Card("核对导入内容");
                 var before = Labels(plan, exams).ToList();

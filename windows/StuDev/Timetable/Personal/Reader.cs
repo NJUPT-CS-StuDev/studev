@@ -68,25 +68,22 @@ public static partial class Reader
         return await Task.Run(() => Parse(bytes, exams, term, before));
     }
 
-    public static async Task<Projection> Project(Repository repo, Plan plan)
+    public static async Task<Projection> Project(Repository repo, Plan plan, ScheduleReads reads)
     {
         if (!plan.Imported) return Projection.Empty;
-        byte[]? exams = null;
-        string? stamp = null;
-        if (plan.Exams != null && repo.Release.Exams is { } key)
+        async Task<byte[]> Rows(string path)
         {
-            try
-            {
-                exams = await repo.Bytes($"exams/{key}/exams.json");
-                stamp = (await repo.ExamRecord(null)).Checked;
-            }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
-            {
-                // Keep the student's printing. A missing catalogue cannot confirm a sitting.
-            }
+            var bytes = await repo.Bytes(path);
+            using var input = JsonDocument.Parse(bytes);
+            if (input.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
+            return bytes;
         }
-        var meetings = plan.Courses != null ? await repo.Bytes($"teaching/{repo.Release.Teaching}/meetings.json") : null;
-        return await Task.Run(() => Project(plan, exams, meetings) with { Checked = stamp });
+        var exams = plan.Exams != null && repo.ExamTerm is { } key
+            ? await reads.Read(ScheduleSource.ExamLinks, () => Rows($"exams/{key}/exams.json")) : null;
+        var stamp = exams == null ? null : await reads.Read(ScheduleSource.ExamLinks, () => repo.ExamRecord(null));
+        var meetings = plan.Courses != null
+            ? await reads.Read(ScheduleSource.CourseLinks, () => Rows($"teaching/{repo.Release.Teaching}/meetings.json")) : null;
+        return await Task.Run(() => Project(plan, exams, meetings) with { Checked = stamp?.Checked });
     }
 
     public static Projection Project(Plan plan, byte[]? exams, byte[]? meetings) =>

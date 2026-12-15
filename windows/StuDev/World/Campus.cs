@@ -28,6 +28,7 @@ public sealed class Campus
     public List<Lab> PersonalLabs { get; private set; } = [];
     public List<TeachingMeeting> BaseMeetings { get; private set; } = [];
     public MorningRun? Run { get; private set; }
+    public IReadOnlySet<ScheduleSource> Missing { get; private set; } = new HashSet<ScheduleSource>();
     public string? Error { get; private set; }
     public string? UpdateError { get; private set; }
     /** The site publishes data only a newer StuDev reads; set once that is found, until the app is updated. */
@@ -73,7 +74,7 @@ public sealed class Campus
     {
         if (Selected is { Plan.Empty: true }) return Line;
         if (Repository is not { } repo || Term is not { } term) return null;
-        var shared = await PersonalLine.Read(repo, Preferences, new(new(), ""), Preferences.Class, term, Periods, Calendar);
+        var shared = await PersonalLine.Read(repo.Stored, Preferences, new(new(), ""), Preferences.Class, term, Periods, Calendar, new ScheduleReads());
         shared.Line.Tasks = Tasks.Live.ToList();
         return shared.Line;
     }
@@ -119,7 +120,7 @@ public sealed class Campus
         {
             var latest = await Data.Repository.Discover();
             UpdateError = null;
-            if (Repository?.Release != latest.Release) { loading = Fetch(latest); await loading; }
+            if (Repository?.Release != latest.Release || Missing.Count > 0) { loading = Fetch(latest); await loading; }
         }
         catch (Exception error) when (error is HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException or InvalidDataException)
         { UpdateError = "暂时无法检查更新，继续使用已保存的校园数据。"; }
@@ -133,19 +134,27 @@ public sealed class Campus
         try
         {
             var repo = source ?? Repository ?? await Data.Repository.Open();
-            var termTask = repo.Term(); var periodsTask = repo.Periods(); var classesTask = repo.Classes(); var calendarTask = repo.Calendar();
+            // On a cold start the UI reads only installed records. Discovery can repair
+            // missing parts in the background without blocking a local edit or export.
+            var facts = source == null ? repo.Stored : repo;
+            var reads = new ScheduleReads();
+            var termTask = facts.Term(); var periodsTask = facts.Periods();
+            var classesTask = reads.Read(ScheduleSource.Classes, facts.Classes);
+            var calendarTask = reads.Read(ScheduleSource.Calendar, facts.Calendar);
             await Task.WhenAll(termTask, periodsTask, classesTask, calendarTask);
             if (version != generation) return;
-            var classes = classesTask.Result;
-            var term = termTask.Result; var periods = periodsTask.Result; var calendar = calendarTask.Result;
+            var classes = classesTask.Result ?? [];
+            var term = termTask.Result; var periods = periodsTask.Result; var calendar = calendarTask.Result ?? [];
+            if (term.Term != repo.Release.Teaching || term.Weeks is not { Count: > 0 } || periods.Count == 0) throw new InvalidDataException();
             var local = new PlanStore(term.Term).Read();
-            var personal = await PersonalLine.Read(repo, Preferences, local, Preferences.Class, term, periods, calendar);
+            var personal = await PersonalLine.Read(facts, Preferences, local, Preferences.Class, term, periods, calendar, reads);
             if (version != generation || local.Owner != (Account.Shared.User?.Id ?? "")) return;
             personal.Line.Tasks = Tasks.Live.ToList();
             var first = Selected == null || Selected.Local.Owner != local.Owner || term.Term != Term?.Term;
             Selected = personal.Selected;
             if (local.Revision != null && (first || local.Dirty)) App.Syncing?.Soon();
             repo.Activate();
+            Missing = reads.Missing;
             Repository = repo; Classes = classes; Term = term; Periods = periods; Calendar = calendar;
             BaseMeetings = personal.BaseMeetings; ClassLabs = personal.ClassLabs; PersonalLabs = personal.PersonalLabs; Line = personal.Line; Run = personal.Run;
             Error = null;
@@ -171,6 +180,6 @@ public sealed class Campus
             loading = null;
         }
         Changed?.Invoke();
-        if (!checkedRelease && Repository is not null) { checkedRelease = true; _ = Refresh(); }
+        if (source == null && Repository is not null && (!checkedRelease || Missing.Count > 0)) { checkedRelease = true; _ = Refresh(); }
     }
 }

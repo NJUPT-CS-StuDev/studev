@@ -290,6 +290,17 @@ public sealed partial class TimetableScreen : Screen
             setup.Children.Add(Kit.TextAction(Copy.Schedule("addCourse"), () => Me.CustomCourseSheet.Open()));
             page.Children.Add(setup);
         }
+        if (mine && campus.Selected is { } enrollment)
+        {
+            var missing = campus.Missing;
+            List<string> gaps = [];
+            if (missing.Contains(Data.ScheduleSource.Courses) && enrollment.Plan.Courses is null || missing.Contains(Data.ScheduleSource.Added)) gaps.Add("课表");
+            if (missing.Contains(Data.ScheduleSource.Exams) && enrollment.Plan.Exams is null) gaps.Add("考试");
+            if (missing.Contains(Data.ScheduleSource.Labs)) gaps.Add("实验");
+            if (gaps.Count > 0)
+                page.Children.Add(Kit.Line(12, Kit.Text(string.Join("、", gaps) + Copy.Schedule("unread"), Role.Label, "muted", wrap: true),
+                    Kit.TextAction(Copy.Schedule("retry"), () => { _ = campus.Refresh(); })));
+        }
         if (preview is { } previewId) {
             var words = previewRows is { Count: > 0 } ? $"预览 · {Names.Course(previewRows[0].Course.Name)}" : previewError ?? "正在加载课表预览…";
             var previewBar = Kit.Column(8, Kit.Text(words, Role.Body, bold: true));

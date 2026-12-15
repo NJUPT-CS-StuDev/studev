@@ -4,13 +4,14 @@ import android.content.ContentResolver
 import android.net.Uri
 import cn.studev.world.core
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import cn.studev.data.AcademicRepository
+import cn.studev.data.ScheduleReads
+import cn.studev.data.ScheduleSource
 import cn.studev.data.dataJson
 
 private inline fun <reified T> runSchedule(request: String, file: ByteArray = byteArrayOf()): T {
@@ -45,14 +46,20 @@ suspend fun parse(resolver: ContentResolver, uri: Uri, exams: Boolean, term: Str
     runSchedule<ImportDraft>(request, file.toByteArray())
 }
 
-suspend fun AcademicRepository.project(plan: Plan): Projection = withContext(Dispatchers.Default) {
+suspend fun AcademicRepository.project(plan: Plan, reads: ScheduleReads = ScheduleReads()): Projection = withContext(Dispatchers.Default) {
     if (!plan.imported) return@withContext Projection()
-    val exams = if (plan.exams != null && release.exams != null) try {
-        bytes("exams/${release.exams}/exams.json").decodeToString()
-    } catch (_: IOException) { null } else null
-    val checked = if (exams != null) try { examIndex()?.checked } catch (_: IOException) { null } else null
-    val meetings = if (plan.courses != null) bytes("teaching/${release.teaching}/meetings.json").decodeToString() else "[]"
+    suspend fun records(path: String) = decode(path) { body ->
+        require(body.trimStart().startsWith('['))
+        body
+    }
+    val exams = if (plan.exams != null) examTerm?.let { term ->
+        reads.read(ScheduleSource.ExamLinks) { records("exams/$term/exams.json") }
+    } else null
+    val checked = if (exams != null) reads.read(ScheduleSource.ExamLinks) { examIndex()?.checked } else null
+    val meetings = if (plan.courses != null)
+        reads.read(ScheduleSource.CourseLinks) { records("teaching/${release.teaching}/meetings.json") }
+    else null
     val rows = plan.exams?.let { it.rows + it.added }.orEmpty()
-    val request = """{"kind":"project","seats":${dataJson.encodeToString(rows)},"lessons":${dataJson.encodeToString(plan.courses?.rows.orEmpty())},"exams":$exams,"meetings":$meetings}"""
+    val request = """{"kind":"project","seats":${dataJson.encodeToString(rows)},"lessons":${dataJson.encodeToString(plan.courses?.rows.orEmpty())},"exams":$exams,"meetings":${meetings ?: "[]"}}"""
     runSchedule<Projection>(request).copy(checked = checked)
 }

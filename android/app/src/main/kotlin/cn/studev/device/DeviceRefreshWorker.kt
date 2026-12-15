@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.work.*
 import kotlinx.coroutines.CancellationException
 import cn.studev.data.AcademicRepository
+import cn.studev.data.timetable
+import java.io.IOException
 import cn.studev.me.CampusSettings
 import cn.studev.widget.CampusWidget
 import java.util.concurrent.TimeUnit
@@ -13,10 +15,14 @@ class DeviceRefreshWorker(context: Context, parameters: WorkerParameters) : Coro
     override suspend fun doWork(): Result = try {
         cn.studev.account.Accounts.get(applicationContext).current()
         val settings = CampusSettings(applicationContext).state.value
-        AcademicRepository.discover(applicationContext, settings.klass)
+        // Keep the saved semester when the latest release cannot be reached or verified.
+        try { AcademicRepository.discover(applicationContext, settings.klass) }
+        catch (_: IOException) { }
+        catch (_: IllegalArgumentException) { }
         val repo = AcademicRepository.open(applicationContext)
-        val facts = PhoneFacts(repo.calendar(), repo.runs()[repo.release.teaching], repo.release.teaching)
-        DeviceSchedule.update(applicationContext, repo.line(settings).lessonsAndExams(), settings.klass, settings, facts)
+        val snapshot = repo.timetable(settings)
+        val facts = PhoneFacts(snapshot.calendar, snapshot.rule, snapshot.line.term.term, snapshot.plan, snapshot.missing)
+        DeviceSchedule.update(applicationContext, snapshot.line.lessonsAndExams(), settings.klass, settings, facts)
         CampusWidget.refreshAll(applicationContext)
         Result.success()
     } catch (e: CancellationException) { throw e } catch (_: Exception) {

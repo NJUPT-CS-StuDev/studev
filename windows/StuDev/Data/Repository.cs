@@ -33,9 +33,15 @@ public sealed class Repository
     private readonly Dictionary<string, Task<byte[]>> loading = new();
     private readonly SemaphoreSlim searchDownloads = new(12);
 
-    private Repository(DataRelease release) => Release = release;
+    private readonly Func<string, Task<byte[]>>? download;
+    private Repository? stored;
+    private Repository(DataRelease release) : this(release, Http.GetByteArrayAsync) { }
+    internal Repository(DataRelease release, Func<string, Task<byte[]>>? download) => (Release, this.download) = (release, download);
+    public Repository Stored => download == null ? this : stored ??= new Repository(Release, null);
+    public string? ExamTerm => Release.Exams == Release.Teaching ? Release.Exams : null;
+    public string? LabTerm => Release.Labs == Release.Teaching ? Release.Labs : null;
 
-    /** Discovery does not activate a release: the files needed by the selected timetable must be readable first. */
+    /** Discovery does not activate a release: the semester clock must be readable first. */
     public static Task<Repository> Open()
     {
         if (File.Exists(ActiveRelease))
@@ -76,7 +82,7 @@ public sealed class Repository
     {
         var root = release.Base.TrimStart('/');
         var teaching = $"{root}/teaching/{release.Teaching}";
-        return [$"{root}/calendar.json", $"{teaching}/term.json", $"{teaching}/periods.json", $"{teaching}/classes.json"];
+        return [$"{teaching}/term.json", $"{teaching}/periods.json"];
     }
 
     private static bool HasFact(string path)
@@ -182,9 +188,10 @@ public sealed class Repository
         if ((path.EndsWith(".json", StringComparison.Ordinal) || path == $"space/{Product.Campus}/twin/twin.pack")
             && await BundledBytes(file) is { } bundled)
             return bundled;
+        if (download == null) throw new FileNotFoundException(path);
         var url = Address(path);
         byte[] bytes;
-        try { bytes = await Http.GetByteArrayAsync(url); }
+        try { bytes = await download(url); }
         catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.NotFound) { Missing(); throw; }
         if (path.EndsWith(".json", StringComparison.Ordinal)) using (JsonDocument.Parse(bytes)) { }
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -315,14 +322,37 @@ public sealed class Repository
             return bytes.AsSpan((int)offset, length).ToArray();
     }
 
-    public async Task<T> Read<T>(string path, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> shape) => JsonSerializer.Deserialize(await Bytes(path), shape) ?? throw new InvalidDataException(path);
+    public async Task<T> Read<T>(string path, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> shape, Func<T, bool>? accept = null)
+    {
+        var bytes = await Bytes(path);
+        try
+        {
+            var value = JsonSerializer.Deserialize(bytes, shape);
+            if (value is null || accept != null && !accept(value)) throw new InvalidDataException(path);
+            return value;
+        }
+        catch (Exception e) when (e is JsonException or InvalidDataException)
+        {
+            // Do not persist an error page that happened to be valid JSON.
+            lock (loading)
+            {
+                if (loading.TryGetValue(path, out var read) && read.IsCompletedSuccessfully && ReferenceEquals(bytes, read.Result))
+                {
+                    loading.Remove(path);
+                    var file = LocalPath(path);
+                    if (File.Exists(file)) File.Delete(file);
+                }
+            }
+            throw;
+        }
+    }
 
     private string Teaching => $"teaching/{Release.Teaching}";
     public Task<TeachingTerm> Term() => Read($"{Teaching}/term.json", FactsJson.Default.TeachingTerm);
     public Task<List<TeachingPeriod>> Periods() => Read($"{Teaching}/periods.json", FactsJson.Default.ListTeachingPeriod);
-    public Task<List<TeachingClass>> Classes() => Read($"{Teaching}/classes.json", FactsJson.Default.ListTeachingClass);
-    public Task<ClassSchedule> Schedule(string klass) => Read($"{Teaching}/classes/{klass}.json", FactsJson.Default.ClassSchedule);
-    public Task<List<TeachingMeeting>> Meetings() => Read($"{Teaching}/meetings.json", FactsJson.Default.ListTeachingMeeting);
+    public Task<List<TeachingClass>> Classes() => Read($"{Teaching}/classes.json", FactsJson.Default.ListTeachingClass, rows => rows.TrueForAll(c => c?.Id != null && c.Name != null && c.Practice != null));
+    public Task<ClassSchedule> Schedule(string klass) => Read($"{Teaching}/classes/{klass}.json", FactsJson.Default.ClassSchedule, s => s.Klass?.Id == klass && ScheduleReads.Valid(s.Meetings));
+    public Task<List<TeachingMeeting>> Meetings() => Read($"{Teaching}/meetings.json", FactsJson.Default.ListTeachingMeeting, ScheduleReads.Valid);
     public Task<RoomIndex> Rooms() => Read("rooms/index.json", FactsJson.Default.RoomIndex);
     public async Task<RoomDay?> RoomDay(string term, string date)
     {
@@ -331,27 +361,32 @@ public sealed class Repository
     }
     public Task<List<World.CourseMaterials>> Materials() => Read("materials.json", FactsJson.Default.ListCourseMaterials);
     public Task<Dictionary<string, MorningRun>> Runs() => Read("morning-run.json", FactsJson.Default.DictionaryStringMorningRun);
-    public Task<List<Lab>> AllLabs() => Release.Labs is null ? Task.FromResult(new List<Lab>()) : Read($"labs/{Release.Labs}/labs.json", FactsJson.Default.ListLab);
-    public async Task<List<CalendarTerm>> Calendar() => (await Read("calendar.json", FactsJson.Default.CalendarFile)).Terms;
-    public Task<List<Exam>> AllExams() => Release.Exams is null ? Task.FromResult(new List<Exam>()) : Read($"exams/{Release.Exams}/exams.json", FactsJson.Default.ListExam);
+    public Task<List<Lab>> AllLabs() => LabTerm is null ? Task.FromResult(new List<Lab>()) : Read($"labs/{LabTerm}/labs.json", FactsJson.Default.ListLab, ScheduleReads.Valid);
+    public async Task<List<CalendarTerm>> Calendar() => (await Read("calendar.json", FactsJson.Default.CalendarFile, c => c.Terms != null)).Terms;
+    public Task<List<Exam>> AllExams() => ExamTerm is null ? Task.FromResult(new List<Exam>()) : Read($"exams/{ExamTerm}/exams.json", FactsJson.Default.ListExam, ScheduleReads.Valid);
+    private async Task<ExamIndex> ExamIndex()
+    {
+        return await Read($"exams/{ExamTerm}/index.json", FactsJson.Default.ExamIndex,
+            i => i.Classes != null && i.Sources != null && i.History != null);
+    }
     public async Task<List<Exam>> Exams(string klass)
     {
-        if (Release.Exams is null) return [];
-        var index = await Read($"exams/{Release.Exams}/index.json", FactsJson.Default.ExamIndex);
-        return index.Classes.Contains(klass) ? (await Read($"exams/{Release.Exams}/classes/{klass}.json", FactsJson.Default.ClassExams)).Exams : [];
+        if (ExamTerm is null) return [];
+        var index = await ExamIndex();
+        return index.Classes.Contains(klass) ? (await Read($"exams/{ExamTerm}/classes/{klass}.json", FactsJson.Default.ClassExams, x => x.Changes != null && ScheduleReads.Valid(x.Exams))).Exams : [];
     }
     public async Task<ExamRecord> ExamRecord(string? klass)
     {
-        if (Release.Exams is null) return new([], [], null, []);
-        var index = await Read($"exams/{Release.Exams}/index.json", FactsJson.Default.ExamIndex);
+        if (ExamTerm is null) return new([], [], null, []);
+        var index = await ExamIndex();
         var changes = klass is not null && index.Classes.Contains(klass)
-            ? (await Read($"exams/{Release.Exams}/classes/{klass}.json", FactsJson.Default.ClassExams)).Changes : [];
+            ? (await Read($"exams/{ExamTerm}/classes/{klass}.json", FactsJson.Default.ClassExams, x => x.Changes != null && ScheduleReads.Valid(x.Exams))).Changes : [];
         return new(changes, index.Sources, index.Checked, index.History);
     }
     public async Task<List<Lab>> Labs(string klass)
     {
-        if (Release.Labs is null) return [];
-        var index = await Read($"labs/{Release.Labs}/index.json", FactsJson.Default.LabIndex);
-        return index.Classes.Contains(klass) ? (await Read($"labs/{Release.Labs}/classes/{klass}.json", FactsJson.Default.ClassLabs)).Labs : [];
+        if (LabTerm is null) return [];
+        var index = await Read($"labs/{LabTerm}/index.json", FactsJson.Default.LabIndex, i => i.Classes != null);
+        return index.Classes.Contains(klass) ? (await Read($"labs/{LabTerm}/classes/{klass}.json", FactsJson.Default.ClassLabs, x => ScheduleReads.Valid(x.Labs))).Labs : [];
     }
 }
