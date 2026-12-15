@@ -1,5 +1,4 @@
-// What this computer does in the background, kept on it alone (not synced): staying in the tray when the window is
-// closed, the desktop widgets and where they sit, starting at sign-in, and reminders before lessons and exams.
+// Preferences that stay on this device, including navigation, widgets and background tasks.
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Win32;
@@ -7,7 +6,7 @@ using StuDev.Data;
 
 namespace StuDev.Me;
 
-public sealed record DeviceSettings(bool Tray = true, bool Reminders = false, int Lead = 15, List<WidgetSettings>? Widgets = null, bool WidgetsHidden = false);
+public sealed record DeviceSettings(bool Tray = true, bool Reminders = false, int Lead = 15, List<WidgetSettings>? Widgets = null, bool WidgetsHidden = false, PrimaryTabs? Navigation = null);
 
 /** One desktop widget: a list or a calendar, the view it shows, where it sits and how it looks. */
 public sealed record WidgetSettings(string Id, string Kind, string View, int[]? Bounds = null, bool OnTop = false, bool Locked = false, int Opacity = 88);

@@ -15,6 +15,7 @@ internal static class Copy
     public static string World(string key) => Words.GetProperty("world").GetProperty(key).GetString()!;
     public static string ImportRow(string key) => Words.GetProperty("importRows").GetProperty(key).GetString()!;
     public static string Planning(string key) => Words.GetProperty("planning").GetProperty(key).GetString()!;
+    public static string Ordering(string key) => Words.GetProperty("ordering").GetProperty(key).GetString()!;
     public static string Layer(string key) => Words.GetProperty("layers").GetProperty(key).GetString()!;
     public static string Sync(string key) => Words.GetProperty("sync").GetProperty(key).GetString()!;
     public static string Schedule(string key) => Words.GetProperty("schedule").GetProperty(key).GetString()!;

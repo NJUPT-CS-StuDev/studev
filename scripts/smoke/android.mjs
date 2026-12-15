@@ -458,14 +458,12 @@ async function managedCourses() {
     await capture('managed-courses');
     adb('shell', 'input', 'keyevent', '4');
     await find('导入课表', 'back from courses to schedule');
-    await tap('返回', 'return to the profile');
-    await tap('课表设置', 'open timetable settings');
-    await tap('实验安排', 'the experiments belong to timetable settings');
+    await tap('实验安排', 'the experiments belong to the same schedule menu');
     await find('实验安排', 'the experiment manager');
     adb('shell', 'input', 'keyevent', '4');
-    await find('课表设置', 'back from experiments to timetable settings');
+    await find('导入课表', 'back from experiments to the schedule');
     adb('shell', 'input', 'keyevent', '4');
-    await find('日程管理', 'back from timetable settings to the personal home');
+    await find('日程管理', 'back from schedule to the personal home');
     adb('shell', 'input', 'keyevent', '4');
     await find('世界', 'back from the personal home to the campus entries');
 }
@@ -608,7 +606,13 @@ async function personalViews() {
     await conversationWelcome();
     await tap('日程', 'back to the timetable');
     await tap('未登录', 'the labeled personal profile button');
-    await find('课表设置', 'the personal settings home');
+    await find('日程管理', 'the personal settings home');
+    await tap('外观', 'edit the primary navigation');
+    await tap('搜索下移', 'move search below knowledge');
+    await find(node => node['content-desc'] === '搜索上移' && node.enabled === 'true', 'moving a tab updates its available moves');
+    await capture('custom-navigation');
+    await scrollTap('恢复默认导航', 'restore all the default entries');
+    await tap('返回', 'return from appearance to profile');
     await tap('日程管理', 'open schedule from profile');
     await find(node => node.text.includes('B240402'), 'the selected class is retained');
     await tap('导入考表', 'open exam import');
@@ -626,8 +630,8 @@ async function personalViews() {
     await healthy('personal settings show the selected class, account and released version');
     await capture('personal-settings');
     adb('shell', 'input', 'keyevent', '4');
-    await find('课表设置', 'back from about to the personal home');
-    await scrollFind('意见反馈', 'feedback is a top-level action');
+    await find('日程管理', 'back from about to the personal home');
+    await scrollFind('意见反馈 · 提供校园资料', 'one collection entry explains both kinds of contribution');
     await scrollFind('收集', 'collections have a visible browser entry');
     await scrollFind('学生发展中心', 'the club is available to guests');
     if ((await screen()).some(node => node.text === '成员')) throw new Error('members must be hidden for guests');
@@ -718,7 +722,7 @@ if (conversations) {
 } else if (personalOnly) {
     for (let layer = 0; layer < 2; layer++) {
         const nodes = (await screen());
-        if (!nodes.some(node => node.text === '课表设置' || node.text === '检查更新')) break;
+        if (!nodes.some(node => node.text === '外观' || node.text === '检查更新')) break;
         adb('shell', 'input', 'keyevent', '4');
         await sleep(900);
     }

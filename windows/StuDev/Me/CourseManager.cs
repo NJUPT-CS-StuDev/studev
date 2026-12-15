@@ -55,6 +55,15 @@ internal sealed class CourseManager
         page.Children.Add(Kit.Choice([("shown", "已显示"), ("hidden", "已隐藏")],
             showHidden ? "hidden" : "shown", mode => { showHidden = mode == "hidden"; Results(); }));
         page.Children.Add(list);
+        if (edits.Added.Count + edits.Hidden.Count + (edits.Names?.Count ?? 0) > 0)
+            page.Children.Add(Kit.TextAction("恢复班级课程", () =>
+                Timetable.Personal.PersonalSheet.Confirm("恢复班级课程", "撤销选课、隐藏和名称调整，保留自定义课程。", () =>
+                {
+                    Choices.Edit(campus.Preferences, term.Term, e => new([], [], null, e.Custom));
+                    showHidden = false;
+                    courseQuery = "";
+                    App.Window?.Back();
+                })));
         void Results()
         {
             list.Children.Clear();

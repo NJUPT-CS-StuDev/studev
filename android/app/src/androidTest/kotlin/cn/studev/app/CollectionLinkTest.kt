@@ -31,7 +31,9 @@ class CollectionLinkTest {
             return app.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
         }
         assertTrue(isNative("/account/"))
-        assertFalse(isNative("/forms/?id=${BuildConfig.FORM_FEEDBACK}"))
+        assertFalse(isNative("/forms/"))
+        assertFalse(isNative("/forms/?id=${BuildConfig.FORM_DATA}"))
+        assertFalse(isNative("/club/"))
         assertFalse(isNative("/members/"))
     }
 }

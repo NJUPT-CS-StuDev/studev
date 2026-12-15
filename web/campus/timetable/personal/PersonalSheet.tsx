@@ -1,10 +1,17 @@
 import { ScheduleSync } from './ScheduleSync';
 import { ManualExam } from './ManualExam';
-import { BookOpen, CalendarDays, Cloud, FileSpreadsheet, LockKeyhole, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, Cloud, FileSpreadsheet, LockKeyhole, Users, FlaskConical, Footprints, CalendarArrowDown, Layers } from 'lucide-react';
 import { Menu } from '@/me/Menu';
 import { writtenPlace } from '@/world/exams';
 import { ClassPicker } from '../ClassPicker';
-import type { Preferences } from '@/world/preferences';
+import { updateRun, type Preferences } from '@/world/preferences';
+import { useTasks } from '@/app/useTasks';
+import { gradeOf } from '@/world/events';
+import { scopedRun } from '@/world/mornings';
+import { CalendarSheet } from '../CalendarSheet';
+import { LayerSheet } from '../LayerSheet';
+import { LabSettings } from '../LabSettings';
+import { useTimeline, type Loaded } from '../useTimeline';
 import { CourseManager } from '../CourseManager';
 import { DATA_RELEASE } from '@/world/config';
 import { schedule as words, importRows } from '../../../../design/strings.json';
@@ -55,13 +62,16 @@ function Changes({ preview, result, term, onChange, onBusy }: {
 }
 
 export type SchedulePage = 'schedule' | 'exams' | 'sync';
-type Page = SchedulePage | 'class' | 'courses' | 'lessons' | 'manual';
+type Page = SchedulePage | 'class' | 'courses' | 'lessons' | 'manual' | 'labs' | 'calendar' | 'layers';
 const title = { manual: words.addExam, exams: '个人考表', courses: '个人课表', schedule: words.management, sync: '日程同步' };
+
+const me = { type: 'me' } as const;
 
 export function ScheduleFromMenu({ onClose, onBack, prefs }: { prefs: Preferences; onClose: () => void; onBack: () => void }) {
     const term = DATA_RELEASE.teaching;
     const personal = usePersonal(term, prefs.class);
-    return <PersonalSheet key={personal.account} personal={personal} term={term} classId={prefs.class} onClose={onClose} onBack={onBack} />;
+    const { loaded } = useTimeline(me, prefs, true, null, useTasks(), personal);
+    return <PersonalSheet key={personal.account} personal={personal} term={term} prefs={prefs} loaded={loaded} onClose={onClose} onBack={onBack} />;
 }
 
 function Guide({ kind }: { kind: Kind }) {
@@ -77,8 +87,8 @@ function Guide({ kind }: { kind: Kind }) {
     </>;
 }
 
-export function PersonalSheet({ personal, term, classId, start = 'schedule', onClose, onBack }: {
-    personal: Personal; term: string; classId: string | undefined; start?: SchedulePage; onClose: () => void; onBack?: () => void;
+export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule', onClose, onBack }: {
+    personal: Personal; term: string; prefs: Preferences; loaded: Loaded | null; start?: SchedulePage; onClose: () => void; onBack?: () => void;
 }) {
     const { plan } = personal;
     const [page, setPage] = useState<Page>(start);
@@ -98,11 +108,24 @@ export function PersonalSheet({ personal, term, classId, start = 'schedule', onC
     });
     const save = (next: Plan) => { personal.save(next); onClose(); };
     const imported = page === 'exams' || page === 'courses' ? plan[page] : undefined;
+    const { class: classId } = prefs;
+    const home = () => setPage('schedule');
+    const rule = loaded?.run;
+    const grade = loaded && gradeOf(loaded.classInfo?.grade, loaded.term);
+    const runOn = rule && (scopedRun(prefs.run, term, rule).on ?? (grade === 1 || grade === 2));
+    if (page === 'labs') return <LabSettings loaded={loaded} prefs={prefs} onBack={home} onClose={onClose} />;
+    if (page === 'layers') return <LayerSheet prefs={prefs} onBack={home} onClose={onClose} />;
+    if (page === 'calendar') {
+        if (!loaded || personal.fault) return <Sheet title="导出到日历" onClose={home}>
+            <p role="status">{personal.fault || '正在读取本机日程…'}</p></Sheet>;
+        return <CalendarSheet line={loaded.line} className={plan.courses || plan.exams ? '我的日程' : classId ?? '我的日程'}
+            calendar={loaded.calendar} unavailable={loaded.unavailable} loading={loaded.loading} prefs={prefs} onClose={home} />;
+    }
     const status = personal.account ? personal.status : '未登录';
-    if (page === 'class') return <Sheet menu="class" title={words.chooseClass} onBack={() => setPage('schedule')} onClose={onClose}>
+    if (page === 'class') return <Sheet menu="class" title={words.chooseClass} onBack={home} onClose={onClose}>
         <ClassPicker onPicked={onClose} />
     </Sheet>;
-    if (page === 'lessons') return <CourseManager personal={personal} onBack={() => setPage('schedule')} onClose={onClose} />;
+    if (page === 'lessons') return <CourseManager personal={personal} onBack={home} onClose={onClose} />;
     const back = preview ? () => setPreview(undefined) : page === 'manual' ? () => setPage('exams') : page !== start ? () => setPage('schedule') : onBack;
     const heading = page === 'manual' && index !== undefined ? words.editExam : preview ? '核对导入内容' : page === 'courses' || page === 'exams'
         ? (imported ? '管理' : '导入') + title[page] : title[page];
@@ -130,6 +153,11 @@ export function PersonalSheet({ personal, term, classId, start = 'schedule', onC
             <Menu page="schedule" actions={{
                 class: { icon: Users, open: () => setPage('class'), detail: classId || '未选择' },
                 lessons: { icon: BookOpen, open: () => setPage('lessons'), note: words.courseActions },
+                labs: classId ? { icon: FlaskConical, open: () => setPage('labs') } : undefined,
+                run: rule ? { icon: Footprints, checked: !!runOn, open: () => updateRun(term, rule, { on: !runOn }),
+                    detail: grade === 1 || grade === 2 ? '本学期 ' + rule.required + ' 次' : undefined } : undefined,
+                layers: { icon: Layers, open: () => setPage('layers') },
+                calendar: { icon: CalendarArrowDown, open: () => setPage('calendar'), detail: '.ics' },
                 courses: { icon: CalendarDays, open: () => setPage('courses'),
                     note: plan.courses ? when(plan.courses.at) + ' 导入' : words.courseHint },
                 exams: { icon: FileSpreadsheet, open: () => setPage('exams'), note: plan.exams ? examCount(plan.exams) : words.examHint },

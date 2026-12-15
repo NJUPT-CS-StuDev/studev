@@ -76,7 +76,7 @@ abstract class DesignTokensTask : DefaultTask() {
         })
         kotlinDir.file("cn/studev/design/Copy.kt").get().asFile.writeText(buildString {
             appendLine("package cn.studev.design")
-            for (section in listOf("world", "schedule", "importRows", "layers", "planning", "sync")) {
+            for (section in listOf("world", "schedule", "importRows", "layers", "ordering", "planning", "sync")) {
                 appendLine("internal object ${section.replaceFirstChar { it.uppercase() }}Copy {")
                 for ((name, value) in copy[section] as Map<*, *>) if (value is String) {
                     appendLine("const val `$name` = ${groovy.json.JsonOutput.toJson(value).replace("$", "\\$")}")
@@ -360,7 +360,7 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
         buildConfigField("String", "SITE_ORIGIN", "\"$productOrigin\"")
         val forms = product["forms"] as Map<*, *>
-        for ((kind, field) in listOf("feedback" to "FORM_FEEDBACK", "place" to "FORM_PLACE", "data" to "FORM_DATA")) buildConfigField("String", field, "\"${checkNotNull(forms[kind]) { "product.json forms.$kind" }}\"")
+        for ((kind, field) in listOf("place" to "FORM_PLACE", "data" to "FORM_DATA")) buildConfigField("String", field, "\"${checkNotNull(forms[kind]) { "product.json forms.$kind" }}\"")
         buildConfigField("String", "APP_FILING", "\"${(product["filings"] as Map<*, *>)["app"]}\"")
         buildConfigField("String", "CAMPUS_TIME_ZONE", "\"${product["timeZone"]}\"")
         // Which campus is shown first and where its map opens are ours to choose; where they are is the data's.

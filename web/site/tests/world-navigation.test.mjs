@@ -19,15 +19,15 @@ async function page(path = '') {
 
 test('desktop and phone open the native map without preloading the experimental world', async () => {
     const tree = await page();
-    for (const navClass of ['site-nav', 'phone-tabs']) {
-        const nav = find(tree, node => node.nodeName === 'nav' && (attr(node, 'class') ?? '').split(' ').includes(navClass)).at(0);
-        assert.ok(nav, navClass);
-        const world = find(nav, node => node.nodeName === 'a' && attr(node, 'href') === '/map/').at(0);
-        assert.ok(world, navClass);
-        assert.equal(text(world).trim(), '世界');
-        assert.equal(attr(world, 'data-astro-reload'), undefined);
-        assert.equal(find(nav, node => attr(node, 'href') === '/world/').length, 0);
-    }
+    const bars = find(tree, node => node.nodeName === 'nav' && attr(node, 'aria-label') === '主导航');
+    assert.equal(bars.length, 1);
+    const nav = bars[0];
+    const visible = find(nav, node => node.nodeName === 'a' && attr(node, 'hidden') === undefined);
+    assert.deepEqual(visible.map(node => attr(node, 'aria-label')), ['日程', '搜索', '知识', '世界', 'AI']);
+    const world = visible.find(node => attr(node, 'href') === '/map/');
+    assert.equal(text(world).trim(), '世界');
+    assert.equal(attr(world, 'data-astro-reload'), undefined);
+    assert.equal(find(nav, node => attr(node, 'href') === '/world/').length, 0);
 });
 
 test('the game has a single exit to the map and no document controls', async () => {

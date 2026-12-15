@@ -299,9 +299,7 @@ function ManagedCourses() {
     $removed = (Get-Content -LiteralPath (Join-Path $home_ 'preferences.json') -Raw | ConvertFrom-Json).timetable.($release.teaching).custom | Where-Object id -EQ $personalBefore.id
     if ($null -ne $removed) { throw 'the removed course remains stored' }
     Press $window '返回' 'back to schedule management'
-    Press $window '返回' 'back to the personal menu'
-    Press $window '课表设置' 'open timetable settings'
-    Press $window '实验安排' 'experiments belong to timetable settings'
+    Press $window '实验安排' 'experiments belong to schedule management'
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '可以单独选择要显示的实验' } 'independent experiment choices' | Out-Null
     Press $window '关闭' 'close labs'
     Alive 'public course rename/hide/restore, independent labs and personal course create/edit/delete'
@@ -509,9 +507,15 @@ function ParallelAcceptance() {
 function PersonalMenuAcceptance {
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'the me board'
     Find $window (Both $Pressable (Is $A::NameProperty '收集')) $null 'collections have a browser entry' | Out-Null
-    Find $window (Both $Pressable (Is $A::NameProperty '提供校园资料')) $null 'contributions have a direct entry' | Out-Null
+    Find $window (Is $A::NameProperty '意见反馈 · 提供校园资料') $null 'one collection entry explains feedback and contributions' | Out-Null
     if ($window.FindFirst($Tree::Descendants, (Both $Pressable (Is $A::NameProperty '成员')))) { throw 'members must be hidden for guests' }
     Capture 'collaboration-browser-entries'
+    Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:appearance' } 'open appearance'
+    Press $window '搜索下移' 'move search below knowledge'
+    Find $window (Both $Pressable (Is $A::NameProperty '搜索上移')) { param($e) $e.Current.IsEnabled } 'search can now move up' | Out-Null
+    Capture 'custom-navigation'
+    Press $window '恢复默认导航' 'restore the default entries'
+    Press $window '返回' 'return from appearance to profile'
     Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:schedule' } 'schedule is available from the profile'
     Press $window '导入考表' 'the exam import guide'
     Find $window (Both $Pressable (Is $A::NameProperty '选择个人考表')) $null 'the exam file picker is available' | Out-Null
@@ -544,7 +548,7 @@ try {
         [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
         ConversationAcceptance
         PersonalMenuAcceptance
-        Find $window (Both $Pressable (Is $A::NameProperty '意见反馈')) $null 'feedback is a top-level action' | Out-Null
+        Find $window (Both $Pressable (Is $A::NameProperty '收集')) $null 'feedback is in the collection catalog' | Out-Null
         Press $window '关于 StuDev' 'open About'
         Find $window (Both $Pressable (Is $A::NameProperty '产品介绍')) $null 'the product introduction' | Out-Null
         Capture 'help-back'

@@ -261,8 +261,8 @@ async function checkCollection(viewport, name) {
   await guest.page.clock.pauseAt(new Date(Date.UTC(2040, 0, 1, 0, 1)));
   await collections(guest.page, fixture, fixture.guest, { reads: guestReads, catalog });
   await guest.page.goto(origin+'/search/');
-  const nav = name === 'phone' ? guest.page.locator('.phone-tabs') : guest.page.locator('.site-nav');
-  await nav.getByRole('link', { name: '收集', exact: true }).evaluate(link => link.click());
+  await guest.page.locator('[data-me]:visible').first().evaluate(button => button.click());
+  await guest.page.getByRole('dialog').getByRole('link', { name: /收集.*意见反馈.*提供校园资料/ }).evaluate(link => link.click());
   await guest.page.waitForURL(url => url.pathname === '/forms/');
   const parts = guest.page.locator('.cw-workspace');
   try {
@@ -293,7 +293,7 @@ async function checkCollection(viewport, name) {
   }
   assert.equal((await fixture.guest.call('/collections/items/' + pinnedCollections[0] + '/rounds/' + round.id + '/submissions', { method: 'POST', body: { answers: { answer: '未登录提交' } } })).status, 401);
   assert.equal(await parts.getByRole('link', { name: new RegExp(privateTitle) }).count(), 0);
-  assert.equal(await nav.getByRole('link', { name:'收集', exact: true }).getAttribute('aria-current'), 'page');
+  assert.equal(await guest.page.locator('.site-nav [data-entry="forms"]').isVisible(), false);
   assert.equal(await parts.getByRole('button', { name: '按标签', exact: true }).count(), 0);
   const search = parts.getByRole('searchbox', { name: '搜索收集' });
   await search.fill('问卷验收');

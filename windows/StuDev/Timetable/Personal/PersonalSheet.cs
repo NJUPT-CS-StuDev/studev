@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.Storage.Pickers;
+using StuDev.Data;
 using StuDev.Me;
 using StuDev.Ui;
 using StuDev.World;
@@ -104,10 +105,26 @@ internal static class PersonalSheet
         if (page == "schedule")
         {
             var status = local.Owner.Length == 0 ? "未登录" : Copy.Sync(App.Syncing?.Status ?? "off");
+            PersonalMenu.Item? morning = null;
+            if (campus.Run is { } run)
+            {
+                var settings = RunSettings.For(campus.Preferences, term.Term, run);
+                var info = campus.Classes.FirstOrDefault(c => c.Id == campus.Preferences.Class);
+                var grade = int.TryParse(info?.Grade, out var year) ? term.Year - year + 1 : 0;
+                var enabled = settings.On ?? (grade is 1 or 2);
+                morning = new(() =>
+                {
+                    enabled = !enabled;
+                    campus.Preferences.Set("run", settings with { On = enabled }, StorageJson.Default.RunSettings);
+                }, grade is 1 or 2 ? $"本学期 {run.Required} 次" : null, Checked: enabled);
+            }
             PersonalMenu.Append(body, "schedule", new()
             {
                 ["class"] = new(ClassPicker.Open, Detail: campus.Preferences.Class ?? "未选择"),
                 ["lessons"] = new(CourseManager.Open, Copy.Schedule("courseActions")),
+                ["labs"] = campus.Preferences.Class == null ? null : new(ProfileMenu.OpenLabs),
+                ["run"] = morning,
+                ["layers"] = new(() => LayerSheet.Show(campus)),
                 ["courses"] = new(() => Show("courses"), plan.Courses is { } courses ? $"{When(courses.At)} 导入" : Copy.Schedule("courseHint")),
                 ["exams"] = new(() => Show("exams"), plan.Exams is { } test ? ExamCount(test) : Copy.Schedule("examHint")),
                 ["sync"] = new(() => Show("sync"), Detail: status),

@@ -51,7 +51,7 @@ try {
         inner:[innerWidth,innerHeight],html:box(document.documentElement),body:box(document.body),pane:box(pane),frame:r,
         canvas:box(canvas),canvasBuffer:canvas?[canvas.width,canvas.height]:null, canvasOwnsCenter:!!canvas && d?.elementFromPoint(r?r.w/2:0,r?r.h/2:0)===canvas,
         frameOwnsCenter:!!frame && document.elementFromPoint(cx,cy)===frame,hidden:document.hidden,
-        chrome:['body > .site-header','body > .phone-tabs','.world-game-tools > .return-to-map'].map(s=>box(get(s))),
+        chrome:['body > .site-header','.site-nav','.world-game-tools > .return-to-map'].map(s=>box(get(s))),
         credits:box(get('.world-credit-disclosure > summary')),
         creative:src?JSON.parse(src).creative_mode:null, loading:!!get('.world-game-status'),
         marks:window.__worldViewportProbe.marks, observedByMs:performance.now()};
