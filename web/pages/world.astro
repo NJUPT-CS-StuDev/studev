@@ -85,13 +85,18 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
       gap:.75rem;
     }
   }
-  /* The engine labels the nearby place at the top center. On narrow portrait
-     screens that label and the left-hand controls would otherwise overlap. */
-  @media (max-width:480px) and (orientation:portrait) {
-    .world-game-tools { inset-block-start:5rem; }
-  }
-  @media (max-width:360px) and (orientation:portrait) {
-    .world-game-tools { inset-block-start:6.75rem; }
+  /* The game reserves the centre for the place name. On phones its pause
+     control drops to the second row, beside the right edge. */
+  @media (orientation:portrait) {
+    @media (max-width:639px) {
+      .world-game-tools { inset-block-start:5rem; }
+    }
+    @media (max-width:480px) {
+      :global(html[data-world-app-embed]) .world-game-tools { inset-block-start:8rem; }
+    }
+    @media (max-width:380px) {
+      .world-game-tools { inset-block-start:8rem; }
+    }
   }
   .return-to-map, .world-credit-disclosure summary {
     display:grid; place-items:center; min-height:var(--size-target); padding-inline:var(--tool-inset, .625rem);
