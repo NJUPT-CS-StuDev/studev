@@ -60,13 +60,55 @@ async function openCourses(page) {
     await heading(page, '我的课程');
     await page.getByRole('button', { name: /^查看课程详情：/ }).first().waitFor({ state: 'visible' });
 }
+/** The app and the user's own timetable must survive loss of the entire public host. */
+async function localTimetable() {
+    const context = await browser.newContext({ viewport: { width: 1120, height: 706 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
+    const page = await context.newPage();
+    active = page;
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await context.route(dataOrigin.origin + '/**', route => route.fulfill({ status: 503 }));
+    const term = JSON.parse(await readFile(join(root, 'public', release.base, 'teaching', release.teaching, 'term.json'), 'utf8'));
+    const week = new URL('/?scale=week&t=' + term.weeks[0].start, origin).href;
+    await page.goto(week, { waitUntil: 'domcontentloaded' });
+    const add = page.getByRole('button', { name: scheduleCopy.addCourse, exact: true });
+    await add.waitFor();
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await context.unrouteAll();
+    await context.setOffline(true);
+    await page.goto('about:blank');
+    await page.goto(week, { waitUntil: 'domcontentloaded' });
+    assert.equal(await page.evaluate(() => navigator.onLine), false);
+    await add.click();
+    const sheet = page.getByRole('dialog').last();
+    const name = '本地课表验收';
+    await sheet.getByLabel('课程名称').fill(name);
+    await sheet.getByRole('button', { name: '添加课程', exact: true }).click();
+    await page.getByText(name).first().waitFor();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByText(name).first().waitFor();
+    await page.locator('[data-me]:visible').first().click();
+    await sheet.getByRole('button', { name: /^课表设置/ }).click();
+    await sheet.getByRole('button', { name: /^导出到日历/ }).click();
+    const file = page.waitForEvent('download');
+    await sheet.getByRole('button', { name: '下载', exact: true }).click();
+    const exported = await file;
+    const calendar = await readFile(await exported.path(), 'utf8');
+    assert(calendar.includes('BEGIN:VEVENT') && calendar.replace(/\r\n /g, '').includes(name));
+    await exported.delete();
+    assert.deepEqual(errors, []);
+    await context.close();
+    active = null;
+    log('offline: install during campus outage, add a lesson without a class, reopen and export a real calendar');
+}
+
 async function appearanceNavigation(page) {
-    for (const name of ['跟随系统', '浅色', '深色']) {
+    for (const name of ['深色', '跟随系统', '浅色']) {
         const action = page.getByRole('button', { name: new RegExp('外观为' + name) });
         await action.focus();
         await page.keyboard.press('Enter');
     }
-    await page.getByRole('button', { name: /外观为跟随系统/ }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: /外观为深色/ }).waitFor({ state: 'visible' });
 }
 async function timetableNavigation(page, name) {
     await goto(page, '/?scale=week&t=2026-12-15');
@@ -604,6 +646,7 @@ async function mapAvailability(name, viewport) {
 }
 
 try {
+    await localTimetable();
     for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1440, height: 1000 }]]) {
         await coldAvatar(viewport, name);
         const context = await browser.newContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });

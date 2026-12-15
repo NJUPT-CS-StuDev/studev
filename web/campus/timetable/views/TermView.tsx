@@ -4,7 +4,7 @@ import { layers as layerWords } from '../../../../design/strings.json';
 import { dueOn, eventsOn, examDays, lastLesson, planRuns, runDates, runGone, runTally, toggleRun, type CampusEvent, type RunPlan, type Timeline } from '@/world/events';
 import { updateRun, writePreferences } from '@/world/preferences';
 import { usePreferences } from '@/app/usePreferences';
-import { loadCalendar, type CalendarTerm, type ExamRecord } from '@/world/data';
+import type { CalendarTerm, ExamRecord } from '@/world/data';
 import type { Exam, Practice } from '@/world/facts';
 import { examVisit, examWarning, wasChanged, weeksText } from '@/world/exams';
 import { practiceName, practiceProgress } from '@/world/practice';
@@ -83,18 +83,17 @@ function RunPanel({ plan, line, now }: { plan: RunPlan; line: Timeline; now: Mom
     );
 }
 
-export function TermView({ examScope, display, line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onMode, onExams, onPick, onOpen, onExamChoices }: {
+export function TermView({ terms, examScope, display, line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onMode, onExams, onPick, onOpen, onExamChoices }: {
     examScope?: string; display: Timeline; line: Timeline; now: Moment; isMe: boolean; record: ExamRecord | null; practice: Practice[]; examPage: boolean; mode: TermMode;
+    terms: CalendarTerm[];
     recordFailed: boolean; onRecordRetry: () => void;
     onMode: (mode: TermMode) => void; onExams: () => void; onPick: (date: string) => void; onOpen: (event: CampusEvent) => void;
     /** Takes exams away from one's own line (false) or brings them back (true). */
     onExamChoices: (choices: Record<string, boolean>) => void;
 }) {
-    const [terms, setTerms] = useState<CalendarTerm[]>([]);
     const { prefs } = usePreferences();
     const visit = examScope ? prefs.examVisits?.[examScope] : undefined;
     const { last: latestVersion, fresh } = examVisit(record, visit);
-    useEffect(() => { void loadCalendar().then(setTerms); }, []);
     useEffect(() => {
         if (!examScope || !latestVersion || (visit && (!examPage || visit.opened === latestVersion))) return;
         const mark = () => {

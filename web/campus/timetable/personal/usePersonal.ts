@@ -2,6 +2,8 @@ import { accountId as owner } from '../../../platform/owner';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { empty, hasPlan, type Plan, type Projection } from './model';
 import { project } from './reader';
+import { useSource } from '@/app/useSource';
+import { examsPublished, loadExamRecord, loadExams, loadMeetings } from '@/world/data';
 
 interface Remote { revision: number; plan: Plan | null }
 const parts = ['courses', 'exams', 'last'] as const;
@@ -44,12 +46,40 @@ function sync(key: string, account: string, data: Local, exchange: (edit?: { rev
     return request;
 }
 
+/** The local projection is immediately available. A catalog arriving later
+ * can improve a match but cannot replace another user's data or block import. */
+export function useProjection(plan?: Plan) {
+    const catalog = useSource(plan?.courses ? loadMeetings : undefined);
+    const compare = plan?.exams && examsPublished;
+    const exams = useSource(compare ? loadExams : undefined);
+    const record = useSource(compare ? loadExamRecord : undefined);
+    const [resolved, setResolved] = useState<{ source: string; rows: Projection; error?: string }>();
+    const source = useMemo(() => JSON.stringify({ courses: plan?.courses, exams: plan?.exams }), [plan]);
+    const present = Boolean(plan?.courses || plan?.exams);
+    useEffect(() => {
+        if (!present) return;
+        let live = true;
+        const records: Plan = JSON.parse(source);
+        project(records, catalog.state === 'available' ? catalog.value : [], exams.state === 'available' ? exams.value : null)
+            .then(rows => {
+                if (live) setResolved({ source, rows });
+            }, reason => {
+                if (live) setResolved({ source, rows: empty, error: reason instanceof Error ? reason.message : '个人日程暂时无法读取。' });
+            });
+        return () => { live = false; };
+    }, [present, source, catalog, exams]);
+    const current = present && resolved?.source === source ? resolved : undefined;
+    const rows = useMemo(() => current ? {
+        ...current.rows, coursesPending: catalog.state === 'unavailable',
+        checked: exams.state === 'available' && record.state === 'available' ? record.value.checked : null,
+    } : empty, [current, catalog, exams, record]);
+    return { rows, ready: !present || Boolean(current), error: current?.error ?? '' };
+}
+
 export function usePersonal(term: string) {
     const [current, setCurrent] = useState({ key: '', account: '', data: blank });
     const [issue, setIssue] = useState('');
     const [storageFault, setStorageFault] = useState('');
-    const [fault, setFault] = useState('');
-    const [resolved, setResolved] = useState<{ key: string; result: Projection }>();
     const { account, key, data } = current;
     const ready = Boolean(term && key === storageKey(account, term));
     const plan = ready ? data.plan : blank.plan;
@@ -74,28 +104,7 @@ export function usePersonal(term: string) {
 
     useEffect(() => { setIssue(''); }, [key]);
 
-    // A change of attendance or the last lesson does not change the printed records.
-    const source = useMemo(() => JSON.stringify({ courses: plan.courses, exams: plan.exams }), [plan]);
-    useEffect(() => {
-        if (!ready) return;
-        let live = true;
-        const plan: Plan = JSON.parse(source);
-        const check = async () => {
-            setFault('');
-            try {
-                const result = await project(plan);
-                if (!live) return;
-                setResolved({ key: source, result });
-                if (!result.coursesPending && (!plan.exams || result.checked)) return;
-            } catch (e) {
-                if (!live) return;
-                setFault(e instanceof Error ? e.message : '无法核对个人日程。');
-            }
-            window.addEventListener('online', check, { once: true });
-        };
-        void check();
-        return () => { live = false; window.removeEventListener('online', check); };
-    }, [source, ready]);
+    const projection = useProjection(plan);
 
     const replace = useCallback((next: Local) => {
         if (!ready || account !== owner() || JSON.stringify(read(key)) !== JSON.stringify(data)) throw new Error('日程已变更，请重新核对。');
@@ -128,9 +137,9 @@ export function usePersonal(term: string) {
         return () => { live = false; window.removeEventListener('online', refresh); window.removeEventListener('focus', refresh); };
     }, [account, data, exchange, key, ready]);
 
-    return { plan, account, issue, fault: storageFault || fault, save, exchange, enabled: data.revision !== undefined,
-        pending: Boolean(data.pending?.length), ready: ready && resolved?.key === source,
-        rows: ready && resolved?.key === source ? resolved.result : empty,
+    return { plan, account, issue, fault: storageFault || projection.error, save, exchange, enabled: data.revision !== undefined,
+        pending: Boolean(data.pending?.length), ready: ready && projection.ready,
+        rows: projection.rows,
         stop: () => replace({ plan }),
         async adopt(remote: Remote) { replace({ plan: remote.plan ?? {}, revision: remote.revision }); },
         async upload(remote: Remote) {

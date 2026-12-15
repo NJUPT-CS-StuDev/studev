@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { loadClassMeetings, loadMeetings } from '@/world/data';
-import type { Lab, TeachingMeeting, TeachingPeriod, TeachingTerm } from '@/world/facts';
+import { useMemo, useState } from 'react';
+import type { Loaded } from './useTimeline';
 import { timetableEdits, updateTimetableEdits, type Preferences } from '@/world/preferences';
 import { courseName, roomLabel } from '@/world/names';
 import { dateLabel, WEEKDAYS } from '@/world/time';
@@ -12,25 +11,17 @@ import { courseIdentity, sameCourse, managedCourses, type CustomCourse } from '@
 import { CourseResources } from './EventSheet';
 import { CustomCourses } from './CustomCourses';
 
-const sources = { class: '班级课表', added: '从全校课程添加', custom: '自行添加' };
-
-export function CourseManager({ term, periods, prefs, labs, onLabs, onClose }: { term: TeachingTerm; periods: TeachingPeriod[]; prefs: Preferences; labs: Lab[]; onLabs: () => void; onClose: () => void }) {
+export function CourseManager({ schedule, personal, prefs, onLabs, onClose }: {
+    schedule: Loaded; personal: boolean; prefs: Preferences; onLabs: () => void; onClose: () => void;
+}) {
+    const { term, periods, sessions: labs, basis, added } = schedule;
+    const sources = { class: personal ? '个人课表' : '班级课表', added: '从全校课程添加', custom: '自行添加' };
     const edits = timetableEdits(prefs, term.term);
-    const [rows, setRows] = useState<{ own: TeachingMeeting[]; all: TeachingMeeting[] } | null>(null);
-    const [failed, setFailed] = useState(false);
-    const [retry, setRetry] = useState(0);
     const [selected, setSelected] = useState<string | null>(null);
     const [hidden, setHidden] = useState(false);
     const [editing, setEditing] = useState<CustomCourse | 'new' | null>(null);
     const [naming, setNaming] = useState<string | null>(null);
-    const addedKey = edits.added.join('\n');
-    useEffect(() => {
-        let live = true; setRows(null); setFailed(false);
-        void Promise.all([prefs.class ? loadClassMeetings(prefs.class) : Promise.resolve([]), edits.added.length ? loadMeetings() : Promise.resolve([])])
-            .then(([own, all]) => { if (live) setRows({ own, all }); }, () => { if (live) setFailed(true); });
-        return () => { live = false; };
-    }, [prefs.class, addedKey, retry]);
-    const courses = useMemo(() => rows ? managedCourses(rows.own, rows.all, edits) : [], [rows, edits]);
+    const courses = useMemo(() => managedCourses(basis, added, edits), [basis, added, edits]);
     const picked = courses.find(course => course.id === selected);
     const titleOf = (course: typeof courses[number]) => course.custom?.name ?? edits.names?.[courseIdentity(course.meetings[0]!)] ?? courseName(course.meetings[0]!.course.name);
     const leaveDetail = () => { setSelected(null); setNaming(null); };
@@ -72,7 +63,8 @@ export function CourseManager({ term, periods, prefs, labs, onLabs, onClose }: {
     return <Sheet title="我的课程" onClose={onClose}>
         <div className="btns"><a className="btn" href="/search/?scope=course">从全校课程添加</a><button className="btn go" onClick={() => setEditing('new')}>自定义课程</button></div>
         <div className="choice course-filter">{[[false, '已显示'], [true, '已隐藏']].map(([value, label]) => <button key={String(value)} className={hidden === value ? 'on' : ''} onClick={() => setHidden(Boolean(value))}>{label}</button>)}</div>
-        {failed ? <div className="empty"><p>课程暂时无法加载</p><TextAction refresh onClick={() => setRetry(value => value + 1)}>重试</TextAction></div> : !rows ? <p className="fine" aria-busy="true">正在加载课程…</p>
-            : <>{courses.filter(course => course.hidden === hidden).map(course => <button className="kv" key={course.id} aria-label={`查看课程详情：${titleOf(course)}`} onClick={() => setSelected(course.id)}><span className="v">{titleOf(course)}<small>{[...new Set(course.meetings.flatMap(meeting => meeting.teachers.map(teacher => teacher.name)))].join('、') || sources[course.source]} · {course.meetings.length} 项安排{edits.names?.[courseIdentity(course.meetings[0]!)] ? ' · 已改名' : ''}</small></span><Chevron /></button>)}{!courses.some(course => course.hidden === hidden) && <p className="empty">{hidden ? '没有隐藏的课程' : '还没有课程，可以选择班级或添加课程。'}</p>}</>}
+        {schedule.unavailable.includes('课表') && <p role="status">班级课表暂时无法加载 <TextAction refresh onClick={schedule.retry}>重试</TextAction></p>}
+        {courses.filter(course => course.hidden === hidden).map(course => <button className="kv" key={course.id} aria-label={`查看课程详情：${titleOf(course)}`} onClick={() => setSelected(course.id)}><span className="v">{titleOf(course)}<small>{[...new Set(course.meetings.flatMap(meeting => meeting.teachers.map(teacher => teacher.name)))].join('、') || sources[course.source]} · {course.meetings.length} 项安排{edits.names?.[courseIdentity(course.meetings[0]!)] ? ' · 已改名' : ''}</small></span><Chevron /></button>)}
+        {!schedule.loading && !courses.some(course => course.hidden === hidden) && <p className="empty">{hidden ? '没有隐藏的课程' : '还没有课程，可以选择班级或添加课程。'}</p>}
     </Sheet>;
 }

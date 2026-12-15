@@ -1,6 +1,6 @@
 import { initialize, Router, type Mode } from 'wayfind';
 import { APP_CONFIG } from './config';
-import { loadPeriods, loadRoomDay, loadRoomIndex } from './data';
+import { loadRoomDay, loadRoomIndex } from './data';
 import { buildingWord, isClassroom, makeRoomReader } from './rooms';
 import { loadNetwork, loadSpace, type Space } from '@/world/space';
 import { findPlaces, placeMeant, placesAround } from '@/world/find';
@@ -73,9 +73,9 @@ export class CampusTools {
     }
     async rooms(args: Record<string, unknown>) {
         const date = toolDate(args.date);
-        const [index, periods, day] = await Promise.all([loadRoomIndex(), loadPeriods(), loadRoomDay(date)]);
+        const [index, day] = await Promise.all([loadRoomIndex(), loadRoomDay(date)]);
         if (!day) return { date, known: false, rooms: [] };
-        const read = makeRoomReader(periods);
+        const read = makeRoomReader(index.periods);
         return { date, known: true, rooms: index.rooms.filter(isClassroom).filter(room => !args.building || room.building.includes(buildingWord(String(args.building)))).map(room => ({ room: room.id, ...read(day, room.id, args.minute as number) })).filter(room => !room.busy && room.minutes >= (args.minutes as number)).sort((a, b) => b.minutes - a.minutes || a.room.localeCompare(b.room)).slice(0, 12).map(room => ({ room: room.room, until: room.until, minutes: room.minutes })) };
     }
     async route(args: Record<string, unknown>) {

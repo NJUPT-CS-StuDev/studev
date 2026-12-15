@@ -18,6 +18,9 @@ import { useUrl, useWide } from '@/app/useUrl';
 import { Back, Chevron } from '@/ui/Icons';
 import { CampusHeader } from '@/app/CampusHeader';
 import { parseWho, useTimeline, type Who } from './useTimeline';
+import { schedule as words } from '../../../design/strings.json';
+import { Sheet } from '@/ui/Sheet';
+import { CustomCourses } from './CustomCourses';
 import { ClassPicker } from './ClassPicker';
 import { Button, Notice, Tabs } from '@hicancan/linen-ui';
 import { layers as layerWords } from '../../../design/strings.json';
@@ -54,6 +57,7 @@ export default function TimetableApp() {
     const tasks = useTasks();
     const personal = usePersonal(who.type === 'me' ? DATA_RELEASE.teaching : '');
     const [layering, setLayering] = useState(false);
+    const [setup, setSetup] = useState<'class' | 'course'>();
     const [manage, setManage] = useState<SchedulePage>();
     const [reference, setReference] = useState(false);
     const { loaded, error, previewRows } = useTimeline(who, prefs, ready, preview, tasks, personal);
@@ -107,7 +111,7 @@ export default function TimetableApp() {
         return () => { element.removeEventListener('wheel', wheel); element.removeEventListener('pointerdown', down); element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', up); element.removeEventListener('pointercancel', up); };
     }, [scale, stepScale]);
     // One key for each view, as calendars have them: D 天, W 周, S 学期, L 任务, and T back to today.
-    const sheetOpen = layering || manage || open !== null || taskId !== null;
+    const sheetOpen = setup || layering || manage || open !== null || taskId !== null;
     useEffect(() => {
         const keys: Record<string, Scale> = { d: 'day', w: 'week', s: 'term', e: 'exam', l: 'list' };
         const press = (event: KeyboardEvent) => {
@@ -128,13 +132,11 @@ export default function TimetableApp() {
     if (who.type === 'me' && personal.fault) return <div className="sd page campus-entry"><div className="wrap">
         <p role="alert">{personal.fault}</p><button className="ib" onClick={() => location.reload()}>重试</button>
         <button className="ib" onClick={() => setManage('schedule')}>管理我的日程</button>{manager}</div></div>;
-    if (ready && who.type === 'me' && personal.ready && !prefs.class && !personal.plan.courses && !personal.plan.exams)
-        return <div className="sd page campus-entry timetable-page"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader>
-            <ClassPicker onImport={() => setManage('schedule')} />{manager}</div></div>;
-    if (error) return <div className="sd page campus-entry timetable-page"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader><p className="empty">课表暂时打不开，请刷新重试。</p></div></div>;
     if (!loaded || !display) return <div className="sd page campus-entry timetable-page" aria-busy="true"><div className="wrap"><CampusHeader className="ph"><h1>课表</h1></CampusHeader></div></div>;
 
     const { term } = loaded;
+    const start = who.type === 'me' && !prefs.class && !personal.plan.courses && !personal.plan.exams &&
+        !loaded.uncut.length && !preview && (scale === 'week' || scale === 'day');
     const showClass = Boolean(reference && scale === 'exam' && who.type === 'me' && personal.plan.exams && loaded.reference.length);
     const line = showClass ? { ...loaded.line, exams: loaded.reference, skippedExams: [] } : loaded.line;
     const isMe = who.type === 'me';
@@ -217,7 +219,7 @@ export default function TimetableApp() {
                     </div>
                     {isMe && wide && <div className="acts">
                         <button className="ib" onClick={() => setManage('schedule')}>我的日程</button>
-                        {scale !== 'exam' && <a className="ib" href="/search/?scope=course">添加课程</a>}
+                        {scale !== 'exam' && !start && <a className="ib" href="/search/?scope=course">添加课程</a>}
                     </div>}
                 </header>
                 <div className="tabs-bar">
@@ -229,7 +231,15 @@ export default function TimetableApp() {
                     {(wide || scale === 'week') && dateNav}
                 </div>
                 {!wide && scale !== 'week' && dateNav && <div className="view-nav">{dateNav}</div>}
-                {isMe && personal.rows.coursesPending && <p role="status">当前显示导入时的课表。联网核对后，隐藏课程和提前结课的设置才会生效。</p>}
+                {start && <div className="start-week">
+                    <button className="text-action" onClick={() => setSetup('class')}>{words.chooseClass}</button>
+                    <button className="text-action" onClick={() => setManage('courses')}>{words.importCourses}</button>
+                    <button className="text-action" onClick={() => setSetup('course')}>{words.addCourse}</button>
+                </div>}
+                {setup === 'class' && <Sheet title={words.chooseClass} onClose={() => setSetup(undefined)}><ClassPicker onPicked={() => setSetup(undefined)} /></Sheet>}
+                {setup === 'course' && <CustomCourses term={term.term} weeks={term.weeks.length} periods={loaded.periods.length} onClose={() => setSetup(undefined)} />}
+                {error && <p role="status" className="fine">{error}。{isMe && '你仍可以导入或手动添加日程。'} <button className="text-action" onClick={loaded.retry}>重试</button></p>}
+                {isMe && personal.rows.coursesPending && <p role="status">全校课表暂时无法读取，正在使用你导入的课表。</p>}
                 {isMe && personal.issue && <button className="text-action" onClick={() => setManage('sync')}>{personal.issue}</button>}
                 {isMe && scale === 'exam' && <ExamNotice record={record} personal={personal} term={term.term} reference={loaded.reference} showClass={showClass} onSwitch={() => setReference(!showClass)} count={examsAhead} hidden={line.skippedExams?.length ?? 0} classId={classId} onManage={() => setManage('exams')} />}
                 {!isMe && scale === 'exam' && <ExamAnnouncement record={record} term={term.term} />}
@@ -242,7 +252,7 @@ export default function TimetableApp() {
                 {!empty && scale === 'day' && <DayView line={display} attending={line} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
                 {!empty && scale === 'week' && <WeekView onDay={date => set({ scale: 'day', t: date, preview: null }, { push: true })} onLayers={isMe ? () => setLayering(true) : undefined} line={display} attending={line} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
                 {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} onOpen={openEvent} />}
-                {(scale === 'term' || scale === 'exam') && <TermView display={display} key={scale} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={classId ? record : null} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
+                {(scale === 'term' || scale === 'exam') && <TermView terms={loaded.calendar} display={display} key={scale} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={classId ? record : null} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' || termMode === 'other' ? termMode : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
                 {preview && previewRows.length > 0 && <PreviewDock rows={previewRows} mine={line.meetings} week={week} added={prefs.timetable?.[term.term]?.added.includes(preview) ?? false}
                     onCancel={() => set({ preview: null })}
                     onAdd={() => { updateTimetableEdits(term.term, edits => ({ ...edits, added: [...new Set([...edits.added, preview])] })); set({ preview: null }); }} />}

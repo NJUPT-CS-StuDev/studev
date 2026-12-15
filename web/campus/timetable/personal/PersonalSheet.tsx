@@ -7,8 +7,8 @@ import { Sheet } from '@/ui/Sheet';
 import { dateLabel, WEEKDAYS } from '@/world/time';
 import { type Plan, type Projection, type Seat, type Lesson, hasPlan, when } from './model';
 import { ExamReviews, Registrar } from './ExamNotice';
-import { parse, project, type Kind, type ImportChange } from './reader';
-import { usePersonal, type Personal } from './usePersonal';
+import { parse, type Kind, type ImportChange } from './reader';
+import { usePersonal, useProjection, type Personal } from './usePersonal';
 
 function labels(plan: Plan, kind: Kind) {
     const exam = (r: Seat) => `${r.date} ${r.start}–${r.end} · ${r.name} · ${r.campus} ${r.location}`;
@@ -23,9 +23,9 @@ function description(plan: Plan | null) {
     ].filter(Boolean).join(' · ') : '暂无个人日程';
 }
 
-interface Preview { before: Plan; after: Plan; changes: ImportChange[]; kind: Kind; result: Projection }
-function Changes({ preview }: { preview: Preview }) {
-    const { before, after, changes, kind, result } = preview;
+interface Preview { before: Plan; after: Plan; changes: ImportChange[]; kind: Kind }
+function Changes({ preview, result }: { preview: Preview; result: Projection }) {
+    const { before, after, changes, kind } = preview;
     const previous = labels(before, kind), next = labels(after, kind);
     return <>
         <p><b>{title[kind]} · {next.length} {kind === 'exams' ? '场' : '行'}</b></p>
@@ -74,6 +74,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
     const { plan, enabled, account } = personal;
     const [page, setPage] = useState<SchedulePage>(start);
     const [preview, setPreview] = useState<Preview>();
+    const draft = useProjection(preview?.after);
     const [error, setError] = useState(''), [busy, setBusy] = useState(false);
     const run = async (act: () => void | Promise<void>) => {
         setError(''); setBusy(true);
@@ -83,7 +84,7 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
     };
     const choose = (kind: Kind, file: File) => run(async () => {
         const { next: after, changes } = await parse(kind, file, term, plan);
-        setPreview({ before: plan, after, changes, kind, result: await project(after) });
+        setPreview({ before: plan, after, changes, kind });
     });
     const save = (next: Plan) => { personal.save(next); onClose(); };
     const imported = page === 'exams' || page === 'courses' ? plan[page] : undefined;
@@ -99,9 +100,10 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
         {error && <p className="danger" role="alert">{error}</p>}
         {busy && <p role="status">处理中…</p>}
         {preview ? <>
-            <Changes preview={preview} />
+            {draft.error ? <p role="alert">{draft.error}</p> : draft.ready
+                ? <Changes preview={preview} result={draft.rows} /> : <p role="status">正在读取个人日程…</p>}
             <div className="personal-actions"><button className="ib" onClick={() => { setPreview(undefined); setError(''); }}>取消</button>
-                <button className="ib primary" disabled={busy} onClick={() => run(() => {
+                <button className="ib primary" disabled={busy || !draft.ready || !!draft.error} onClick={() => run(() => {
                     if (JSON.stringify(preview.before) !== JSON.stringify(plan)) throw new Error('日程已更新，请重新选择文件。');
                     save(preview.after);
                 })}>确认导入{title[preview.kind]}</button></div>

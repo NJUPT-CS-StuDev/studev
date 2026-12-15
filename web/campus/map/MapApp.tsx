@@ -6,7 +6,8 @@ import { initialize as initializeRouting, Router, type Mode, type Route } from '
 import type { Position } from 'geojson';
 import { PRODUCT_CONFIG } from '@/world/product';
 import type { Room, RoomDay, TeachingPeriod, TeachingTerm } from '@/world/facts';
-import { loadCalendar, loadPeriods, loadRoomDay, loadRoomIndex, loadTerm } from '@/world/data';
+import { SEMESTER } from '@/world/config';
+import { loadCalendar, loadRoomDay, loadRoomIndex } from '@/world/data';
 import { courseName, roomLabel, unplaced } from '@/world/names';
 import { isClassroom, makeRoomReader, type RoomState } from '@/world/rooms';
 import { addDays, campusTime, dateLabel, durationText, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
@@ -48,7 +49,9 @@ function useWorld() {
     const [world, setWorld] = useState<World | null>(null);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
-        Promise.all([loadSpace(), fetchJson<CampusModel>(`${spaceBase()}/model.json`), loadRoomIndex(), loadPeriods(), loadTerm(), loadCalendar()]).then(([space, model, index, periods, term, calendar]) => {
+        Promise.all([loadSpace(), fetchJson<CampusModel>(`${spaceBase()}/model.json`), loadRoomIndex(), loadCalendar().catch(() => [])]).then(([space, model, index, calendar]) => {
+            const { periods } = index;
+            const { term } = SEMESTER;
             const placedRooms = index.rooms.filter(room => !unplaced(room.id));
             setWorld({ space, model, rooms: placedRooms, roomById: new Map(placedRooms.map(room => [room.id, room])), periods, term, holidays: holidayMap(calendar), read: makeRoomReader(periods) });
         }).catch(reason => setError(reason instanceof Error ? reason.message : String(reason)));
