@@ -12,11 +12,10 @@ Use PowerShell 7. Set JDK and SDK only in the build process:
 $env:JAVA_HOME = 'D:\Dev\java\jdk-21.0.13+9'
 $env:ANDROID_HOME = 'D:\Dev\Android\Sdk'
 npm ci
-npm run digest
+npm run core
+npm run data:pull
+npm run golden
 pwsh android/kernels.ps1
-$twinview = '<path-to-twinview-checkout>'
-git -C $twinview checkout --detach ((Get-Content android/twinview.rev -Raw).Trim())
-pwsh android/twin-kernel.ps1 -RendererPath $twinview
 cd android
 .\gradlew.bat assembleDebug testDebugUnitTest lint
 ```
@@ -25,12 +24,11 @@ cd android
 campus time zone and initial map presentation to Gradle, the web and release
 scripts. `design/tokens.json` generates Compose colors and launch resources.
 Campus data and native binaries are generated and ignored. The Android map uses the published twin scene, not the older tile, font and 3D model assets.
-Missing inputs produce build errors. `kernels.ps1` uses the wasm-search and
-wayfind and docstream checkouts' Android builds and copies their libraries and
-bindings into `android/kernels/`; `-SearchPath` and `-WayfindPath` select other
-checkouts. Build Twinview last: the local script checks the clean checkout against
-`android/twinview.rev`, and `android/kernels-ci.sh` fetches that same commit and
-builds both ABIs. Android also pins the level-aware Wayfind kernel in
+Missing inputs produce build errors. `kernels.ps1` builds wasm-search, wayfind, docstream, the business core and
+Twinview in one invocation. Pass `-SearchPath`, `-WayfindPath`, `-DocstreamPath`
+and `-TwinviewPath` to select other repositories. The local build and
+`android/kernels-ci.sh` use the same Twinview commit in `android/twinview.rev`
+and build both ABIs. Android also pins the level-aware Wayfind kernel in
 `android/wayfind.rev`; Gradle requires both matching build receipts.
 
 The release APK carries a baseline profile: the code StuDev runs when it starts
