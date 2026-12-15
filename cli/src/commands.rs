@@ -20,6 +20,34 @@ pub enum Kind {
 use Kind::*;
 pub const TABLE: &[Spec] = &[
     Spec {
+        path: &["campus", "rooms"],
+        name: "campus_rooms",
+        help: "Public free classrooms on YYYY-MM-DD. Give either --time HH:MM (Asia/Shanghai) or --period N. Optional exact campus/building names and minimum minutes.",
+        params: &[
+            ("date", Text),
+            ("time", Optional),
+            ("period", Optional),
+            ("campus", Optional),
+            ("building", Optional),
+            ("minutes", Optional),
+        ],
+        local: false,
+    },
+    Spec {
+        path: &["campus", "courses"],
+        name: "campus_courses",
+        help: "Public lessons and labs for a class on YYYY-MM-DD (Asia/Shanghai)",
+        params: &[("class", Text), ("date", Text)],
+        local: false,
+    },
+    Spec {
+        path: &["campus", "exams"],
+        name: "campus_exams",
+        help: "Public exam references for a class, optionally on YYYY-MM-DD. Never proves personal attendance or an assigned seat.",
+        params: &[("class", Text), ("date", Optional)],
+        local: false,
+    },
+    Spec {
         path: &["account", "show"],
         name: "account_show",
         help: "Show the authenticated account without session secrets",
@@ -122,7 +150,7 @@ fn build(path: &[&str]) -> Command {
 pub fn cli() -> Command {
     build(&[])
         .version(env!("CARGO_PKG_VERSION"))
-        .about("StuDev platform client")
+        .about("StuDev campus and platform client")
         .subcommand(
             Command::new("mcp")
                 .about("Serve a single trusted operator over MCP")
@@ -192,6 +220,7 @@ pub async fn execute(s: &Spec, a: &Map<String, Value>) -> Result<Value> {
     validate(s, a)?;
     let id = || a["id"].as_str().unwrap();
     match s.name {
+        "campus_rooms" | "campus_courses" | "campus_exams" => crate::campus::query(s.name, a).await,
         "state_snapshot" => crate::snapshot::snapshot().await,
         "state_snapshot_list" => crate::snapshot::list().await,
         "state_snapshot_verify" => crate::snapshot::verify(id()).await,
@@ -230,16 +259,12 @@ mod tests {
     fn paths_and_flags() {
         cli().debug_assert();
         for s in TABLE {
-            let mut v = vec!["studev"];
-            v.extend_from_slice(s.path);
+            let mut v = vec![String::from("studev")];
+            v.extend(s.path.iter().map(|s| s.to_string()));
             for (key, t) in s.params {
                 if *t == Text {
-                    v.push(match *key {
-                        "from" => "--from",
-                        "to" => "--to",
-                        _ => "--id",
-                    });
-                    v.push("sample");
+                    v.push(format!("--{key}"));
+                    v.push(String::from("sample"));
                 }
             }
             let m = cli().try_get_matches_from(v).unwrap();
@@ -248,7 +273,7 @@ mod tests {
     }
     #[test]
     fn validation() {
-        let spec = &TABLE[0];
+        let spec = TABLE.iter().find(|s| s.name == "account_show").unwrap();
         assert!(
             validate(
                 spec,

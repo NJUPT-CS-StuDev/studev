@@ -29,6 +29,11 @@ impl Term {
         let date = first.checked_add(weekday - 1)?;
         (date <= last).then_some(date)
     }
+    pub fn covers(&self, day: i32) -> bool {
+        self.weeks
+            .values()
+            .any(|&(start, end)| start <= day && day <= end)
+    }
     pub fn teaching_day(&self, day: i32) -> Option<(i32, i32)> {
         if self.holidays.contains(&day) {
             return None;

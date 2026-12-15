@@ -5,6 +5,19 @@ Rust CLI and single-operator MCP client. Build from the repository root with
 `studev --help` and help on each group. Deployment and DNS are **not**
 exposed as application tools.
 
+## Public campus data
+
+The installed executable reads one release from the public origin in `product.json` per call. No sign-in, local checkout, private schedule or credential is needed. Supply a campus date and time explicitly.
+
+```text
+studev campus rooms --date 2026-12-15 --time 10:01 --campus 仙林 --building 教4 --minutes 60
+studev campus rooms --date 2026-12-15 --period 3 --campus 三牌楼
+studev campus courses --date 2026-12-16 --class B240402
+studev campus exams --class B240402
+```
+
+The same inputs go to `campus_rooms`, `campus_courses` and `campus_exams` over MCP. Times in the results are minutes since local midnight in Asia/Shanghai. `place` is the map identifier when the room is mapped. A room without a map binding still has its timetable identifier. `coverage: outside-coverage` means the release does not cover this query. A published list with no matches is a separate result. Exam results include sources and a link for checking personal assignments. A class list cannot establish individual attendance.
+
 ## Command and credential boundaries
 
 `src/commands.rs::TABLE` generates the command tree, argument checks and
@@ -67,7 +80,7 @@ rather than switch to a weaker comparison.
 ## MCP
 
 `studev mcp stdio` and `studev mcp http` use the official Rust rmcp SDK.
-Only the four application reads are enabled by default. Set
+The three public queries and four authenticated reads are enabled by default. Set
 `STUDEV_MCP_TOOLS` to an explicit comma-separated allowlist of table
 names, e.g. `account_show,state_snapshot_list`. Enabled mutating tools
 can perform the same actions as their CLI counterparts; never enable them

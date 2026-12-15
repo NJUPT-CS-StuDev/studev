@@ -24,7 +24,7 @@ struct Studev {
 }
 impl Studev {
     fn from_env() -> Result<Self> {
-        let defaults = "account_show,organization_list,collection_list,collection_mine";
+        let defaults = "campus_rooms,campus_courses,campus_exams,account_show,organization_list,collection_list,collection_mine";
         let mut allowed = BTreeSet::new();
         for k in env::var("STUDEV_MCP_TOOLS")
             .unwrap_or_else(|_| defaults.into())
@@ -78,6 +78,9 @@ impl ServerHandler for Studev {
             .ok_or_else(|| ErrorData::invalid_params("unknown or disabled tool", None))?;
         let result = match commands::execute(s, &r.arguments.unwrap_or_default()).await {
             Ok(v) => CallToolResult::success(vec![ContentBlock::text(v.to_string())]),
+            Err(e) if s.path[0] == "campus" => {
+                CallToolResult::error(vec![ContentBlock::text(e.to_string())])
+            }
             Err(_) => CallToolResult::error(vec![ContentBlock::text(
                 "Operation failed; check the configured scope, arguments and service state.",
             )]),
