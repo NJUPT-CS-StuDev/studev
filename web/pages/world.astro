@@ -72,12 +72,19 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
   }
   .world-game-pane { display:flex; flex:1; min-height:0; min-width:0; overflow:hidden; position:relative; }
   .world-game-tools {
-    position:absolute; z-index:2; inset-block-start:.5rem;
-    inset-inline-start:max(.5rem, env(safe-area-inset-left, 0px));
+    position:absolute; z-index:2; inset-block-start:var(--tool-inset, .5rem);
+    inset-inline-start:max(var(--tool-inset, .5rem), env(safe-area-inset-left, 0px));
     display:flex; align-items:center; gap:.375rem;
     pointer-events:none;
   }
   .world-game-tools > :global(*) { pointer-events:auto; }
+  /* Keep the centre clear for the place name in short landscape views. */
+  @media (min-width:640px), (orientation:portrait) {
+    :global(html:not([data-world-app-embed])) .world-game-tools {
+      --tool-inset:1rem;
+      gap:.75rem;
+    }
+  }
   /* The engine labels the nearby place at the top center. On narrow portrait
      screens that label and the left-hand controls would otherwise overlap. */
   @media (max-width:480px) and (orientation:portrait) {
@@ -87,7 +94,7 @@ const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb
     .world-game-tools { inset-block-start:6.75rem; }
   }
   .return-to-map, .world-credit-disclosure summary {
-    display:grid; place-items:center; min-height:var(--size-target); padding-inline:.625rem;
+    display:grid; place-items:center; min-height:var(--size-target); padding-inline:var(--tool-inset, .625rem);
     border:1px solid var(--line); border-radius:var(--radius-pill); background:var(--surface-raised);
     color:var(--ink); font-size:.8125rem; white-space:nowrap; list-style:none; cursor:pointer;
   }
