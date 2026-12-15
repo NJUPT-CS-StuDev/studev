@@ -56,7 +56,7 @@ val dataJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 @Serializable data class ReviewSession(val date: String, val start: String, val end: String, val sites: List<ReviewSite>)
 @Serializable data class ExamReview(val reason: String, val revision: String, val count: Int, val sessions: List<ReviewSession>,
     val sameRoom: ExamPlaceTime? = null)
-@Serializable data class Exam(val id: String, val classes: List<String>, val course: ExamCourse, val teacher: String?, val campus: String?, val location: String, val room: String?, val date: String, val start: String, val end: String, val students: Int?, val note: String?, val source: String, val kind: String, val subtype: String, val review: ExamReview? = null, val skipped: Boolean = false, val revisit: ExamReview? = null) {
+@Serializable data class Exam(val id: String, val classes: List<String>, val course: ExamCourse, val teacher: String?, val campus: String?, val location: String, val room: String?, val date: String, val start: String, val end: String, val students: Int?, val note: String?, val source: String, val kind: String, val subtype: String, val review: ExamReview? = null, val skipped: Boolean = false, val revisit: ExamReview? = null, val copies: Int = 1) {
     val warning get() = if (review == null) "" else "待核对 · "
 }
 /** One lab sitting a laboratory centre scheduled: a course's project, on one date, over a run of periods. */

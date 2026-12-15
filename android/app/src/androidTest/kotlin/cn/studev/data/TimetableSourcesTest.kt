@@ -9,6 +9,7 @@ import cn.studev.me.PersonalSettings
 import cn.studev.me.TimetableEdits
 import cn.studev.timetable.personal.*
 import cn.studev.timetable.CatalogCourse
+import cn.studev.timetable.ExamAttendance
 import cn.studev.world.CalendarFile
 import cn.studev.world.CustomCourse
 import cn.studev.world.Exams
@@ -45,6 +46,12 @@ class TimetableSourcesTest {
         val examEnd = Moment(LocalDate.parse(exam.date), clock(exam.end))
         assertTrue(exam in Exams.agenda(exams, examEnd.copy(min = examEnd.min - 1)).upcoming)
         assertTrue(exam in Exams.agenda(exams, examEnd).ended)
+        val classChoice = mapOf(ExamAttendance.key(exam) to false)
+        val longer = exam.copy(end = "23:59")
+        val renamed = exam.copy(id = "new-id")
+        val (attending, skipped) = ExamAttendance.partition(listOf(longer, renamed), classChoice)
+        assertEquals(listOf(renamed), skipped)
+        assertEquals(listOf(longer), attending)
         val m = courses.first { it.course.code == exam.course.code && it.teachers.isNotEmpty() }
         val lesson = Lesson(m.course.name, m.campus.orEmpty(), m.location.orEmpty(),
             m.teachers.joinToString("、") { it.name }, m.weekday, m.periods, m.weeks)
@@ -98,6 +105,16 @@ class TimetableSourcesTest {
             assertEquals("新教室", absent.stored.timetable(chosen).line.meetings.single().location)
             assertTrue(absent.stored.timetable(chosen.copy(timetable = emptyMap())).line.meetings.isEmpty())
             assertTrue(absent.stored.timetable(chosen).line.meetings.isEmpty())
+            val repeated = AcademicRepository(ctx, installed.release.copy(version = "v5-repeated", base = "/data/v5-repeated"), installed.release) { address ->
+                val path = URI(address).path.removePrefix("/data/v5-repeated/")
+                if (path == "exams/$term/exams.json") dataJson.encodeToString(listOf(exam.copy(copies = 2))).encodeToByteArray()
+                else resources[path]?.encodeToByteArray() ?: throw IOException(path)
+            }
+            val ownExam = Plan(exams = ExamPlan(stamp, listOf(exam.seat()!!)))
+            val check = repeated.project(ownExam).exams.single()
+            assertEquals("ambiguous", check.review?.reason)
+            assertEquals(1, check.review?.count)
+            assertEquals(listOf(check), ExamAttendance.partition(listOf(check), classChoice).first)
             var broken = true
             val malformed = AcademicRepository(ctx, installed.release.copy(version = "v5-unreadable", base = "/data/v5-unreadable"), installed.release) { address ->
                 val path = URI(address).path.removePrefix("/data/v5-unreadable/")
