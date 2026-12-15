@@ -5,16 +5,24 @@ import { Sheet } from '@/ui/Sheet';
 import { schedule as words } from '../../../../design/strings.json';
 import { useState } from 'react';
 import type { Exam } from '@/world/facts';
+import type { ExamRecord } from '@/world/data';
+import { examTime } from '@/world/exams';
 import { seatOf, when, type Projection } from './model';
 import type { Personal } from './usePersonal';
 
 const announcement = `studev:exam-notice:${words.noticeTerm}`;
 const label = (e: Exam) => `${e.course.name} · ${e.date} ${e.start}–${e.end} · ${e.campus ?? ''} ${e.location}`;
 
-export function Registrar() {
+export function Registrar({ record }: { record?: ExamRecord | null }) {
+    const sources = record?.sources ?? [];
+    const day = sources.map(s => s.published?.slice(0, 10)).filter(Boolean).sort().at(-1);
+    const notices = [...new Set(sources.filter(s => day && s.published?.startsWith(day)).map(s => s.notice))];
     return <div className="personal-actions">
         <a className="text-action" href={words.registrarUrl} target="_blank" rel="noreferrer">{words.registrar} ↗</a>
-        <a className="text-action" href={words.portalUrl} target="_blank" rel="noreferrer">{words.portal} ↗</a>
+        {record === undefined && <a className="text-action" href={words.portalUrl} target="_blank" rel="noreferrer">{words.portal} ↗</a>}
+        {day && notices.map((url, i) => <a key={url} className="text-action" href={url} target="_blank" rel="noreferrer">
+            {examTime(day)}{words.publicNotice}{notices.length > 1 && ' ' + (i + 1)} ↗
+        </a>)}
     </div>;
 }
 
@@ -31,7 +39,7 @@ export function ExamReviews({ rows }: { rows: Projection }) {
     </>;
 }
 
-export function ExamAnnouncement({ term, individual = false }: { term: string; individual?: boolean }) {
+export function ExamAnnouncement({ term, record, individual = false }: { term: string; record: ExamRecord | null; individual?: boolean }) {
     const updated = term === words.noticeTerm;
     const [closed, setClosed] = useState(() => { try { return Boolean(localStorage.getItem(announcement)); } catch { return false; } });
     const [more, setMore] = useState(false);
@@ -45,9 +53,9 @@ export function ExamAnnouncement({ term, individual = false }: { term: string; i
         <div>
             {full && <><h3>{words.noticeTitle}</h3><p>{words.notice}{words.temporary}</p></>}
             <p>{individual ? words.personal : <><strong>{words.reference}</strong>{words.check}</>}</p>
-            <Registrar />
+            <Registrar record={record} />
             <div className="personal-actions">
-                <button className="text-action" onClick={() => setMore(true)}>{updated ? '具体改了什么？怎么核对？' : '怎样核对个人考试？'}<Chevron /></button>
+                <button className="text-action" onClick={() => setMore(true)}>{updated ? words.changesGuide : words.checkGuide}<Chevron /></button>
                 {updated && !individual && <button className="text-action" aria-expanded={full} onClick={fold}>{full ? '收起' : '展开公告'}</button>}
             </div>
         </div>
@@ -59,13 +67,12 @@ export function ExamAnnouncement({ term, individual = false }: { term: string; i
             </>}
             <h3>到教务系统逐场核对</h3><p>{words.path}</p><Registrar />
             <p>{words.official}</p>
-            {updated && <a className="text-action" href={words.noticeUrl} target="_blank" rel="noreferrer">查看 12 月 14 日教务处通知 ↗</a>}
         </Sheet>}
     </aside>;
 }
 
-export function ExamNotice({ personal, term, reference, showClass, onSwitch, onManage, count, hidden, classId }: {
-    personal: Personal; term: string; reference: Exam[]; showClass: boolean; onSwitch: () => void; onManage: () => void;
+export function ExamNotice({ personal, term, record, reference, showClass, onSwitch, onManage, count, hidden, classId }: {
+    personal: Personal; term: string; record: ExamRecord | null; reference: Exam[]; showClass: boolean; onSwitch: () => void; onManage: () => void;
     count: number; hidden: number; classId: string | null;
 }) {
     const { plan, rows } = personal;
@@ -85,7 +92,7 @@ export function ExamNotice({ personal, term, reference, showClass, onSwitch, onM
             </div>
         </div>
         <ExamReviews rows={rows} />
-        <ExamAnnouncement term={term} individual={Boolean(mine)} />
+        <ExamAnnouncement term={term} record={record} individual={Boolean(mine)} />
         {imported && extra.length > 0 && <details>
             <summary>班级考表里还有 {extra.length} 场</summary>
             {extra.map(exam => {

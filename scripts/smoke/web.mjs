@@ -23,7 +23,7 @@ const examChanges = JSON.parse(await readFile(join(root, `public/data/${release.
 const affectedExam = examChanges.find(change => teaching.some(klass => klass.id === change.class));
 const latestExam = examIndex.history.at(-1);
 const ownExamChanges = examChanges.filter(change => change.version === latestExam.id && change.class === person.id).length;
-const examImpact = ownExamChanges ? `本班 ${ownExamChanges} 门考试有变动` : '本次更新未影响本班';
+const examImpact = ownExamChanges ? `本班 ${ownExamChanges} 门考试有变动` : scheduleCopy.classUnchanged;
 assert(affectedExam && examIndex.history.some(version => version.baseline), 'the released exam history has a baseline and a real affected class');
 const ownMeetings = JSON.parse(await readFile(join(root, `public/data/${release.version}/teaching/${release.teaching}/classes/B240402.json`), 'utf8')).meetings;
 const navigationMeeting = ownMeetings.find(meeting => meeting.teachers.length > 0 && meeting.course.code);
@@ -123,6 +123,11 @@ async function examsHistory(page, name) {
         const guide = page.getByRole('button', { name: /核对.*[？?]/ });
         const registrar = page.getByRole('link', { name: /打开本科教务系统/ }).first();
         assert.equal(await registrar.getAttribute('href'), scheduleCopy.registrarUrl);
+        const published = examIndex.sources.map(f => f.published?.slice(0, 10)).filter(Boolean).sort().at(-1);
+        const urls = [...new Set(examIndex.sources.filter(f => f.published?.startsWith(published)).map(f => f.notice))];
+        const notices = page.getByRole('link', { name: new RegExp(scheduleCopy.publicNotice) });
+        await notices.first().waitFor();
+        assert.deepEqual(await notices.evaluateAll(items => items.map(e => e.href)), urls);
         await guide.click();
         const explanation = page.getByRole('dialog');
         await explanation.getByText(/考试信息查询/).first().waitFor();

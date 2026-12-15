@@ -1,5 +1,6 @@
 // What is known about exams beyond the timetable: how each came to be and which published sheet it
 // is from. Nothing about an exam moves silently.
+import { schedule as words } from '../../../design/strings.json';
 import { query } from './core';
 import type { ExamRecord } from './data';
 import type { Exam, ExamChange, ExamSlot, ExamVersion, TeachingMeeting, TeachingTerm } from './facts';
@@ -24,7 +25,7 @@ export const examHistory = (record: ExamRecord) => record.history.map(version =>
     changes: record.changes.filter(change => change.version === version.id),
 })).reverse();
 
-export const examImpact = (baseline: boolean, changes: ExamChange[]) => baseline ? '首次记录' : changes.length ? `本班 ${changes.length} 门考试有变动` : '本次更新未影响本班';
+export const examImpact = (baseline: boolean, changes: ExamChange[]) => baseline ? '首次记录' : changes.length ? `本班 ${changes.length} 门考试有变动` : words.classUnchanged;
 
 /** Old publications may have only a known date; never invent a time for them. */
 export const examTime = (iso: string) => iso.length === 10

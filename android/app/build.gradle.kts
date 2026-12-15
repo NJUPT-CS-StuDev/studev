@@ -64,8 +64,9 @@ abstract class DesignTokensTask : DefaultTask() {
             parentFile.mkdirs(); writeText(source)
         }
         val copy = JsonSlurper().parse(stringsFile.get().asFile) as Map<*, *>
-        kotlinDir.file("cn/studev/CourseNames.kt").get().asFile.writeText(buildString {
-            appendLine("package cn.studev")
+        kotlinDir.dir("cn/studev/design").get().asFile.mkdirs()
+        kotlinDir.file("cn/studev/design/CourseNames.kt").get().asFile.writeText(buildString {
+            appendLine("package cn.studev.design")
             appendLine("internal val shortCourses = mapOf(")
             fun quote(value: Any?) = groovy.json.JsonOutput.toJson(value).replace("$", "\$")
             for ((name, label) in copy["shortCourses"] as Map<*, *>) {
@@ -73,8 +74,8 @@ abstract class DesignTokensTask : DefaultTask() {
             }
             appendLine(")")
         })
-        kotlinDir.file("cn/studev/app/Copy.kt").get().asFile.writeText(buildString {
-            appendLine("package cn.studev.app")
+        kotlinDir.file("cn/studev/design/Copy.kt").get().asFile.writeText(buildString {
+            appendLine("package cn.studev.design")
             for (section in listOf("world", "schedule", "importRows", "layers")) {
                 appendLine("internal object ${section.replaceFirstChar { it.uppercase() }}Copy {")
                 for ((name, value) in copy[section] as Map<*, *>) if (value is String) {

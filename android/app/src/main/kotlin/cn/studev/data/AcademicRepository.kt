@@ -263,9 +263,9 @@ class AcademicRepository private constructor(
         val extra = if (choices.classes.isEmpty()) emptyList() else try { allLabs() } catch (_: DataUnavailableException) { emptyList() }
         return cn.studev.timetable.CourseCatalog.effectiveLabs(own, choices.classes, extra)
     }
-    suspend fun examRecord(id: String): ExamRecord {
+    suspend fun examRecord(id: String?): ExamRecord {
         val index = examIndex() ?: return ExamRecord(emptyList(), emptyList(), null, emptyList())
-        if (id !in index.classes) return ExamRecord(emptyList(), index.sources, index.checked, index.history)
+        if (id == null || id !in index.classes) return ExamRecord(emptyList(), index.sources, index.checked, index.history)
         val changes = packagedRows?.read<ExamChange>("exams/${release.exams}/changes", id)
             ?: read<ClassExams>("exams/${release.exams}/classes/$id.json").changes
         return ExamRecord(changes, index.sources, index.checked, index.history)

@@ -30,7 +30,7 @@ public sealed partial class TimetableScreen : Screen
     private Who? who;
     private CampusLine? others;
     private string? othersError;
-    private (Data.Repository Repository, string Class)? recordKey;
+    private (Data.Repository Repository, string? Class)? recordKey;
     private Data.ExamRecord? examRecord;
     private string? examVersion;
     private string? recordError;
@@ -141,7 +141,7 @@ public sealed partial class TimetableScreen : Screen
         Draw();
     }
 
-    private async Task GatherRecord(Data.Repository repository, string klass)
+    private async Task GatherRecord(Data.Repository repository, string? klass)
     {
         try {
             var record = await repository.ExamRecord(klass);
@@ -208,7 +208,8 @@ public sealed partial class TimetableScreen : Screen
         if (reference) line = new CampusLine(line.Term, line.Periods, [], [], campus.Selected!.Reference, line.Holidays);
         var display = line.Visible();
         var recordClass = mine ? campus.Preferences.Class : who!.Type == "class" ? who.Id : null;
-        if (recordClass is not null && recordKey != (campus.Repository, recordClass)) {
+        var withRecord = recordClass is not null || scale == "exam";
+        if (withRecord && recordKey != (campus.Repository, recordClass)) {
             recordKey = (campus.Repository, recordClass); examRecord = null; recordError = null; examVersion = null;
             _ = GatherRecord(campus.Repository, recordClass);
         }
@@ -312,7 +313,7 @@ public sealed partial class TimetableScreen : Screen
         }
         void Open(LineEvent e) { if (e.Task is { } task) TaskSheet.Open(campus, task.Id, now); else Events.Open(campus, e, now, !mine || reference ? line : null); }
         void OpenTask(World.PersonalTask task) => TaskSheet.Open(campus, task.Id, now);
-        var record = recordClass is not null ? examRecord : null;
+        var record = withRecord ? examRecord : null;
         var hidden = mine && CampusLine.LayerOrder.All(line.HiddenLayers.Contains);
         var empty = hidden && scale is ("week" or "day") && previewRows is not { Count: > 0 };
         if (empty || hidden && scale == "term" && termMode == "course")
@@ -337,7 +338,7 @@ public sealed partial class TimetableScreen : Screen
             "term" or "exam" => TermView.Make(line, display, recordClass, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
             _ => ListView.Make(campus, line, now, OpenTask, Open, roomy),
         });
-        if (scale == "exam" && recordClass is not null && recordError is { } recordMessage) page.Children.Add(Kit.TextAction($"{recordMessage} · 重试", () => { recordError = null; _ = GatherRecord(campus.Repository, recordClass); Draw(); }));
+        if (scale == "exam" && recordError is { } recordMessage) page.Children.Add(Kit.TextAction($"{recordMessage} · 重试", () => { recordError = null; _ = GatherRecord(campus.Repository, recordClass); Draw(); }));
         var nextFrame = scale == "exam" && record is null ? Pages.Frame(page, width: 744) : Pages.Frame(page);
         frame = nextFrame;
         frameView = (who, scale, termMode);

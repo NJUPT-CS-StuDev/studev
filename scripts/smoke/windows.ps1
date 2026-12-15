@@ -36,6 +36,7 @@ $catalogCourse = $allMeetings | Where-Object { $_.teaching_class.id -notin $ownT
 $catalogName = ($catalogCourse.course.name -replace '[（(].*?[)）]', '').Trim()
 $navTeacher = ($ownSchedule | Where-Object { $_.teachers.Count -gt 0 } | Select-Object -First 1).teachers[0].name
 $navExam = Get-Content -LiteralPath (Join-Path $repo "public/data/$($release.version)/exams/$($release.exams)/exams.json") -Raw | ConvertFrom-Json | Select-Object -First 1
+$scheduleCopy = (Get-Content -LiteralPath (Join-Path $repo 'design/strings.json') -Raw | ConvertFrom-Json).schedule
 $examIndex = Get-Content -LiteralPath (Join-Path $repo "public/data/$($release.version)/exams/$($release.exams)/index.json") -Raw | ConvertFrom-Json -DateKind String
 $examChanges = @(Get-Content -LiteralPath (Join-Path $repo "public/data/$($release.version)/exams/$($release.exams)/changes.json") -Raw | ConvertFrom-Json -DateKind String)
 $classIds = @((Get-Content -LiteralPath (Join-Path $repo "public/data/$($release.version)/teaching/$($release.teaching)/classes.json") -Raw | ConvertFrom-Json).id)
@@ -335,7 +336,7 @@ function ExamHistory {
     Press $window '考试' 'open the personal exam arrangements'
     $latest = $examIndex.history[-1]
     $count = @($examChanges | Where-Object { $_.version -eq $latest.id -and $_.class -eq 'B240402' }).Count
-    $impact = if ($count) { "本班 $count 门考试有变动" } else { '本次更新未影响本班' }
+    $impact = if ($count) { "本班 $count 门考试有变动" } else { $scheduleCopy.classUnchanged }
     $latestExamVersion = Find $window (Is $A::AutomationIdProperty "exam-version:$($latest.id)") { param($e) $e.Current.Name.EndsWith("$impact · 当前版本") } 'the latest update reports the published class impact' 30
     InWindow $latestExamVersion 'the latest exam update is visible without scrolling'
     $examHeading = Find $window (Is $A::NameProperty '更新记录') $null 'the exam history has a heading'

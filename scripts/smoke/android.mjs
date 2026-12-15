@@ -25,13 +25,14 @@ const release = JSON.parse(readFileSync(join(root, '.data/campus-release.json'),
 const data = join(root, 'public/data', release.version);
 const knowledge = JSON.parse(readFileSync(join(data, 'knowledge/knowledge.json'), 'utf8'));
 const ownSchedule = JSON.parse(readFileSync(join(data, `teaching/${release.teaching}/classes/B240402.json`), 'utf8')).meetings;
+const { schedule: scheduleCopy } = JSON.parse(readFileSync(join(root, 'design/strings.json'), 'utf8'));
 const examIndex = JSON.parse(readFileSync(join(data, `exams/${release.exams}/index.json`), 'utf8'));
 const examChanges = JSON.parse(readFileSync(join(data, `exams/${release.exams}/changes.json`), 'utf8'));
 const teachingClasses = JSON.parse(readFileSync(join(data, `teaching/${release.teaching}/classes.json`), 'utf8'));
 const affectedExam = examChanges.find(change => teachingClasses.some(klass => klass.id === change.class));
 const latestExam = examIndex.history.at(-1);
 const ownExamChanges = examChanges.filter(change => change.version === latestExam.id && change.class === 'B240402').length;
-const examImpact = ownExamChanges ? `本班 ${ownExamChanges} 门考试有变动` : '本次更新未影响本班';
+const examImpact = ownExamChanges ? `本班 ${ownExamChanges} 门考试有变动` : scheduleCopy.classUnchanged;
 if (!affectedExam || !examIndex.history.some(version => version.baseline)) throw new Error('the actual release has no exam baseline or affected class');
 const navigationMeeting = ownSchedule.find(meeting => meeting.teachers.length > 0 && meeting.course.code);
 const navigationExam = JSON.parse(readFileSync(join(data, `exams/${release.exams}/exams.json`), 'utf8'))[0];

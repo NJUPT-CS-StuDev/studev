@@ -34,7 +34,7 @@ fun durationText(minutes: Int) = if (minutes >= 60) "${minutes / 60} 小时" + (
 object Names {
     private val brackets = Regex("[（(].*?[)）]")
     fun course(name: String) = brackets.replace(name, "").trim().ifEmpty { name.trim() }
-    fun courseShort(name: String) = cn.studev.shortCourses[course(name)] ?: course(name)
+    fun courseShort(name: String) = cn.studev.design.shortCourses[course(name)] ?: course(name)
     fun room(room: String?) = room.orEmpty().replaceFirst(Regex("^[^/:]*[/:]"), "").replace("/", " ")
     fun roomShort(room: String?) = room(room).removePrefix("教")
     fun compactPlace(place: String) = Regex("\\d+(?:/\\d+){2,}").replace(place.replaceFirst(Regex("^([^\\d\\s/-]+)[-\\s]+(?=\\d)"), "$1")) { rooms -> "${rooms.value.substringBefore('/')}等${rooms.value.split('/').size}间" }

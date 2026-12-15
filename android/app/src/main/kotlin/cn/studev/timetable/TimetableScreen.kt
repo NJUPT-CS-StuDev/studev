@@ -1,5 +1,7 @@
 package cn.studev.timetable
 
+import cn.studev.design.LayersCopy
+import cn.studev.design.ScheduleCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Choice
 import dev.linen.ui.Ink
@@ -114,7 +116,7 @@ import java.time.LocalDate
     val week = line.weekOf(day)
     val ahead = if (route.day == null) CampusLine.daysBetween(now.date.minusDays(now.date.dayOfWeek.value - 1L), monday) / 7 else 0
     val classId = if (isMe) settings.klass else if (route.whoType == "class") route.whoId else null
-    val recordState = examRecordOf(state, classId)
+    val recordState = examRecordOf(state, classId, scale == "exam")
     val record = recordState.record
     val title = when {
         !isMe -> if (route.whoType == "teacher") "${route.whoId} 老师" else if (route.whoType == "room") Names.room(route.whoId) else route.whoId
@@ -191,16 +193,16 @@ import java.time.LocalDate
 
 /** How a class's exams came to be: loaded once per class, for every view and sheet that shows an exam. */
 data class ExamRecordState(val record: ExamRecord?, val failed: Boolean, val retry: () -> Unit)
-@Composable fun examRecordOf(state: AcademicState, classId: String?): ExamRecordState {
-    var attempt by remember(classId, state.repository) { mutableIntStateOf(0) }
-    var failed by remember(classId, state.repository) { mutableStateOf(false) }
-    val record by produceState<ExamRecord?>(null, classId, state.repository, attempt) {
+@Composable fun examRecordOf(state: AcademicState, classId: String?, includePublic: Boolean = false): ExamRecordState = key(classId, state.repository) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    val record by produceState<ExamRecord?>(null, classId != null || includePublic, attempt) {
         value = null; failed = false
-        try { value = classId?.let { id -> state.repository?.examRecord(id) } }
+        try { if (classId != null || includePublic) value = state.repository?.examRecord(classId) }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { failed = true }
     }
-    return ExamRecordState(record, failed) { attempt++ }
+    ExamRecordState(record, failed) { attempt++ }
 }
 
 @Composable private fun ClassPicker(state: AcademicState, onImport: () -> Unit, onPick: (String) -> Unit) {
@@ -464,8 +466,8 @@ private fun goneSummary(events: List<LineEvent>): String {
         }
         if (examPage) {
             item {
-                if (isMe) ExamNotice(state, model, line.reference, settings.klass, ahead.sumOf { it.third.size }, skipped.size, onSwitch, onManage)
-                else cn.studev.timetable.personal.Announcement(line.term.term, false)
+                if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, ahead.sumOf { it.third.size }, skipped.size, onSwitch, onManage)
+                else cn.studev.timetable.personal.Announcement(line.term.term, false, record)
             }
             item {
                 Column(Modifier.padding(top = 4.dp, bottom = 14.dp)) {
@@ -525,7 +527,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                     }
                 }
             }
-            if (record != null) item { ExamRecordView(record) }
+            if (record != null && (if (isMe) settings.klass != null else route.whoType == "class")) item { ExamRecordView(record) }
             if (recordState.failed) item { Column(Modifier.padding(vertical = 24.dp)) { Plain("暂时看不了更新记录", 13.sp, Ink.muted); TextAction("重试", onClick = recordState.retry) } }
             return@LazyColumn
         }

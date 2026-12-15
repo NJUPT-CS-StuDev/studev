@@ -1,5 +1,6 @@
 package cn.studev.app
 
+import cn.studev.design.WorldCopy
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
