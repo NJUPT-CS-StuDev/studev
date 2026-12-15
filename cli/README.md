@@ -1,9 +1,17 @@
 # studev
 
-Rust CLI and single-operator MCP client. Build from the repository root with
-`cargo build --release --locked --manifest-path cli/Cargo.toml`. Run
-`studev --help` and help on each group. Deployment and DNS are **not**
-exposed as application tools.
+Rust CLI and single-operator MCP client. Download the `studev-<version>-cli-*`
+archive for Windows x64, Linux x64 / arm64 or macOS x64 / arm64 from
+[GitHub Releases](https://github.com/NJUPT-CS-StuDev/studev/releases). Verify
+the archive against `SHA256SUMS`, extract it and put `studev` (Windows
+`studev.exe`) on your PATH. The archives contain the same command and MCP
+entry point, the license and this guide. Check `studev --version` and
+`studev --help`. The macOS binaries are not notarized.
+
+To build from source, run `cargo build --release --locked --manifest-path cli/Cargo.toml`
+at the repository root. Run `python scripts/release/build-cli.py` with Python
+3.12 to package the executable and test both MCP transports from a clean
+directory. Deployment and DNS stay outside the application tool set.
 
 ## Public campus data
 
