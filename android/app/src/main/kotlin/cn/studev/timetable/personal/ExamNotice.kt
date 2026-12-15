@@ -3,6 +3,7 @@ package cn.studev.timetable.personal
 import cn.studev.data.Exam
 import cn.studev.data.ExamRecord
 import cn.studev.design.ScheduleCopy
+import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
@@ -23,10 +24,7 @@ import cn.studev.app.*
 
 @Composable internal fun Registrar() {
     val uri = LocalUriHandler.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextAction(ScheduleCopy.registrar + " ↗", { uri.openUri(ScheduleCopy.registrarUrl) })
-        TextAction(ScheduleCopy.portal + " ↗", { uri.openUri(ScheduleCopy.portalUrl) })
-    }
+    TextAction(ScheduleCopy.registrar + " ↗", { uri.openUri(ScheduleCopy.registrarUrl) })
 }
 
 @Composable internal fun Announcement(term: String, individual: Boolean) {
@@ -37,21 +35,22 @@ import cn.studev.app.*
     val full = !closed && updated && !individual
     Column(Modifier.fillMaxWidth().background(if (individual) Ink.sunken else marks().exam.copy(alpha = .1f),
         RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (!individual) Plain(ScheduleCopy.noticeTitle, 15.sp, weight = FontWeight.SemiBold)
+        if (updated && !individual) {
+            Disclosure(full, onChange = { open ->
+                closed = !open
+                prefs.edit().putBoolean("exams-$term", closed).apply()
+            }) { Plain(ScheduleCopy.noticeTitle, 15.sp, weight = FontWeight.SemiBold) }
+        } else if (!individual) Plain(ScheduleCopy.noticeTitle, 15.sp, weight = FontWeight.SemiBold)
         if (full) Plain(ScheduleCopy.notice, 14.sp, lineHeight = 22.sp)
         Plain(if (individual) ScheduleCopy.personal else ScheduleCopy.check, 14.sp, lineHeight = 22.sp)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextAction(ScheduleCopy.noticeLink + " ↗", { uri.openUri(ScheduleCopy.noticeUrl) })
             TextAction(ScheduleCopy.registrar + " ↗", { uri.openUri(ScheduleCopy.registrarUrl) })
-            if (updated && !individual) TextAction(if (full) "收起" else "展开公告", {
-                closed = !closed
-                prefs.edit().putBoolean("exams-$term", closed).apply()
-            }, muted = true)
         }
     }
 }
 
-@Composable fun ExamNotice(state: AcademicState, model: CampusModel, record: ExamRecord?, showClass: Boolean, klass: String?, upcoming: List<Exam>, hidden: Int, onSwitch: () -> Unit, onManage: (String) -> Unit) {
+@Composable fun ExamNotice(state: AcademicState, model: CampusModel, record: ExamRecord?, showClass: Boolean, klass: String?, upcoming: List<Exam>, hidden: Int, onSwitch: () -> Unit, onManage: () -> Unit) {
     val selection = state.selected
     val plan = selection.plan
     val imported = plan.exams
@@ -106,9 +105,8 @@ import cn.studev.app.*
         Plain(source + (if (hidden > 0) " · 另有 $hidden 场已隐藏" else "") +
             (if (showClass) " · 个人提醒不变" else ""), 13.sp, Ink.muted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (!showClass) TextAction(ScheduleCopy.addExam, { onManage("manual") })
             if (imported != null && selection.reference.isNotEmpty()) TextAction(if (showClass) "回到我的考试" else "查看班级参考", onSwitch)
-            TextAction(if (imported == null) "导入个人考表" else "管理个人考表", { onManage("exams") })
+            TextAction(if (imported == null) "导入个人考表" else "管理个人考表", onManage)
         }
         if (mine) state.term?.let { term ->
             ExamReviews(term.term, plan, rows) { apply ->
@@ -122,7 +120,7 @@ import cn.studev.app.*
         Announcement(state.term?.term ?: return@Column, mine && imported.at != null)
         if (!showClass) RelatedExams(state, ::add)
         if (imported?.at != null && extra.isNotEmpty()) {
-            TextAction(if (expanded) "收起班级其他考试" else "班级考表里还有 ${extra.size} 场", { expanded = !expanded })
+            Disclosure("班级考表里还有 ${extra.size} 场", expanded) { expanded = it }
             if (expanded) extra.forEach { exam ->
                 val row = exam.seat()
                 KeyRow(null, exam.label(), trailing = {

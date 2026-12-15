@@ -1,14 +1,16 @@
 import { ScheduleSync } from './ScheduleSync';
 import { ManualExam } from './ManualExam';
-import { BookOpen, CalendarMinus, Cloud, FileSpreadsheet, LockKeyhole, Plus, Search } from 'lucide-react';
+import { BookOpen, CalendarDays, Cloud, FileSpreadsheet, LockKeyhole, Users } from 'lucide-react';
 import { Menu } from '@/me/Menu';
 import { writtenPlace } from '@/world/exams';
-import { CustomCourses } from '../CustomCourses';
-import { DATA_RELEASE, SEMESTER } from '@/world/config';
+import { ClassPicker } from '../ClassPicker';
+import type { Preferences } from '@/world/preferences';
+import { CourseManager } from '../CourseManager';
+import { DATA_RELEASE } from '@/world/config';
 import { schedule as words, importRows } from '../../../../design/strings.json';
 import { useState } from 'react';
 import { Sheet } from '@/ui/Sheet';
-import { dateLabel, WEEKDAYS } from '@/world/time';
+import { WEEKDAYS } from '@/world/time';
 import { type Plan, type Projection, type Seat, type Lesson, effective, seats, when } from '@/world/plan';
 import { ExamReviews } from './ExamReviews';
 import { Registrar } from './ExamNotice';
@@ -52,13 +54,14 @@ function Changes({ preview, result, term, onChange, onBusy }: {
     </>;
 }
 
-export type SchedulePage = 'schedule' | 'add' | Kind | 'last' | 'sync' | 'manual';
-const title = { add: words.addLesson, manual: words.addExam, exams: '个人考表', courses: '个人课表', schedule: words.management, last: '提前结课', sync: '日程同步' };
+export type SchedulePage = 'schedule' | 'exams' | 'sync';
+type Page = SchedulePage | 'class' | 'courses' | 'lessons' | 'manual';
+const title = { manual: words.addExam, exams: '个人考表', courses: '个人课表', schedule: words.management, sync: '日程同步' };
 
-export function ScheduleFromMenu({ onClose, onBack }: { onClose: () => void; onBack: () => void }) {
+export function ScheduleFromMenu({ onClose, onBack, prefs }: { prefs: Preferences; onClose: () => void; onBack: () => void }) {
     const term = DATA_RELEASE.teaching;
-    const personal = usePersonal(term);
-    return <PersonalSheet key={personal.account} personal={personal} term={term} onClose={onClose} onBack={onBack} />;
+    const personal = usePersonal(term, prefs.class);
+    return <PersonalSheet key={personal.account} personal={personal} term={term} classId={prefs.class} onClose={onClose} onBack={onBack} />;
 }
 
 function Guide({ kind }: { kind: Kind }) {
@@ -74,12 +77,11 @@ function Guide({ kind }: { kind: Kind }) {
     </>;
 }
 
-export function PersonalSheet({ personal, term, start = 'schedule', onClose, onBack }: {
-    personal: Personal; term: string; start?: SchedulePage; onClose: () => void; onBack?: () => void;
+export function PersonalSheet({ personal, term, classId, start = 'schedule', onClose, onBack }: {
+    personal: Personal; term: string; classId: string | undefined; start?: SchedulePage; onClose: () => void; onBack?: () => void;
 }) {
     const { plan } = personal;
-    const [custom, setCustom] = useState(false);
-    const [page, setPage] = useState<SchedulePage>(start);
+    const [page, setPage] = useState<Page>(start);
     const [index, setIndex] = useState<number>();
     const [preview, setPreview] = useState<Preview>();
     const draft = useProjection(preview?.after);
@@ -96,14 +98,17 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
     });
     const save = (next: Plan) => { personal.save(next); onClose(); };
     const imported = page === 'exams' || page === 'courses' ? plan[page] : undefined;
-    const ends = Object.entries(plan.last ?? {});
     const status = personal.account ? personal.status : '未登录';
-    if (custom) return <CustomCourses term={term} weeks={SEMESTER.term.weeks.length} periods={SEMESTER.periods.length} onClose={onClose} />;
-    const back = preview ? () => setPreview(undefined) : page === 'manual' && start !== 'manual' ? () => setPage('exams') : page !== start ? () => setPage('schedule') : onBack;
+    if (page === 'class') return <Sheet menu="class" title={words.chooseClass} onBack={() => setPage('schedule')} onClose={onClose}>
+        <ClassPicker onPicked={onClose} />
+    </Sheet>;
+    if (page === 'lessons') return <CourseManager personal={personal} onBack={() => setPage('schedule')} onClose={onClose} />;
+    const back = preview ? () => setPreview(undefined) : page === 'manual' ? () => setPage('exams') : page !== start ? () => setPage('schedule') : onBack;
     const heading = page === 'manual' && index !== undefined ? words.editExam : preview ? '核对导入内容' : page === 'courses' || page === 'exams'
         ? (imported ? '管理' : '导入') + title[page] : title[page];
     const [year, next, part] = term.split('-');
-    return <Sheet key={preview ? 'preview' : page} title={heading} onClose={onClose} className="personal-sheet"
+    return <Sheet menu={preview || page === 'manual' || page === 'sync' && personal.conflict ? undefined : page}
+        key={preview ? 'preview' : page} title={heading} onClose={onClose} className="personal-sheet"
         onBack={back && (() => { setError(''); back(); })}>
         {page !== 'sync' && <p className="term-label">{year}–{next} 学年 · 第{part === '1' ? '一' : '二'}学期</p>}
         {error && <p className="danger" role="alert">{error}</p>}
@@ -123,22 +128,19 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
                 })}>确认导入{title[preview.kind]}</button></div>
         </> : page === 'schedule' ? <>
             <Menu page="schedule" actions={{
-                exams: { icon: FileSpreadsheet, open: () => setPage('exams'), note: plan.exams ? examCount(plan.exams) : words.examHint, detail: plan.exams ? '管理' : '导入' },
-                courses: { icon: BookOpen, open: () => setPage('courses'), note: plan.courses ? `${when(plan.courses.at)} 导入` : words.courseHint, detail: plan.courses ? '管理' : '导入' },
-                add: { icon: Plus, open: () => setPage('add') },
-                last: { icon: CalendarMinus, open: () => setPage('last'), detail: ends.length ? `${ends.length} 门` : '未设置' },
-                sync: { icon: Cloud, open: () => setPage('sync'), detail: status, note: personal.issue || undefined },
+                class: { icon: Users, open: () => setPage('class'), detail: classId || '未选择' },
+                lessons: { icon: BookOpen, open: () => setPage('lessons'), note: words.courseActions },
+                courses: { icon: CalendarDays, open: () => setPage('courses'),
+                    note: plan.courses ? when(plan.courses.at) + ' 导入' : words.courseHint },
+                exams: { icon: FileSpreadsheet, open: () => setPage('exams'), note: plan.exams ? examCount(plan.exams) : words.examHint },
+                sync: { icon: Cloud, open: () => setPage('sync'), detail: status },
             }} />
-        </> : page === 'add' ? <Menu page="add" actions={{
-            catalog: { icon: Search, href: '/search/?scope=course' },
-            custom: { icon: Plus, open: () => setCustom(true) },
-        }} /> : page === 'courses' || page === 'exams' ? <>
-            {page === 'exams' && <div className="manual-exams">
+        </> : page === 'courses' || page === 'exams' ? <>
+            {page === 'exams' && !!plan.exams?.added?.length && <div className="manual-exams">
                 {(plan.exams?.added ?? []).map(effective).map((row, i) => <button key={i} className="kv" onClick={() => { setIndex(i); setPage('manual'); }}>
                     <span className="v">{row.name}<small>{row.date} {row.start}–{row.end} · {writtenPlace(row)}</small></span>
                     <span className="text-action">编辑</span>
                 </button>)}
-                <button className="text-action" onClick={() => { setIndex(undefined); setPage('manual'); }}>{words.addExam}</button>
             </div>}
             {imported?.at && <p>上次导入于 {when(imported.at)} · {imported.rows.length} {page === 'exams' ? '场考试' : '条上课安排'}</p>}
             <Guide kind={page} />
@@ -151,12 +153,8 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
                     if (!window.confirm('移除导入的' + title[page] + '？手动添加的安排和原文件都会保留。')) return;
                     void run(async () => save(page === 'exams' ? await forgetExams(plan) : { ...plan, courses: undefined }));
                 }}>清除{title[page]}</button>}
+                {page === 'exams' && <button className="text-action" data-action="manual" onClick={() => { setIndex(undefined); setPage('manual'); }}>{words.addExam}</button>}
             </div>
-        </> : page === 'last' ? <>
-            <p>{words.last}</p>
-            {ends.map(([id, end]) => <button key={id} className="kv" onClick={() => void run(() => {
-                const last = { ...plan.last }; delete last[id]; save({ ...plan, last });
-            })}><span className="v">{end.name}<small>最后一节 · {dateLabel(end.date)} 第 {end.period} 节</small></span><span className="text-action">撤销结课</span></button>)}
         </> : <ScheduleSync personal={personal} busy={busy} run={run} labels={labels} />}
     </Sheet>;
 }

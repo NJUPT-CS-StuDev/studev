@@ -42,12 +42,12 @@ export default function MePanel({ account, face, onClose }: { account: CachedAcc
     }
     if (section === 'timetable' || section === 'schedule') {
         if (Content) return <Content prefs={prefs} onBack={back} onClose={onClose} />;
-        return <Sheet title={panels[section].title} onBack={back} onClose={onClose}>
+        return <Sheet menu={section} title={panels[section].title} onBack={back} onClose={onClose}>
             {failed ? <div className="empty"><p>暂时打不开，请检查网络。</p><TextAction refresh onClick={() => open(section)}>重试</TextAction></div>
                 : <p className="empty" role="status">正在加载…</p>}
         </Sheet>;
     }
-    if (section === 'about') return <Sheet title="关于 StuDev" onBack={back} onClose={onClose}>
+    if (section === 'about') return <Sheet menu="about" title="关于 StuDev" onBack={back} onClose={onClose}>
         <p className="menu-version">StuDev {PRODUCT_CONFIG.VERSION} · 校园数据 {DATA_RELEASE.data_version}</p>
         <Menu page="about" actions={{
             intro: { icon: Info, href: '/about/' },
@@ -56,12 +56,12 @@ export default function MePanel({ account, face, onClose }: { account: CachedAcc
             privacy: { icon: ShieldCheck, href: '/privacy/' },
         }} />
     </Sheet>;
-    return <Sheet className="profile-menu" onClose={onClose} title={<a className="account-link" href="/account/">
+    return <Sheet menu="profile" className="profile-menu" onClose={onClose} title={<a className="account-link" href="/account/">
         {face}<span>{account?.nickname || (account ? '我的账号' : '未登录')}<small>{account ? '账号与安全' : '登录或注册'}</small></span>
     </a>}>
         <Menu page="profile" actions={{
-            schedule: { icon: CalendarDays, ...panel('schedule') },
-            timetable: { icon: SlidersHorizontal, detail: prefs.class || '选择班级', ...panel('timetable') },
+            schedule: { icon: CalendarDays, ...(prefs.class && { detail: prefs.class }), ...panel('schedule') },
+            timetable: { icon: SlidersHorizontal, ...panel('timetable') },
             appearance: { icon: SunMoon, control: <div className="choice">{APPEARANCES.map(([value, label]) =>
                 <button key={value} aria-pressed={value === appearance} className={value === appearance ? 'on' : ''} onClick={() => { setLook(value); setAppearance(value); }}>{value === 'auto' ? '跟随系统' : label}</button>)}</div> },
             feedback: { icon: MessageCircle, href: formLink('feedback', { where: '网页 · 个人中心' }) },

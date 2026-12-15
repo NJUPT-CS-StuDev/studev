@@ -6,8 +6,8 @@
     [["share", "分享 StuDev"], ["download", "下载客户端"], ["updates", "检查更新"], ["about", "关于 StuDev"]]
   ],
   "schedule": [
-    [["exams", "个人考表"], ["courses", "个人课表"]],
-    [["add", "添加课程"], ["last", "提前结课"]],
+    [["class", "班级"], ["lessons", "课程"]],
+    [["courses", "导入课表"], ["exams", "导入考表"]],
     [["sync", "日程同步"]]
   ],
   "add": [

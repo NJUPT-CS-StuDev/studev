@@ -72,47 +72,45 @@ internal static class PersonalSheet
     }
 
     public static void Open() => Show("schedule");
-    public static void AddCourse() => Show("add", direct: true);
-    public static void OpenCourses() => Show("courses", direct: true);
-    public static void OpenExams() => Show("exams", direct: true);
+    public static void OpenExams() => Show("exams");
 
-    private static void Show(string page, bool direct = false)
+    private static void Show(string page)
     {
         var campus = Campus.Shared;
-        if (App.Window is not { } window || campus.Selected is not { } selection ||
-            campus.Term is not { } term || campus.Repository is not { } repo) return;
-        var local = selection.Local;
-        var plan = local.Plan;
+        if (App.Window is not { } window || campus.Selected is not { } selection) return;
         var exams = page == "exams";
-        var stamp = exams ? plan.Exams?.At : plan.Courses?.At;
         var kind = exams ? "个人考表" : "个人课表";
-        var title = page switch {
-            "add" => Copy.Schedule("addLesson"), "sync" => "日程同步", "last" => "提前结课",
-            "exams" or "courses" => (exams ? plan.Exams != null : plan.Courses != null) ? "管理" + kind : "导入" + kind,
+        var title = page switch
+        {
+            "sync" => "日程同步",
+            "exams" or "courses" => (exams ? selection.Plan.Exams != null : selection.Plan.Courses != null) ? "管理" + kind : "导入" + kind,
             _ => Copy.Schedule("management")
         };
-        var body = Card(title);
-        if (page != "schedule" && !direct)
-            body.Children.Insert(0, Kit.TextAction("返回日程管理", Open, Icons.Back));
+        window.Menu(title, body => Fill(body, page, kind, exams, window));
+    }
+
+    private static void Fill(StackPanel body, string page, string kind, bool exams, Shell window)
+    {
+        var campus = Campus.Shared;
+        if (campus.Selected is not { } selection || campus.Term is not { } term || campus.Repository is not { } repo)
+        {
+            body.Children.Add(Note("正在读取本机日程…"));
+            return;
+        }
+        var local = selection.Local;
+        var plan = local.Plan;
+        var stamp = exams ? plan.Exams?.At : plan.Courses?.At;
         if (page != "sync") body.Children.Add(Note($"{term.Year}–{term.Year + 1} 学年 · 第{"一二三"[term.Number - 1]}学期"));
         if (page == "schedule")
         {
             var status = local.Owner.Length == 0 ? "未登录" : Copy.Sync(App.Syncing?.Status ?? "off");
             PersonalMenu.Append(body, "schedule", new()
             {
-                ["exams"] = new(() => Show("exams"), plan.Exams is { } test ? ExamCount(test) : Copy.Schedule("examHint"), plan.Exams == null ? "导入" : "管理"),
-                ["courses"] = new(() => Show("courses"), plan.Courses is { } courses ? $"{When(courses.At)} 导入" : Copy.Schedule("courseHint"), plan.Courses == null ? "导入" : "管理"),
-                ["add"] = new(() => Show("add")),
-                ["last"] = new(() => Show("last"), Detail: plan.Last is { Count: > 0 } ends ? $"{ends.Count} 门" : "未设置"),
+                ["class"] = new(ClassPicker.Open, Detail: campus.Preferences.Class ?? "未选择"),
+                ["lessons"] = new(CourseManager.Open, Copy.Schedule("courseActions")),
+                ["courses"] = new(() => Show("courses"), plan.Courses is { } courses ? $"{When(courses.At)} 导入" : Copy.Schedule("courseHint")),
+                ["exams"] = new(() => Show("exams"), plan.Exams is { } test ? ExamCount(test) : Copy.Schedule("examHint")),
                 ["sync"] = new(() => Show("sync"), Detail: status),
-            });
-        }
-        else if (page == "add")
-        {
-            PersonalMenu.Append(body, "add", new()
-            {
-                ["catalog"] = new(() => { window.Close(); App.Open("search", "course"); }),
-                ["custom"] = new(() => CustomCourseSheet.Open()),
             });
         }
         else if (page is "courses" or "exams")
@@ -121,7 +119,6 @@ internal static class PersonalSheet
             {
                 foreach (var (row, index) in (plan.Exams?.Added ?? []).Select((row, i) => (row, i)))
                     body.Children.Add(Kit.Row("编辑", Note(row.Describe(), "ink"), () => ManualExam.Open(term.Term, selection, index)));
-                body.Children.Add(Kit.TextAction(Copy.Schedule("addExam"), () => ManualExam.Open(term.Term, selection)));
             }
             if (stamp != null) body.Children.Add(Note($"上次导入于 {When(stamp)}"));
             body.Children.Add(ExamNotice.Registrar());
@@ -129,18 +126,12 @@ internal static class PersonalSheet
             for (int i = 0; i < steps.Length; i++) body.Children.Add(Note($"{i + 1}　{Copy.Schedule(steps[i])}", "ink"));
             body.Children.Add(Note(Copy.Schedule("local")));
             body.Children.Add(Kit.Action((stamp == null ? "选择" : "重新导入") + kind, () => Pick(exams), true));
+            if (exams) body.Children.Add(Kit.TextAction(Copy.Schedule("addExam"), () => ManualExam.Open(term.Term, selection)));
             if (stamp != null) body.Children.Add(Kit.TextAction("清除" + kind, () =>
                 Confirm($"清除{kind}？", "手动添加的安排和原文件都会保留。", () =>
                     Save(selection, exams ? Reader.ForgetExams(plan) : plan with { Courses = null })), colour: "danger"));
         }
-        else if (page == "last")
-        {
-            body.Children.Add(Note(Copy.Schedule("last")));
-            foreach (var (id, end) in plan.Last ?? [])
-                body.Children.Add(Kit.Row("", Note($"{end.Name} · {end.Date} 第 {end.Period} 节止 · 撤销结课", "brand"), () => Save(selection, plan.Until(id, null))));
-        }
         else if (page == "sync") SyncDetails.Append(body, local);
-        window.Sheet(body, 442, side: true);
 
         async void Pick(bool exams)
         {
@@ -205,7 +196,7 @@ internal static class PersonalSheet
                         if (row.Recheck) content.Children.Add(Note(Copy.Schedule(row.Kind == "manual" ? "checkManual"
                             : row.Before is { } n && prior?.ElementAtOrDefault(n)?.Confirmation != null ? "reviewChanged" : "checkChange"), "danger"));
                     }
-                    content.Children.Add(Kit.Line(14, Kit.TextAction("取消", () => Show(page, direct)),
+                    content.Children.Add(Kit.Line(14, Kit.TextAction("取消", window.Back),
                         Kit.Action(exams ? "确认导入个人考表" : "确认导入个人课表", () => { if (content.IsHitTestVisible) Save(selection, next); }, true)));
                 }
             }

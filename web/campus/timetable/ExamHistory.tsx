@@ -43,9 +43,8 @@ export function ExamHistory({ record }: { record: ExamRecord }) {
             return <li className={`xversion${current ? ' current' : ''}${open ? ' selected' : ''}`} data-exam-version={version.id} key={version.id}>
                 <span className="xversion-node" aria-hidden="true" />
                 <div className="xversion-card">
-                    <button className="xversion-head" aria-expanded={open} onClick={() => choose(open ? null : { record, id: version.id })}>
+                    <button className="xversion-head linen-disclosure" aria-expanded={open} onClick={() => choose(open ? null : { record, id: version.id })}>
                         <span><strong>{examVersionTime(version)}</strong>{current && <span className="xcurrent">当前版本</span>}<small>{[examImpact(version.baseline, version.changes), examVersionSeen(version)].filter(Boolean).join(' · ')}</small></span>
-                        <span className="xversion-chevron" aria-hidden="true">{open ? '⌃' : '⌄'}</span>
                     </button>
                     {open && <div className="xversion-detail">
                         {version.changes.length > 0 && <section><h4>对本班的影响</h4>{version.changes.map((change, at) => <div key={at} className="xchange">

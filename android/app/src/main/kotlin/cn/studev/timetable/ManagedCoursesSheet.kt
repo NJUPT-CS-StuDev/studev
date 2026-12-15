@@ -1,6 +1,7 @@
 package cn.studev.timetable
 
-import dev.linen.ui.Chip
+import cn.studev.design.ScheduleCopy
+import dev.linen.ui.Choice
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
@@ -22,7 +23,7 @@ import cn.studev.me.PersonalSettings
 import cn.studev.world.*
 
 /** All courses chosen for one term. Public teaching groups retain their identity and published arrangements. */
-@Composable fun ManagedCoursesSheet(state: AcademicState, settings: PersonalSettings, model: CampusModel, onAdd: () -> Unit, onClose: () -> Unit) {
+@Composable fun ManagedCoursesSheet(state: AcademicState, settings: PersonalSettings, model: CampusModel, onAdd: () -> Unit, onLast: () -> Unit, onBack: () -> Unit) {
     val term = state.term ?: return
     val edits = settings.timetableEdits(term.term)
     LaunchedEffect(state.repository) { model.openCourseManager() }
@@ -30,11 +31,16 @@ import cn.studev.world.*
     var selected by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var showHidden by remember { mutableStateOf(false) }
-    var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<CustomCourse?>(null) }
-    if (adding || editing != null) {
-        CustomCourseSheet(term.weeks.size, state.periods.size, model, editing) { adding = false; editing = null }
+    if (editing != null) {
+        CustomCourseSheet(term.weeks.size, state.periods.size, model, editing) { editing = null }
         return
+    }
+    val plan = state.selected.local.plan
+    fun source(course: TimetableCourse) = when (course.source) {
+        "class" -> if (plan.courses != null) "个人课表" else "班级课表"
+        "custom" -> "自行添加"
+        else -> "从全校课程添加"
     }
     val chosen = courses.find { it.id == selected }
     if (chosen != null) {
@@ -45,9 +51,10 @@ import cn.studev.world.*
         var naming by remember(chosen.id) { mutableStateOf(false) }
         val custom = edits.custom.find { "custom:${it.id}" == chosen.id }
         val labs = state.labs.filter { Courses.sameCourse(it, first) }
-        PlainSheet(display, { selected = null }) {
+        val back = { selected = null }
+        PlainSheet(display, back, back = back, backLabel = "返回") {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                KeyRow("来源", when (chosen.source) { "class" -> "班级课表 · ${settings.klass.orEmpty()}"; "custom" -> "自定义课程"; else -> "从全校课程添加" }, if (chosen.hidden) "已从个人课表隐藏" else null)
+                KeyRow("来源", source(chosen), if (chosen.hidden) "已从个人课表隐藏" else null)
                 if (custom == null && first.course.name != display) KeyRow("原名", first.course.name)
                 first.course.code?.let { KeyRow("课程代码", it) }
                 chosen.meetings.flatMap { it.teachers }.map { it.name }.distinct().takeIf { it.isNotEmpty() }?.let { KeyRow("教师", it.joinToString("、")) }
@@ -95,24 +102,32 @@ import cn.studev.world.*
         }
         return
     }
-    PlainSheet("我的课程", onClose) {
+    PlainSheet("课程", onBack, back = onBack, backLabel = "返回") {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                Chip("从全校添加", onAdd)
-                Chip("自定义课程", { adding = true })
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextAction(ScheduleCopy.addLesson, onAdd)
+                TextAction(if (plan.last.isEmpty()) "提前结课" else "提前结课 · " + plan.last.size, onLast)
             }
             SearchField(query, "搜索课程、代码或教师") { query = it }
-            KeyRow(null, "显示已隐藏的课程", trailing = { Toggle(showHidden) { showHidden = it } })
-            val rows = courses.filter { course -> (showHidden || !course.hidden) && course.meetings.any { meeting ->
+            Spacer(Modifier.height(12.dp))
+            Choice(listOf("visible" to "已显示", "hidden" to "已隐藏"), if (showHidden) "hidden" else "visible") { showHidden = it == "hidden" }
+            Spacer(Modifier.height(8.dp))
+            val rows = courses.filter { course -> (showHidden == course.hidden) && course.meetings.any { meeting ->
                 val identity = Courses.identity(meeting)
                 "$identity ${meeting.course.name} ${edits.names[identity].orEmpty()} ${meeting.teachers.joinToString(" ") { it.name }}".contains(query.trim(), true)
             } }
             rows.forEach { course ->
                 val first = course.meetings.first()
                 val display = if (course.source == "custom") first.course.name else edits.names[Courses.identity(first)] ?: Names.course(first.course.name)
-                KeyRow(null, display, (if (course.hidden) "已隐藏 · " else "") + when (course.source) { "class" -> "班级课程"; "custom" -> "自定义课程"; else -> "全校选课" } + " · " + course.meetings.joinToString("、") { WEEKDAYS[it.weekday] }.let { it.split('、').distinct().joinToString("、") }, chevron = true, onClick = { selected = course.id })
+                val teachers = course.meetings.flatMap { it.teachers }.map { it.name }.distinct().joinToString("、")
+                val days = course.meetings.map { WEEKDAYS[it.weekday] }.distinct().joinToString("、")
+                KeyRow(null, display, teachers.ifBlank { source(course) } + " · " + days, chevron = true) { selected = course.id }
             }
-            if (rows.isEmpty()) Plain(if (query.isBlank()) "暂无课程，可从全校添加或自定义课程。" else "没有找到这门课程。", 14.sp, Ink.muted, modifier = Modifier.padding(vertical = 20.dp))
+            if (rows.isEmpty()) Plain(when {
+                query.isNotBlank() -> "没有找到这门课程"
+                showHidden -> "没有隐藏的课程"
+                else -> "还没有课程，可以选择班级或添加课程。"
+            }, 14.sp, Ink.muted, modifier = Modifier.padding(vertical = 20.dp))
             state.catalogError?.let { KeyRow(null, it, trailing = { TextAction("重试", model::openCourseManager, refresh = true) }) }
         }
     }

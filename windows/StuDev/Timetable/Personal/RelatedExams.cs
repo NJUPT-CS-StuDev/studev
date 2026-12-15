@@ -31,8 +31,8 @@ internal static class RelatedExams
         if (groups.Count == 0 || campus.Selected != selected) return;
         var body = Kit.Column(6);
         body.Visibility = Visibility.Collapsed;
-        result.Children.Add(Kit.TextAction($"{Copy.Schedule("relatedTitle")} · {groups.Count} 门", () =>
-            body.Visibility = body.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible));
+        result.Children.Add(Kit.Disclosure($"{Copy.Schedule("relatedTitle")} · {groups.Count} 门", false, open =>
+            body.Visibility = open ? Visibility.Visible : Visibility.Collapsed));
         result.Children.Add(body);
         body.Children.Add(Kit.Text(Copy.Schedule("relatedInfo"), Role.Label, "muted", wrap: true));
         foreach (var group in groups)
@@ -40,17 +40,18 @@ internal static class RelatedExams
             var detail = group.Sessions > 1 ? $"{group.Sessions} 个时间" : $"{group.Options.Count} 个考场";
             var options = Kit.Column(6);
             options.Visibility = Visibility.Collapsed;
-            body.Children.Add(Kit.Row(detail, Kit.Column(2, Kit.Text(group.Name, Role.Body, wrap: true),
-                Kit.Text($"{Basis(group.Basis)} · {group.Code} · {group.Campus}", Role.Label, "muted", wrap: true)), () =>
+            var summary = Kit.Column(2, Kit.Text(group.Name, Role.Body, wrap: true),
+                Kit.Text($"{Basis(group.Basis)} · {group.Code} · {group.Campus} · {detail}", Role.Label, "muted", wrap: true));
+            body.Children.Add(Kit.Disclosure($"{group.Name} · {detail}", false, open =>
             {
-                options.Visibility = options.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-                if (options.Children.Count != 0) return;
+                options.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                if (!open || options.Children.Count != 0) return;
                 var note = group.Sessions > 1 ? "relatedMultiple" : group.Options.Count > 1 ? "relatedRooms" : "relatedOne";
                 options.Children.Add(Kit.Text(Copy.Schedule(note), Role.Label, "muted", wrap: true));
                 foreach (var row in group.Options)
                     options.Children.Add(Kit.Row(Copy.Schedule("relatedAdd"),
                         Kit.Text($"{row.Date} {row.Start}–{row.End} · {row.Location}", Role.Body, wrap: true), () => Confirm(term, selected, row)));
-            }));
+            }, summary));
             body.Children.Add(options);
         }
     }

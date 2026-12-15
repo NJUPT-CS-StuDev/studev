@@ -1,5 +1,3 @@
-// The window: one bar across the top drawn into the title bar, as the website's header — the wordmark, the four
-// entries in words, and one's face at the end — and under it the page. Sheets open over everything, centred.
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -78,7 +76,7 @@ public sealed partial class Shell : Window
         faceRow.Children.Add(face); faceRow.Children.Add(faceName);
         me.Content = faceRow; me.Height = Paint.Number("size", "search"); me.MinWidth = Paint.Number("size", "target"); me.Padding = new Thickness(4, 0, 12, 0); me.CornerRadius = Kit.Capsule(me.Height); me.VerticalAlignment = VerticalAlignment.Center; me.Margin = new Thickness(0, 0, 8, 0);
         AutomationProperties.SetName(me, "我"); AutomationProperties.SetAutomationId(me, "me");
-        me.Click += (_, _) => Me.MeScreen.ShowProfile();
+        me.Click += (_, _) => Me.ProfileMenu.Open();
         Grid.SetColumn(me, 5); bar.Children.Add(me);
         face.Changed += () => AutomationProperties.SetHelpText(me, face.Status);
         Face();
@@ -103,7 +101,7 @@ public sealed partial class Shell : Window
             e.Handled = true;
             if (!e.KeyStatus.WasKeyDown) world.ToggleFullscreen();
         };
-        root.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Escape && layer.Visibility == Visibility.Visible) { Close(); e.Handled = true; } };
+        SetupSheets();
         root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => RenewOnInput()), true);
         root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, _) => RenewOnInput()), true);
         root.ActualThemeChanged += (_, _) => Turned();
@@ -156,6 +154,7 @@ public sealed partial class Shell : Window
     /** Opens an entry, or 我; its page is made the first time and kept. */
     public void Open(string entry, object? argument = null)
     {
+        if (SheetOpen) Close();
         if (entry != "me") AccountPages(false);
         if (!screens.TryGetValue(entry, out var screen))
         {
@@ -288,43 +287,6 @@ public sealed partial class Shell : Window
             nav.Children.Add(tap);
         }
     }
-
-    /** A sheet over the page: a card in the middle on a dimmed ground; Esc, the ground or `Close` puts it away. */
-    public void Sheet(FrameworkElement content, double width = 460, Action? closed = null, bool side = false)
-    {
-        closing?.Invoke();
-        closing = closed;
-        layer.Children.Clear();
-        var scrim = new Grid { Background = Paint.Brush("scrim") };
-        scrim.Tapped += (_, _) => Close();
-        layer.Children.Add(scrim);
-        var scroller = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
-        var card = new Border
-        {
-            Width = width, MaxHeight = side ? double.PositiveInfinity : Math.Max(320, root.ActualHeight * .88), Background = Paint.Brush("paper"), CornerRadius = new CornerRadius(side ? 0 : Paint.Number("radius", "sheet")),
-            BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(Paint.Dark ? 1 : 0), Child = scroller,
-            HorizontalAlignment = side ? HorizontalAlignment.Right : HorizontalAlignment.Center, VerticalAlignment = side ? VerticalAlignment.Stretch : VerticalAlignment.Center, Translation = new System.Numerics.Vector3(0, 0, 48),
-        };
-        card.Shadow = new ThemeShadow();
-        card.Transitions = [new PopupThemeTransition()];
-        layer.Children.Add(card);
-        layer.Visibility = Visibility.Visible;
-        // Focus goes where one types, else to the sheet itself, so Esc works and no ring sits on a button.
-        scroller.IsTabStop = true;
-        card.Loaded += (_, _) => { if (FirstBox(content) is { } box) box.Focus(FocusState.Programmatic); else scroller.Focus(FocusState.Programmatic); };
-    }
-    private static TextBox? FirstBox(DependencyObject at)
-    {
-        if (at is TextBox { Text.Length: 0 } box) return box;
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) if (FirstBox(VisualTreeHelper.GetChild(at, i)) is { } found) return found;
-        return null;
-    }
-    public new void Close()
-    {
-        layer.Visibility = Visibility.Collapsed; layer.Children.Clear();
-        var done = closing; closing = null; done?.Invoke();
-    }
-    public bool SheetOpen => layer.Visibility == Visibility.Visible;
 
     private void Turned()
     {

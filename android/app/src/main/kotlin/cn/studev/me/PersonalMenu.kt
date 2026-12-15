@@ -8,9 +8,7 @@ import dev.linen.ui.topHairline
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material3.Icon
+import dev.linen.ui.Chevron
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +37,7 @@ internal class MenuItem(val note: String? = null, val detail: String? = null, va
                         item.note?.let { Plain(it, 13.sp, Ink.muted) }
                     }
                     item.detail?.let { Plain(it, 13.sp, Ink.muted, modifier = Modifier.widthIn(max = 125.dp)) }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp), tint = Ink.muted)
+                    Chevron()
                 }
             }
         }
@@ -59,8 +57,8 @@ internal class MenuItem(val note: String? = null, val detail: String? = null, va
     }
     KeyRow(null, name, note, chevron = true, onClick = account)
     MenuRows(Navigation.profile, buildMap {
-        if (state.term != null && state.repository != null) put("schedule", MenuItem { open("schedule") })
-        put("timetable", MenuItem(detail = settings.klass ?: "选择班级") { open("timetable") })
+        if (state.term != null && state.repository != null) put("schedule", MenuItem(detail = settings.klass) { open("schedule") })
+        put("timetable", MenuItem { open("timetable") })
         put("appearance", MenuItem { open("appearance") })
         put("permissions", MenuItem { open("permissions") })
         put("widgets", MenuItem { open("widgets") })

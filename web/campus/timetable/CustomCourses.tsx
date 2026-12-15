@@ -7,7 +7,7 @@ import { Sheet } from '@/ui/Sheet';
 import { TextAction } from '@/ui/Controls';
 import { parseWeeks, type CustomCourse } from '@/world/courses';
 
-export function CustomCourses({ term, weeks, periods, initial, onClose }: { term: string; weeks: number; periods: number; initial?: CustomCourse; onClose: () => void }) {
+export function CustomCourses({ term, weeks, periods, initial, onClose, onBack }: { term: string; weeks: number; periods: number; initial?: CustomCourse; onClose: () => void; onBack?: () => void }) {
     const [name, setName] = useState(initial?.name ?? '');
     const [days, setDays] = useState<number[]>(initial?.days ?? [1]);
     const [from, setFrom] = useState(initial?.periods[0] ?? 1);
@@ -25,7 +25,7 @@ export function CustomCourses({ term, weeks, periods, initial, onClose }: { term
     };
     const toggleDay = (day: number) => setDays(current => current.includes(day) ? current.filter(item => item !== day) : [...current, day]);
     return (
-        <Sheet title={initial ? '编辑课程' : '自定义课程'} onClose={onClose}>
+        <Sheet title={initial ? '编辑课程' : '手动添加课程'} onBack={onBack} onClose={onClose}>
             <label className="course-field">课程名称<input className="tf" maxLength={60} value={name} placeholder="如：金工实习" onChange={event => setName(event.target.value)} /></label>
             <p className="fine lead">上课日</p>
             <div className="picks">{[1, 2, 3, 4, 5, 6, 7].map(day => <button key={day} className={days.includes(day) ? 'on' : ''} onClick={() => toggleDay(day)}>{WEEKDAYS[day]}</button>)}</div>
@@ -39,7 +39,7 @@ export function CustomCourses({ term, weeks, periods, initial, onClose }: { term
             </div>
             <label className="course-field">教师（选填）<input className="tf" value={teacher} maxLength={40} onChange={event => setTeacher(event.target.value)} /></label>
             {!parsed && <p className="fine" role="alert">请填写有效周次，如 1-16 或 单1-15，范围为 1–{weeks} 周。</p>}
-            <div className="btns form-actions"><TextAction muted onClick={onClose}>取消</TextAction><button className="btn go" disabled={!ready} onClick={add}>{initial ? '保存修改' : '添加课程'}</button></div>
+            <div className="btns form-actions"><TextAction muted onClick={onBack ?? onClose}>取消</TextAction><button className="btn go" disabled={!ready} onClick={add}>{initial ? '保存修改' : '添加课程'}</button></div>
         </Sheet>
     );
 }

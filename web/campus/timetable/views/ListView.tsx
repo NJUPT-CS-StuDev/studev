@@ -10,7 +10,7 @@ import { examAgenda, examPlace } from '@/world/exams';
 import { courseName, courseShort } from '@/world/names';
 import { DROP_GROUPS, moveTask, newTaskId, parseQuickTask, saveTask, saveTasks, taskGroup, taskOrder, TASK_GROUPS, toggleDone, type QuickTask, type Task, type TaskGroup } from '@/world/tasks';
 import { dayWord as dayOf, daysBetween, hm, minutesOf, type Moment } from '@/world/time';
-import { Bell, Chevron, Note, Steps } from '@/ui/Icons';
+import { Bell, Note, Steps } from '@/ui/Icons';
 import { readHints, suggestTasks, TASK_EXAMPLES, writeHints } from '@/world/suggestions';
 
 const examGroup = (date: string, now: Moment): TaskGroup => {
@@ -199,7 +199,7 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
                 if (!tasks.length && !dated.length && !target) return null;
                 return (
                     <section key={key} className={`tgroup ${key} ${drag && !accepts(key, drag.from) ? 'closed' : ''}`}>
-                        <h3 className="sh"><button className={`sh-fold ${folded.includes(key) && !drag ? 'shut' : ''}`} aria-expanded={!folded.includes(key)} onClick={() => setFolded(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}><Chevron />{name}<span>{tasks.length + dated.length || ''}</span></button></h3>
+                        <h3 className="sh"><button className="sh-fold linen-disclosure" aria-expanded={!!drag || !folded.includes(key)} onClick={() => setFolded(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}>{name}<span>{tasks.length + dated.length || ''}</span></button></h3>
                         {(!folded.includes(key) || drag) && <>
                         {dated.map(exam => {
                             const event = eventsOn(line, exam.date).find(item => item.exam?.id === exam.id);
@@ -217,7 +217,7 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
             })}
             {!open.length && !exams.length && <p className="empty">没有要做的事。在上面输入一件，回车就加上了。</p>}
             {done.length > 0 && <section className="tgroup done">
-                <button className="sh tdone-h" onClick={() => setShowDone(!showDone)}>已完成 {done.length} 项 <Chevron /></button>
+                <button className="sh tdone-h linen-disclosure" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>已完成 {done.length} 项</button>
                 {showDone && done.map(task => row(task))}
             </section>}
             {drag && dragging && <div className="tfloat" style={{ top: drag.top + drag.dy, left: drag.left, width: drag.width }}>{row(dragging)}</div>}

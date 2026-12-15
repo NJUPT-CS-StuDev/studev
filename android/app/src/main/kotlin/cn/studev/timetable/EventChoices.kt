@@ -3,10 +3,6 @@ package cn.studev.timetable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,11 +51,12 @@ fun EventChoices(event: LineEvent, line: CampusLine, store: CampusSettings, over
     }
     fun choose(value: String?) = change(series) { it.copy(avoid = value) }
 
-    KeyRow(null, Words.title, trailing = {
-        Plain(Words.labels.getValue(current.avoid!!), 13.5.sp, Ink.muted)
-        Icon(if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-            null, Modifier.size(16.dp), tint = Ink.muted)
-    }, onClick = { open = !open })
+    Disclosure(open, Modifier.topHairline(Ink.line), onChange = { open = it }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Plain(Words.title, 14.sp, modifier = Modifier.weight(1f))
+            Plain(Words.labels.getValue(current.avoid!!), 13.5.sp, Ink.muted)
+        }
+    }
     if (open) Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (repeat) Choice(listOf("once" to Words.once, "series" to if (lab) Words.lab else Words.course),
             if (series) "series" else "once") { series = it == "series" }

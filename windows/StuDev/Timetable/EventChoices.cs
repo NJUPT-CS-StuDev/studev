@@ -29,10 +29,10 @@ internal static class EventChoices
         var value = Kit.Text("", Role.Label, "muted");
         var pin = Kit.Text("", Role.Label, "brand");
         FrameworkElement header = null!, toggle = null!;
-        header = Kit.Row("", Label(title, value), () => {
-            details.Visibility = details.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        header = Kit.Disclosure(title.Text, false, open => {
+            details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             Draw();
-        });
+        }, Label(title, value));
         root.Children.Add(header);
         root.Children.Add(details);
         var layered = !line.HiddenLayers.Contains(e.Kind) && day.Overlaps.Any(item => !line.HiddenLayers.Contains(item.Kind));

@@ -1,6 +1,7 @@
 package cn.studev.ai
 
 import dev.linen.ui.Chip
+import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
 import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
@@ -339,7 +340,9 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
                     var open by remember(question.id) { mutableStateOf(false) }
                     val steps = Steps.of(calls.map { call -> val function = call.getValue("function").jsonObject; Steps.Call(call.getValue("id").jsonPrimitive.content, function.getValue("name").jsonPrimitive.content, function.getValue("arguments").jsonPrimitive.content) },
                         results.filterValues { it != null }.mapValues { it.value!! }, remoteLabels)
-                    Plain(Steps.line(steps) + if (open) "  ⌃" else "  ›", 13.5.sp, Ink.muted, modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("ai-steps:${question.id}").clickable { open = !open })
+                    Disclosure(open, Modifier.semantics { testTagsAsResourceId = true }.testTag("ai-steps:${question.id}"), { open = it }) {
+                        Plain(Steps.line(steps), 13.5.sp, Ink.muted)
+                    }
                     if (open) Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         steps.forEachIndexed { index, step ->
                             Row(Modifier.semantics { testTagsAsResourceId = true }.testTag("ai-call:${calls[index].getValue("id").jsonPrimitive.content}").clickable {
@@ -590,12 +593,11 @@ private fun resourceLinks(name: String, result: JsonElement): List<ResourceLink>
         else -> "相关资料与地点"
     }
     Column(Modifier.widthIn(max = 540.dp).fillMaxWidth().topHairline(Ink.line).padding(top = 4.dp)) {
-        if (!one) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(7.dp))
-            .clickable { expanded = !expanded }.semantics { testTagsAsResourceId = true }.testTag("ai-resources:$question").padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.ChevronRight, null, Modifier.size(15.dp), tint = Ink.muted)
-            Plain(label, 13.sp, Ink.muted)
-            Plain("${links.size} 项", 12.sp, Ink.muted)
+        if (!one) Disclosure(expanded, Modifier.semantics { testTagsAsResourceId = true }.testTag("ai-resources:$question"), { expanded = it }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Plain(label, 13.sp, Ink.muted)
+                Plain("${links.size} 项", 12.sp, Ink.muted)
+            }
         }
         if (one || expanded) for (item in links) {
             Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(7.dp))

@@ -6,6 +6,7 @@ import dev.linen.ui.ActionButton
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
+import androidx.activity.compose.BackHandler
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,6 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import cn.studev.app.*
 import cn.studev.timetable.CustomCourseSheet
+import cn.studev.timetable.ManagedCoursesSheet
 import cn.studev.me.MenuRows
 import cn.studev.me.MenuItem
 import cn.studev.world.WEEKDAYS
@@ -54,7 +56,22 @@ data class Decision(val title: String, val text: String, val act: () -> Unit)
 }
 private data class Preview(val next: Plan, val rows: Projection, val exams: Boolean, val changes: List<ImportChange>)
 
-@Composable fun PersonalSheet(state: AcademicState, model: CampusModel, route: Route, start: String = "schedule", backHome: (() -> Unit)? = null, close: () -> Unit) {
+@Composable internal fun ScheduleMenu(state: AcademicState, model: CampusModel, open: (String) -> Unit) {
+    val local = state.selected.local
+    val plan = local.plan
+    val progress by model.sync.progress.collectAsState()
+    val settings by model.settings.state.collectAsState()
+    val status = if (local.owner.isEmpty() || progress.owner != local.owner) "未登录" else progress.label
+    MenuRows(Navigation.schedule, mapOf(
+        "class" to MenuItem(detail = settings.klass ?: "未选择") { open("class") },
+        "lessons" to MenuItem(ScheduleCopy.courseActions) { open("lessons") },
+        "courses" to MenuItem(plan.courses?.let { importedAt(it.at) + " 导入" } ?: ScheduleCopy.courseHint) { open("courses") },
+        "exams" to MenuItem(plan.exams?.describe() ?: ScheduleCopy.examHint) { open("exams") },
+        "sync" to MenuItem(detail = status) { open("sync") }
+    ))
+}
+
+@Composable fun PersonalSheet(state: AcademicState, model: CampusModel, route: Route, onAccount: () -> Unit, start: String = "schedule", backHome: (() -> Unit)? = null, close: () -> Unit) {
     var page by remember(start) { mutableStateOf(start) }
     val term = state.term?.term ?: return
     val repo = state.repository ?: return
@@ -66,7 +83,6 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     var editing by remember(local) { mutableStateOf<Int?>(null) }
     var choosingExams by remember { mutableStateOf(false) }
     var pending by remember(local) { mutableStateOf<Preview?>(null) }
-    val progress by model.sync.progress.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Decision?>(null) }
@@ -94,7 +110,9 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     val draft = pending
     val goBack: (() -> Unit)? = when {
         draft != null -> ({ pending = null; error = null })
-        page == "manual" && page != start -> ({ page = "exams"; error = null })
+        page == "custom" -> ({ page = "add" })
+        page != start && (page == "add" || page == "last") -> ({ page = "lessons" })
+        page == "manual" -> ({ page = "exams"; error = null })
         page != start -> ({ page = "schedule"; error = null })
         else -> backHome
     }
@@ -108,11 +126,22 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         page == "sync" -> "日程同步"
         else -> ScheduleCopy.management
     }
-    if (page == "custom") {
-        CustomCourseSheet(state.term.weeks.size, state.periods.size, model, onClose = close)
+    if (page == "class") {
+        ClassPickSheet(state, onPick = { model.chooseClass(it); close() }, onBack = goBack ?: close)
         return
     }
-    PlainSheet(heading, { (goBack ?: close)() }, back = goBack, backLabel = "返回") {
+    if (page == "lessons") {
+        val settings by model.settings.state.collectAsState()
+        ManagedCoursesSheet(state, settings, model, onAdd = { page = "add" }, onLast = { page = "last" }, onBack = goBack ?: close)
+        return
+    }
+    if (page == "custom") {
+        CustomCourseSheet(state.term.weeks.size, state.periods.size, model,
+            saved = { page = "lessons" }, onClose = goBack ?: close)
+        return
+    }
+    PlainSheet(heading, close, back = goBack, backLabel = "返回") {
+        BackHandler(enabled = goBack != null, onBack = goBack ?: close)
         key(page, draft) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val current = state.term
@@ -151,18 +180,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                 ActionButton("确认导入$kinds", go = true, enabled = !busy) { save(draft.next) }
                 TextAction("取消", { pending = null; error = null })
             } else when (page) {
-                "schedule" -> {
-                    val status = if (local.owner.isEmpty()) "未登录" else progress.label
-                    MenuRows(Navigation.schedule, mapOf(
-                        "exams" to MenuItem(plan.exams?.describe() ?: ScheduleCopy.examHint,
-                            if (plan.exams != null) "管理" else "导入") { page = "exams" },
-                        "courses" to MenuItem(plan.courses?.let { "${importedAt(it.at)} 导入" } ?: ScheduleCopy.courseHint,
-                            if (plan.courses != null) "管理" else "导入") { page = "courses" },
-                        "add" to MenuItem { page = "add" },
-                        "last" to MenuItem(detail = if (plan.last.isEmpty()) "未设置" else "${plan.last.size} 门") { page = "last" },
-                        "sync" to MenuItem(detail = status) { page = "sync" }
-                    ))
-                }
+                "schedule" -> ScheduleMenu(state, model) { page = it }
                 "add" -> MenuRows(Navigation.add, mapOf(
                     "catalog" to MenuItem { close(); route.search(scope = "academic", source = "courses", focus = true) },
                     "custom" to MenuItem { page = "custom" }
@@ -187,7 +205,6 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                             KeyRow(ScheduleCopy.examManual, row.name, row.date + " " + row.start + "–" + row.end + " " + row.location,
                                 chevron = true, onClick = { editing = i; page = "manual" })
                         }
-                        TextAction(ScheduleCopy.addExam, { editing = null; page = "manual" })
                     }
                     if (at != null) Plain("上次导入于 ${importedAt(at)}", 14.sp)
                     val steps = if (exams) listOf(ScheduleCopy.examStart, ScheduleCopy.exams, ScheduleCopy.examFile)
@@ -207,6 +224,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                             "text/plain", "application/x-dbf", "application/dbf", "application/octet-stream"
                         ) else arrayOf("application/pdf"))
                     }
+                    if (exams) TextAction(ScheduleCopy.addExam, { editing = null; page = "manual" })
                     if (at != null) TextAction("清除$kind", {
                         confirm = Decision("清除$kind？", "手动添加的安排和原文件都会保留。") {
                             save(if (exams) forgetExams(plan) else plan.copy(courses = null))
@@ -219,7 +237,10 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                         save(plan.copy(last = plan.last - id))
                     }
                 }
-                "sync" -> SyncDetails(model.sync, progress, local) { confirm = it }
+                "sync" -> {
+                    val progress by model.sync.progress.collectAsState()
+                    SyncDetails(model.sync, progress, local, login = { close(); onAccount() }) { confirm = it }
+                }
             }
         }
         }

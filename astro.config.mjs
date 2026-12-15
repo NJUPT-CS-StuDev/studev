@@ -27,6 +27,7 @@ const excludedSitemapPaths = new Set([
 
 export default defineConfig({
   site: product.origin,
+  devToolbar: { enabled: false },
   srcDir: './web',
   publicDir: './web/public',
   prefetch: {

@@ -228,13 +228,12 @@ public sealed partial class TimetableScreen : Screen
             _ => week is { } dw ? $"第 {dw} 周" : "假期",
         };
         if (wide && mine && scale != "exam" && campus.Preferences.Class != null) subtitle += $" · {campus.Preferences.Class}";
-        var start = mine && campus.Preferences.Class == null && campus.Selected is { Plan.Imported: false, Uncut.Count: 0 }
-            && preview == null && scale is "week" or "day";
+        var unconfigured = mine && campus.Preferences.Class == null && campus.Selected is { Plan.Imported: false, Uncut.Count: 0 }
+            && preview == null;
         var actions = new List<UIElement>();
         if (mine)
         {
-            actions.Add(Kit.Button(Copy.Schedule("manage"), Personal.PersonalSheet.Open));
-            if (!start && scale is "day" or "week") actions.Add(Kit.Button(Copy.Schedule("addLesson"), Personal.PersonalSheet.AddCourse));
+            actions.Add(Kit.Button(Copy.Schedule("management"), Personal.PersonalSheet.Open));
             if (scale == "list") actions.Add(Kit.Button(Copy.Schedule("newTodo"), () => TaskSheet.New(campus, now), Icons.Plus, 20));
         }
         else actions.Add(Kit.Button("我的课表", Mine));
@@ -296,14 +295,6 @@ public sealed partial class TimetableScreen : Screen
                 page.Children.Add(dateNav);
             }
         }
-        if (start)
-        {
-            var setup = new WrapRow { HorizontalAlignment = HorizontalAlignment.Center };
-            setup.Children.Add(Kit.TextAction(Copy.Schedule("chooseClass"), Me.ClassPicker.Open));
-            setup.Children.Add(Kit.TextAction(Copy.Schedule("importCourses"), Personal.PersonalSheet.OpenCourses));
-            setup.Children.Add(Kit.TextAction(Copy.Schedule("addCourse"), () => Me.CustomCourseSheet.Open()));
-            page.Children.Add(setup);
-        }
         if (mine && campus.Selected is { } enrollment)
         {
             var missing = campus.Missing;
@@ -348,7 +339,7 @@ public sealed partial class TimetableScreen : Screen
             sheet.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             sheet.Children.Add(page);
             var grid = WeekView.Make(display, day, now, wide, Open, OpenTask, line, previewRows ?? [],
-                date => { picked = date; Show("day"); }, mine ? () => LayerSheet.Show(campus) : null);
+                date => { picked = date; Show("day"); }, mine ? () => LayerSheet.Show(campus) : null, unconfigured);
             Grid.SetRow(grid, 1); sheet.Children.Add(grid);
             var column = Pages.Centre(sheet, 1040);
             column.Padding = new Thickness(wide ? 24 : 14, 14, wide ? 24 : 14, 16);

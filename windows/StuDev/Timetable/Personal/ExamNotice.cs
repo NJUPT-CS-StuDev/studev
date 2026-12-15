@@ -11,9 +11,7 @@ internal static class ExamNotice
     private static TextBlock Note(string value, string colour = "muted") => Kit.Text(value, Role.Label, colour, wrap: true);
     private static string Label(Exam e) => $"{e.Course.Name} · {e.Date} {e.Start}–{e.End} · {Exams.WrittenPlace(e.Campus, e.Location)}";
 
-    internal static StackPanel Registrar() => Kit.Line(12,
-        Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))),
-        Kit.TextAction(Copy.Schedule("portal") + " ↗", () => App.OpenLink(Copy.Schedule("portalUrl"))));
+    internal static UIElement Registrar() => Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl")));
 
     public static Border Announcement(string term, bool mine)
     {
@@ -21,24 +19,26 @@ internal static class ExamNotice
         var key = $"exams-{term}.seen";
         var expanded = updated && !mine && Storage.Read(key) != "1";
         var body = Kit.Column(6);
-        void Draw()
+        if (!mine)
         {
-            body.Children.Clear();
-            if (!mine) body.Children.Add(Kit.Text(Copy.Schedule("noticeTitle"), Role.Body, bold: true, wrap: true));
-            if (expanded) body.Children.Add(Note(Copy.Schedule("notice"), "ink"));
-            body.Children.Add(Note(Copy.Schedule(mine ? "personal" : "check"), "ink"));
-            var links = Kit.Line(12,
-                Kit.TextAction(Copy.Schedule("noticeLink") + " ↗", () => App.OpenLink(Copy.Schedule("noticeUrl"))),
-                Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))));
-            if (updated && !mine) links.Children.Add(Kit.TextAction(expanded ? "收起" : "展开公告", () =>
+            var title = Kit.Text(Copy.Schedule("noticeTitle"), Role.Body, bold: true, wrap: true);
+            if (updated)
             {
-                expanded = !expanded;
-                Storage.Write(Storage.PathFor(key), expanded ? "0" : "1");
-                Draw();
-            }, colour: "muted"));
-            body.Children.Add(links);
+                var note = Note(Copy.Schedule("notice"), "ink");
+                note.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                body.Children.Add(Kit.Disclosure(title.Text, expanded, open =>
+                {
+                    note.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                    Storage.Write(Storage.PathFor(key), open ? "0" : "1");
+                }, title));
+                body.Children.Add(note);
+            }
+            else body.Children.Add(title);
         }
-        Draw();
+        body.Children.Add(Note(Copy.Schedule(mine ? "personal" : "check"), "ink"));
+        body.Children.Add(Kit.Line(12,
+            Kit.TextAction(Copy.Schedule("noticeLink") + " ↗", () => App.OpenLink(Copy.Schedule("noticeUrl"))),
+            Registrar()));
         return new Border { Background = mine ? Paint.Brush("surfaceSunken") : Paint.Faded("exam", .1),
             CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 8), Child = body };
     }
@@ -65,7 +65,6 @@ internal static class ExamNotice
             : Copy.Schedule("examManual"));
         body.Children.Add(Note(source + (hidden > 0 ? $" · 另有 {hidden} 场已隐藏" : "") + (showClass ? " · 个人提醒不变" : "")));
         var actions = new WrapRow();
-        if (!showClass) actions.Children.Add(Kit.TextAction(Copy.Schedule("addExam"), () => ManualExam.Open(term, selected)));
         if (imported != null && selected.Reference.Count > 0)
             actions.Children.Add(Kit.TextAction(showClass ? "回到我的考试" : "查看班级参考", change));
         actions.Children.Add(Kit.Button(imported == null ? "导入个人考表" : "管理个人考表", PersonalSheet.OpenExams));
@@ -77,8 +76,8 @@ internal static class ExamNotice
         if (imported?.At != null && extra.Count > 0)
         {
             var list = new StackPanel { Visibility = Visibility.Collapsed };
-            body.Children.Add(Kit.TextAction($"班级考表里还有 {extra.Count} 场", () =>
-                list.Visibility = list.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible));
+            body.Children.Add(Kit.Disclosure($"班级考表里还有 {extra.Count} 场", false, open =>
+                list.Visibility = open ? Visibility.Visible : Visibility.Collapsed));
             foreach (var e in extra)
             {
                 if (Seat.From(e) is not { } row) { list.Children.Add(Note(Label(e))); continue; }

@@ -8,12 +8,12 @@ namespace StuDev.Me;
 
 internal static class CustomCourseSheet
 {
-    public static void Open(CustomCourse? course = null)
+    public static void Open(CustomCourse? course, Action saved)
     {
         var campus = Campus.Shared;
         if (campus.Term is not { } term) return;
         var body = new StackPanel { Padding = new Thickness(20, 18, 20, 22), Spacing = 8 };
-        body.Children.Add(Pages.SheetHead(Pages.SheetTitle(course is null ? "添加自定义课程" : "编辑课程"), () => App.Window?.Close()));
+        body.Children.Add(Pages.SheetHead(Pages.SheetTitle(course is null ? "手动添加课程" : "编辑课程"), () => App.Window?.Close()));
         var name = Kit.Field(course?.Name ?? "", "课程名称", "课程名称"); body.Children.Add(name);
         body.Children.Add(Pages.Section("每周几上课"));
         var days = new WrapRow(); var checks = new Dictionary<int, CheckBox>();
@@ -35,9 +35,9 @@ internal static class CustomCourseSheet
             if (name.Text.Trim().Length == 0 || picked.Count == 0 || parsed is null || from > to) { error.Text = "请填写课程名称，选择星期，并检查周次和节次。"; return; }
             string? Optional(string text, int limit = 60) => text.Trim().Length == 0 ? null : text.Trim()[..Math.Min(limit, text.Trim().Length)];
             Choices.SaveCustom(campus.Preferences, term.Term, new(course?.Id ?? Guid.NewGuid().ToString(), name.Text.Trim()[..Math.Min(60, name.Text.Trim().Length)], picked, [from, to], parsed, Optional(room.Text), Optional(teacher.Text, 40)));
-            App.Window?.Close();
+            saved();
         }, go: true);
-        var footer = Kit.Line(16, Kit.TextAction("取消", () => App.Window?.Close(), colour: "muted"), saveCourse); footer.HorizontalAlignment = HorizontalAlignment.Right; footer.Margin = new Thickness(0, 12, 0, 0); body.Children.Add(footer);
+        var footer = Kit.Line(16, Kit.TextAction("取消", () => App.Window?.Back(), colour: "muted"), saveCourse); footer.HorizontalAlignment = HorizontalAlignment.Right; footer.Margin = new Thickness(0, 12, 0, 0); body.Children.Add(footer);
         App.Window?.Sheet(body, 560);
     }
 }

@@ -4,6 +4,7 @@ import cn.studev.design.LayersCopy
 import cn.studev.design.ScheduleCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Choice
+import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Linen
@@ -52,7 +53,7 @@ import cn.studev.world.*
 import java.time.LocalDate
 
 /** Whoever is being looked at, unfolded along time. */
-@Composable fun TimetableScreen(route: Route, model: CampusModel, state: AcademicState, settings: PersonalSettings, ready: Boolean, now: Moment, walk: suspend (String) -> cn.studev.navigation.WalkEstimate?, onEvent: (LineEvent, CampusLine) -> Unit) {
+@Composable fun TimetableScreen(route: Route, model: CampusModel, state: AcademicState, settings: PersonalSettings, ready: Boolean, now: Moment, walk: suspend (String) -> cn.studev.navigation.WalkEstimate?, onAccount: () -> Unit, onEvent: (LineEvent, CampusLine) -> Unit) {
     val views = rememberSaveableStateHolder()
     val term = state.term
     if (term == null || !ready) {
@@ -65,9 +66,7 @@ import java.time.LocalDate
     }
     val isMe = route.whoType == "me"
     var managing by remember(term.term, isMe) { mutableStateOf<String?>(null) }
-    managing?.let { PersonalSheet(state, model, route, start = it) { managing = null } }
-    var choosingClass by remember(term.term, settings.owner) { mutableStateOf(false) }
-    if (choosingClass) ClassPickSheet(state, model::chooseClass) { choosingClass = false }
+    managing?.let { PersonalSheet(state, model, route, onAccount, start = it) { managing = null } }
     var reference by remember(route.scale, state.selected.local, settings.klass, isMe) { mutableStateOf(false) }
     var others by remember(route.whoType, route.whoId, state.repository) { mutableStateOf<CampusLine?>(null) }
     LaunchedEffect(route.whoType, route.whoId, state.repository) {
@@ -134,11 +133,8 @@ import java.time.LocalDate
     }
     val order = listOf("day", "week", "term")
     var pinch by remember { mutableFloatStateOf(1f) }
-    val editable = isMe && (scale == "week" || scale == "day")
-    val start = editable && settings.klass == null && !state.selected.plan.imported &&
-        state.selected.uncut.isEmpty() && route.preview == null
-    var customCourseOpen by remember { mutableStateOf(false) }
-    if (customCourseOpen) CustomCourseSheet(term.weeks.size, line.periods.size, model) { customCourseOpen = false }
+    val unconfigured = isMe && settings.klass == null && !state.selected.plan.imported &&
+        state.selected.uncut.isEmpty() && route.preview == null && state.missing.isEmpty()
     Column(Modifier.fillMaxSize().pointerInput(scale) {
         detectTransformGestures { _, _, zoom, _ ->
             pinch *= zoom
@@ -151,16 +147,8 @@ import java.time.LocalDate
     }.statusBarsPadding().padding(horizontal = 16.dp)) {
         TimetableHeader(title, sub, scale, isMe,
             onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" },
-            onAdd = if (editable && !start) ({ managing = "add" }) else null,
             onSelect = { route.scale = it; route.termMode = "course" },
             onShift = { route.day = day.plusDays(it) }, onToday = { route.day = if (ahead > 0) now.date else null })
-        if (start) {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextAction(ScheduleCopy.chooseClass, { choosingClass = true })
-                TextAction(ScheduleCopy.importCourses, { managing = "courses" })
-                TextAction(ScheduleCopy.addCourse, { customCourseOpen = true })
-            }
-        }
         if (isMe && scale != "list") state.missing.unread(state.selected.plan)?.let { message ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Plain(message, 14.sp, Ink.muted, modifier = Modifier.weight(1f))
@@ -179,7 +167,7 @@ import java.time.LocalDate
                 views.SaveableStateProvider("${term.term}:${route.whoType}:${route.whoId}:$scale") {
                     when (scale) {
                         "list" -> TaskList(line, now, model.tasks, model.settings) { onEvent(it, line) }
-                        "week" -> WeekView(display, line, day, now, record, previewRows, settings.layers,
+                        "week" -> WeekView(display, line, day, now, record, previewRows, settings.layers, unconfigured,
                             onDay = { route.day = it; route.scale = "day" },
                             onLayers = if (isMe) ({ choosingLayers = true }) else null) { onEvent(it, line) }
                         "term", "exam" -> TermView(line, display, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
@@ -265,8 +253,7 @@ private fun goneSummary(events: List<LineEvent>): String {
         val live = if (fold) events.filter { it.end > now.min } else events
         if (gone.isNotEmpty()) {
             var expanded by remember(day) { mutableStateOf(false) }
-            Plain("${if (expanded) "⌄" else "›"} 已结束 ${gone.size} 项 · ${goneSummary(gone)}", 13.sp, Ink.muted, maxLines = 1,
-                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 10.dp))
+            Disclosure(expanded, onChange = { expanded = it }) { Plain("已结束 ${gone.size} 项 · ${goneSummary(gone)}", 13.sp, Ink.muted, maxLines = 1) }
             if (expanded) gone.forEach { item -> KeyRow(hm(item.start), item.name, chevron = true) { onOpen(item) } }
         }
         if (live.isEmpty()) { Empty("今天的课都上完了"); return@Column }
@@ -447,7 +434,7 @@ private fun goneSummary(events: List<LineEvent>): String {
     LazyColumn(Modifier.fillMaxSize()) {
         if (examPage) {
             item {
-                if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, agenda.upcoming, skipped.size, onSwitch, onManage)
+                if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, agenda.upcoming, skipped.size, onSwitch) { onManage("exams") }
                 else cn.studev.timetable.personal.Announcement(line.term.term, false)
             }
             if (ahead.isNotEmpty()) item {
@@ -488,12 +475,12 @@ private fun goneSummary(events: List<LineEvent>): String {
             }
             item { Plain(ScheduleCopy.official, 13.sp, Ink.muted, modifier = Modifier.padding(vertical = 12.dp)) }
             if (taken.isNotEmpty()) item {
-                Column(Modifier.fillMaxWidth().topHairline(hairline).clickable { takenOpen = !takenOpen }.padding(vertical = 11.dp)) { Plain("${ScheduleCopy.examEnded} ${taken.size} 场", 13.5.sp, Ink.muted) }
+                Disclosure(takenOpen, Modifier.topHairline(hairline), onChange = { takenOpen = it }) { Plain("${ScheduleCopy.examEnded} ${taken.size} 场", 13.5.sp, Ink.muted) }
                 if (takenOpen) taken.forEach { examRow(it, dateLabel(LocalDate.parse(it.date))) }
             }
             // Taken away: out of the way, folded at the bottom, each one a tap from coming back.
             if (skipped.isNotEmpty()) item {
-                Column(Modifier.fillMaxWidth().topHairline(hairline).clickable { skippedOpen = !skippedOpen }.padding(vertical = 11.dp)) { Plain("已隐藏 ${skipped.size} 场 · 不提醒", 13.5.sp, Ink.muted) }
+                Disclosure(skippedOpen, Modifier.topHairline(hairline), onChange = { skippedOpen = it }) { Plain("已隐藏 ${skipped.size} 场 · 不提醒", 13.5.sp, Ink.muted) }
                 if (skippedOpen) {
                     Box(Modifier.padding(bottom = 6.dp)) { ActionButton("全部恢复") { model.examChoices(skipped.associate { it.id to true }) } }
                     skipped.forEach { exam ->

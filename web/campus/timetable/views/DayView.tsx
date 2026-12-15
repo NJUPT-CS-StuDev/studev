@@ -91,7 +91,7 @@ export function DayView({ line, attending, day, now, isMe, record, order, onPick
     const gone = fold ? events.filter(event => event.end <= now.min) : [];
     const live = fold ? events.filter(event => event.end > now.min) : events;
     const ended = gone.length > 0 && <details key={day} className="gone">
-        <summary>已结束 {gone.length} 项 · {goneSummary(gone)}</summary>
+        <summary><span>已结束 {gone.length} 项 · {goneSummary(gone)}</span></summary>
         {gone.map(event => <button key={event.id} className="kv" onClick={() => onOpen(event)}>
             <span className="k">{hm(event.start)}</span><span className="v">{event.name}</span>
         </button>)}

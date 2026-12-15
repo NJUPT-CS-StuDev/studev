@@ -13,11 +13,11 @@ public static class ClassPicker
     public static void Open()
     {
         var campus = Campus.Shared;
-        var column = new StackPanel { Padding = new Thickness(20, 18, 16, 20), Spacing = 12 };
-        column.Children.Add(Pages.SheetHead(Pages.SheetTitle(Copy.Schedule("chooseClass")), () => App.Window?.Close()));
-        column.Children.Add(Kit.Text(Copy.Schedule(campus.Classes.Count == 0 ? "classUnavailable" : "classHint"), Role.Body, "muted", wrap: true));
-        if (campus.Classes.Count > 0) AddSearch(column, campus);
-        App.Window?.Sheet(column, 480);
+        App.Window?.Menu(Copy.Schedule("chooseClass"), column =>
+        {
+            column.Children.Add(Kit.Text(Copy.Schedule(campus.Classes.Count == 0 ? "classUnavailable" : "classHint"), Role.Label, "muted", wrap: true));
+            if (campus.Classes.Count > 0) AddSearch(column, campus);
+        });
     }
 
     private static void AddSearch(StackPanel column, Campus campus)

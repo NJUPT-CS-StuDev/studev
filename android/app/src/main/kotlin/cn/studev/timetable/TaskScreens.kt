@@ -3,6 +3,7 @@ package cn.studev.timetable
 import cn.studev.design.ScheduleCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Chip
+import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Linen
@@ -53,7 +54,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.studev.app.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.Icon
@@ -456,12 +456,11 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
             val dropHere = dragId != null && key in Tasks.DROP_GROUPS
             if (tasks.isEmpty() && dated.isEmpty() && !dropHere) { slots.remove("e:$key"); return@forEach }
             val shut = key in folded && dragId == null
-            Row(Modifier.fillMaxWidth().clickable { folded = if (key in folded) folded - key else folded + key }.padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                val ink = if (key == "overdue") marks().danger else Ink.muted
-                Icon(Icons.Outlined.ChevronRight, if (shut) "展开" else "收起", Modifier.size(16.dp).graphicsLayer { rotationZ = if (shut) 0f else 90f }, tint = ink)
-                Spacer(Modifier.width(4.dp))
-                Plain(name, 13.sp, ink, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (shown.size + dated.size > 0) Plain("${shown.size + dated.size}", 13.sp, Ink.faint)
+            Disclosure(!shut, Modifier.padding(top = 6.dp), onChange = { folded = if (it) folded - key else folded + key }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Plain(name, 13.sp, if (key == "overdue") marks().danger else Ink.muted, FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (shown.size + dated.size > 0) Plain("${shown.size + dated.size}", 13.sp, Ink.faint)
+                }
             }
             if (shut) { tasks.forEach { slots.remove("t:${it.id}") }; slots.remove("e:$key"); return@forEach }
             dated.forEach { exam ->
@@ -485,7 +484,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
         }
         if (open.isEmpty() && exams.isEmpty()) Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain("没有要做的事。在上面输入一件，回车就加上了。", 14.sp, Ink.faint) }
         if (done.isNotEmpty()) {
-            Plain("已完成 ${done.size} 项 ${if (showDone) "⌃" else "⌄"}", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).clickable { showDone = !showDone })
+            Disclosure(showDone, Modifier.padding(top = 8.dp), onChange = { showDone = it }) { Plain("已完成 ${done.size} 项", 13.sp, Ink.muted, FontWeight.SemiBold) }
             if (showDone) done.forEach { key(it.id) { row(it, null, 0) } }
         }
         Spacer(Modifier.height(24.dp))

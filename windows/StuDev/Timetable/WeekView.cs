@@ -22,7 +22,7 @@ public static class WeekView
         ? $"{(wide ? "实验 · " : "")}{(lab.Room is not null ? Names.RoomShort(lab.Room) : Names.CompactPlace(lab.Short))}"
         : e.Room is not null ? (wide ? Names.Room(e.Room) : Names.RoomShort(e.Room)) : "";
 
-    public static FrameworkElement Make(CampusLine line, DateOnly day, Moment now, bool wide, Action<LineEvent> open, Action<PersonalTask> openTask, CampusLine attending, List<TeachingMeeting> preview, Action<DateOnly> onDay, Action? onLayers)
+    public static FrameworkElement Make(CampusLine line, DateOnly day, Moment now, bool wide, Action<LineEvent> open, Action<PersonalTask> openTask, CampusLine attending, List<TeachingMeeting> preview, Action<DateOnly> onDay, Action? onLayers, bool unconfigured)
     {
         var monday = Clock.WeekStart(day);
         var days = Enumerable.Range(0, 7).Select(i => monday.AddDays(i)).ToList();
@@ -190,7 +190,7 @@ public static class WeekView
         if (!anyDue && hints.Count == 0 && ghosts.Count == 0 && events.All(items => items.Count == 0))
         {
             var hidden = line != attending && days.Any(date => attending.On(date).Count > 0 || attending.DueOn(date).Count > 0);
-            var empty = new Border { Child = Kit.Text(Copy.Layer(hidden ? "weekHidden" : "weekEmpty"), Role.Label, "muted"),
+            var empty = new Border { Child = Kit.Text(Copy.Layer(hidden ? "weekHidden" : unconfigured ? "weekStart" : "weekEmpty"), Role.Label, "muted"),
                 Background = Paint.Brush("paper"), Padding = new Thickness(12, 6, 12, 6),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Place(empty, bodyRow, 1);

@@ -12,15 +12,16 @@ internal static class ExamReviews
     private static string Label(ExamPlaceTime slot) => Time(slot.Date, slot.Start, slot.End) + " · " + Exams.WrittenPlace(slot.Campus, slot.Location);
     private static TextBlock Note(string text, string ink = "muted") => Kit.Text(text, Role.Label, ink, wrap: true);
 
-    private static void Fold(StackPanel body, string title, Action<StackPanel> expand)
+    private static void Fold(StackPanel body, string title, Action<StackPanel> expand, bool expanded = false)
     {
         var content = Kit.Column(8);
-        content.Visibility = Visibility.Collapsed;
-        body.Children.Add(Kit.TextAction(title, () =>
+        void Show(bool open)
         {
-            if (content.Children.Count == 0) expand(content);
-            content.Visibility = content.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        }));
+            if (open && content.Children.Count == 0) expand(content);
+            content.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        }
+        Show(expanded);
+        body.Children.Add(Kit.Disclosure(title, expanded, Show));
         body.Children.Add(content);
     }
 
@@ -40,7 +41,7 @@ internal static class ExamReviews
                         foreach (var room in site.Rooms)
                             rooms.Children.Add(choose == null ? Note(room, "ink") : Kit.Button(room, () => choose(new(session.Date, session.Start, session.End, site.Campus, room))));
                         section.Children.Add(rooms);
-                    });
+                    }, session.Sites.Count == 1 && site.Rooms.Count <= 8);
             }
         });
     }

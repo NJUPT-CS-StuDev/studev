@@ -3,7 +3,6 @@ import { Button, Choice } from '@hicancan/linen-ui';
 import { planning as words } from '../../../design/strings.json';
 import type { CampusEvent, Timeline } from '@/world/events';
 import { usePreferences } from '@/app/usePreferences';
-import { Chevron } from '@/ui/Icons';
 import { writePreferences } from '@/world/preferences';
 import { changePreference, defaultAvoidance, eventPreference, preferenceKey, type Avoidance } from '@/world/schedule';
 
@@ -33,8 +32,8 @@ export function EventChoices({ event, line, overlaps }: { event: CampusEvent; li
     const choose = (avoid?: Avoidance) => update({ avoid, series });
     const visible = (item: CampusEvent) => !prefs.hiddenLayers?.includes(item.kind);
     return <>
-        <button className="kv event-option" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
-            <span className="v">{words.title}</span><span>{words[current.avoid]}</span><Chevron />
+        <button className="kv event-option linen-disclosure" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+            <span className="v">{words.title}</span><span>{words[current.avoid]}</span>
         </button>
         <div id={panel} ref={options} className="event-plan" hidden={!open}>
             {repeat && <Choice label={words.scope} items={[{ key: 'once', label: words.once }, { key: 'series', label: lab ? words.lab : words.course }]}
