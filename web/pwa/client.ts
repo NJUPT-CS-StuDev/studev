@@ -1,5 +1,6 @@
 import product from '../../product.json';
-import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE } from '../campus/world/release';
+import { version as packaged } from '../../.data/campus-release.json';
+import { CAMPUS_RELEASE_V5_PATH, V5_BROWSER_RELEASE_CACHE, V5_DATA_CACHE } from '../campus/world/release';
 
 interface InstallEvent extends Event {
     prompt(): Promise<void>;
@@ -65,8 +66,8 @@ install?.addEventListener('click', async () => {
 function connectionStatus() {
     if (!status) return;
     status.textContent = navigator.onLine
-        ? (ready ? '校园地图与地点搜索已保存，可离线使用。' : '校园地图正在准备离线使用…')
-        : (ready ? '当前离线 · 可以使用已保存的数据。' : '当前离线 · 联网后可保存数据。');
+        ? (ready ? '校园地图与地点搜索已保存，可离线使用。' : '正在准备离线地图…')
+        : (ready ? '当前离线 · 可以使用已保存的数据。' : '当前离线 · 本机的个人日程仍可使用。');
 }
 window.addEventListener('online', connectionStatus);
 window.addEventListener('offline', connectionStatus);
@@ -79,11 +80,20 @@ function watchWorker(worker: ServiceWorker | null) {
 }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-    // Cache readiness is available without a network round trip. Registering or
-    // updating a worker can fail offline even when its active worker serves the app.
-    void caches.open(V5_DATA_CACHE).then(cache => cache.match('/__studev_offline_ready__')).then(marker => {
-        ready = Boolean(marker); connectionStatus();
-    }).catch(() => connectionStatus());
+    async function prepare() {
+        try {
+            const marker = await (await caches.open(V5_DATA_CACHE)).match('/__studev_offline_ready__');
+            const current = JSON.parse(localStorage.getItem(V5_BROWSER_RELEASE_CACHE) ?? 'null')?.release?.version ?? packaged;
+            ready = !!marker && (await marker.json()).version === current;
+        } catch { ready = false; }
+        connectionStatus();
+        if (!ready && navigator.onLine) {
+            const worker = (await navigator.serviceWorker.ready).active;
+            worker?.postMessage({ type: 'SAVE_OFFLINE', all: false });
+        }
+    }
+    void prepare();
+    window.addEventListener('online', prepare);
     navigator.serviceWorker.addEventListener('message', event => {
         const message = event.data;
         if (message?.type === 'OFFLINE_SAVING') { if (status) status.textContent = '正在保存，请保持页面打开…'; if (save) save.disabled = true; }
@@ -93,7 +103,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
             if (save) save.disabled = false;
             window.dispatchEvent(new CustomEvent('studev:pwa-ready', { detail: message }));
         }
-        if (message?.type === 'OFFLINE_PARTIAL') { if (status) status.textContent = '部分内容未保存，联网后可重试。'; if (save) save.disabled = false; }
+        if (message?.type === 'OFFLINE_PARTIAL') { if (status) status.textContent = '部分校园数据暂时无法保存，本机的个人日程仍可使用。'; if (save) save.disabled = false; }
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (applying) location.reload(); });
     navigator.serviceWorker.getRegistration('/').then(existing => !navigator.onLine && existing

@@ -9,7 +9,7 @@ const CURRENT = '/__studev_current_release__';
 let knownOrigins;
 const SHELL_PATHS = ['/', '/map/', '/search/'];
 const PAGE = /^\/(?:[A-Za-z0-9_-]+\/)*$/;
-const saved = new Set();
+let saving;
 
 async function announce(message) {
     const clients = await self.clients.matchAll({ includeUncontrolled: true });
@@ -30,21 +30,19 @@ function references(text, base) {
 }
 const followed = type => /(javascript|text\/css|text\/html)/.test(type);
 
-async function remember(url, cache, recursive = false) {
+async function remember(url, cache, recursive, seen) {
     const absolute = new URL(url, self.location.origin).href;
-    if (saved.has(absolute)) return;
-    saved.add(absolute);
-    try {
-        // Bundled assets are named by their content, so a saved one is final; pages and data are fetched again.
-        let response = new URL(absolute).pathname.startsWith('/_astro/') ? await cache.match(absolute) : undefined;
-        if (!response) {
-            response = await fetch(absolute, { credentials: 'omit' });
-            if (!response.ok || response.status === 206) throw new Error(`HTTP ${response.status}`);
-            await cache.put(absolute, response.clone());
-        }
-        if (!recursive || !followed(response.headers.get('Content-Type') || '')) return;
-        await Promise.all(references(await response.text(), absolute).map(asset => remember(asset, cache, true)));
-    } catch (error) { saved.delete(absolute); throw error; }
+    if (seen.has(absolute)) return;
+    seen.add(absolute);
+    // Bundled assets and versioned campus files are immutable. Pages are revalidated.
+    let response = !recursive || new URL(absolute).pathname.startsWith('/_astro/') ? await cache.match(absolute) : undefined;
+    if (!response) {
+        response = await fetch(absolute, { credentials: 'omit', signal: AbortSignal.timeout(30_000) });
+        if (!response.ok || response.status === 206 || (!recursive && response.headers.get('Content-Type')?.includes('text/html'))) throw new Error(`HTTP ${response.status}`);
+        await cache.put(absolute, response.clone());
+    }
+    if (!recursive || !followed(response.headers.get('Content-Type') || '')) return;
+    await Promise.all(references(await response.text(), absolute).map(asset => remember(asset, cache, true, seen)));
 }
 
 /** Every bundled asset a saved page reaches, read from the saved copies alone. */
@@ -76,7 +74,8 @@ async function page(event, request, path) {
         if (!copy.ok || copy.redirected || !type.includes('text/html')) return;
         const html = await copy.text(), before = kept && await kept.clone().text();
         if (html === before) return;
-        await Promise.all(references(html, copy.url || request.url).map(asset => remember(asset, cache, true)));
+        const seen = new Set();
+        await Promise.all(references(html, copy.url || request.url).map(asset => remember(asset, cache, true, seen)));
         await cache.put(path, saved);
         if (!before) return;
         const pages = await Promise.all((await cache.keys()).filter(key => new URL(key.url).pathname.endsWith('/'))
@@ -93,12 +92,13 @@ async function page(event, request, path) {
 }
 
 async function saveFiles(paths, cache, recursive = false) {
+    const seen = new Set();
     let cursor = 0;
     let failed = 0;
     await Promise.all(Array.from({ length: 6 }, async () => {
         while (cursor < paths.length) {
             const path = paths[cursor++];
-            try { await remember(path, cache, recursive); } catch { failed++; }
+            try { await remember(path, cache, recursive, seen); } catch { failed++; }
         }
     }));
     return failed;
@@ -117,7 +117,7 @@ async function ownRelease() {
     const meta = await caches.open(META);
     let release;
     try {
-        const response = await fetch(ENTRY, { cache: 'no-cache' });
+        const response = await fetch(ENTRY, { cache: 'no-cache', signal: AbortSignal.timeout(10_000) });
         release = await readV5(response);
         await meta.put(ENTRY, response);
     } catch (error) {
@@ -154,27 +154,33 @@ async function publicOrigin(origin) {
     return knownOrigins.has(origin);
 }
 
-/** Saves the shell and the release's core (or everything) and says how it went; returns how many files failed. */
-async function save(release, all) {
-    await announce({ type: 'OFFLINE_SAVING' });
+/** A campus outage must never prevent a new app from reading local files offline. */
+async function install() {
     const shell = await caches.open(SHELL);
-    const shellFailed = await saveFiles([...SHELL_PATHS, '/manifest.webmanifest', '/pwa-icons/180.png', '/pwa-icons/192.png', '/pwa-icons/512.png', '/pwa-icons/512-maskable.png'], shell, true);
-    const data = await caches.open(DATA);
-    const failed = shellFailed + await saveFiles(all ? release.all : release.core, data);
-    if (!failed) await data.put('/__studev_offline_ready__', new Response(JSON.stringify({ version: release.version, all }), { headers: { 'Content-Type': 'application/json' } }));
-    await announce({ type: failed ? 'OFFLINE_PARTIAL' : 'OFFLINE_READY', version: release.version, all, failed });
-    return failed;
+    const files = [...SHELL_PATHS, '/manifest.webmanifest', '/pwa-icons/180.png', '/pwa-icons/192.png', '/pwa-icons/512.png', '/pwa-icons/512-maskable.png'];
+    if (await saveFiles(files, shell, true)) throw new Error('the app shell is not saved');
 }
 
-// A worker is installed only with its whole shell and core saved, and only while it is the newest:
-// otherwise installing fails and the browser tries again at its next check. So a worker waiting to
-// take over is always complete, and the page offers the update only then.
-self.addEventListener('install', event => {
-    event.waitUntil((async () => {
-        const release = await ownRelease();
-        if (await save(release, false)) throw new Error('the core of this release is not saved');
-    })());
-});
+async function save(all) {
+    await announce({ type: 'OFFLINE_SAVING' });
+    const release = await ownRelease();
+    const data = await caches.open(DATA);
+    const failed = await saveFiles(all ? release.all : release.core, data);
+    if (!failed) await data.put('/__studev_offline_ready__', Response.json({ version: release.version, all }));
+    await announce({ type: failed ? 'OFFLINE_PARTIAL' : 'OFFLINE_READY', version: release.version, all, failed });
+}
+
+function saveCampus(all) {
+    if (saving) {
+        if (!all || saving.all) return saving.task;
+        return saving.task.then(() => saveCampus(true));
+    }
+    const task = save(all).catch(() => announce({ type: 'OFFLINE_PARTIAL' })).finally(() => { saving = undefined; });
+    saving = { all, task };
+    return task;
+}
+
+self.addEventListener('install', event => event.waitUntil(install()));
 self.addEventListener('activate', event => {
     event.waitUntil((async () => {
         // Versioned component URLs remain stable across data updates. Retire the
@@ -187,10 +193,7 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('message', event => {
     if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
-    if (event.data?.type === 'SAVE_OFFLINE') event.waitUntil((async () => {
-        const release = await ownRelease();
-        await save(release, Boolean(event.data.all));
-    })().catch(() => announce({ type: 'OFFLINE_PARTIAL' })));
+    if (event.data?.type === 'SAVE_OFFLINE') event.waitUntil(saveCampus(Boolean(event.data.all)));
 });
 
 async function rangeResponse(response, header) {
@@ -246,7 +249,9 @@ self.addEventListener('fetch', event => {
         let response = await cache.match(key);
         if (!response) {
             response = await fetch(request);
-            if (response.ok && response.status !== 206) event.waitUntil(cache.put(key, response.clone()));
+            if (response.ok && response.status !== 206 && !(publicData && response.headers.get('Content-Type')?.includes('text/html'))) {
+                event.waitUntil(cache.put(key, response.clone()));
+            }
         }
         return range && response.status === 200 ? rangeResponse(response, range) : response;
     })());

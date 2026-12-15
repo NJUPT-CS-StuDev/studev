@@ -1,8 +1,9 @@
 // Every classroom at a moment: with no words, the rooms dimension of search lists them all,
 // and being complete it falls into buildings and floors by itself.
-import { useEffect, useMemo, useState } from 'react';
-import type { Room, RoomDay, TeachingPeriod } from '@/world/facts';
-import { loadPeriods, loadRoomDay, loadRoomIndex } from '@/world/data';
+import { useMemo } from 'react';
+import { useSource } from '@/app/useSource';
+import type { Room } from '@/world/facts';
+import { loadRoomDay, loadRoomIndex } from '@/world/data';
 import { unplaced } from '@/world/names';
 import { isClassroom, makeRoomReader } from '@/world/rooms';
 import { addDays, dateLabel, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
@@ -14,18 +15,17 @@ const CAMPUSES = ['仙林', '三牌楼', '锁金'];
 
 export function RoomsBrowse() {
     const { params, set } = useUrl();
-    const [rooms, setRooms] = useState<Room[] | null>(null);
-    const [periods, setPeriods] = useState<TeachingPeriod[]>([]);
-    const [day, setDay] = useState<{ date: string; file: RoomDay | null } | null>(null);
+    const index = useSource(loadRoomIndex);
+    const rooms = useMemo(() => index.state === 'available' ? index.value.rooms.filter(isClassroom) : null, [index]);
+    const periods = index.state === 'available' ? index.value.periods : [];
     const now = momentNow();
     const moment = parseMoment(params.get('t'), now);
     const campus = CAMPUSES.includes(params.get('campus') ?? '') ? params.get('campus')! : CAMPUSES[0]!;
     const building = params.get('in');
     const everything = params.get('all') === '1';
-    useEffect(() => { void Promise.all([loadRoomIndex(), loadPeriods()]).then(([index, list]) => { setRooms(index.rooms.filter(isClassroom)); setPeriods(list); }); }, []);
-    useEffect(() => { let live = true; void loadRoomDay(moment.date).then(file => { if (live) setDay({ date: moment.date, file }); }); return () => { live = false; }; }, [moment.date]);
-    const read = useMemo(() => periods.length ? makeRoomReader(periods) : null, [periods]);
-    const file = day?.date === moment.date ? day.file : null;
+    const day = useSource(loadRoomDay, moment.date);
+    const read = useMemo(() => index.state === 'available' ? makeRoomReader(index.value.periods) : null, [index]);
+    const file = day.state === 'available' ? day.value : null;
     const groups = useMemo(() => {
         if (!rooms || !read) return [];
         const buildings = new Map<string, Map<string, { room: Room; state: ReturnType<typeof read> }[]>>();
@@ -41,7 +41,14 @@ export function RoomsBrowse() {
                 floors: [...floors.entries()].sort(([left], [right]) => byNumber.compare(left, right)).map(([floor, rows]) => ({ floor, rows: rows.sort((left, right) => byNumber.compare(left.room.number, right.room.number)) })) };
         });
     }, [campus, file, moment.min, read, rooms]);
-    if (!rooms || !read || !day) return <div className="empty" aria-busy="true" />;
+    if (index.state === 'unavailable' || day.state === 'unavailable') return <div className="empty">
+        <p>暂时无法查询教室空闲情况</p>
+        <button className="text-action" onClick={() => {
+            if (index.state === 'unavailable') index.retry();
+            if (day.state === 'unavailable') day.retry();
+        }}>重试</button>
+    </div>;
+    if (!rooms || !read || day.state !== 'available') return <div className="empty" aria-busy="true" />;
     const go = (patch: Record<string, string | null>) => set(patch);
     const at = (date: string, min: number) => go({ t: date === now.date && min === now.min ? null : momentText({ date, min }) });
     const running = periods.find(period => minutesOf(period.start) <= moment.min && moment.min < minutesOf(period.end));

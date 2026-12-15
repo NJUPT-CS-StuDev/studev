@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import product from './product.json' with { type: 'json' };
+import { semester } from './web/site/build/semester.mjs';
 import sitemap from '@astrojs/sitemap';
 import react from '@astrojs/react';
 import localFonts from './web/site/build/local-fonts.mjs';
@@ -33,6 +34,7 @@ export default defineConfig({
     defaultStrategy: 'hover',
   },
   vite: {
+    define: semester(),
     // Only source files participate in hot reload. Native builds and immutable
     // snapshots contain hundreds of thousands of files and are replaced atomically.
     server: { watch: { ignored: [

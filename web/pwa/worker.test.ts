@@ -35,27 +35,31 @@ function harness() {
         if (path.endsWith('/twin.pack')) return new Response(new Uint8Array([0, 1, 2, 3, 4, 5]), { headers: { 'Content-Type': 'application/octet-stream' } });
         if (path === '/_astro/app.js') return new Response('import "./chunk.js";', { headers: { 'Content-Type': 'application/javascript' } });
         if (path === '/_astro/chunk.js') return new Response('const wasm=`/_astro/kernel.wasm`; const imports={"./kernel_bg.js":{}};', { headers: { 'Content-Type': 'application/javascript' } });
+        if (path.startsWith('/space/')) return Response.json({});
         if (path.startsWith('/_astro/')) return new Response('asset');
         return new Response('<script src="/_astro/app.js"></script>', { headers: { 'Content-Type': 'text/html' } });
     });
     runInNewContext(worker, {
         self: { location: { origin }, clients: { matchAll: async () => [{ postMessage: (message: unknown) => messages.push(message) }], claim: async () => undefined }, addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener), skipWaiting: vi.fn() },
-        URL, Request, Response, Headers, AbortController, setTimeout, clearTimeout, caches, fetch, console, Uint8Array, Uint32Array, TextEncoder,
+        URL, Request, Response, Headers, AbortController, AbortSignal, setTimeout, clearTimeout, caches, fetch, console, Uint8Array, Uint32Array, TextEncoder,
     });
-    async function dispatch(type: string, request?: Request) {
+    async function dispatch(type: string, request?: Request, data?: unknown) {
         let response: Promise<Response> | undefined;
         const waits: Promise<unknown>[] = [];
-        listeners.get(type)?.({ request, respondWith: (value: Promise<Response>) => { response = value; }, waitUntil: (value: Promise<unknown>) => waits.push(value) });
+        listeners.get(type)?.({ request, data, respondWith: (value: Promise<Response>) => { response = value; }, waitUntil: (value: Promise<unknown>) => waits.push(value) });
         const result = response ? await response : undefined;
         await Promise.all(waits);
         return result;
     }
-    return { stores, messages, fetch, dispatch, caches };
+    const save = (all = false) => dispatch('message', undefined, { type: 'SAVE_OFFLINE', all });
+    return { stores, messages, fetch, dispatch, caches, save };
 }
 
 describe('offline worker', () => {
     it('warms the shell, its imported chunks/WASM and the entire current campus archive', async () => {
         const app = harness(); await app.dispatch('install');
+        expect(app.stores.has(V5_DATA_CACHE)).toBe(false);
+        await app.save();
         const shell = app.stores.get('studev-shell-v5-fixture')!;
         expect(shell.has(`${origin}/map/`)).toBe(true);
         expect(shell.has(`${origin}/_astro/chunk.js`)).toBe(true);
@@ -65,7 +69,7 @@ describe('offline worker', () => {
         expect(app.messages).toContainEqual({ type: 'OFFLINE_READY', version: 'v5-fixture', all: false, failed: 0 });
     });
     it('serves correct Twinview pack ranges offline without storing a partial response', async () => {
-        const app = harness(); await app.dispatch('install'); app.fetch.mockRejectedValue(new Error('offline'));
+        const app = harness(); await app.dispatch('install'); await app.save(); app.fetch.mockRejectedValue(new Error('offline'));
         const response = await app.dispatch('fetch', new Request(`${origin}${mapAsset}`, { headers: { Range: 'bytes=2-4' } }));
         expect(response?.status).toBe(206);
         expect(response?.headers.get('Content-Range')).toBe('bytes 2-4/6');
@@ -106,18 +110,38 @@ describe('offline worker', () => {
         expect((await fallback!.json()).version).toBe('v5-next');
         expect(app.messages.some(message => (message as { type: string }).type === 'DATA_UPDATE')).toBe(false);
     });
-    it('installs against the current v5 revision and refuses an incomplete offline core', async () => {
+    it('keeps the local app when campus files fail and retries only missing resources', async () => {
         const newer = harness();
         const original = newer.fetch.getMockImplementation()!;
         newer.fetch.mockImplementation(async input => new URL(typeof input === 'string' ? input : input.url, origin).pathname === CAMPUS_RELEASE_V5_PATH
             ? Response.json(release('v5-next')) : original(input));
-        await newer.dispatch('install');
+        await newer.dispatch('install'); await newer.save();
         expect(newer.messages).toContainEqual({ type: 'OFFLINE_READY', version: 'v5-next', all: false, failed: 0 });
         const broken = harness();
         const real = broken.fetch.getMockImplementation()!;
         broken.fetch.mockImplementation(async input => new URL(typeof input === 'string' ? input : input.url, origin).pathname.endsWith('/twin.pack') ? new Response(null, { status: 503 }) : real(input));
-        await expect(broken.dispatch('install')).rejects.toThrow('not saved');
-        expect(broken.stores.get(V5_DATA_CACHE)?.has(`${origin}/__studev_offline_ready__`)).toBe(false);
+        await broken.dispatch('install'); await broken.dispatch('activate'); await broken.save();
+        expect(broken.messages).toContainEqual({ type: 'OFFLINE_PARTIAL', version: 'v5-fixture', all: false, failed: 1 });
+        expect(broken.stores.get(V5_DATA_CACHE)?.has(origin + '/__studev_offline_ready__')).toBe(false);
+        broken.fetch.mockClear().mockImplementation(real);
+        await Promise.all([broken.save(), broken.save()]);
+        expect(broken.fetch).toHaveBeenCalledTimes(2);
+        expect(broken.messages.at(-1)).toMatchObject({ type: 'OFFLINE_READY' });
+    });
+    it('starts offline with no campus pointer, but refuses a missing application dependency', async () => {
+        const app = harness();
+        await app.dispatch('install'); await app.dispatch('activate');
+        app.fetch.mockRejectedValue(new Error('offline'));
+        await app.save();
+        expect(app.messages.at(-1)).toEqual({ type: 'OFFLINE_PARTIAL' });
+        const page = await app.dispatch('fetch', { url: origin + '/', method: 'GET', mode: 'navigate', headers: new Headers() } as Request);
+        expect(await page?.text()).toContain('/_astro/app.js');
+        const imported = await app.dispatch('fetch', new Request(origin + '/_astro/kernel.wasm'));
+        expect(imported?.ok).toBe(true);
+        const broken = harness();
+        const real = broken.fetch.getMockImplementation()!;
+        broken.fetch.mockImplementation(async input => String(input).endsWith('/kernel.wasm') ? new Response(null, { status: 503 }) : real(input));
+        await expect(broken.dispatch('install')).rejects.toThrow('app shell is not saved');
     });
     it('ignores the global legacy app entry and leaves a previously installed 4.5 cache untouched', async () => {
         const app = harness();
@@ -128,7 +152,7 @@ describe('offline worker', () => {
         await metadata.put(legacyEntry, new Response('exact-legacy-release'));
         await legacyAssets.put('/space/legacy/仙林/network.json', new Response('exact-legacy-graph'));
         await app.caches.open('studev-shell-4.5.0');
-        await app.dispatch('install'); await app.dispatch('activate');
+        await app.dispatch('install'); await app.dispatch('activate'); await app.save();
         const requests = app.fetch.mock.calls.map(([input]) => String(input));
         expect(requests).toContain(`${origin}${CAMPUS_RELEASE_V5_PATH}`);
         expect(requests).not.toContain(legacyEntry);
@@ -180,7 +204,7 @@ describe('offline worker', () => {
         const app = harness();
         const paths = ['/search/s0/', '/data/old/entities/course-search/', '/search/v5-s0/', '/search/v5-s1/', '/data/v5-old/entities/course-search/', '/data/v5-fixture/entities/course-search/'];
         for (const path of paths) await app.caches.open(`wasm-search ${origin}${path}`);
-        await app.dispatch('install');
+        await app.dispatch('install'); await app.save();
         const kept = (await app.caches.keys()).filter(name => name.startsWith('wasm-search ')).sort();
         expect(kept).toEqual([paths[0], paths[1], paths[3], paths[5]].map(path => `wasm-search ${origin}${path}`).sort());
     });

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { TeachingClass } from '@/world/facts';
+import { useMemo, useState } from 'react';
+import { useSource } from '@/app/useSource';
 import { writePreferences } from '@/world/preferences';
 import { loadClasses } from '@/world/data';
 import { schedule as words } from '../../../design/strings.json';
@@ -7,10 +7,10 @@ import { Magnifier } from '@/ui/Icons';
 
 const fold = (value: string) => value.normalize('NFKC').toUpperCase().replace(/\s+/g, '');
 
-export function ClassPicker({ onPicked, onImport }: { onPicked?: () => void; onImport?: () => void }) {
-    const [classes, setClasses] = useState<TeachingClass[]>([]);
+export function ClassPicker({ onPicked }: { onPicked: () => void }) {
+    const source = useSource(loadClasses);
+    const classes = source.state === 'available' ? source.value : [];
     const [query, setQuery] = useState('');
-    useEffect(() => { void loadClasses().then(setClasses); }, []);
     const matches = useMemo(() => {
         const needle = fold(query);
         if (!needle) return [];
@@ -18,14 +18,12 @@ export function ClassPicker({ onPicked, onImport }: { onPicked?: () => void; onI
     }, [classes, query]);
     return (
         <div className="wrap narrow picker">
-            {onImport && <>
-                <h2>你在哪个班？</h2>
-                <p>{words.classHint}</p>
-                <button className="ib" onClick={onImport}>{words.importPlan}</button>
-            </>}
+            {source.state === 'unavailable' || (source.state === 'available' && !classes.length)
+                ? <p role="status">{words.classUnavailable}</p> : <p>{words.classHint}</p>}
+            {source.state === 'unavailable' && <button className="text-action" onClick={source.retry}>重试</button>}
             <div className="sfield"><Magnifier /><input value={query} autoFocus placeholder="比如 B240402" aria-label="班号或专业" enterKeyHint="search" onChange={event => setQuery(event.target.value)} /></div>
             {matches.map(item => (
-                <button key={item.id} className="res" onClick={() => { writePreferences(current => ({ ...current, class: item.name })); onPicked?.(); }}>
+                <button key={item.id} className="res" onClick={() => { writePreferences(current => ({ ...current, class: item.name })); onPicked(); }}>
                     <span className="m"><span className="a">{item.name}</span><span className="b">{[item.major, item.campus, item.students ? `${item.students} 人` : ''].filter(Boolean).join(' · ')}</span></span>
                 </button>
             ))}

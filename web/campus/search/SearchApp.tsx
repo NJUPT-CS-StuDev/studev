@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type SearchClient, type FilterOptions, type SearchFilters, type SearchResult, type SortMode } from 'wasm-search';
 import type { TeachingMeeting } from '@/world/facts';
-import { loadMeetings, loadPeriods, loadRoomDay } from '@/world/data';
+import { loadMeetings, loadRoomIndex, loadRoomDay } from '@/world/data';
 import { courseName, roomLabel } from '@/world/names';
 import { makeRoomReader } from '@/world/rooms';
 import { hm, momentNow, WEEKDAYS } from '@/world/time';
@@ -190,15 +190,15 @@ export default function SearchApp() {
     }, [hasPlaces, destinations]);
     useEffect(() => {
         if (rooms || !results.some(result => result.source === 'rooms')) return;
-        void Promise.all([loadPeriods(), loadRoomDay(momentNow().date)]).then(([periods, day]) => {
-            const read = makeRoomReader(periods);
+        void Promise.all([loadRoomIndex(), loadRoomDay(momentNow().date)]).then(([index, day]) => {
+            const read = makeRoomReader(index.periods);
             const now = momentNow();
             setRooms(() => (id: string) => {
                 if (!day) return null;
                 const state = read(day, id, now.min);
                 return { busy: state.busy, text: state.busy ? `上课中，到 ${hm(state.until)}` : `现在空闲，到 ${hm(state.until)}` };
             });
-        });
+        }).catch(() => setRooms(() => () => null));
     }, [results, rooms]);
 
     const type = (value: string) => { setText(value); set({ q: value, page: null }); };

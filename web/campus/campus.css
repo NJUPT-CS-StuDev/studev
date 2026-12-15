@@ -579,6 +579,7 @@
 .event-option[aria-pressed]>span:nth-child(2){color:var(--brand)}
 .event-option[aria-expanded] svg{transform:rotate(90deg)}
 .event-option[aria-expanded=true] svg{transform:rotate(-90deg)}
+.start-week{display:flex;align-items:center;justify-content:center;gap:clamp(10px,3vw,28px);flex-wrap:wrap;margin-block:4px}
 .kv .exam-links{display:flex;flex-wrap:wrap;column-gap:16px;color:var(--brand)}
 .kv .exam-links a{display:inline-flex;align-items:center;min-height:36px}
 .event-plan:not([hidden]){scroll-margin-block:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:0 0 12px}
