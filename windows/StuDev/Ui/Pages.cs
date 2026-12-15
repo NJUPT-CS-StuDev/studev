@@ -7,6 +7,15 @@ namespace StuDev.Ui;
 
 public static class Pages
 {
+    public static ComboBox ChoiceField(string label, IEnumerable<(string Key, string Text)> choices, string selected, Action<string> choose)
+    {
+        var box = new ComboBox { MinWidth = 170, HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var (key, text) in choices) { var item = new ComboBoxItem { Content = text, Tag = key }; box.Items.Add(item); if (key == selected) box.SelectedItem = item; }
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, label);
+        box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem { Tag: string value }) choose(value); };
+        return box;
+    }
+
     public static ScrollViewer Frame(UIElement content, double width = 1040)
     {
         var column = Centre(content, width); column.Padding = new Thickness(32, 26, 32, 56);

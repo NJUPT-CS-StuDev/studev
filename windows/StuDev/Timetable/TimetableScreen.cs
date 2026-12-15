@@ -37,8 +37,6 @@ public sealed partial class TimetableScreen : Screen
     private string? preview;
     private List<Data.TeachingMeeting>? previewRows;
     private string? previewError;
-    /** The class picker while one is being chosen: kept across redraws, so what is typed in it stays. */
-    private (List<Data.TeachingClass> Classes, FrameworkElement View, Action Refresh)? picker;
 
     public TimetableScreen()
     {
@@ -183,19 +181,6 @@ public sealed partial class TimetableScreen : Screen
             return;
         }
         if (campus.Repository is null) return;
-        if (who == null && campus.Line == null && campus.Classes.All(c => c.Id != campus.Preferences.Class))
-        {
-            if (picker is not { } kept)
-            {
-                var made = Me.ClassPicker.Make(() => campus.Classes, c => campus.Preferences.SetClass(c.Id));
-                made.View.Margin = new Thickness(0, 48, 0, 0);
-                picker = (campus.Classes, Pages.Frame(made.View), made.Refresh);
-            }
-            else if (kept.Classes != campus.Classes) { kept.Refresh(); picker = kept with { Classes = campus.Classes }; }
-            Children.Add(picker.Value.View);
-            return;
-        }
-        picker = null;
         if (who is { } other)
         {
             if (othersError is { } message) { Children.Add(Pages.Frame(Pages.Empty(message, Kit.TextAction("重试", () => { othersError = null; Gather(other); Draw(); }, Icons.Again)))); return; }
@@ -232,9 +217,11 @@ public sealed partial class TimetableScreen : Screen
             _ => week is { } dw ? $"第 {dw} 周" : "假期",
         };
         if (wide && mine && scale != "exam" && campus.Preferences.Class != null) subtitle += $" · {campus.Preferences.Class}";
+        var start = mine && campus.Preferences.Class == null && campus.Selected is { Plan.Imported: false, Uncut.Count: 0 }
+            && preview == null && scale is "week" or "day";
         var actions = new List<UIElement>();
         if (mine) actions.Add(Kit.Button("我的日程", Personal.PersonalSheet.Open));
-        if (mine && scale is not ("exam" or "list")) actions.Add(Kit.Button("添加课程", () => App.Open("search", "course")));
+        if (mine && !start && scale is not ("exam" or "list")) actions.Add(Kit.Button("添加课程", () => App.Open("search", "course")));
         if (mine) actions.Add(Kit.Button("新任务", () => TaskSheet.New(campus, now), Icons.Plus, 20));
         else actions.Add(Kit.Button("我的课表", Mine));
 
@@ -294,6 +281,14 @@ public sealed partial class TimetableScreen : Screen
                 dateNav.Margin = new Thickness(0, 0, 0, 8);
                 page.Children.Add(dateNav);
             }
+        }
+        if (start)
+        {
+            var setup = new WrapRow { HorizontalAlignment = HorizontalAlignment.Center };
+            setup.Children.Add(Kit.TextAction(Copy.Schedule("chooseClass"), Me.ClassPicker.Open));
+            setup.Children.Add(Kit.TextAction(Copy.Schedule("importCourses"), Personal.PersonalSheet.OpenCourses));
+            setup.Children.Add(Kit.TextAction(Copy.Schedule("addCourse"), () => Me.CustomCourseSheet.Open()));
+            page.Children.Add(setup);
         }
         if (preview is { } previewId) {
             var words = previewRows is { Count: > 0 } ? $"预览 · {Names.Course(previewRows[0].Course.Name)}" : previewError ?? "正在加载课表预览…";

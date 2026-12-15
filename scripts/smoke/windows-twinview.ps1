@@ -97,14 +97,6 @@ try {
     # The title is set before Shell.Place(); the first tab exists only after that startup resize.
     Find $window (Is $A::AutomationIdProperty 'timetable') $null 'the shell completed its initial placement' 30 | Out-Null
     [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
-    try {
-        $picker = Find $window (Is $A::NameProperty '你在哪个班？') $null 'optional first-run class picker' 6
-        if ($picker) {
-            $edit = Find $window $Editable $null 'class input'
-            $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('B240402')
-            Press $window 'B240402' 'select a public class in the isolated home'
-        }
-    } catch { if (!$picker) { Alive 'existing timetable preferences' } else { throw } }
     Press $window '地图' 'open the real map board' 30
     $label = Find $window (Both $Pressable (Is $A::NameProperty $target)) { param($e) -not $e.Current.IsOffscreen } 'rendered, projected campus building' 14
     $placeMarker = $label.Current.BoundingRectangle

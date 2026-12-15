@@ -69,6 +69,7 @@ internal static class PersonalSheet
     }
 
     public static void Open() => Show("schedule");
+    public static void OpenCourses() => Show("courses", direct: true);
     public static void OpenExams() => Show("exams", direct: true);
 
     private static void Show(string page, bool direct = false)
