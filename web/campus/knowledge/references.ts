@@ -1,4 +1,5 @@
-import { plainText, type Keyed } from '@/world/doc';
+import { type Keyed } from 'docstream';
+import { plainText } from '@/world/doc';
 
 export interface ReferencePreview { title: string; context: string; excerpt: string }
 

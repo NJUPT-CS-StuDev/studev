@@ -1,4 +1,4 @@
-// A document as docstream reads it, drawn natively: the same reading of Markdown as the web's doc.tsx and Android's
+// A document as docstream reads it, drawn natively: the same reading of Markdown as the web's Document.tsx and Android's
 // Doc.kt, over the same Rust kernel. Formulas and diagrams the kernel laid out are drawn from its outlines and paths,
 // so they look alike everywhere. A diagram still being written shows as its source until it is whole.
 using System.Text.Json.Nodes;

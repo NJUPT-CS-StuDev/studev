@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { Place } from '@/map/model/space';
+import type { Place } from '@/world/space';
 import { placeFloor, routeContext, routeDuration, routingPlace } from './routes';
 
 const place = (id: string, kind: string, target = id, parent?: string, floor?: string): Place => ({ id, kind, parent, floor, names: [id.split('/').at(-1)!], sources: [], routing: { type: 'target', id: target } });

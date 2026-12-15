@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
 import cn.studev.app.marks
 
 /**
- * A document as docstream reads it, drawn as Compose: the same reading of Markdown as the web's (web/campus/world/doc.tsx);
+ * A document as docstream reads it, drawn as Compose: the same reading of Markdown as the web's (web/campus/ui/Document.tsx);
  * the kernel is Rust (hicancan/docstream). Each top-level block is keyed, so streaming text redraws only the
  * block being written. A link without a scheme (a site path, or a knowledge path like topics/…) is opened by `onLink`;
  * one with a scheme in the browser.
@@ -356,7 +356,7 @@ private fun displayRuns(inlines: List<JsonObject>, hasImages: Boolean = false): 
             }
         }
         "code" -> {
-            // The block still being written shows a diagram as its source until it is whole, as Doc in doc.tsx.
+            // The block still being written shows a diagram as its source until it is whole, as Doc in Document.tsx.
             val drawing = if (block.str("language") == "mermaid" && !caret) Drawings.diagram(block.str("text")) else null
             if (drawing != null) {
                 DiagramView(drawing)

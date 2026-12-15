@@ -24,7 +24,7 @@ import { readTimeline, schedulingTool, taskProposal, toolArguments } from '@/wor
 import tools from '../../server/contract/tools.json';
 import { chatGroups, titleOf } from '@/ai/chats';
 import { Completion, completionRequest, type Situation } from '../../server/contract/assistant.mjs';
-import { findPlaces, placeMeant, placesAround } from '@/map/model/find';
+import { findPlaces, placeMeant, placesAround } from '@/world/find';
 import { stepsLine, stepsOf } from '@/ai/steps';
 import { remembered } from '@/ai/memory';
 import { kindCounts, materialsSaid, type CourseMaterials } from '@/world/materials';
@@ -41,10 +41,11 @@ import { changeLines, examHistory, examImpact, examTime, examVersionSeen, examVe
 import { clusters, eventsOn, holidayMap, lastLesson, layers, meetingAround, nextEvent, nextLesson, overlapping, sharingSlot, planRuns, runTally, weekShown, type EventKind, type Timeline } from '@/world/events';
 import { compactPlace, courseName, courseShort, roomLabel } from '@/world/names';
 import { buildingWord, isClassroom, makeRoomReader } from '@/world/rooms';
-import { openingStatus, recommendations } from '@/map/model/homePolicy';
+import { recommendations } from '@/world/recommendations';
+import { openingStatus } from '@/world/hours';
 import { labelRule } from '@/map/model/labels';
 import { placeFloor, routeContext, routingPlace } from '@/world/routes';
-import type { Place } from '@/map/model/space';
+import type { Place } from '@/world/space';
 import type { CalendarTerm, ExamRecord, MorningRun, RoomIndex } from '@/world/data';
 import type { TeachingMeeting, TeachingPeriod, TeachingTerm, Exam, ExamChange, ExamVersion, ExamSource, Lab, RoomDay, Practice } from '@/world/facts';
 

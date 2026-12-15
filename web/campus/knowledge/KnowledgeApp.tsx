@@ -2,10 +2,12 @@
 // beside it what the topic builds on, what builds on it and every question that tested it. A question opens the
 // document where it is and leads back. Everything shown is a link someone can send (?course, ?topic, ?material#题).
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Doc, readDoc, docReady, DocPlaceProvider, DocStream, DocText, type DocPlace } from '@/world/doc';
+import { read as readDoc, Stream as DocStream } from 'docstream';
+import { docReady } from '@/world/doc';
+import { Doc, DocPlaceProvider, DocText, type DocPlace } from '@/ui/Document';
 import { containsAnchor, knowledgeFile, knowledgePlace, loadKnowledge, loadKnowledgeCatalog, loadKnowledgeText, materialParts, referenced, toneOf, KIND_TONE, type Knowledge, type KnowledgeCourse, type KnowledgeMaterial, type KnowledgeTopic } from '@/world/knowledge';
 import { referencePreviews } from './references';
-import { catalogScope, courseRelations, type CatalogCourse, type CatalogCurriculum, type KnowledgeCatalog } from './catalog';
+import { catalogScope, courseRelations, type CatalogCourse, type CatalogCurriculum, type KnowledgeCatalog } from '../world/knowledgeCatalog';
 import { checkCampusUpdate } from '@/world/config';
 import { usePreferences } from '@/app/usePreferences';
 import { loadClasses } from '@/world/data';

@@ -2,7 +2,7 @@
 // 教三 is 教3, 三食堂门口 is 三食堂, 教3-301 is that room. The best match first; a place on the campus and a more
 // prominent one before others as good. The same rules are android/.../map/Find.kt.
 import type { Place } from './space';
-import { distance } from './homePolicy';
+import { distance } from './recommendations';
 
 const DIGITS = '一二三四五六七八九';
 /** What a name is said as, to compare: no spaces or brackets, small letters, 教三楼 as 教3. */
