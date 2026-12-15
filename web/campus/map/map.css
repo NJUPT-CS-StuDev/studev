@@ -8,7 +8,6 @@
   .labels{pointer-events:none;overflow:hidden;z-index:1}
   .mapui{pointer-events:none;z-index:2}
   .mapui>*{pointer-events:auto}
-  .credit{position:absolute;right:8px;bottom:4px;font-size:9.5px;color:var(--faint);z-index:2;pointer-events:none;white-space:nowrap}
   .lb{position:absolute;left:0;top:0;white-space:nowrap;font-size:11.5px;font-weight:500;line-height:1;color:#46494E;will-change:transform;text-shadow:0 0 3px #fff,0 0 6px #fff;pointer-events:auto;cursor:pointer;display:none}
   .scene-night .lb{color:#C4C7CB;text-shadow:0 0 3px #000,0 0 6px #000}
   .lb.minor{font-size:10.5px;color:#8A8E94;font-weight:400}
@@ -149,7 +148,6 @@
     .msheet.drag{transition:none}
     .rulerbox{padding:0 16px}
     .mbody{padding:0 16px 20px;touch-action:pan-y}
-    .credit{display:none}
   }
 }
 @media (min-width:1000px){

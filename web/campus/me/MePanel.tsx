@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { CalendarDays, Download, FilePlus2, GraduationCap, Info, MessageCircle, ScrollText, ShieldCheck, SlidersHorizontal, SunMoon, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, Download, FilePlus2, GraduationCap, Info, MessageCircle, ScrollText, ShieldCheck, SlidersHorizontal, SunMoon, Users } from 'lucide-react';
 import type { CachedAccount } from '../../platform/auth-status';
 import { APPEARANCES, readAppearance, setAppearance, type Appearance } from '@/world/appearance';
 import { DATA_RELEASE } from '@/world/config';
@@ -51,6 +51,7 @@ export default function MePanel({ account, face, onClose }: { account: CachedAcc
         <p className="menu-version">StuDev {PRODUCT_CONFIG.VERSION} · 校园数据 {DATA_RELEASE.data_version}</p>
         <Menu page="about" actions={{
             intro: { icon: Info, href: '/about/' },
+            credits: { icon: BookOpen, href: '/terms/#world-credits' },
             terms: { icon: ScrollText, href: '/terms/' },
             privacy: { icon: ShieldCheck, href: '/privacy/' },
         }} />

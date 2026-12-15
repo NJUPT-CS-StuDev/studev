@@ -1,6 +1,9 @@
 ---
+import { worldCredits as credits } from '../../design/strings.json';
 import SiteLayout from '../site/SiteLayout.astro';
 import { PRODUCT_CONFIG } from '../campus/world/product';
+const source = 'https://github.com/hicancan/njupt-map/blob/167c9f8b9f2c598d9fb9ba21f519fbd82cb0dd26';
+const minetest = 'https://github.com/luanti-org/minetest_game/tree/9e895af6e9feb98332fa1a778001442f5669bc20';
 ---
 <SiteLayout title="用户协议 — StuDev" description="StuDev 校园时空服务平台用户协议、免责声明与使用规范。">
   <article class="detail-wrap static-page">
@@ -75,6 +78,18 @@ import { PRODUCT_CONFIG } from '../campus/world/product';
         <li>课程时间、教室编号、考试安排及校历节假日安排等客观事实信息属于公共事实，本平台不对其主张任何排他性权利。</li>
         <li>你提交的校园实景照片、原创文章等内容，著作权仍归你本人所有。你提交上述内容，即视为授予本平台在本平台及相关学术展示中免费、非独占地展示与合理使用的许可；你申请删除相关内容后，该许可随之终止。</li>
       </ol>
+      <div id="world-credits" style="scroll-margin-top: 6rem">
+        <h3>校园地图与方块世界的数据来源和许可</h3>
+        <ul>
+          <li><a href={source.replace('/blob/', '/tree/')}>{credits.map}</a></li>
+          <li><a href="https://www.openstreetmap.org/copyright">{credits.osm}</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a></li>
+          <li><a href={source + '/bindings/terrain/README.md'}>{credits.dem}</a></li>
+          <li><a href={minetest}>{credits.game}</a></li>
+          <li><a href={source + '/LICENSES.md'}>{credits.notices}</a> · <a href="https://github.com/hicancan/njupt-map/blob/aa73326de5a28c2ab458b54b401a08a2bb67fd22/LICENSES.md">实验地图许可</a></li>
+        </ul>
+        <p lang="en">produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+        <p lang="en">The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.</p>
+      </div>
 
       <h2>六、服务的变更、中断与责任限制</h2>
       <ol>
