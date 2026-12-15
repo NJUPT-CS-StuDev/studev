@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+studev-core = { path = "../core" }
 age = { version = "0.11", default-features = false }
 anyhow = "1"
 axum = "0.8"

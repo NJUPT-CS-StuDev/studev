@@ -1,0 +1,33 @@
+import binary from '../../../core/target/runtime.mjs';
+
+interface Runtime {
+    memory: WebAssembly.Memory;
+    studev_words(length: number): number;
+    studev_drop_words(ptr: number, length: number): void;
+    studev_rooms(ptr: number, length: number): number;
+    studev_calendar(ptr: number, length: number): number;
+    studev_lessons(ptr: number, length: number): number;
+}
+
+let runtime: Runtime | undefined;
+function instance(): Runtime {
+    if (!runtime) {
+        const module = new WebAssembly.Module(Uint8Array.from(atob(binary), value => value.charCodeAt(0)));
+        runtime = new WebAssembly.Instance(module).exports as unknown as Runtime;
+    }
+    return runtime;
+}
+
+/** In-place numeric queries. The document parser is loaded separately in a worker. */
+export function query(name: 'studev_rooms' | 'studev_calendar' | 'studev_lessons', values: number[]) {
+    const kernel = instance();
+    const ptr = kernel.studev_words(values.length);
+    if (!ptr) throw new RangeError('校园数据超出可读取的范围。');
+    try {
+        new Int32Array(kernel.memory.buffer, ptr, values.length).set(values);
+        if (!kernel[name](ptr, values.length)) throw new Error('校园数据不完整，请刷新后重试。');
+        return new Int32Array(kernel.memory.buffer, ptr, values.length).slice();
+    } finally {
+        kernel.studev_drop_words(ptr, values.length);
+    }
+}

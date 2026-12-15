@@ -1,6 +1,7 @@
 package top.hicancan.studev.timetable.personal
 
 import java.time.LocalDate
+import top.hicancan.studev.world.lessons
 import kotlinx.serialization.Serializable
 import top.hicancan.studev.data.*
 import top.hicancan.studev.me.PersonalSettings
@@ -32,22 +33,19 @@ fun Exam.seat(): Seat? { return Seat(course.code ?: return null, course.name, ca
 fun Exam.label() = "${course.name} · $date $start–$end · ${campus.orEmpty()} $location"
 fun Seat.label() = "$name · $date $start–$end · $campus $location"
 
-private fun TeachingMeeting.date(term: TeachingTerm, week: Int) =
-    term.weeks.firstOrNull { it.week == week }?.let { LocalDate.parse(it.start).plusDays((weekday - 1).toLong()) }
-private fun TeachingMeeting.after(date: LocalDate, end: End) =
-    date.toString() > end.date || date.toString() == end.date && periods.last() > end.period
-
 fun finish(term: TeachingTerm, rows: List<TeachingMeeting>, last: Map<String, End>): List<TeachingMeeting> =
-    if (last.isEmpty()) rows else rows.mapNotNull { row ->
-        val end = last[row.teaching_class.id] ?: return@mapNotNull row
-        val weeks = row.weeks.filterNot { week -> row.date(term, week)?.let { row.after(it, end) } == true }
-        if (weeks.isEmpty()) null else row.copy(weeks = weeks)
+    if (last.isEmpty()) rows else lessons(term, rows) { key -> last[key]?.let { it.date to it.period } }.mapNotNull { lesson ->
+        val weeks = lesson.dates.filter { it.status < 3 }.map { it.week }
+        when {
+            weeks.size == lesson.dates.size -> lesson.meeting
+            weeks.isEmpty() -> null
+            else -> lesson.meeting.copy(weeks = weeks)
+        }
     }
 
 fun affected(term: TeachingTerm, rows: List<TeachingMeeting>, holidays: Set<LocalDate>, id: String, end: End) =
-    rows.filter { it.teaching_class.id == id }.flatMap { row ->
-        row.weeks.mapNotNull { row.date(term, it) }.filter { it !in holidays && row.after(it, end) }
-            .map { "$it 第 ${row.periods.joinToString("–")} 节" }
+    lessons(term, rows, holidays) { key -> if (key == id) end.date to end.period else null }.flatMap { lesson ->
+        lesson.dates.filter { it.status == 3 }.map { "${it.date} 第 ${lesson.meeting.periods.joinToString("–")} 节" }
     }.sorted()
 
 /** A single selection feeds the screen, exported calendar, widget and reminders. */

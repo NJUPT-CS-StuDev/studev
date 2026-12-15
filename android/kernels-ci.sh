@@ -49,7 +49,7 @@ build_kernel() {
   cp -R "$work/$repo/native/build/kotlin/"* "$root/android/kernels/kotlin/"
 }
 
-(cd "$root/schedule" && cargo ndk -t arm64-v8a -t x86_64 -P 26 -o "$root/android/kernels/jniLibs" build --locked --release)
+(cd "$root/core" && cargo build --release --locked && cargo ndk -t arm64-v8a -t x86_64 -P 26 -o "$root/android/kernels/jniLibs" build --locked --release)
 build_kernel wasm-search wasm-search-native wasm_search_native
 rm -f "$root/android/kernels/WAYFIND_REVISION"
 build_kernel wayfind wayfind-native wayfind_native "$wayfind_rev"

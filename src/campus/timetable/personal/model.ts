@@ -1,5 +1,5 @@
 import type { Exam, TeachingMeeting, TeachingTerm } from '@/world/facts';
-import { addDays } from '@/world/time';
+import { lessons } from '@/world/teaching';
 
 export interface Seat {
     code: string; name: string; campus: string; location: string;
@@ -33,32 +33,16 @@ export function seatOf(exam: Exam): Seat | null {
 export function endOf(meeting: TeachingMeeting, date: string): End {
     return { date, period: meeting.periods[1], name: meeting.course.name };
 }
-function later(date: string, meeting: TeachingMeeting, end: End) {
-    return date > end.date || date === end.date && meeting.periods[1] > end.period;
-}
 
-/** The bound is inclusive, across all weekday patterns of the same teaching class. */
 export function finish(term: TeachingTerm, rows: TeachingMeeting[], last: Ends = {}) {
     if (!Object.keys(last).length) return rows;
-    const starts = new Map(term.weeks.map(w => [w.week, w.start]));
-    return rows.flatMap(row => {
-        const bound = last[row.teaching_class.id];
-        if (!bound) return [row];
-        const weeks = row.weeks.filter(w => {
-            const monday = starts.get(w);
-            return !monday || !later(addDays(monday, row.weekday - 1), row, bound);
-        });
-        return weeks.length ? [{ ...row, weeks }] : [];
+    return lessons(term, rows, new Map(), [], last).flatMap(({ meeting, dates }) => {
+        const weeks = dates.filter(d => d.status < 3).map(d => d.week);
+        return weeks.length === dates.length ? [meeting] : weeks.length ? [{ ...meeting, weeks }] : [];
     });
 }
 
 export function affected(term: TeachingTerm, rows: TeachingMeeting[], holidays: Map<string, string>, group: string, end: End) {
-    const changes: string[] = [];
-    for (const row of rows) if (row.teaching_class.id === group) {
-        for (const w of term.weeks) if (row.weeks.includes(w.week)) {
-            const date = addDays(w.start, row.weekday - 1);
-            if (!holidays.has(date) && later(date, row, end)) changes.push(`${date} 第 ${row.periods.join('–')} 节`);
-        }
-    }
-    return changes.sort();
+    return lessons(term, rows, holidays, [], { [group]: end }).flatMap(({ meeting, dates }) =>
+        dates.filter(d => d.status === 3).map(d => d.date + ' 第 ' + meeting.periods.join('–') + ' 节')).sort();
 }

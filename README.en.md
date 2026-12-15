@@ -111,7 +111,7 @@ Driven by [`wasm-search`](https://github.com/hicancan/wasm-search), a custom Rus
 
 ## System Architecture
 
-The diagram below shows the current implementation. The [6.0.0 plan for 21 repositories](6.0.0.md) calls for renaming Colligo to `collect-kit` and creating a separate `linen-ui` repository. The plan, [architecture](ARCHITECTURE.md) and [interface design](design/README.md) are available in Chinese.
+The diagram below shows the current implementation. The [6.0.0 plan for 21 repositories](6.0.0.md) calls for independent `collect-kit` and `linen-ui` repositories. The plan, [architecture](ARCHITECTURE.md) and [interface design](design/README.md) are available in Chinese.
 
 ```mermaid
 flowchart TB
@@ -121,7 +121,7 @@ flowchart TB
     rules --> clients["Web · Android · Windows"]
     data --> clients
     clients <-->|Opt-in schedule sync| platform["StuDev platform · accounts, forms, sync"]
-    framework["Colligo · collection rules"] --> platform
+    framework["Collect Kit · collection rules"] --> platform
     tools["CLI and MCP · one command table"] --> platform
 ```
 
@@ -139,9 +139,9 @@ flowchart TB
 
 ### Ownership and data boundaries
 
-1. [schedule](./schedule/) builds for WebAssembly, Android and Windows. It reads personal files and compares them with the public release. Class and exam choices affect the student’s own calendar only. Occupancy uses the public schedule.
+1. [core](./core/) builds for WebAssembly, Android and Windows. It reads personal files and compares them with the public release. Class and exam choices affect the student’s own calendar only. Occupancy uses the public schedule.
 2. The clients share [reference cases](./src/campus/world/parity/) for calendar rules, meetings, navigation and reminders. A last-class marker includes the selected meeting and respects the term and teaching section.
-3. [Colligo](https://github.com/hicancan/colligo) owns reusable collection rules. [StuDev](./src/platform/) supplies identity, permissions, storage and the HTTP API. The [CLI and MCP interface](./cli/) share one command table and read the authorized export through that API.
+3. [Collect Kit](https://github.com/hicancan/collect-kit) owns reusable collection rules. [StuDev](./src/platform/) supplies identity, permissions, storage and the HTTP API. The [CLI and MCP interface](./cli/) share one command table and read the authorized export through that API.
 
 ---
 
@@ -161,7 +161,7 @@ studev/
 │   └── pages/             # Astro routes (including /terms/ and /privacy/)
 ├── android/               # Native Android app (Kotlin, Compose, Twinview, Rust JNI, Widget)
 ├── windows/               # Windows app and native parity tests
-├── schedule/              # Shared Rust import and reconciliation library
+├── core/                  # Shared Rust import and reconciliation library
 ├── cli/                   # CLI and MCP server
 ├── design/                # Shared text and design tokens
 ├── campus.config.ts       # Search synonyms, notice categories & study room type rules
@@ -210,13 +210,13 @@ Use Node.js 24, Rust stable, Python 3 and zstd. Android needs JDK 21 and the And
 rustup target add wasm32-unknown-unknown
 npm ci
 npm run data:pull
-npm run schedule
+npm run core
 npm run typecheck
 npm run test:campus
 npm run test:platform
 npm run build
 npm run test:site
-cargo test --locked --manifest-path schedule/Cargo.toml
+cargo test --locked --manifest-path core/Cargo.toml
 cargo test --locked --manifest-path cli/Cargo.toml
 
 # Development server

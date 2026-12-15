@@ -111,7 +111,7 @@ StuDev 用两重身份回应这些问题：学生发展中心的官网与社团�
 
 ## 系统架构与工程设计
 
-下图描述当前实现。下一版已确定 [6.0.0 的 21 仓分工与交付计划](6.0.0.md)，包括 Colligo 更名为 `collect-kit` 和 `linen-ui` 独立成仓。详见[架构与边界](ARCHITECTURE.md)及[产品与界面](design/README.md)。
+下图描述当前实现。下一版已确定 [6.0.0 的 21 仓分工与交付计划](6.0.0.md)，包括 `collect-kit` 和 `linen-ui` 独立成仓。详见[架构与边界](ARCHITECTURE.md)及[产品与界面](design/README.md)。
 
 ```mermaid
 flowchart TB
@@ -121,7 +121,7 @@ flowchart TB
     rules --> clients["Web · Android · Windows"]
     data --> clients
     clients <-->|按需同步个人日程| platform["StuDev 平台 · 账号、表单和同步"]
-    framework["Colligo · 通用收集规则"] --> platform
+    framework["Collect Kit · 通用收集规则"] --> platform
     tools["CLI 与 MCP · 共用命令表"] --> platform
 ```
 
@@ -139,9 +139,9 @@ flowchart TB
 
 ### 模块边界
 
-1. [schedule](./schedule/) 编译为 WebAssembly、Android 和 Windows 原生库，在设备上解析文件、匹配课程和核对考试。个人调整只改变本人的日程，空教室仍按公共排课计算。
+1. [core](./core/) 编译为 WebAssembly、Android 和 Windows 原生库，在设备上解析文件、匹配课程和核对考试。个人调整只改变本人的日程，空教室仍按公共排课计算。
 2. 三端用[同一批真实样本](./src/campus/world/parity/)验证校历、上课节次、导航和提醒规则。「最后一节」保留所选节次，只截断本学期同一教学班的后续课程。
-3. [Colligo](https://github.com/hicancan/colligo) 负责通用收集规则。[StuDev 平台](./src/platform/)负责身份、权限、存储和接口。[CLI 与 MCP](./cli/)共用一张命令表，通过平台授权的导出接口获取数据。
+3. [Collect Kit](https://github.com/hicancan/collect-kit) 负责通用收集规则。[StuDev 平台](./src/platform/)负责身份、权限、存储和接口。[CLI 与 MCP](./cli/)共用一张命令表，通过平台授权的导出接口获取数据。
 
 ---
 
@@ -161,7 +161,7 @@ studev/
 │   └── pages/             # Astro 路由入口（含 /terms/ 用户协议与 /privacy/ 隐私政策）
 ├── android/               # 原生 Android 客户端（Kotlin, Compose, Twinview, Rust JNI, 桌面小组件）
 ├── windows/               # 原生 Windows 客户端与跨端测试
-├── schedule/              # 三端共用的 Rust 解析与核对逻辑
+├── core/                  # 三端共用的 Rust 解析与核对逻辑
 ├── cli/                   # 平台命令行与 MCP 服务
 ├── design/                # 三端共用文案和设计变量
 ├── campus.config.ts       # 检索同义词词典、频道分类规则与空教室场地类别配置
@@ -208,13 +208,13 @@ studev/
 rustup target add wasm32-unknown-unknown
 npm ci
 npm run data:pull
-npm run schedule
+npm run core
 npm run typecheck
 npm run test:campus
 npm run test:platform
 npm run build
 npm run test:site
-cargo test --locked --manifest-path schedule/Cargo.toml
+cargo test --locked --manifest-path core/Cargo.toml
 cargo test --locked --manifest-path cli/Cargo.toml
 
 # 启动本地开发服务器

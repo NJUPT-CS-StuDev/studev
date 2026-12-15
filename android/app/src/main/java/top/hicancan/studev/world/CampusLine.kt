@@ -77,18 +77,22 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
                  /** One's own tasks, steps included; only someone's own line has any. */
                  val tasks: List<Task> = emptyList(), val preferences: Map<String, EventPreference> = emptyMap(), val names: Map<String, String> = emptyMap(),
                  val courseMeetings: List<TeachingMeeting> = meetings, val reference: Boolean = false) {
-    private val byPeriod = periods.associateBy { it.period }
-    fun weekOf(date: LocalDate) = term.weeks.find { date.toString() >= it.start && date.toString() <= it.end }?.week
+    private val calendar by lazy { TeachingCalendar(term.weeks) }
+    private val classes by lazy {
+        val days = mutableMapOf<LocalDate, MutableList<Lesson>>()
+        for (lesson in lessons(term, meetings, holidays.keys, periods)) {
+            if (lesson.start < 0) continue
+            for (day in lesson.dates) if (day.status == 1 && day.date != null)
+                days.getOrPut(day.date) { mutableListOf() }.add(lesson)
+        }
+        days
+    }
+    fun weekOf(date: LocalDate) = calendar.week(date)
     fun on(date: LocalDate): List<LineEvent> = buildList<LineEvent> {
-        val week = weekOf(date)
-        val weekday = date.dayOfWeek.value
-        // The school calendar decides: nobody has lessons on a public holiday.
-        if (week != null && date !in holidays) for (meeting in meetings) {
-            if (meeting.weekday != weekday || week !in meeting.weeks) continue
-            val first = byPeriod[meeting.periods.first()] ?: continue
-            val last = byPeriod[meeting.periods.last()] ?: continue
+        for (lesson in classes[date].orEmpty()) {
+            val meeting = lesson.meeting
             add(LineEvent("class", "${meeting.id}@$date", date, Names.course(meeting.course.name), Names.courseShort(meeting.course.name),
-                clock(first.start), clock(last.end), meeting.room ?: meeting.location, meeting.teachers.map { it.name }, meeting = meeting))
+                lesson.start, lesson.end, meeting.room ?: meeting.location, meeting.teachers.map { it.name }, meeting = meeting))
         }
         // A lab is set for its date, so it stands even on a day the school calendar stops lessons: the sheet does not
         // say it moved, and the day's name shows beside it for the person to judge.
@@ -233,39 +237,5 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
         }
         fun grade(classGrade: String?, term: TeachingTerm) = classGrade?.toIntOrNull()?.let { term.year - it + 1 }
         fun daysBetween(from: LocalDate, to: LocalDate) = ChronoUnit.DAYS.between(from, to).toInt()
-    }
-}
-
-/** A room at a moment: free or not, and for how long. Same results as src/campus/world/rooms.ts. */
-data class TimedOccupant(val occupant: RoomOccupant, val start: Int, val end: Int)
-data class RoomState(val tier: String, val busy: Boolean, val until: Int, val minutes: Int, val occupants: List<TimedOccupant>, val current: TimedOccupant?)
-class RoomReader(periods: List<TeachingPeriod>) {
-    private val sorted = periods.sortedBy { it.period }
-    private val span = sorted.associate { it.period to (clock(it.start) to clock(it.end)) }
-    private val dayEnd = span.values.maxOf { it.second }
-    private fun free(day: RoomDay, id: String, period: Int) = day.free?.let { id in it[period.toString()].orEmpty() }
-        ?: day.occupied[id].orEmpty().none { period in it.periods.first()..it.periods.last() }
-    fun at(day: RoomDay?, id: String, min: Int): RoomState {
-        val occupants = day?.occupied?.get(id).orEmpty().map { TimedOccupant(it, span.getValue(it.periods.first()).first, span.getValue(it.periods.last()).second) }.sortedBy { it.start }
-        if (day == null) return RoomState("other", false, min, 0, occupants, null)
-        val current = occupants.firstOrNull { it.start <= min && min < it.end }
-        val running = sorted.firstOrNull { span.getValue(it.period).first <= min && min < span.getValue(it.period).second }
-        if (current != null || (running != null && !free(day, id, running.period))) {
-            var until = current?.end ?: span.getValue(running!!.period).second
-            for (period in sorted) {
-                val (start, end) = span.getValue(period.period)
-                if (start >= until && start - until <= 25 && !free(day, id, period.period)) until = end
-            }
-            return RoomState("busy", true, until, 0, occupants, current)
-        }
-        if (min >= dayEnd) return RoomState("short", false, dayEnd, 0, occupants, null)
-        val next = sorted.firstOrNull { span.getValue(it.period).first >= min && !free(day, id, it.period) }
-        val until = next?.let { span.getValue(it.period).first } ?: dayEnd
-        val minutes = until - min
-        return RoomState(if (minutes >= 180) "long" else if (minutes >= 60) "mid" else "short", false, until, minutes, occupants, null)
-    }
-    companion object {
-        private val kinds = listOf("多媒体", "非多媒体", "翻转课堂")
-        fun classroom(room: Room) = room.listed && room.kinds.any { kind -> kinds.any(kind::contains) }
     }
 }

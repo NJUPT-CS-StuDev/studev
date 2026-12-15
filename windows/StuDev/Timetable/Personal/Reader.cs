@@ -10,9 +10,9 @@ namespace StuDev.Timetable.Personal;
 /** One length-prefixed JSON request and an optional document. The kernel never receives a path. */
 public static partial class Reader
 {
-    [LibraryImport("studev_schedule", EntryPoint = "schedule_run")]
+    [LibraryImport("studev_core", EntryPoint = "studev_run")]
     private static unsafe partial nint Run(byte* input, int length);
-    [LibraryImport("studev_schedule", EntryPoint = "schedule_free")]
+    [LibraryImport("studev_core", EntryPoint = "studev_free")]
     private static partial void Free(nint response, int length);
 
     private static unsafe T Read<T>(JsonTypeInfo<T> type, Action<Utf8JsonWriter> write, byte[]? document = null)
