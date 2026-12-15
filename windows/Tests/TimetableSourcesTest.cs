@@ -24,6 +24,12 @@ internal static class TimetableSourcesTest
         var examEnd = new Moment(Clock.Parse(current.Date), Clock.Minutes(current.End));
         equal("still in progress", Exams.Agenda(exams, examEnd with { Min = examEnd.Min - 1 }).Upcoming.Contains(current), JsonValue.Create(true));
         equal("ends at the printed minute", Exams.Agenda(exams, examEnd).Ended.Contains(current), JsonValue.Create(true));
+        var classChoice = new Dictionary<string, bool> { [ExamAttendance.Key(current)] = false };
+        var longer = current with { End = "23:59" };
+        var renumbered = current with { Id = "new-id" };
+        var classRoster = ExamAttendance.Partition([longer, renumbered], classChoice);
+        equal("revised duration restores class sitting", classRoster.Attending.Single() == longer, JsonValue.Create(true));
+        equal("renumbered sitting stays excluded", classRoster.Skipped.Single() == renumbered, JsonValue.Create(true));
         var m = schedule.Meetings.First(m => m.Course.Code == seat.Code && m.Teachers.Count > 0);
         var lesson = new Lesson(m.Course.Name, m.Campus ?? "", m.Location ?? "", string.Join("、", m.Teachers.Select(t => t.Name)), m.Weekday, m.Periods, m.Weeks);
         var prefs = Preferences.Load();
@@ -72,6 +78,10 @@ internal static class TimetableSourcesTest
         broken = false;
         equal("valid response after malformed courses", (await bad.Schedule(group)).Meetings.Count, JsonValue.Create(schedule.Meetings.Count));
         equal("valid response after malformed exams", (await bad.Exams(group)).Count, JsonValue.Create(exams.Count));
+        var repeated = JsonSerializer.SerializeToUtf8Bytes([current with { Copies = 2 }], FactsJson.Default.ListExam);
+        var repeatedRow = Reader.Project(new Plan(null, new(stamp, [seat])), repeated, null).Exams.Single();
+        equal("one room with two printed rows", repeatedRow.Review is { Reason: "ambiguous", Count: 1 }, JsonValue.Create(true));
+        equal("class preferences cannot exclude a personal row", ExamAttendance.Partition([repeatedRow], classChoice).Attending.Count, JsonValue.Create(1));
         // Use all published rooms, not a single class slice. Reproduces a stale personal time.
         var catalogue = File.ReadAllBytes(Path.Combine(facts, paths[4]));
         var largest = JsonSerializer.Deserialize(catalogue, FactsJson.Default.ListExam)!

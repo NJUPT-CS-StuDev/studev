@@ -30,7 +30,7 @@ public sealed record ReviewSession(string Date, string Start, string End, List<R
 public sealed record ExamReview(string Reason, string Revision, int Count, List<ReviewSession> Sessions,
     [property: JsonPropertyName("sameRoom")] ExamPlaceTime? SameRoom = null);
 public sealed record Exam(string Id, List<string> Classes, ExamCourse Course, string? Teacher, string? Campus, string Location, string? Room, string Date, string Start, string End,
-    int? Students, string? Note, string Source, string Kind, string Subtype, ExamReview? Review = null, bool Skipped = false, ExamReview? Revisit = null)
+    int? Students, string? Note, string Source, string Kind, string Subtype, ExamReview? Review = null, bool Skipped = false, ExamReview? Revisit = null, int Copies = 1)
 {
     [System.Text.Json.Serialization.JsonIgnore] public string Warning => Review == null ? "" : "待核对 · ";
 }

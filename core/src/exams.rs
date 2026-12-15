@@ -179,6 +179,13 @@ pub fn parse(bytes: &[u8], term: &str) -> Result<Vec<Seat>> {
     Ok(result)
 }
 
+/// The public feed coalesces indistinguishable room rows. They remain separate
+/// evidence for matching even though a room is shown only once.
+pub(crate) fn copies(row: &Value) -> u64 {
+    row.get("copies")
+        .map_or(1, |count| count.as_u64().unwrap_or(0))
+}
+
 /// Code identifies a subject, never a sitting or a student. A new time or
 /// another room is evidence for review, not evidence of personal attendance.
 pub fn project(plan: &ExamPlan, catalog: Option<&[Value]>, reference: &[Value]) -> Result<Value> {
@@ -230,11 +237,15 @@ pub fn project(plan: &ExamPlan, catalog: Option<&[Value]>, reference: &[Value]) 
         if added {
             row["source"] = json!("手动添加");
         }
-        if let [one] = same.as_slice() {
+        let exact = match same.as_slice() {
+            [one] if copies(one) == 1 => Some(*one),
+            _ => None,
+        };
+        if let Some(one) = exact {
             matched.push(&one["id"]);
             // Attendance choices are scoped to the printed sitting, even when
             // a release renumbers it or temporarily omits its public row.
-            row = (*one).clone();
+            row = one.clone();
             row["id"] = json!(id);
         } else if catalog.is_some()
             && (!added || !candidates.is_empty() || original.confirmation.is_some())
@@ -509,7 +520,16 @@ mod tests {
         );
         let mut second = entry.clone();
         second["id"] = json!("two");
+        let mut repeated = entry.clone();
+        repeated["copies"] = json!(2);
+        let collapsed = project(seats, Some(&[repeated.clone()])).unwrap();
         let ambiguous = project(seats, Some(&[entry, second.clone()])).unwrap();
+        assert_eq!(ambiguous, collapsed);
+        repeated["copies"] = json!(3);
+        assert_ne!(
+            collapsed["exams"][0]["review"]["revision"],
+            project(seats, Some(&[repeated])).unwrap()["exams"][0]["review"]["revision"]
+        );
         assert_eq!(ambiguous["exams"][0]["review"]["reason"], "ambiguous");
         assert_eq!(
             ambiguous["exams"][0]["review"]["sessions"]

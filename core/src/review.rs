@@ -97,13 +97,13 @@ pub fn compare(
     candidates: &[&Value],
     duplicates: bool,
 ) -> Option<Value> {
-    let mut slots = BTreeMap::<Slot, (Slot, usize)>::new();
+    let mut slots = BTreeMap::<Slot, (Slot, u64)>::new();
     for row in candidates {
         let slot = Slot::of(row);
         let item = slots
             .entry(slot.identity())
             .or_insert_with(|| (slot.clone(), 0));
-        item.1 += 1;
+        item.1 = item.1.saturating_add(crate::exams::copies(row));
         if slot < item.0 {
             item.0 = slot;
         }
@@ -298,7 +298,10 @@ mod tests {
         unknown["location"] = Value::Null;
         let out = effective(&plan(), Some(&[new.clone(), unknown]));
         assert!(out["review"]["sameRoom"].is_null());
+        let mut collapsed = new.clone();
+        collapsed["copies"] = json!(2);
         let repeated = effective(&plan(), Some(&[new.clone(), new]));
+        assert_eq!(repeated, effective(&plan(), Some(&[collapsed])));
         assert!(repeated["review"]["sameRoom"].is_null());
         assert_eq!(repeated["review"]["count"], 1);
     }
