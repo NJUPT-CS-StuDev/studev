@@ -1297,18 +1297,18 @@
        "published": "2026-12-09"
       },
       {
-       "file": "2026-12-14-2026-2027学年第一学期考试安排表（学校组织19-20周）.xlsx",
-       "url": "https://jwc.njupt.edu.cn/_upload/article/files/74/be/df9e89a6464ba9ee0fc7fe306a50/1e50c255-906c-446a-b24c-7dc2d1a9382a.xlsx",
-       "notice": "https://jwc.njupt.edu.cn/2026/1214/c1594a313631/page.htm",
+       "file": "2026-12-15-2026-2027学年第一学期考试安排表（学校组织19-20周）.xlsx",
+       "url": "https://jwc.njupt.edu.cn/_upload/article/files/cd/3f/178923b34b82a015a492cd88f28e/63945a6b-cb4f-4acf-a475-51800cf9e61a.xlsx",
+       "notice": "https://jwc.njupt.edu.cn/2026/1215/c1594a313772/page.htm",
        "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
-       "published": "2026-12-14"
+       "published": "2026-12-15"
       },
       {
-       "file": "2026-12-14-2026-2027学年第一学期考试安排表（学院组织）.xlsx",
-       "url": "https://jwc.njupt.edu.cn/_upload/article/files/74/be/df9e89a6464ba9ee0fc7fe306a50/cb5886dd-c755-437e-81b8-2e68b4078697.xlsx",
-       "notice": "https://jwc.njupt.edu.cn/2026/1214/c1594a313631/page.htm",
+       "file": "2026-12-15-2026-2027学年第一学期考试安排表（学院组织）.xlsx",
+       "url": "https://jwc.njupt.edu.cn/_upload/article/files/cd/3f/178923b34b82a015a492cd88f28e/1443310b-3459-416c-a725-28b5998e0715.xlsx",
+       "notice": "https://jwc.njupt.edu.cn/2026/1215/c1594a313772/page.htm",
        "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
-       "published": "2026-12-14"
+       "published": "2026-12-15"
       },
       {
        "file": "2026-12-14-2026-2027学年第一学期集中考试周1安排表（学校组织）-学生用表.xlsx",
@@ -1318,7 +1318,7 @@
        "published": "2026-12-14"
       }
      ],
-     "checked": "2026-12-14T22:53:12.776483+00:00",
+     "checked": "2026-12-15T09:38:10.530049+00:00",
      "history": [
       {
        "id": "published-2026-11-04",
@@ -1662,6 +1662,42 @@
          "published": "2026-12-14"
         }
        ]
+      },
+      {
+       "id": "2026-12-15T09:09:10.333346+00:00",
+       "observed": "2026-12-15T09:09:10.333346+00:00",
+       "published": "2026-12-15",
+       "baseline": false,
+       "files": [
+        {
+         "file": "2026-12-09-2026-2027学年第一学期考试安排表（学校组织16周）-学生用表.xlsx",
+         "url": "https://jwc.njupt.edu.cn/_upload/article/files/65/b0/47992aa54ddfbd107c6fec3829e3/5d37c6b7-3554-45f4-838e-7ee0dd38a872.xlsx",
+         "notice": "https://jwc.njupt.edu.cn/2026/1209/c1594a313167/page.htm",
+         "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
+         "published": "2026-12-09"
+        },
+        {
+         "file": "2026-12-15-2026-2027学年第一学期考试安排表（学校组织19-20周）.xlsx",
+         "url": "https://jwc.njupt.edu.cn/_upload/article/files/cd/3f/178923b34b82a015a492cd88f28e/63945a6b-cb4f-4acf-a475-51800cf9e61a.xlsx",
+         "notice": "https://jwc.njupt.edu.cn/2026/1215/c1594a313772/page.htm",
+         "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
+         "published": "2026-12-15"
+        },
+        {
+         "file": "2026-12-15-2026-2027学年第一学期考试安排表（学院组织）.xlsx",
+         "url": "https://jwc.njupt.edu.cn/_upload/article/files/cd/3f/178923b34b82a015a492cd88f28e/1443310b-3459-416c-a725-28b5998e0715.xlsx",
+         "notice": "https://jwc.njupt.edu.cn/2026/1215/c1594a313772/page.htm",
+         "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
+         "published": "2026-12-15"
+        },
+        {
+         "file": "2026-12-14-2026-2027学年第一学期集中考试周1安排表（学校组织）-学生用表.xlsx",
+         "url": "https://jwc.njupt.edu.cn/_upload/article/files/85/aa/da84edf144f4afc3cf00f1650adc/ce2a41d6-99d0-48fb-bbcd-b9646013651a.xlsx",
+         "notice": "https://jwc.njupt.edu.cn/2026/1214/c1594a313552/page.htm",
+         "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
+         "published": "2026-12-14"
+        }
+       ]
       }
      ],
      "changes": [
@@ -1898,6 +1934,13 @@
      ]
     },
     "versions": [
+     {
+      "id": "2026-12-15T09:09:10.333346+00:00",
+      "time": "12月15日 官方发布",
+      "seen": "12月15日 17:09 收录",
+      "impact": "本版没有本班的变更记录",
+      "changes": []
+     },
      {
       "id": "2026-12-14T10:37:54.675696+00:00",
       "time": "12月14日 官方发布",
@@ -2988,18 +3031,18 @@
        "published": "2026-12-09"
       },
       {
-       "file": "2026-12-14-2026-2027学年第一学期考试安排表（学校组织19-20周）.xlsx",
-       "url": "https://jwc.njupt.edu.cn/_upload/article/files/74/be/df9e89a6464ba9ee0fc7fe306a50/1e50c255-906c-446a-b24c-7dc2d1a9382a.xlsx",
-       "notice": "https://jwc.njupt.edu.cn/2026/1214/c1594a313631/page.htm",
+       "file": "2026-12-15-2026-2027学年第一学期考试安排表（学校组织19-20周）.xlsx",
+       "url": "https://jwc.njupt.edu.cn/_upload/article/files/cd/3f/178923b34b82a015a492cd88f28e/63945a6b-cb4f-4acf-a475-51800cf9e61a.xlsx",
+       "notice": "https://jwc.njupt.edu.cn/2026/1215/c1594a313772/page.htm",
        "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
-       "published": "2026-12-14"
+       "published": "2026-12-15"
       },
       {
-       "file": "2026-12-14-2026-2027学年第一学期考试安排表（学院组织）.xlsx",
-       "url": "https://jwc.njupt.edu.cn/_upload/article/files/74/be/df9e89a6464ba9ee0fc7fe306a50/cb5886dd-c755-437e-81b8-2e68b4078697.xlsx",
-       "notice": "https://jwc.njupt.edu.cn/2026/1214/c1594a313631/page.htm",
+       "file": "2026-12-15-2026-2027学年第一学期考试安排表（学院组织）.xlsx",
+       "url": "https://jwc.njupt.edu.cn/_upload/article/files/cd/3f/178923b34b82a015a492cd88f28e/1443310b-3459-416c-a725-28b5998e0715.xlsx",
+       "notice": "https://jwc.njupt.edu.cn/2026/1215/c1594a313772/page.htm",
        "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
-       "published": "2026-12-14"
+       "published": "2026-12-15"
       },
       {
        "file": "2026-12-14-2026-2027学年第一学期集中考试周1安排表（学校组织）-学生用表.xlsx",
@@ -3009,7 +3052,7 @@
        "published": "2026-12-14"
       }
      ],
-     "checked": "2026-12-14T22:53:12.776483+00:00",
+     "checked": "2026-12-15T09:38:10.530049+00:00",
      "history": [
       {
        "id": "published-2026-11-04",
@@ -3353,6 +3396,42 @@
          "published": "2026-12-14"
         }
        ]
+      },
+      {
+       "id": "2026-12-15T09:09:10.333346+00:00",
+       "observed": "2026-12-15T09:09:10.333346+00:00",
+       "published": "2026-12-15",
+       "baseline": false,
+       "files": [
+        {
+         "file": "2026-12-09-2026-2027学年第一学期考试安排表（学校组织16周）-学生用表.xlsx",
+         "url": "https://jwc.njupt.edu.cn/_upload/article/files/65/b0/47992aa54ddfbd107c6fec3829e3/5d37c6b7-3554-45f4-838e-7ee0dd38a872.xlsx",
+         "notice": "https://jwc.njupt.edu.cn/2026/1209/c1594a313167/page.htm",
+         "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
+         "published": "2026-12-09"
+        },
+        {
+         "file": "2026-12-15-2026-2027学年第一学期考试安排表（学校组织19-20周）.xlsx",
+         "url": "https://jwc.njupt.edu.cn/_upload/article/files/cd/3f/178923b34b82a015a492cd88f28e/63945a6b-cb4f-4acf-a475-51800cf9e61a.xlsx",
+         "notice": "https://jwc.njupt.edu.cn/2026/1215/c1594a313772/page.htm",
+         "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
+         "published": "2026-12-15"
+        },
+        {
+         "file": "2026-12-15-2026-2027学年第一学期考试安排表（学院组织）.xlsx",
+         "url": "https://jwc.njupt.edu.cn/_upload/article/files/cd/3f/178923b34b82a015a492cd88f28e/1443310b-3459-416c-a725-28b5998e0715.xlsx",
+         "notice": "https://jwc.njupt.edu.cn/2026/1215/c1594a313772/page.htm",
+         "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
+         "published": "2026-12-15"
+        },
+        {
+         "file": "2026-12-14-2026-2027学年第一学期集中考试周1安排表（学校组织）-学生用表.xlsx",
+         "url": "https://jwc.njupt.edu.cn/_upload/article/files/85/aa/da84edf144f4afc3cf00f1650adc/ce2a41d6-99d0-48fb-bbcd-b9646013651a.xlsx",
+         "notice": "https://jwc.njupt.edu.cn/2026/1214/c1594a313552/page.htm",
+         "title": "【教务管理办公室】2026-2027学年第一学期考试安排表",
+         "published": "2026-12-14"
+        }
+       ]
       }
      ],
      "changes": [
@@ -3520,6 +3599,13 @@
      ]
     },
     "versions": [
+     {
+      "id": "2026-12-15T09:09:10.333346+00:00",
+      "time": "12月15日 官方发布",
+      "seen": "12月15日 17:09 收录",
+      "impact": "本版没有本班的变更记录",
+      "changes": []
+     },
      {
       "id": "2026-12-14T10:37:54.675696+00:00",
       "time": "12月14日 官方发布",
@@ -103613,7 +103699,7 @@
   }
  ],
  "source": {
-  "release": "v5-r20261214231437508",
+  "release": "v5-r20261215093938935",
   "teaching": "2026-2027-1"
  },
  "term": {
@@ -103722,7 +103808,7 @@
     "end": "2027-01-15"
    }
   ],
-  "observed_at": "2026-12-14T23:06:36Z"
+  "observed_at": "2026-12-15T09:02:42Z"
  },
  "periods": [
   {
