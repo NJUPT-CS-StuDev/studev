@@ -72,9 +72,9 @@ data class Selection(val local: LocalPlan = LocalPlan(), val rows: Projection = 
 
     val plan get() = local.plan
     val candidates get() = if (plan.exams == null) reference else rows.exams + rows.retained
-    private fun choices(settings: PersonalSettings, term: String?) = settings.examChoices(term, settings.klass)
-    fun attending(settings: PersonalSettings, term: String?) = ExamAttendance.select(candidates, choices(settings, term))
-    fun skipped(settings: PersonalSettings, term: String?) = ExamAttendance.skipped(candidates, choices(settings, term))
+    private fun roster(settings: PersonalSettings, term: String?) = ExamAttendance.partition(candidates, settings.examChoices(term, settings.klass))
+    fun attending(settings: PersonalSettings, term: String?) = roster(settings, term).first
+    fun skipped(settings: PersonalSettings, term: String?) = roster(settings, term).second
     /** Build from published records. Never reuse an imported meeting, exam, skip, or end marker. */
     fun forAssistant(settings: PersonalSettings, term: TeachingTerm, catalog: List<CatalogCourse>) =
         Selection(local = LocalPlan(owner = local.owner), published = published, base = published, reference = reference).edit(settings, term, catalog)

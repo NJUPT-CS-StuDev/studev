@@ -15,6 +15,7 @@ internal interface CampusCore : Library {
     fun studev_hours(words: IntArray, length: Int): Int
     fun studev_run_scope(words: IntArray, length: Int): Int
     fun studev_mornings(words: IntArray, length: Int): Int
+    fun studev_class_exam(words: IntArray, length: Int): Int
     fun studev_exam_agenda(words: IntArray, length: Int): Int
     fun studev_visits(words: IntArray, length: Int): Int
     fun studev_reminders(words: IntArray, length: Int): Int

@@ -73,7 +73,7 @@ internal static class PersonalSheet
             try { Save(selected, Reader.Attend(selected.Plan, mine, attending)); }
             catch (InvalidDataException ex) { Error(ex); return; }
         }
-        var shared = selected.Reference.Where(e => keys.Contains(e.Id)).ToDictionary(e => e.Id, _ => attending);
+        var shared = selected.Reference.Where(e => keys.Contains(e.Id)).Select(ExamAttendance.Key).Distinct().ToDictionary(key => key, _ => attending);
         if (shared.Count > 0 && campus.Preferences.Class is { } klass)
         {
             Choices.ExamChoices(campus.Preferences, term.Term, klass, shared);

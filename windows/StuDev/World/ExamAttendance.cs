@@ -2,13 +2,26 @@ using StuDev.Data;
 
 namespace StuDev.World;
 
-/// Only a student's explicit exclusions can remove exams from the selected source.
 public static class ExamAttendance
 {
-    /// The exams one sits: all of them, but those one has explicitly said one does not take.
-    public static List<Exam> Select(IEnumerable<Exam> exams, IReadOnlyDictionary<string, bool>? choices) =>
-        exams.Where(e => !e.Skipped && choices?.GetValueOrDefault(e.Id, true) != false).ToList();
-    /// The exams one has taken away, kept to show greyed and to restore.
-    public static List<Exam> Skipped(IEnumerable<Exam> exams, IReadOnlyDictionary<string, bool>? choices) =>
-        exams.Where(e => e.Skipped || choices is not null && choices.TryGetValue(e.Id, out var attending) && !attending).ToList();
+    public static string Key(Exam exam)
+    {
+        var text = string.Join('\0', exam.Id, exam.Course.Code, exam.Course.Name, exam.Campus, exam.Location, exam.Date, exam.Start, exam.End);
+        var input = new int[48 + text.Length];
+        for (var i = 0; i < text.Length; i++) input[48 + i] = text[i];
+        if (Core.ClassExam(input, input.Length) != 1) throw new InvalidDataException("考试场次不完整");
+        return new string(input.Skip(1).Take(input[0]).Select(n => (char)n).ToArray());
+    }
+
+    public static (List<Exam> Attending, List<Exam> Skipped) Partition(IEnumerable<Exam> exams, IReadOnlyDictionary<string, bool> choices)
+    {
+        List<Exam> attending = [], skipped = [];
+        var filter = choices.Values.Contains(false);
+        foreach (var exam in exams)
+        {
+            var absent = exam.Skipped || filter && choices.GetValueOrDefault(Key(exam), true) == false;
+            (absent ? skipped : attending).Add(exam);
+        }
+        return (attending, skipped);
+    }
 }

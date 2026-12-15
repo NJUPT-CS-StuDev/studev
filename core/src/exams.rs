@@ -22,8 +22,11 @@ pub struct Seat {
 
 impl Seat {
     pub(crate) fn id(&self) -> String {
+        self.key("personal/exam")
+    }
+    fn key(&self, kind: &str) -> String {
         key(
-            "exam",
+            kind,
             &[
                 &self.subject(),
                 &self.date,
@@ -271,6 +274,42 @@ pub fn project(plan: &ExamPlan, catalog: Option<&[Value]>, reference: &[Value]) 
     )
 }
 
+/// Class choices live in a different scope from an import or manual entry.
+/// Keep the publisher's row id for provenance only. A changed closing time is
+/// a different sitting even if the source kept the same id, and vice versa.
+/// In: 48 scratch words, then NUL-separated UTF-16 fields. Out: key length and ASCII.
+pub fn class_key(words: &mut [i32]) -> Option<()> {
+    let (out, text) = words.split_at_mut_checked(48)?;
+    let text = char::decode_utf16(text.iter().map(|n| *n as u16))
+        .collect::<std::result::Result<String, _>>()
+        .ok()?;
+    let mut fields = text.split('\0');
+    let id = fields.next()?;
+    if id.starts_with("personal/") {
+        out[0] = 0;
+        return Some(());
+    }
+    let seat = Seat {
+        code: fields.next()?.trim().into(),
+        name: fields.next()?.into(),
+        campus: fields.next()?.into(),
+        location: fields.next()?.into(),
+        date: fields.next()?.into(),
+        start: fields.next()?.into(),
+        end: fields.next()?.into(),
+        confirmation: None,
+    };
+    if fields.next().is_some() || !seat.valid_time() {
+        return None;
+    }
+    let key = seat.key("class/exam");
+    out[0] = key.len() as i32;
+    for (word, byte) in out[1..].iter_mut().zip(key.bytes()) {
+        *word = i32::from(byte);
+    }
+    Some(())
+}
+
 /// Partition the visible sittings at the end of each half-open time interval.
 /// In: current minute, scratch, then (days from today, start, end) in campus time.
 /// Out: active/upcoming count, next change today, then the two ordered lists of input indices.
@@ -355,6 +394,73 @@ mod tests {
             date: "2027-01-06".into(),
             start: "09:00".into(),
             end: "11:00".into(),
+        }
+    }
+
+    #[test]
+    fn class_attendance_tracks_the_sitting_not_publication_ids_or_personal_rows() {
+        fn key(row: &Seat, id: &str) -> String {
+            let text = [
+                id,
+                &row.code,
+                &row.name,
+                &row.campus,
+                &row.location,
+                &row.date,
+                &row.start,
+                &row.end,
+            ]
+            .join("\0");
+            let mut input = vec![0; 48];
+            input.extend(text.encode_utf16().map(i32::from));
+            super::class_key(&mut input).unwrap();
+            input[1..1 + input[0] as usize]
+                .iter()
+                .map(|n| *n as u8 as char)
+                .collect()
+        }
+        let row = record();
+        let old = key(&row, "source");
+        assert!(old.starts_with("class/exam/"));
+        assert_eq!(key(&row, &row.id()), "");
+        assert_eq!(
+            old,
+            key(
+                &Seat {
+                    code: "c01".into(),
+                    location: "教1 －101".into(),
+                    ..row.clone()
+                },
+                "new"
+            )
+        );
+        for changed in [
+            Seat {
+                end: "11:10".into(),
+                ..row.clone()
+            },
+            Seat {
+                start: "09:10".into(),
+                ..row.clone()
+            },
+            Seat {
+                date: "2027-01-07".into(),
+                ..row.clone()
+            },
+            Seat {
+                campus: "三牌楼".into(),
+                ..row.clone()
+            },
+            Seat {
+                location: "教1-102".into(),
+                ..row.clone()
+            },
+            Seat {
+                code: "C02".into(),
+                ..row.clone()
+            },
+        ] {
+            assert_ne!(key(&changed, "source"), old);
         }
     }
 

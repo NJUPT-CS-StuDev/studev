@@ -34,7 +34,7 @@ import { createHash } from 'node:crypto';
 import { addressError, endpoint } from '@/ai/model';
 import { append as threadAppend, chain as threadChain, choose as threadChoose, emptyThread, lineage, path as threadPath, siblings, tip, type Thread } from '@/ai/thread';
 import { finish, affected, endOf } from '@/timetable/personal/model';
-import { attendingExams, skippedExams } from '@/world/examAttendance';
+import { classExam, examAttendance as roster } from '@/world/examAttendance';
 import { EXAM_REMINDERS, examReminderMinutes } from '@/timetable/model/calendar';
 import { practiceName, practiceProgress, practiceResourceName, practiceTeachers } from '@/world/practice';
 import { changeLines, examHistory, examImpact, examTime, examVersionSeen, examVersionTime } from '@/world/exams';
@@ -115,13 +115,14 @@ const colours = [
 const tones = schedules.map(schedule => ({ class: schedule.class, tones: Object.fromEntries(courseTones(schedule.meetings)) }));
 const names = ['操作系统基础', '计算机通信与网络（双语）', '习近平新时代中国特色社会主义思想概论', '仙林/教4-309', '仙林/图书馆-201', '翻转课堂线上自学'].map(value => ({ value, course: courseName(value), short: courseShort(value), room: roomLabel(value) }));
 const compactPlaces = ['计科楼-401/403', '计科楼-401/403/405/407', '计科楼-306', 'T1-101', '教2-305', '计科楼'].map(value => ({ value, compact: compactPlace(value) }));
-const attendanceExams = [{ id: 'a', course: { code: 'X1', name: '甲' } }, { id: 'b', course: { code: 'X2', name: '乙' } }, { id: 'c', course: { code: null, name: '丙' } }] as Exam[];
+const attendanceExams = releasedExams.slice(0, 3);
+const [firstKey, secondKey, thirdKey] = attendanceExams.map(classExam);
 const examAttendance = [
-    { choices: {} }, { choices: { a: false } }, { choices: { b: true, c: false } },
-].map(test => ({ ...test,
-    attending: attendingExams(attendanceExams, test.choices as Record<string, boolean>).map(exam => exam.id),
-    skipped: skippedExams(attendanceExams, test.choices as Record<string, boolean>).map(exam => exam.id),
-}));
+    {}, { [firstKey!]: false }, { [secondKey!]: true, [thirdKey!]: false },
+].map(choices => {
+    const { attending, skipped } = roster(attendanceExams, choices);
+    return { choices, attending: attending.map(exam => exam.id), skipped: skipped.map(exam => exam.id) };
+});
 const lastClasses = line.meetings.filter(m => m.weeks.length > 2).map(meeting => {
     const week = meeting.weeks[Math.floor(meeting.weeks.length / 2)]!;
     const date = addDays(term.weeks.find(w => w.week === week)!.start, meeting.weekday - 1);
@@ -324,7 +325,7 @@ const assistantCases = { streams, at: askAt, last: completionRequest('deepseek-f
 const oldSettings: Preferences = {
     class: schedules[0]!.class, campus: '三牌楼',
     timetable: { [term.term]: { hidden: [labMeetings[0]!.teaching_class.id], added: [], names: {}, custom: [ownCourse] } },
-    examAttendance: { [`${term.term}:${schedules[0]!.class}`]: { [labExam.id]: false } },
+    examAttendance: { [`${term.term}:${schedules[0]!.class}`]: { [classExam(labExam)]: false } },
     examReminders: [], labs: { off: [], drop: [], skip: [classLabs[0]!.id], classes: [] },
     layers: [...LAYER_ORDER].reverse(), events: { [scheduled[0]!.id]: { avoid: 'allow', layer: 5 } },
     run: { on: false, days: line.run!.days.slice(0, 2), adjust: 2 },

@@ -62658,7 +62658,7 @@
    },
    "examAttendance": {
     "2026-2027-1:B240402": {
-     "x": false
+     "class/exam/51975f9e18e14ca623b46212ed56b515": false
     }
    },
    "examReminders": [],
@@ -62746,7 +62746,7 @@
    "examAttendance": {
     "value": {
      "2026-2027-1:B240402": {
-      "x": false
+      "class/exam/51975f9e18e14ca623b46212ed56b515": false
      }
     },
     "modified": "1970-01-01T00:00:00.000Z"
@@ -62866,7 +62866,7 @@
    "examAttendance": {
     "value": {
      "2026-2027-1:B240402": {
-      "x": false
+      "class/exam/51975f9e18e14ca623b46212ed56b515": false
      }
     },
     "modified": "1970-01-01T00:00:00.000Z"
@@ -62952,7 +62952,7 @@
    },
    "examAttendance": {
     "2026-2027-1:B240402": {
-     "x": false
+     "class/exam/51975f9e18e14ca623b46212ed56b515": false
     }
    },
    "examReminders": [],
@@ -141654,60 +141654,118 @@
   ],
   "attendanceExams": [
    {
-    "id": "a",
+    "kind": "event",
+    "subtype": "exam",
+    "classes": [
+     "B230127",
+     "B230128"
+    ],
     "course": {
-     "code": "X1",
-     "name": "甲"
-    }
+     "code": "TX137403S",
+     "name": "广播电视测量技术"
+    },
+    "teacher": "李欣2、王永进",
+    "campus": "三牌楼",
+    "location": "教东-501",
+    "room": "三牌楼:教东-501",
+    "date": "2026-11-03",
+    "start": "13:30",
+    "end": "15:20",
+    "students": 46,
+    "note": "班级和任课教师沿用 2026-12-14 教务处学生用表，最新简表未列出。个人考场请以本科教务系统「考试信息查询」为准。",
+    "source": "2026-12-15-2026-2027学年第一学期考试安排表（学院组织）.xlsx",
+    "id": "0a409882fbb8d743"
    },
    {
-    "id": "b",
+    "kind": "event",
+    "subtype": "exam",
+    "classes": [
+     "B230101",
+     "B230102",
+     "B230103",
+     "B230104",
+     "B230105",
+     "B230106",
+     "B230110",
+     "B230112",
+     "B230113",
+     "B230116",
+     "B230117"
+    ],
     "course": {
-     "code": "X2",
-     "name": "乙"
-    }
+     "code": "TX117701C",
+     "name": "雷达与电子对抗"
+    },
+    "teacher": "时艳玲",
+    "campus": "三牌楼",
+    "location": "教东-204",
+    "room": "三牌楼:教东-204",
+    "date": "2026-11-05",
+    "start": "13:30",
+    "end": "15:20",
+    "students": 24,
+    "note": "班级和任课教师沿用 2026-12-14 教务处学生用表，最新简表未列出。个人考场请以本科教务系统「考试信息查询」为准。",
+    "source": "2026-12-15-2026-2027学年第一学期考试安排表（学院组织）.xlsx",
+    "id": "a4a0ae490c5e5c8c"
    },
    {
-    "id": "c",
+    "kind": "event",
+    "subtype": "exam",
+    "classes": [
+     "B230605",
+     "B230606",
+     "B230607"
+    ],
     "course": {
-     "code": null,
-     "name": "丙"
-    }
+     "code": "CL1733F2C",
+     "name": "CO2固定和资源化利用技术"
+    },
+    "teacher": "杨方麒、吴晔",
+    "campus": "仙林",
+    "location": "教4－311",
+    "room": "仙林/教4-311",
+    "date": "2026-11-05",
+    "start": "13:30",
+    "end": "15:20",
+    "students": 50,
+    "note": "班级和任课教师沿用 2026-12-14 教务处学生用表，最新简表未列出。个人考场请以本科教务系统「考试信息查询」为准。",
+    "source": "2026-12-15-2026-2027学年第一学期考试安排表（学院组织）.xlsx",
+    "id": "f255b467c8c1ea15"
    }
   ],
   "examAttendance": [
    {
     "choices": {},
     "attending": [
-     "a",
-     "b",
-     "c"
+     "0a409882fbb8d743",
+     "a4a0ae490c5e5c8c",
+     "f255b467c8c1ea15"
     ],
     "skipped": []
    },
    {
     "choices": {
-     "a": false
+     "class/exam/c7fe7d07fec50c282946d26c7ee9eb18": false
     },
     "attending": [
-     "b",
-     "c"
+     "a4a0ae490c5e5c8c",
+     "f255b467c8c1ea15"
     ],
     "skipped": [
-     "a"
+     "0a409882fbb8d743"
     ]
    },
    {
     "choices": {
-     "b": true,
-     "c": false
+     "class/exam/c04d805ea924f55425c9ac84e29d4434": true,
+     "class/exam/8aa7e1daa29d2bc9c254da58f06d24a2": false
     },
     "attending": [
-     "a",
-     "b"
+     "0a409882fbb8d743",
+     "a4a0ae490c5e5c8c"
     ],
     "skipped": [
-     "c"
+     "f255b467c8c1ea15"
     ]
    }
   ],

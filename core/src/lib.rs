@@ -42,7 +42,7 @@ fn normalize(s: &str) -> String {
 fn key(kind: &str, parts: &[&str]) -> String {
     let digest = Sha256::digest(parts.join("\0").as_bytes());
     format!(
-        "personal/{kind}/{:x}",
+        "{kind}/{:x}",
         u128::from_le_bytes(digest[..16].try_into().unwrap())
     )
 }

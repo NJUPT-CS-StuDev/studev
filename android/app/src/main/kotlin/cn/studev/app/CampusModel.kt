@@ -300,7 +300,8 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             try { savePersonal(attend(selected.plan, selected.rows.exams, mine), selected.local) }
             catch (_: IllegalStateException) { tell("日程未保存，请重新核对本机内容。") }
         }
-        val shared = choices.filterKeys { id -> current.selected.reference.any { it.id == id } }
+        val shared = current.selected.reference.filter { it.id in choices }
+            .associate { ExamAttendance.key(it) to choices.getValue(it.id) }
         if (shared.isEmpty()) return
         val klass = settings.state.value.klass ?: return
         val term = repo.examTerm ?: return

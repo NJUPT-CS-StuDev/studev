@@ -18,6 +18,8 @@ internal static partial class Core
     internal static partial int RunScope([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_mornings")]
     internal static partial int Mornings([In, Out] int[] words, int length);
+    [LibraryImport("studev_core", EntryPoint = "studev_class_exam")]
+    internal static partial int ClassExam([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_exam_agenda")]
     internal static partial int ExamAgenda([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_visits")]
