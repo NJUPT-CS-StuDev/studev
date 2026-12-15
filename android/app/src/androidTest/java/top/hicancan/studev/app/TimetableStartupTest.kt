@@ -1,0 +1,42 @@
+package top.hicancan.studev.app
+
+import android.app.Application
+import androidx.lifecycle.viewModelScope
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import org.junit.Assert.*
+import org.junit.Test
+import top.hicancan.studev.me.CampusSettings
+
+class TimetableStartupTest {
+    @Test fun firstReadyStateIncludesTheSavedClassAndSurvivesRefresh() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val settings = CampusSettings(app)
+        val original = settings.state.value
+        settings.update(adopt = true) { it.copy(klass = "B240402") }
+        try {
+            withContext(Dispatchers.Main) {
+                val model = CampusModel(app)
+                try {
+                    val first = withTimeout(45_000) { model.state.first { !it.busy } }
+                    assertNull(first.error)
+                    assertNotNull(first.term)
+                    assertTrue(first.selected.published.isNotEmpty())
+                    model.reloadPersonal()
+                    val refreshing = model.state.value
+                    assertFalse(refreshing.busy)
+                    assertEquals(first.selected, refreshing.selected)
+                    assertEquals(first.labs, refreshing.labs)
+                    model.chooseClass("B240401")
+                    assertTrue(model.state.value.busy)
+                    assertTrue(model.state.value.selected.published.isEmpty())
+                } finally {
+                    model.viewModelScope.cancel()
+                }
+            }
+        } finally {
+            settings.update(adopt = true) { original }
+        }
+    }
+}

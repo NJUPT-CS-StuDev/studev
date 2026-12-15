@@ -223,11 +223,10 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
     }
     suspend fun catalog(): List<top.hicancan.studev.timetable.CatalogCourse> =
         withContext(Dispatchers.Default) { top.hicancan.studev.timetable.CourseCatalog.groupCatalog(meetings(), coursePlans()) }
-    suspend fun schedule(id: String): ClassSchedule {
-        val groups = teachingClasses().associateBy { it.id }
-        return read<ClassSchedule>("teaching/${release.teaching}/classes/$id.json").let { schedule ->
-            schedule.copy(meetings = enrichMeetings(schedule.meetings, groups))
-        }
+    suspend fun schedule(id: String): ClassSchedule = withContext(Dispatchers.Default) {
+        val groups = async { teachingClasses().associateBy { it.id } }
+        val schedule = read<ClassSchedule>("teaching/${release.teaching}/classes/$id.json")
+        schedule.copy(meetings = enrichMeetings(schedule.meetings, groups.await()))
     }
     suspend fun allExams(): List<Exam> = release.exams?.let { read<List<Exam>>("exams/$it/exams.json") }.orEmpty()
     suspend fun examIndex() = release.exams?.let { read<ExamIndex>("exams/$it/index.json") }
@@ -258,19 +257,21 @@ class AcademicRepository(context: Context, release: DataRelease, fetchBytes: (St
         if (id !in index.classes) return ExamRecord(emptyList(), index.sources, index.checked, index.history)
         return ExamRecord(read<ClassExams>("exams/${release.exams}/classes/$id.json").changes, index.sources, index.checked, index.history)
     }
-    suspend fun selection(settings: PersonalSettings, term: TeachingTerm, catalog: List<CatalogCourse>): Selection {
+    suspend fun selection(settings: PersonalSettings, term: TeachingTerm, catalog: List<CatalogCourse>, classes: List<TeachingClass>): Selection = coroutineScope {
         val local = PlanStore(context, term.term).read()
-        val klass = settings.klass?.takeIf { id -> classes().any { it.id == id } }
-        val published = klass?.let { schedule(it).meetings }.orEmpty()
+        val klass = settings.klass?.takeIf { id -> classes.any { it.id == id } }
+        val reference = async { klass?.let { exams(it) }.orEmpty() }
+        val courses = async { klass?.let { schedule(it).meetings }.orEmpty() }
         val rows = project(local.plan)
-        return Selection(local, rows, published, if (local.plan.courses != null) rows.meetings else published,
-            reference = klass?.let { exams(it) }.orEmpty()).edit(settings, term, catalog)
+        val published = courses.await()
+        Selection(local, rows, published, if (local.plan.courses != null) rows.meetings else published,
+            reference = reference.await()).edit(settings, term, catalog)
     }
 
     suspend fun line(settings: PersonalSettings, tasks: List<top.hicancan.studev.world.Task> = emptyList()): CampusLine {
         val term = term()
         val edits = settings.timetableEdits(term.term)
-        val own = selection(settings, term, if (edits.added.isEmpty()) emptyList() else catalog())
+        val own = selection(settings, term, if (edits.added.isEmpty()) emptyList() else catalog(), classes())
         val labs = settings.klass?.let { personalLabs(it, settings.labs) }.orEmpty()
         return Courses.named(CampusLine(term, periods(), own.meetings, CourseCatalog.attendingLabs(labs, settings.labs),
             own.attending(settings, release.exams), CampusLine.holidays(calendar()), null, tasks,

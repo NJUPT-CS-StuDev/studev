@@ -19,12 +19,12 @@ import top.hicancan.studev.account.Accounts
 import top.hicancan.studev.device.PhoneFacts
 
 data class AcademicState(val repository: AcademicRepository? = null, val term: TeachingTerm? = null, val periods: List<TeachingPeriod> = emptyList(),
-    val classes: List<TeachingClass> = emptyList(), val coursePlans: List<CoursePlan> = emptyList(), val examClasses: List<String> = emptyList(),
+    val classes: List<TeachingClass> = emptyList(),
     val selected: Selection = Selection(), val catalog: List<CatalogCourse> = emptyList(),
     val catalogBusy: Boolean = false, val catalogError: String? = null,
     /** The person's labs: their class's, as their own timetable takes them. */
     val labs: List<Lab> = emptyList(),
-    val rooms: RoomIndex? = null, val busy: Boolean = true, val classBusy: Boolean = false,
+    val rooms: RoomIndex? = null, val busy: Boolean = true, val loadedClass: String? = null,
     val error: String? = null,
     val calendar: List<CalendarTerm> = emptyList(), val run: MorningRun? = null,
     /** The newest app the website offers, and whether this one can no longer read its data. */
@@ -43,13 +43,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     internal val conversations by lazy { top.hicancan.studev.ai.Conversations(application, this, viewModelScope) }
     /** One's own tasks, on this device. */
     val tasks = top.hicancan.studev.me.TaskStore(application)
-    private val sync = top.hicancan.studev.me.Sync(tasks, settings, top.hicancan.studev.account.Accounts.get(application), viewModelScope) {
-        if (state.value.repository != null) {
-            editing?.cancel()
-            loading?.cancel()
-            loading = viewModelScope.launch { loadClass(settings.state.value.klass) }
-        }
-    }
+    private val sync = top.hicancan.studev.me.Sync(tasks, settings, Accounts.get(application), viewModelScope) { reloadPersonal() }
     /** Coming back to the app also looks for newer campus data (at most every ten minutes): the site serves only its
      * current release, so a release kept open for hours would otherwise ask for files no longer there. */
     fun resume() {
@@ -91,8 +85,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             Accounts.get(application).presence.map { it.user?.id }.distinctUntilChanged().drop(1).collect {
                 transfer?.cancel()
-                _state.update { state -> state.copy(selected = Selection(), labs = emptyList()) }
-                if (state.value.repository != null) reloadPersonal()
+                reloadPersonal()
             }
         }
         DeviceRefreshWorker.schedule(application)
@@ -113,53 +106,59 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
                 // The packaged release stays immediately usable while the website is checked.
                 AcademicRepository.discover(getApplication(), settings.state.value.klass)?.let { found -> take(found) }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { _state.update { it.copy(busy = false, error = "暂时打不开校园数据，请再试一次") } }
+            catch (_: Exception) {
+                if (state.value.busy) _state.update { it.copy(busy = false, error = "暂时打不开校园数据，请再试一次") }
+                else tell("校园数据暂时无法更新，仍显示上次的安排。")
+            }
         }
     }
     private suspend fun loadRepository(repo: AcademicRepository) = coroutineScope {
         val term = async { repo.term() }
         val periods = async { repo.periods() }
         val classes = async { repo.classes() }
-        val coursePlans = async { repo.coursePlans() }
         val rooms = async { repo.rooms() }
-        val examClasses = async { repo.examIndex()?.classes.orEmpty() }
         val calendar = async { repo.calendar() }
         val runs = async { repo.runs() }
         val teaching = term.await()
-        val ready = AcademicState(repo, teaching, periods.await(), classes.await(), coursePlans.await(), examClasses.await(),
-            rooms = rooms.await(), busy = false, calendar = calendar.await(), run = runs.await()[teaching.term])
-        val previous = _state.value.repository
-        _state.value = ready
-        if (previous !== repo) previous?.closeSearch()
-        loadClass(settings.state.value.klass)
+        val next = AcademicState(repo, teaching, periods.await(), classes.await(),
+            rooms = rooms.await(), calendar = calendar.await(), run = runs.await()[teaching.term])
+        loadSchedule(next)
     }
     fun chooseClass(id: String) {
-        editing?.cancel()
         settings.update { it.copy(klass = id) }
-        loading?.cancel()
-        loading = viewModelScope.launch { loadClass(id) }
+        reloadPersonal()
     }
-    private suspend fun loadClass(id: String?) {
-        val current = state.value
-        val repo = current.repository ?: return
-        _state.update { it.copy(selected = Selection(), labs = emptyList(), error = null, classBusy = true) }
-        try {
-            val term = current.term ?: return
+
+    // A release, the chosen schedule and its labs form one visible timetable. Never
+    // publish a new term with an empty selection while its rows are still being read.
+    private suspend fun loadSchedule(base: AcademicState) {
+        val repo = requireNotNull(base.repository)
+        val term = requireNotNull(base.term)
+        val previous = state.value.repository
+        val accounts = Accounts.get(getApplication())
+        while (true) {
+            val owner = accounts.current()?.id.orEmpty()
             val prefs = settings.state.value
             val edits = prefs.timetableEdits(term.term)
-            val catalog = if (edits.added.isNotEmpty() && current.catalog.isEmpty()) repo.catalog() else current.catalog
-            val selection = repo.selection(prefs, term, catalog)
-            if (settings.state.value.klass != id || state.value.repository !== repo ||
-                selection.local.owner != Accounts.get(getApplication()).current()?.id.orEmpty()) return
-            _state.update { now ->
-                if (now.repository !== repo || settings.state.value.klass != id) return@update now
-                now.copy(selected = selection, catalog = catalog.ifEmpty { now.catalog }, classBusy = false)
+            val catalog = if (edits.added.isNotEmpty() && base.catalog.isEmpty()) repo.catalog() else base.catalog
+            val (selected, labs) = coroutineScope {
+                val experiments = async { prefs.klass?.let { repo.personalLabs(it, prefs.labs) }.orEmpty() }
+                repo.selection(prefs, term, catalog, base.classes) to experiments.await()
             }
-            loadLabs(repo, id)
+            if (accounts.current()?.id.orEmpty() != owner || settings.state.value != prefs) continue
+            currentCoroutineContext().ensureActive()
+            val current = state.value
+            if (current.repository !== previous) return
+            check(selected.local.owner == owner)
+            val target = if (repo === previous) current else base
+            _state.value = target.copy(selected = selected, labs = labs, loadedClass = prefs.klass,
+                catalog = catalog.ifEmpty { target.catalog }, busy = false, error = null,
+                app = current.app, appRequired = current.appRequired)
+            if (previous !== repo) previous?.closeSearch()
             syncPhone()
             refreshPersonal()
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { _state.update { if (settings.state.value.klass == id && it.repository === repo) it.copy(classBusy = false, error = if (e is DataUnavailableException) e.message else "暂时打不开这个班的课表，请再试一次") else it } }
+            return
+        }
     }
     fun openCourseManager() {
         val current = state.value
@@ -241,9 +240,24 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun reloadPersonal() {
+        val before = state.value
+        if (before.repository == null) return
         loading?.cancel()
         editing?.cancel()
-        loading = viewModelScope.launch { loadClass(settings.state.value.klass) }
+        val owner = Accounts.get(getApplication()).presence.value.user?.id.orEmpty()
+        // Keep the current page during a refresh, but never show another person's
+        // or another class's rows while switching to a different schedule.
+        if (before.loadedClass != settings.state.value.klass || before.selected.local.owner != owner)
+            _state.value = before.copy(selected = Selection(), labs = emptyList(), busy = true, error = null)
+        loading = viewModelScope.launch {
+            try { loadSchedule(state.value) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val message = (e as? DataUnavailableException)?.message ?: "暂时打不开课表，请再试一次"
+                if (state.value.busy) _state.update { it.copy(busy = false, error = message) }
+                else tell("课表暂时无法更新，仍显示上次的安排。")
+            }
+        }
     }
     fun savePersonal(plan: Plan, previous: LocalPlan = state.value.selected.local) {
         val term = state.value.term?.term ?: return
@@ -273,7 +287,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     fun sharedLine(): CampusLine? {
         val current = state.value
         val term = current.term ?: return null
-        if (current.classBusy) return null
+        if (current.busy || current.error != null) return null
         val prefs = settings.state.value
         val shared = current.selected.forAssistant(prefs, term, current.catalog)
         return myLine(current.copy(selected = shared), prefs)
@@ -332,7 +346,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun syncPhone() {
-        if (state.value.classBusy || state.value.busy) return
+        if (state.value.busy || state.value.error != null) return
         phone?.cancel()
         phone = viewModelScope.launch {
             val expectedSettings = settings.state.value

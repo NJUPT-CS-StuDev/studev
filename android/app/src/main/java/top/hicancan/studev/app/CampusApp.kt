@@ -14,7 +14,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.os.SystemClock
+import android.view.ViewTreeObserver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -75,6 +78,17 @@ import top.hicancan.studev.world.Moment
     val settings by model.settings.state.collectAsStateWithLifecycle()
     val notice by model.notice.collectAsStateWithLifecycle()
     val route = remember { Route() }
+    // Skip the transient loading frame on a fast local read. A slow disk or a
+    // download must still let the user see progress and navigate away.
+    if (route.tab == "timetable" && state.term == null && state.busy) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val deadline = SystemClock.uptimeMillis() + 650L
+            val gate = ViewTreeObserver.OnPreDrawListener { SystemClock.uptimeMillis() >= deadline }
+            view.viewTreeObserver.addOnPreDrawListener(gate)
+            onDispose { view.viewTreeObserver.removeOnPreDrawListener(gate) }
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     var campus by remember { mutableStateOf<CampusPackage?>(null) }
     LaunchedEffect(state.repository?.release?.version) {
