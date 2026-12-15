@@ -76,12 +76,12 @@ abstract class DesignTokensTask : DefaultTask() {
         })
         kotlinDir.file("cn/studev/design/Copy.kt").get().asFile.writeText(buildString {
             appendLine("package cn.studev.design")
-            for (section in listOf("world", "schedule", "importRows", "layers", "ordering", "planning", "sync")) {
+            for (section in listOf("world", "schedule", "importRows", "examReminders", "layers", "ordering", "planning", "sync")) {
                 appendLine("internal object ${section.replaceFirstChar { it.uppercase() }}Copy {")
                 for ((name, value) in copy[section] as Map<*, *>) if (value is String) {
                     appendLine("const val `$name` = ${groovy.json.JsonOutput.toJson(value).replace("$", "\\$")}")
                 }
-                if (section in listOf("importRows", "layers", "planning", "sync")) {
+                if (section in listOf("importRows", "examReminders", "layers", "planning", "sync")) {
                     val entries = (copy[section] as Map<*, *>).keys.joinToString { name -> groovy.json.JsonOutput.toJson(name) + " to `$name`" }
                     appendLine("val labels = mapOf(" + entries + ")")
                 }

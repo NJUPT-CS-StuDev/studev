@@ -522,6 +522,10 @@ function PersonalMenuAcceptance {
     Capture 'personal-exam-guide'
     Press $window '返回' 'return to the schedule menu'
     Find $window (Both $Pressable (Is $A::NameProperty '导入课表')) $null 'the course import is in the same menu' | Out-Null
+    Press $window '导出到日历' 'open calendar export in the schedule menu'
+    Find $window (Both $Pressable (Is $A::NameProperty '保存日历文件')) { param($e) $e.Current.IsEnabled } 'local entries are available to save' | Out-Null
+    Capture 'calendar-export'
+    Press $window '返回' 'return from calendar to the schedule menu'
     Press $window '关闭' 'close the schedule menu'
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'reopen the personal menu'
 }

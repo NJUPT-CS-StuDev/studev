@@ -125,6 +125,7 @@ internal static class PersonalSheet
                 ["labs"] = campus.Preferences.Class == null ? null : new(ProfileMenu.OpenLabs),
                 ["run"] = morning,
                 ["layers"] = new(() => LayerSheet.Show(campus)),
+                ["calendar"] = new(() => CalendarSheet.Show(window, campus), Detail: ".ics"),
                 ["courses"] = new(() => Show("courses"), plan.Courses is { } courses ? $"{When(courses.At)} 导入" : Copy.Schedule("courseHint")),
                 ["exams"] = new(() => Show("exams"), plan.Exams is { } test ? ExamCount(test) : Copy.Schedule("examHint")),
                 ["sync"] = new(() => Show("sync"), Detail: status),

@@ -130,6 +130,9 @@ internal static class TimetableSourcesTest
         var export = Calendar.File("考试", Calendar.Entries(readings.Line, new HashSet<string> { "exams" }), DateTimeOffset.UnixEpoch);
         equal("only the selected exam is exported", export.Contains(effective.Id) && !export.Contains(pending.Id) &&
             export.Contains(fresh.Date.Replace("-", "") + "T" + fresh.Start.Replace(":", "") + "00"), JsonValue.Create(true));
+        var alarm = Calendar.Entries(readings.Line, new HashSet<string> { "exams" }, ["week", "early"]).Single();
+        equal("calendar alarms follow the selected offsets", alarm.Reminders!.SequenceEqual([10080, 120]), JsonValue.Create(true));
+        equal("no alarms means no reminders", Calendar.Entries(readings.Line, new HashSet<string> { "exams" }, []).Single().Reminders!.Count, JsonValue.Create(0));
         var undo = Reader.Review(key, restoredChoice, effective, null);
         equal("undo restores original warning", Reader.Project(undo, catalogue, null).Exams.Single().Review?.Reason, JsonValue.Create("rescheduled"));
         var kept = Reader.Review(key, previous, pending, stale.Original);

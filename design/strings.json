@@ -254,6 +254,13 @@
     "pin": "将这一次置顶",
     "unpin": "取消置顶"
   },
+  "examReminders": {
+    "week": "一周前",
+    "days": "三天前",
+    "eve": "前一天 20:00",
+    "early": "两小时前",
+    "hour": "一小时前"
+  },
   "ordering": {
     "up": "上移",
     "down": "下移",
