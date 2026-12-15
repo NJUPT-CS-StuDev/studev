@@ -1,10 +1,10 @@
-// AI, the fourth entry beside the timetable, the map and search: one conversation over the same tools as the other
-// three, run on this device. The answer is shown as it comes; what was looked up is shown as steps one can open;
+// Conversations use the same campus tools as the other entries. The answer is shown as it comes; what was looked up is shown as steps one can open;
 // rooms and routes it finds are things to tap; a task it drafts is saved only when confirmed. A question can be
 // changed where it stands and an answer asked again: each grows a branch beside the old one (thread.ts), and one goes
 // back and forth between them. Conversations are kept on this device and listed at the side (chats.ts), and so is what it
 // keeps in mind about the person (memory.ts). It is told the moment and campus context (assistant.mjs). The model is the
 // free quota, one's own key, or an owner-authorized Local Runtime model source (model.ts).
+import { assistant as copy } from '../../../design/strings.json';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { suggestions } from '../../../server/contract/assistant.json';
 import tokens from '../../../design/tokens.json';
@@ -1277,12 +1277,12 @@ export default function AiApp() {
         <div className="ai-main">
         <CampusHeader className="ai-bar">
             <button className="ai-icon ai-menu-btn" aria-label="对话列表" onClick={() => setSide(true)}><Bars /></button>
-            <span className="ai-title">{blank ? '' : titleOf(current ?? { title: '', thread: chat.thread })}</span>
+            <span className="ai-title">{blank ? copy.title : titleOf(current ?? { title: '', thread: chat.thread })}</span>
             {!blank && <button className="ai-icon ai-bar-new" aria-label="新对话" title="新对话" disabled={locked} onClick={() => open(null)}><Compose /></button>}
         </CampusHeader>
         <div className="ai-scroll" ref={scroller}><div className="ai-col">
         {blank && <div className="ai-hello">
-            <h1>{project?.name ?? '有什么可以帮你？'}</h1>
+            <h1>{project?.name ?? copy.welcome}</h1>
             {composer}
             {!waiting && !project && !draft && <div className="ai-examples">{suggestions.map(({ entry, label, prompt }) =>
                 <button key={entry} type="button" onClick={() => { setDraft(prompt); composeInput.current?.focus(); }}>

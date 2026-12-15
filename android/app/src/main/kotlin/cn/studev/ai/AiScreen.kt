@@ -1,5 +1,6 @@
 package cn.studev.ai
 
+import cn.studev.design.AssistantCopy
 import dev.linen.ui.Chip
 import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
@@ -290,14 +291,15 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
             val chat = chats.firstOrNull { it.id == current }
             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                 if (chat != null && openedProject != null) Plain(openedProject.name, 11.sp, Ink.muted, maxLines = 1)
-                if (shown.isNotEmpty() && chat != null) Plain(Chats.titleOf(chat.title, chat.thread), 15.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                Plain(if (shown.isEmpty() || chat == null) AssistantCopy.title else Chats.titleOf(chat.title, chat.thread),
+                    15.sp, weight = FontWeight.SemiBold, maxLines = 1)
             }
             if (shown.isNotEmpty()) IconAction(Icons.Outlined.EditNote, "新对话") { open(null, activeProject) }
         }
         if (shown.isEmpty()) {
             Column(Modifier.weight(1f).widthIn(max = 768.dp).fillMaxWidth().align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
-                Plain(openedProject?.name ?: "有什么可以帮你？", 26.sp, weight = FontWeight.SemiBold,
+                Plain(openedProject?.name ?: AssistantCopy.welcome, 26.sp, weight = FontWeight.SemiBold,
                     modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).semantics { heading() })
                 composer()
                 if (openedProject == null && view.draft.isEmpty()) {

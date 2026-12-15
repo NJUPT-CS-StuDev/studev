@@ -767,15 +767,20 @@ public sealed partial class AiScreen : Screen
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); bar.ColumnDefinitions.Add(new ColumnDefinition());
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (compact) bar.Children.Add(Icon("打开侧栏", Icons.Note, () => { conversationsOpen = true; Draw(); }, 16));
-        if (!blank) { var title = Kit.Text(Chats.TitleOf(chats.FirstOrDefault(c => c.Id == current)?.Title ?? "", thread), Role.Body, "ink"); title.FontWeight = FontWeights.Medium; title.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(title, 1); bar.Children.Add(title); }
-        if (compact || !blank) main.Children.Add(bar);
+        var heading = blank ? StuDev.Copy.Assistant("title") : Chats.TitleOf(chats.FirstOrDefault(c => c.Id == current)?.Title ?? "", thread);
+        var title = Kit.Text(heading, Role.Body, "ink");
+        title.FontWeight = FontWeights.Medium;
+        title.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(title, 1);
+        bar.Children.Add(title);
+        main.Children.Add(bar);
 
         var column = new StackPanel { Padding = new Thickness(18, 12, 18, 28) };
         var composer = Composer();
         if (blank)
         {
             var hello = new StackPanel { Spacing = 18, Padding = new Thickness(18, 0, 18, 60) };
-            var name = projectFolder?.Name ?? projects.Find(activeProject)?.Name ?? "有什么可以帮你？";
+            var name = projectFolder?.Name ?? projects.Find(activeProject)?.Name ?? StuDev.Copy.Assistant("welcome");
             var h = Kit.Text(name, Role.Title, wrap: true);
             h.FontSize = 28; h.HorizontalAlignment = HorizontalAlignment.Center; h.TextAlignment = TextAlignment.Center;
             hello.Children.Add(h); hello.Children.Add(composer);
