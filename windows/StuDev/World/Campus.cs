@@ -17,18 +17,32 @@ public sealed class Campus
     public static Campus Shared { get; } = new();
     public Preferences Preferences { get; } = Preferences.Load();
     public Tasks Tasks { get; } = new(Account.Shared.User?.Id ?? "");
-    public Repository? Repository { get; private set; }
-    public CampusLine? Line { get; private set; }
-    public Selection? Selected { get; private set; }
-    public List<TeachingClass> Classes { get; private set; } = [];
-    public TeachingTerm? Term { get; private set; }
-    public List<TeachingPeriod> Periods { get; private set; } = [];
+    internal sealed record Semester(Repository Source, PersonalLine Personal, List<TeachingClass> Classes, IReadOnlySet<ScheduleSource> Missing);
+    private Repository? root;
+    private Dictionary<string, Semester> year = [];
+    private DateOnly? viewing;
+    internal Semester? At(DateOnly day)
+    {
+        var id = CampusDay.SemesterOn(Calendar, day)?.Schedule?.Teaching ?? root?.Release.Teaching;
+        return id == null ? null : year.GetValueOrDefault(id);
+    }
+    private Semester? Current => At(viewing ?? CampusDay.Today());
+    public void ShowDate(DateOnly? date) => viewing = date;
+    public CampusLine? LiveLine => At(CampusDay.Today())?.Personal.Line;
+    public Repository? Repository => Current?.Source;
+    public CampusLine? Line => Current?.Personal.Line;
+    public Selection? Selected => Current?.Personal.Selected;
+    public List<TeachingClass> Classes => Current?.Classes ?? [];
+    public TeachingTerm? Term => Line?.Term;
+    public List<TeachingPeriod> Periods => Line?.Periods ?? [];
     public List<CalendarTerm> Calendar { get; private set; } = [];
-    public List<Lab> ClassLabs { get; private set; } = [];
-    public List<Lab> PersonalLabs { get; private set; } = [];
-    public List<TeachingMeeting> BaseMeetings { get; private set; } = [];
-    public MorningRun? Run { get; private set; }
-    public IReadOnlySet<ScheduleSource> Missing { get; private set; } = new HashSet<ScheduleSource>();
+    public List<Lab> ClassLabs => Current?.Personal.ClassLabs ?? [];
+    public List<Lab> PersonalLabs => Current?.Personal.PersonalLabs ?? [];
+    public List<TeachingMeeting> BaseMeetings => Current?.Personal.BaseMeetings ?? [];
+    public MorningRun? Run => Current?.Personal.Run;
+    public MorningRun? Notice => Current?.Personal.Notice;
+    public string? RunLink => Current?.Personal.RunLink;
+    public IReadOnlySet<ScheduleSource> Missing => Current?.Missing ?? new HashSet<ScheduleSource>();
     public string? Error { get; private set; }
     public string? UpdateError { get; private set; }
     /** The site publishes data only a newer StuDev reads; set once that is found, until the app is updated. */
@@ -46,7 +60,7 @@ public sealed class Campus
     {
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         Data.Repository.Retired += release => dispatcher.TryEnqueue(() => {
-            if (Repository?.Release == release) _ = Refresh();
+            if (root?.Release.Version == release.Version) _ = Refresh();
         });
         Account.Shared.Changed += () => dispatcher.TryEnqueue(() => {
             var owner = Account.Shared.User?.Id ?? "";
@@ -54,8 +68,7 @@ public sealed class Campus
             generation++;
             Preferences.Select(owner);
             Tasks.Select(owner);
-            ClassLabs = []; PersonalLabs = [];
-            Line = null; Selected = null; BaseMeetings = [];
+            year.Clear();
             App.Window?.Close();
             Changed?.Invoke();
             ReloadPersonal();
@@ -63,7 +76,7 @@ public sealed class Campus
         refreshClock.Tick += (_, _) => Resume();
         refreshClock.Start();
         Preferences.Changed += changed => { if (changed.Overlaps(SettingsSync.Line)) { loading = null; _ = Load(); } };
-        Tasks.Changed += () => { if (Line is { } line) line.Tasks = Tasks.Live.ToList(); Changed?.Invoke(); };
+        Tasks.Changed += () => { foreach (var term in year.Values) term.Personal.Line.Tasks = Tasks.Live.ToList(); Changed?.Invoke(); };
     }
 
     public Task Load() => loading ??= Fetch();
@@ -120,7 +133,12 @@ public sealed class Campus
         {
             var latest = await Data.Repository.Discover();
             UpdateError = null;
-            if (Repository?.Release != latest.Release || Missing.Count > 0) { loading = Fetch(latest); await loading; }
+            if (root == null || Data.Repository.Newer(latest.Release, root.Release) ||
+                (root.Release.Version == latest.Release.Version && year.Values.Any(t => t.Missing.Count > 0)))
+            {
+                loading = Fetch(latest);
+                await loading;
+            }
         }
         catch (Exception error) when (error is HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException or InvalidDataException)
         { UpdateError = "暂时无法检查更新，继续使用已保存的校园数据。"; }
@@ -133,30 +151,38 @@ public sealed class Campus
         var version = ++generation;
         try
         {
-            var repo = source ?? Repository ?? await Data.Repository.Open();
-            // On a cold start the UI reads only installed records. Discovery can repair
-            // missing parts in the background without blocking a local edit or export.
-            var facts = source == null ? repo.Stored : repo;
+            var release = source ?? root ?? await Data.Repository.Open();
             var reads = new ScheduleReads();
-            var termTask = facts.Term(); var periodsTask = facts.Periods();
-            var classesTask = reads.Read(ScheduleSource.Classes, facts.Classes);
-            var calendarTask = reads.Read(ScheduleSource.Calendar, facts.Calendar);
-            await Task.WhenAll(termTask, periodsTask, classesTask, calendarTask);
-            if (version != generation) return;
-            var classes = classesTask.Result ?? [];
-            var term = termTask.Result; var periods = periodsTask.Result; var calendar = calendarTask.Result ?? [];
-            if (term.Term != repo.Release.Teaching || term.Weeks is not { Count: > 0 } || periods.Count == 0) throw new InvalidDataException();
-            var local = new PlanStore(term.Term).Read();
-            var personal = await PersonalLine.Read(facts, Preferences, local, Preferences.Class, term, periods, calendar, reads);
-            if (version != generation || local.Owner != (Account.Shared.User?.Id ?? "")) return;
-            personal.Line.Tasks = Tasks.Live.ToList();
-            var first = Selected == null || Selected.Local.Owner != local.Owner || term.Term != Term?.Term;
-            Selected = personal.Selected;
-            if (first || local.Dirty || local.Revision == null) App.Syncing?.Soon();
-            repo.Activate();
-            Missing = reads.Missing;
-            Repository = repo; Classes = classes; Term = term; Periods = periods; Calendar = calendar;
-            BaseMeetings = personal.BaseMeetings; ClassLabs = personal.ClassLabs; PersonalLabs = personal.PersonalLabs; Line = personal.Line; Run = personal.Run;
+            var files = source == null ? release.Stored : release;
+            var calendar = (await reads.Read(ScheduleSource.Calendar, files.Calendar) ?? [])
+                .OrderBy(t => t.Start, StringComparer.Ordinal).ToList();
+            var entries = calendar.Where(t => t.Schedule != null).Cast<CalendarTerm?>().DefaultIfEmpty().ToList();
+            if (entries[0] != null && !entries.Any(t => t?.Schedule?.Teaching == release.Release.Teaching))
+                throw new InvalidDataException("学期不在校历内");
+            async Task<Semester> Read(CalendarTerm? entry)
+            {
+                var repo = release.ForSemester(entry);
+                var facts = source == null ? repo.Stored : repo;
+                var parts = new ScheduleReads();
+                var classes = parts.Read(ScheduleSource.Classes, facts.Classes);
+                var term = await facts.Term();
+                var periods = await facts.Periods();
+                if (term.Term != repo.Release.Teaching || term.Weeks is not { Count: > 0 } || periods.Count == 0 ||
+                    entry != null && entry.Start != term.Weeks[0].Start) throw new InvalidDataException();
+                var local = new PlanStore(term.Term).Read();
+                var personal = await PersonalLine.Read(facts, Preferences, local, Preferences.Class, term, periods, calendar, parts);
+                return new(repo, personal, await classes ?? [], reads.Missing.Concat(parts.Missing).ToHashSet());
+            }
+            var terms = await Task.WhenAll(entries.Select(Read));
+            if (version != generation || terms.Any(t => t.Personal.Selected.Local.Owner != (Account.Shared.User?.Id ?? ""))) return;
+            var next = terms.ToDictionary(t => t.Source.Release.Teaching);
+            var sync = terms.Any(t => !year.ContainsKey(t.Source.Release.Teaching) || t.Personal.Selected.Local is { Dirty: true } or { Revision: null });
+            foreach (var item in terms) item.Personal.Line.Tasks = Tasks.Live.ToList();
+            release.Activate();
+            root = release;
+            Calendar = calendar;
+            year = next;
+            if (sync) App.Syncing?.Soon();
             Error = null;
         }
         catch (NotSupportedException error) { Error = error.Message; AppRequired = true; loading = null; }
@@ -180,6 +206,6 @@ public sealed class Campus
             loading = null;
         }
         Changed?.Invoke();
-        if (source == null && Repository is not null && (!checkedRelease || Missing.Count > 0)) { checkedRelease = true; _ = Refresh(); }
+        if (source == null && Repository is not null && (!checkedRelease || year.Values.Any(item => item.Missing.Count > 0))) { checkedRelease = true; _ = Refresh(); }
     }
 }

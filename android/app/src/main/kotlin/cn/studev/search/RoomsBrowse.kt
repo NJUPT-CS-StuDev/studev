@@ -40,7 +40,7 @@ private val naturally = compareBy<String>({ it.takeWhile { c -> !c.isDigit() } }
     var day by remember { mutableStateOf<RoomDay?>(null) }
     val index = state.rooms
     LaunchedEffect(date, index, state.repository) {
-        day = index?.let { rooms -> state.repository?.let { repo -> runCatching { repo.roomDay(rooms.term, date.toString()) }.getOrNull() } }
+        day = index?.let { state.repository?.let { repo -> runCatching { repo.roomDay(date.toString()) }.getOrNull() } }
     }
     if (index == null || state.periods.isEmpty()) return
     val reader = remember(state.periods) { RoomReader(state.periods) }

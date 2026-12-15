@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ExamRecord } from '@/world/data';
 import type { ExamSource } from '@/world/facts';
-import { CHANGE_NAMES, changeLines, examFileName, examHistory, examImpact, examTime, examVersionSeen, examVersionTime } from '@/world/exams';
+import { CHANGE_NAMES, changeLines, examFileName, examHistory, examImpact, examTime, examVersionSeen, examVersionTime, historyGroups } from '@/world/exams';
 import { courseName } from '@/world/names';
 
 export function ExamSources({ files }: { files: ExamSource[] }) {
@@ -31,30 +31,54 @@ export function ExamHistory({ record }: { record: ExamRecord }) {
     const latest = versions[0];
     const [chosen, choose] = useState<{ record: ExamRecord; id: string } | null>(null);
     const selected = chosen?.record === record && versions.some(version => version.id === chosen.id) ? chosen.id : undefined;
-    const lastChanged = versions.find(version => version.changes.length > 0);
+    const [expanded, expand] = useState<Set<string>>(() => new Set());
+    const groups = historyGroups(versions);
+    const changeTypes = Object.keys(CHANGE_NAMES) as (keyof typeof CHANGE_NAMES)[];
+    const edition = (version: typeof versions[number]) => {
+        const current = version === latest;
+        const open = version.id === selected;
+        const counts = changeTypes.map(kind => ({ kind, n: version.changes.filter(c => c.change === kind).length })).filter(c => c.n);
+        const kind = counts.length > 1 ? 'changed' : counts[0]?.kind ?? (version.baseline ? 'baseline' : 'quiet');
+        return <li className={['xversion', kind, current && 'current', open && 'selected'].filter(Boolean).join(' ')} data-exam-version={version.id} key={version.id}>
+            <span className="xversion-node" aria-hidden="true" />
+            <div className="xversion-card">
+                <button className="xversion-head linen-disclosure" aria-expanded={open} onClick={() => choose(open ? null : { record, id: version.id })}>
+                    <span>
+                        <strong>{examVersionTime(version)}</strong>{current && <span className="xcurrent">当前版本</span>}
+                        <small>{counts.length ? counts.map(({ kind, n }) => <span className={'ximpact ' + kind} key={kind}>{CHANGE_NAMES[kind]} {n} 门</span>) : examImpact(version.baseline, version.changes)}
+                            {version.observed && <> · {examVersionSeen(version)}</>}</small>
+                    </span>
+                </button>
+                {open && <div className="xversion-detail">
+                    {version.changes.length > 0 && <section><h4>对本班的影响</h4>{version.changes.map((change, at) => <div key={at} className="xchange">
+                        <span className={`xk ${change.change}`}>{CHANGE_NAMES[change.change]}</span>
+                        <span className="m">{courseName(change.course.name)}{changeLines(change).map(text => <small key={text}>{text}</small>)}</span>
+                    </div>)}</section>}
+                    <section><h4>学校发布的文件 <small>{version.files.length} 份</small></h4><ExamSources files={version.files} /></section>
+                </div>}
+            </div>
+        </li>;
+    };
     const affected = versions.filter(version => version.changes.length > 0).length;
     return <div className="xtrust">
         {record.checked && <p>公开考表核对时间 · {examTime(record.checked)}</p>}
-        {lastChanged && <p>本班上次调整 · {examVersionTime(lastChanged)}</p>}
         <h3 className="xhistory-title">班级考表更新记录 <small>{versions.length} 版{affected > 0 ? ` · ${affected} 次影响本班` : ''}</small></h3>
-        <ol className="xversions">{versions.map(version => {
-            const current = version.id === latest?.id;
-            const open = version.id === selected;
-            return <li className={`xversion${current ? ' current' : ''}${open ? ' selected' : ''}`} data-exam-version={version.id} key={version.id}>
+        <ol className="xversions">{groups.flatMap(group => {
+            const first = group[0]!;
+            if (group.length === 1) return [edition(first)];
+            const open = expanded.has(first.id);
+            const dates = [...new Set([group.at(-1)!, first].map(v => examTime(v.published)))].join(' – ');
+            return [<li key={'group/' + first.id} className="xversion xgap">
                 <span className="xversion-node" aria-hidden="true" />
-                <div className="xversion-card">
-                    <button className="xversion-head linen-disclosure" aria-expanded={open} onClick={() => choose(open ? null : { record, id: version.id })}>
-                        <span><strong>{examVersionTime(version)}</strong>{current && <span className="xcurrent">当前版本</span>}<small>{[examImpact(version.baseline, version.changes), examVersionSeen(version)].filter(Boolean).join(' · ')}</small></span>
-                    </button>
-                    {open && <div className="xversion-detail">
-                        {version.changes.length > 0 && <section><h4>对本班的影响</h4>{version.changes.map((change, at) => <div key={at} className="xchange">
-                            <span className={`xk ${change.change}`}>{CHANGE_NAMES[change.change]}</span>
-                            <span className="m">{courseName(change.course.name)}{changeLines(change).map(text => <small key={text}>{text}</small>)}</span>
-                        </div>)}</section>}
-                        <section><h4>学校发布的文件 <small>{version.files.length} 份</small></h4><ExamSources files={version.files} /></section>
-                    </div>}
-                </div>
-            </li>;
+                <button className="xversion-head linen-disclosure" aria-expanded={open} onClick={() => {
+                    const next = new Set(expanded);
+                    if (open) {
+                        next.delete(first.id);
+                        if (group.some(v => v.id === selected)) choose(null);
+                    } else next.add(first.id);
+                    expand(next);
+                }}><span>{dates}<span className="xgap-count">{group.length} 版未记录本班变动</span></span></button>
+            </li>, ...(open ? group.map(edition) : [])];
         })}</ol>
     </div>;
 }

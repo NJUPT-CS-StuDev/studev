@@ -33,9 +33,11 @@ public sealed class PlanStore(string term)
         throw new InvalidDataException("本机日程无法读取，请检查当前 Windows 账户。");
     }
 
+    internal static bool Same(LocalPlan a, LocalPlan b) => Encode(a) == Encode(b);
+
     private LocalPlan Replace(LocalPlan before, LocalPlan next)
     {
-        if (Owner != before.Owner || Encode(Read()) != Encode(before)) throw new InvalidOperationException("日程已变化，请重新核对。");
+        if (Owner != before.Owner || !Same(Read(), before)) throw new InvalidOperationException("日程已变化，请重新核对。");
         Secure.Write(Name, next.Revision == null && next.Plan.Empty ? null : Encode(next));
         return next;
     }

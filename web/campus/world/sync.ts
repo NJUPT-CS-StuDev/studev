@@ -31,16 +31,16 @@ export function settingsTaken(prefs: Preferences, merged: Settings): Preferences
 const same = (left: Task[], right: Task[]) => left.length === right.length && left.every(task => right.some(other => other.id === task.id && other.modified === task.modified));
 
 type Label = keyof typeof import('../../../design/strings.json').sync;
-export interface SyncActivity { at: string; client: 'web' | 'android' | 'windows' | 'cli'; actions: Label[] }
+export interface SyncActivity { at: string; client?: 'web' | 'android' | 'windows' | 'cli'; actions: Label[] }
 
 type Status = 'off' | 'busy' | 'pending' | 'ok' | 'error' | 'offline' | 'conflict';
 type Known = { tasks: number; settings: number };
 interface Synced { activity?: SyncActivity; known?: Known }
 interface Session extends Synced {
     account: string; status: Status;
-    conflict?: { reply: TermReply; local: LocalPlan };
+    conflict?: { term: string; reply: TermReply; local: LocalPlan };
 }
-interface Reply extends Synced { tasks: Task[]; settings: Settings; schedule: TermReply }
+interface Reply extends Synced { tasks: Task[]; settings: Settings; schedules: Record<string, TermReply> }
 const subscribers = new Set<() => void>();
 let current: Session | undefined, started = false, epoch = 0, timer = 0, running = false, again = false, adopting = false;
 
@@ -79,7 +79,7 @@ function schedule() {
 
 // One exchange owns every source. A pending edit is durable before the timer
 // starts. Closing the management menu cannot interrupt it or start another sync.
-async function run(choice?: Choice, clear = false) {
+async function run(choice?: Choice & { term: string }, clear?: string) {
     window.clearTimeout(timer);
     if (!current || current.status === 'off' || current.account !== accountId()) return;
     if (running) { if (!choice && !clear) again = true; return; }
@@ -90,16 +90,24 @@ async function run(choice?: Choice, clear = false) {
     running = true;
     display({ ...current, status: 'busy' });
     try {
-        const [{ api, session }, { readTasks, writeTasks }, { readPreferences, writePreferences }, { DATA_RELEASE }] =
+        const [{ api, session }, { readTasks, writeTasks }, { readPreferences, writePreferences }, { SCHOOL_YEAR }] =
             await Promise.all([import('../../platform/api'), import('./tasks'), import('./preferences'), import('./config')]);
         if ((await session())?.user.id !== account) throw new Error('登录已过期。');
         if (!valid()) return;
-        const term = DATA_RELEASE.teaching, key = planKey(account, term), before = readPlan(key);
-        if (choice && !unchanged(key, choice.local)) { again = true; return; }
-        const schedule = clear ? { term, revision: before.revision, changes: null } : termEdits(term, before, choice);
-        const reply = await api<Reply>('/sync', { client: 'web', account, known, schedule,
+        const snapshots = SCHOOL_YEAR.flatMap(({ term: { term } }) => {
+            if (clear && term !== clear) return [];
+            const key = planKey(account, term);
+            return [{ term, key, before: readPlan(key) }];
+        });
+        if (!snapshots.length) throw new Error('请重新选择学期。');
+        if (choice && !unchanged(planKey(account, choice.term), choice.local)) { again = true; return; }
+        const schedules = snapshots.map(({ term, before }) => clear ? { term, revision: before.revision, changes: null }
+            : termEdits(term, before, choice?.term === term ? choice : undefined));
+        const reply = await api<Reply>('/sync', { client: 'web', account, known, schedules,
             tasks: readTasks(account), settings: settingsOf(readPreferences(account)) });
         if (!valid()) return;
+        if (snapshots.some(({ term }) => !reply.schedules?.[term])) throw new Error('同步未完成。');
+        let conflict: Session['conflict'];
         const now = readTasks(account);
         const merged = mergeTasks(now, reply.tasks);
         adopting = true;
@@ -108,13 +116,16 @@ async function run(choice?: Choice, clear = false) {
             const beforePrefs = readPreferences(account);
             const taken = settingsTaken(beforePrefs, reply.settings);
             if (taken) writePreferences(() => taken, true, account);
-            if (clear) { detachPlan(key, before); toggle(account, false); return; }
-            if (!receivePlan(key, before, reply.schedule)) again = true;
+            for (const { term, key, before } of snapshots) {
+                const remote = reply.schedules[term]!;
+                if (clear) { detachPlan(key, before); toggle(account, false); return; }
+                if (!receivePlan(key, before, remote)) again = true;
+                else if (remote.conflicts) conflict ??= { term, reply: remote, local: before };
+            }
         } finally { adopting = false; }
         const saved = { known: reply.known, activity: reply.activity };
         const raw = JSON.stringify(saved);
         if (localStorage.getItem(setting(account)) !== raw) localStorage.setItem(setting(account), raw);
-        const conflict = reply.schedule.conflicts ? { reply: reply.schedule, local: before } : undefined;
         display({ account, ...saved, status: again ? 'pending' : conflict ? 'conflict' : 'ok', conflict });
     } catch {
         if (valid()) display({ ...current, status: navigator.onLine ? 'error' : 'offline' });
@@ -130,7 +141,7 @@ export const accountSync = {
     toggle,
     retry: () => run(),
     resolve: (keep: Choice['keep']) => current?.conflict && run({ ...current.conflict, keep }),
-    clear: () => run(undefined, true),
+    clear: (term: string) => run(undefined, term),
 };
 export function startSync() {
     if (started || typeof window === 'undefined') return;

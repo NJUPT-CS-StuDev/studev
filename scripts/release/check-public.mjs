@@ -65,18 +65,21 @@ export async function publicRelease(product, request = fetch, verify = waitForAr
     if (release.draft || release.prerelease) return false;
     const apk = `studev-${versionName}.apk`;
     const windows = `studev-${versionName}-windows.zip`;
-    await Promise.all([[apk, apk], [windows, `windows/${windows}`]].map(async ([name, path]) => {
-        const asset = release.assets.find(file => file.name === name && file.state === 'uploaded' && file.size >= 4);
-        if (!asset) throw new Error(`GitHub release v${versionName} is missing ${name}`);
-        await verify(new URL(path, product.downloadOrigin + '/').href, asset.size);
-    }));
+    const uploaded = new Map(release.assets.filter(file => file.state === 'uploaded' && file.size >= 4)
+        .map(file => [file.name, file.size]));
+    const cli = Object.keys(product.cli.archives).map(suffix => `studev-${versionName}-cli-${suffix}`);
+    for (const name of [apk, windows, ...cli, 'SHA256SUMS']) {
+        if (!uploaded.has(name)) throw new Error(`GitHub release v${versionName} is missing ${name}`);
+    }
+    await Promise.all([[apk, apk], [windows, `windows/${windows}`]].map(([name, path]) =>
+        verify(new URL(path, product.downloadOrigin + '/').href, uploaded.get(name))));
     return true;
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
     const product = JSON.parse(await readFile(new URL('../../product.json', import.meta.url), 'utf8'));
     const ready = await publicRelease(product);
-    console.log(ready ? `Android and Windows downloads for v${product.version} are public`
+    console.log(ready ? `Android, Windows and CLI downloads for v${product.version} are public`
         : `Waiting for the public v${product.version} release. The website stays on the current version.`);
     if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `ready=${ready}\n`);
 }

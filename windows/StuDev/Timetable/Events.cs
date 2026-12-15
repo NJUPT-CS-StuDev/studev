@@ -134,8 +134,8 @@ public static class Events
             if (!mine) return root;
             Danger("标记为当天未跑", () =>
             {
-                var settings = RunSettings.For(campus.Preferences, campus.Term!.Term, campus.Run);
-                campus.Preferences.Set("run", settings with { Days = settings.Days.Where(d => d != Clock.Text(e.Date)).ToList() }, Data.StorageJson.Default.RunSettings);
+                RunSettings.Update(campus.Preferences, line.Term.Term, run, settings =>
+                    settings with { Days = settings.Days.Where(d => d != Clock.Text(e.Date)).ToList() });
                 Close();
             });
             return root;
@@ -253,7 +253,7 @@ public static class Events
     }
 
 
-    public static void OpenPractice(Campus campus, CampusLine line, Practice practice, Moment now)
+    public static void OpenPractice(Campus campus, CampusLine line, Practice practice, Moment now, string? key, bool hidden)
     {
         var week = line.WeekOf(now.Date);
         var first = line.Term.Weeks.FirstOrDefault(item => item.Week == practice.Weeks.Min());
@@ -265,10 +265,16 @@ public static class Events
         body.Children.Add(Kit.Row("进度", Value(Practices.Progress(practice.Weeks, week))));
         if (TeacherRow(Practices.Teachers(practice), name => { App.Window?.Close(); App.Open("timetable", new Who("teacher", name)); }) is { } teachers)
             body.Children.Add(Kit.Row("老师", teachers));
-        body.Children.Add(Kit.Row("安排", Value("不占固定课时", "时间、地点和要求以指导老师的安排为准。")));
+        body.Children.Add(Kit.Row("安排", Value("无固定课时", "时间和地点请向指导老师确认。")));
         var name = Practices.ResourceName(practice);
         AddKnowledge(body, campus.Repository, name);
         AddMaterials(body, campus.Repository, name);
+        if (key != null) body.Children.Add(Kit.Action(hidden ? "恢复这门课" : "不上这门课", () =>
+        {
+            if (hidden) Choices.Restore(campus.Preferences, line.Term.Term, key);
+            else Choices.Hide(campus.Preferences, line.Term.Term, key);
+            App.Window?.Close();
+        }, colour: hidden ? "brand" : "danger"));
         var head = new Border
         {
             Background = Paint.Brush("surfaceSunken"),

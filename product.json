@@ -29,6 +29,15 @@
   },
   "version": "6.0.0",
   "windows": { "packageId": "top.hicancan.studev" },
+  "cli": {
+    "archives": {
+      "windows-x64.zip": "Windows · x64",
+      "macos-arm64.tar.gz": "macOS · Apple 芯片",
+      "macos-x64.tar.gz": "macOS · Intel",
+      "linux-x64.tar.gz": "Linux · x64",
+      "linux-arm64.tar.gz": "Linux · ARM64"
+    }
+  },
   "android": {
     "applicationId": "cn.studev",
     "versionCode": 118,

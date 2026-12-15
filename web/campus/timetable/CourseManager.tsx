@@ -50,7 +50,7 @@ function Courses({ schedule, personal, prefs, onBack, onClose }: Props & { sched
     const titleOf = (course: typeof courses[number]) => course.custom?.name ?? edits.names?.[courseIdentity(course.meetings[0]!)] ?? courseName(course.meetings[0]!.course.name);
     const leaveDetail = () => { setSelected(null); setNaming(null); };
     const list = () => show(undefined);
-    if (view === 'add') return <AddCourse onBack={list} onClose={onClose} onAdded={() => { search(''); setHidden(false); list(); }} />;
+    if (view === 'add') return <AddCourse semester={term.term} onBack={list} onClose={onClose} onAdded={() => { search(''); setHidden(false); list(); }} />;
     if (view === 'labs') return <LabSettings loaded={schedule} prefs={prefs} onBack={list} onClose={onClose} />;
     if (view === 'last') return <Sheet menu="last" title="提前结课" onBack={list} onClose={onClose}>
         <p className="fine lead">{words.last}</p>

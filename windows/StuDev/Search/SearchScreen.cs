@@ -74,7 +74,7 @@ public sealed partial class SearchScreen : Screen
             within = query["within"]; sourceOnly = query["source"]; category = query["type"]; byDate = query["sort"] == "date";
             box.Text = query["q"] ?? ""; page = int.TryParse(query["page"], out var requested) && requested > 0 ? requested : 1; Run(); Draw();
         }
-        else if (argument is "course") { channel = Channels.First(item => item.Id == "academic"); within = category = null; sourceOnly = "courses"; since = ""; byDate = false; box.Text = ""; page = 1; Run(); Draw(); }
+        else if (argument is ValueTuple<string, string> { Item1: "course" } course) { channel = Channels.First(item => item.Id == "academic"); within = "term/" + course.Item2; category = null; sourceOnly = "courses"; since = ""; byDate = false; box.Text = ""; page = 1; Run(); Draw(); }
         else if (argument is ValueTuple<string, Moment> { Item1: "rooms" } rooms) { channel = Channels.First(c => c.Id == "room"); within = sourceOnly = category = null; since = ""; byDate = false; box.Text = ""; roomsAt = rooms.Item2; Draw(); }
         else if (argument is ValueTuple<string, string> { Item1: "query" } query) { box.Text = query.Item2; }
         // Opened with nothing typed, it shows what is newest, as the web and Android do.
@@ -149,12 +149,12 @@ public sealed partial class SearchScreen : Screen
     private void Draw()
     {
         chips.Children.Clear();
-        var tabs = Kit.Tabs(Channels.Select(c => (c.Id, c.Label)).ToList(), channel.Id, id => { channel = Channels.First(c => c.Id == id); sourceOnly = category = null; byDate = false; if (!channel.Dated && channel.Id != "all") since = ""; page = 1; Run(); Draw(); }, 16);
+        var tabs = Kit.Tabs(Channels.Select(c => (c.Id, c.Label)).ToList(), channel.Id, id => { channel = Channels.First(c => c.Id == id); sourceOnly = category = null; if (within?.StartsWith("term/") == true && id != "academic") within = null; byDate = false; if (!channel.Dated && channel.Id != "all") since = ""; page = 1; Run(); Draw(); }, 16);
         tabs.Margin = new Thickness(0, 12, 0, 0);
         chips.Children.Add(tabs);
         body.Children.Clear();
         if (campus.Repository is null) return;
-        if (within is not null) body.Children.Add(Kit.TextAction($"在 {Names.Room(within)} 里 ×", () => { within = null; page = 1; Run(); }));
+        if (within is not null) body.Children.Add(Kit.TextAction(within.StartsWith("term/") ? (within.EndsWith("-1") ? "第一学期 ×" : "第二学期 ×") : $"在 {Names.Room(within)} 里 ×", () => { within = null; page = 1; Run(); }));
         if (Live) { Rooms(); return; }
         if (channel.Dated || channel.Id == "all")
         {
@@ -278,7 +278,7 @@ public sealed partial class SearchScreen : Screen
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, title);
             tap.Click += (_, _) =>
             {
-                if (source == "courses") CourseSheet.Open(title);
+                if (source == "courses") CourseSheet.Open(title, url);
                 else App.OpenLink(url);
             };
             return tap;
@@ -429,7 +429,7 @@ public sealed partial class SearchScreen : Screen
                 index = source with { Rooms = source.Rooms.Where(World.Rooms.Classroom).ToList() };
             }
             var day = roomDays.GetValueOrDefault(Clock.Text(date));
-            if (!roomDays.ContainsKey(Clock.Text(date))) day = await repo.RoomDay(index.Term, Clock.Text(date));
+            if (!roomDays.ContainsKey(Clock.Text(date))) day = await repo.RoomDay(Clock.Text(date));
             if (ReferenceEquals(repo, campus.Repository))
             {
                 roomIndex = index; reader ??= new Rooms(campus.Periods);

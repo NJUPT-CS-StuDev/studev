@@ -38,6 +38,16 @@ public sealed class Repository
     private Repository(DataRelease release) : this(release, Http.GetByteArrayAsync) { }
     internal Repository(DataRelease release, Func<string, Task<byte[]>>? download) => (Release, this.download) = (release, download);
     public Repository Stored => download == null ? this : stored ??= new Repository(Release, null);
+    internal Repository ForSemester(CalendarTerm? term)
+    {
+        if (term?.Schedule is not { } schedule) return this;
+        var id = schedule.Teaching;
+        if (term.Number is < 1 or > 2 || id != Release.Teaching[..^1] + term.Number)
+            throw new InvalidDataException("校历与课表不一致");
+        var scoped = Release with { Teaching = id, Exams = schedule.Exams ? id : null, Labs = schedule.Labs ? id : null, Rooms = id };
+        return scoped == Release ? this : new Repository(scoped, download);
+    }
+
     public string? ExamTerm => Release.Exams == Release.Teaching ? Release.Exams : null;
     public string? LabTerm => Release.Labs == Release.Teaching ? Release.Labs : null;
 
@@ -49,8 +59,12 @@ public sealed class Repository
             try
             {
                 var release = ReadRelease(File.ReadAllText(ActiveRelease));
-                if (Valid(release) && (StartupFacts(release).All(HasFact) || Bundled()?.Release.Base == release.Base))
-                    return Task.FromResult(new Repository(release));
+                if (Valid(release))
+                {
+                    var bundle = Bundled();
+                    if (bundle != null && !Newer(release, bundle.Release)) return Task.FromResult(bundle);
+                    if (StartupFacts(release).All(HasFact)) return Task.FromResult(new Repository(release));
+                }
             }
             catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { }
             // This is only the v5 data receipt, not user settings or schedules.
@@ -109,6 +123,14 @@ public sealed class Repository
         => release.Formats?.Search == Kernels.Search.WasmSearchNativeMethods.BundleFormat()
             && StuDev.Map.TwinAssets.DescribedBy(release);
 
+    internal static bool Newer(DataRelease candidate, DataRelease current)
+    {
+        if (candidate.Version == current.Version) return false;
+        var order = DateTimeOffset.Compare(DateTimeOffset.Parse(candidate.BuiltAt), DateTimeOffset.Parse(current.BuiltAt));
+        // Repackaging the same teaching facts can still update map and search resources.
+        return order > 0 || order == 0 && string.CompareOrdinal(candidate.Version, current.Version) > 0;
+    }
+
     internal static bool Valid(DataRelease release) => ValidPaths(release) && Readable(release);
 
     private static bool ValidPaths(DataRelease release)
@@ -117,7 +139,7 @@ public sealed class Repository
         static bool V5Path(string? value, string directory) => value is not null
             && Regex.IsMatch(value, $@"\A/{directory}/v5-[A-Za-z0-9._-]+\z");
         return release.Version is not null && Regex.IsMatch(release.Version, @"\Av5-[A-Za-z0-9._-]+\z")
-            && release.Base == $"/data/{release.Version}" && Token(release.Teaching)
+            && release.Base == $"/data/{release.Version}" && Token(release.Teaching) && DateTimeOffset.TryParse(release.BuiltAt, out _)
             && (release.Exams is null || Token(release.Exams)) && (release.Labs is null || Token(release.Labs))
             && V5Path(release.MapBase, "space") && V5Path(release.KnowledgeBase, "knowledge")
             && V5Path(release.SearchBase, "search") && V5Path(release.TextsBase, "texts")
@@ -357,15 +379,21 @@ public sealed class Repository
     public async Task<ClassSchedule> Schedule(string klass) => await Read($"{await TimetableRoot()}/classes/{klass}.json", FactsJson.Default.ClassSchedule, s => s.Klass?.Id == klass && ScheduleReads.Valid(s.Meetings));
     public async Task<List<TeachingMeeting>> Meetings() => await Read($"{await TimetableRoot()}/meetings.json", FactsJson.Default.ListTeachingMeeting, ScheduleReads.Valid);
     public Task<RoomIndex> Rooms() => Read("rooms/index.json", FactsJson.Default.RoomIndex);
-    public async Task<RoomDay?> RoomDay(string term, string date)
+    public async Task<RoomDay?> RoomDay(string date)
     {
-        try { return await Read($"rooms/{term}/{date}.json", FactsJson.Default.RoomDay); }
+        try
+        {
+            var term = ForSemester(World.CampusDay.SemesterOn(await Calendar(), World.Clock.Parse(date))).Release.Rooms;
+            return await Read($"rooms/{term}/{date}.json", FactsJson.Default.RoomDay);
+        }
         catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.NotFound) { return null; }
     }
     public Task<List<World.CourseMaterials>> Materials() => Read("materials.json", FactsJson.Default.ListCourseMaterials);
     public Task<Dictionary<string, MorningRun>> Runs() => Read("morning-run.json", FactsJson.Default.DictionaryStringMorningRun);
     public Task<List<Lab>> AllLabs() => LabTerm is null ? Task.FromResult(new List<Lab>()) : Read($"labs/{LabTerm}/labs.json", FactsJson.Default.ListLab, ScheduleReads.Valid);
-    public async Task<List<CalendarTerm>> Calendar() => (await Read("calendar.json", FactsJson.Default.CalendarFile, c => c.Terms != null)).Terms;
+    private List<CalendarTerm>? calendar;
+    public async Task<List<CalendarTerm>> Calendar() => calendar ??=
+        (await Read("calendar.json", FactsJson.Default.CalendarFile, c => c.Terms != null)).Terms.OrderBy(t => t.Start, StringComparer.Ordinal).ToList();
     public Task<List<Exam>> AllExams() => ExamTerm is null ? Task.FromResult(new List<Exam>()) : Read($"exams/{ExamTerm}/exams.json", FactsJson.Default.ListExam, ScheduleReads.Valid);
     private async Task<ExamIndex> ExamIndex()
     {

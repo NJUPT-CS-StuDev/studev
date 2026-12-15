@@ -42,7 +42,7 @@ import cn.studev.world.Exams
         KeyRow(null, "StuDev 课程", "上课前 15 分钟提醒；不上课的日子写明原因", trailing = { Toggle(settings.calendar) { on -> set { it.copy(calendar = on) } } })
         KeyRow(null, "StuDev 考试", "按下面选的时间提醒", trailing = { Toggle(settings.calendarExams) { on -> set { it.copy(calendarExams = on) } } })
         KeyRow(null, "StuDev 待办", "执行安排占用时间，截止时间只作标记", trailing = { Toggle(settings.calendarTasks) { on -> set { it.copy(calendarTasks = on) } } })
-        if (state.run != null) KeyRow(null, "StuDev 早锻炼", "你排上的那些天，提前 30 分钟提醒", trailing = { Toggle(settings.calendarRun) { on -> set { it.copy(calendarRun = on) } } })
+        if (state.rule(settings) != null) KeyRow(null, "StuDev 早锻炼", "你排上的那些天，提前 30 分钟提醒", trailing = { Toggle(settings.calendarRun) { on -> set { it.copy(calendarRun = on) } } })
         Plain("考试提醒", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Exams.REMINDERS.forEach { (key, name) ->

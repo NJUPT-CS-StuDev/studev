@@ -30,14 +30,19 @@ class AcademicFactsTest {
     @Test fun classIndexUsesTheSameRowsAsThePublishedShards() = kotlinx.coroutines.runBlocking {
         val release = bundledRelease()
         val rows = ClassRows { checkNotNull(javaClass.classLoader?.getResourceAsStream("data/$it")) }
-        val term = "teaching/${release.teaching}"
         val klass = "B240402"
-        val own = read<ClassSchedule>("$term/classes/$klass.json")
-        assertEquals(own.meetings, rows.read<TeachingMeeting>("$term/meetings", klass))
-        val groups = own.meetings.map { it.teaching_class.id }.toSet()
-        assertEquals(read<AgentEntityFile>("entities/agent.json").items.filter { it.id in groups },
-            rows.read<AgentEntity>("entities/agent", klass))
-        assertTrue(rows.read<TeachingMeeting>("$term/meetings", "").isEmpty())
+        val entities = read<AgentEntityFile>("entities/agent.json").items
+        val calendar = read<JsonObject>("calendar.json").getValue("terms").jsonArray
+        val terms = calendar.mapNotNull { it.jsonObject["schedule"]?.jsonObject?.get("teaching")?.jsonPrimitive?.content }
+        for (id in terms.ifEmpty { listOf(release.teaching) }) {
+            val term = "teaching/$id"
+            if (read<TeachingTerm>("$term/term.json").observed_at == null) continue
+            val own = read<ClassSchedule>("$term/classes/$klass.json")
+            assertEquals(own.meetings, rows.read<TeachingMeeting>("$term/meetings", klass))
+            val groups = own.meetings.map { it.teaching_class.id }.toSet()
+            assertEquals(entities.filter { it.id in groups }, rows.read<AgentEntity>("entities/agent", "$id/$klass"))
+            assertTrue(rows.read<TeachingMeeting>("$term/meetings", "").isEmpty())
+        }
         release.labs?.let {
             val expected = read<List<Lab>>("labs/$it/labs.json").filter { record -> klass in record.classes }
             assertEquals(expected, rows.read<Lab>("labs/$it/labs", klass))

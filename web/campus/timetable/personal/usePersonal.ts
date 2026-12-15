@@ -3,7 +3,7 @@ import { useSyncExternalStore, useEffect, useMemo, useState } from 'react';
 import { empty, type Plan, type Projection } from '@/world/plan';
 import { project } from './reader';
 import { useSource } from '@/app/useSource';
-import { examsPublished, loadClassExams, loadExamRecord, loadExams, loadMeetings } from '@/world/data';
+import { academicData } from '@/world/data';
 import { accountSync, startSync } from '@/world/sync';
 import { edited, planKey, readPlan, savePlan, type LocalPlan } from '@/world/planStore';
 import { sync as messages } from '../../../../design/strings.json';
@@ -12,7 +12,8 @@ const blank: LocalPlan = { plan: {} };
 
 /** The local projection is immediately available. A catalog arriving later
  * can improve a match but cannot replace another user's data or block import. */
-export function useProjection(plan?: Plan, classId?: string) {
+export function useProjection(term: string, plan?: Plan, classId?: string) {
+    const { examsPublished, loadExams, loadExamRecord, loadMeetings, loadClassExams } = academicData(term || undefined);
     const catalog = useSource(plan?.courses ? loadMeetings : undefined);
     const compare = plan?.exams && examsPublished;
     const exams = useSource(compare ? loadExams : undefined);
@@ -65,7 +66,7 @@ export function usePersonal(term: string, classId?: string) {
         events.forEach(e => window.addEventListener(e, refresh));
         return () => events.forEach(e => window.removeEventListener(e, refresh));
     }, [term]);
-    const projection = useProjection(plan, classId);
+    const projection = useProjection(term, plan, classId);
     useEffect(startSync, []);
     const session = useSyncExternalStore(accountSync.subscribe, accountSync.current, accountSync.server);
     const active = session?.account === account ? session : undefined;
@@ -75,10 +76,10 @@ export function usePersonal(term: string, classId?: string) {
         if (!ready || account !== owner()) throw new Error('日程已变更，请重新核对。');
         savePlan(key, data, next);
     };
-    return { plan, account, enabled, state, status: messages[state],
-        conflict: active?.conflict?.reply, activity: active?.activity,
+    return { term: term || undefined, plan, account, enabled, state, status: messages[state],
+        conflict: active?.conflict, activity: active?.activity,
         issue: state === 'conflict' ? '有日程修改需要核对' : state === 'error' ? messages.error : '',
-        canClear: !!data.revision && state === 'ok',
+        canClear: !!data.revision && !!Object.keys(plan).length && state === 'ok',
         fault: storageFault || projection.error, save, ready: ready && projection.ready, rows: projection.rows,
     };
 }

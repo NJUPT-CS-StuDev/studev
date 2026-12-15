@@ -11,7 +11,7 @@ import cn.studev.me.Progress
 import cn.studev.me.Sync
 import dev.linen.ui.*
 
-@Composable internal fun SyncDetails(sync: Sync, progress: Progress, local: LocalPlan, login: () -> Unit, ask: (Decision) -> Unit) {
+@Composable internal fun SyncDetails(sync: Sync, progress: Progress, term: String, local: LocalPlan, login: () -> Unit, ask: (Decision) -> Unit) {
     if (local.owner.isEmpty() || local.owner != progress.owner) {
         Plain(Words.guest, 14.sp, Ink.muted)
         TextAction(Words.login, login)
@@ -29,19 +29,21 @@ import dev.linen.ui.*
     progress.activity?.let { change ->
         val what = change.actions.joinToString("，") { Words.labels.getValue(it) }
         Plain(Words.latest + " · " + importedAt(change.at), 13.sp, Ink.muted)
-        Plain(Words.labels.getValue(change.client) + " · " + what, 14.sp)
+        Plain(change.client?.let { Words.labels.getValue(it) + " · " + what } ?: what, 14.sp)
     }
     if (progress.status == "error") {
         Plain(Words.failed, 14.sp, Ink.muted)
         TextAction(Words.retry, sync::retry)
     }
-    progress.conflict?.let { remote ->
-        Plain(Words.mismatch, 14.sp)
-        Compare(Words.thisDevice, local.plan, remote.conflicts)
+    fun label(id: String) = if (id.endsWith("-1")) "第一学期" else "第二学期"
+    progress.conflict?.let { dispute ->
+        val remote = dispute.remote
+        Plain(label(dispute.term) + " · " + Words.mismatch, 14.sp)
+        Compare(Words.thisDevice, dispute.local.plan, remote.conflicts)
         Compare(Words.other, remote.plan ?: Plan(), remote.conflicts)
         for (mine in listOf(true, false)) {
             val choice = if (mine) Words.mine else Words.theirs
-            TextAction(choice, { ask(Decision(choice + "？", Words.resolveBody) { sync.resolve(mine) }) },
+            TextAction(choice, { ask(Decision(label(dispute.term) + " · " + choice + "？", Words.resolveBody) { sync.resolve(dispute, mine) }) },
                 enabled = progress.status == "conflict")
         }
     }
@@ -50,8 +52,12 @@ import dev.linen.ui.*
     if (expanded) {
         Plain(Words.scope + Words.files, 14.sp, Ink.muted)
         Plain(Words.stopped, 14.sp, Ink.muted)
-        if ((local.revision ?: 0) > 0 && progress.status == "ok")
-            TextAction(Words.clearCloud, { ask(Decision(Words.clearTitle, Words.clearBody, sync::clearTerm)) })
+        if ((local.revision ?: 0) > 0 && !local.plan.empty && progress.status == "ok") {
+            val name = label(term)
+            TextAction(Words.clearCloud.replace("{term}", name), {
+                ask(Decision(Words.clearTitle.replace("{term}", name), Words.clearBody) { sync.clearTerm(term, local) })
+            })
+        }
     }
 }
 

@@ -6,7 +6,7 @@ import { memoryBlob } from '../../server/tests/fixtures.mjs';
 
 // The browser and a second client exchange real requests against the same
 // in-memory repository. No account cookies or network writes leave this test.
-export async function scheduleSync(browser, origin, term, output) {
+export async function scheduleSync(browser, origin, term, output, terms) {
     const context = await browser.newContext({ viewport: { width: 1320, height: 770 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
@@ -21,7 +21,9 @@ export async function scheduleSync(browser, origin, term, output) {
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
         return (await serve({ request }, endpoint)).json();
     }
-    const edit = (revision, changes) => exchange({ account, client: 'android', tasks: [], schedule: { term, revision, changes } });
+    const edit = (revision, changes, id = term) => exchange({ account, client: 'android', tasks: [], schedules: [{ term: id, revision, changes }] });
+    const other = terms.find(id => id !== term);
+    const remove = '移除第' + (term.endsWith('-1') ? '一' : '二') + '学期的云端课表和考表';
     const end = (period) => ({ last: { course: { name: '课程甲', date: term.slice(0, 4) + '-12-02', period } } });
     const sent = [];
     let lose = false;
@@ -50,6 +52,7 @@ export async function scheduleSync(browser, origin, term, output) {
         window.dispatchEvent(new Event('studev:personal'));
     }, { key, plan: end(period) });
     try {
+        const otherPlan = other ? (await edit(0, end(3), other)).schedules[other].plan : null;
         const seed = await edit(0, end(2));
         await context.addInitScript(user => {
             localStorage.setItem('studev_auth_user', JSON.stringify(user));
@@ -65,8 +68,10 @@ export async function scheduleSync(browser, origin, term, output) {
         await toggle.click();
         await synced.waitFor();
         assert.equal(sent.length, 1);
-        assert.deepEqual(sent[0].schedule, { term });
-        assert.deepEqual((await local()).plan, seed.schedule.plan);
+        assert.deepEqual(sent[0].schedules, (terms.length ? terms : [term]).map(term => ({ term })));
+        assert.deepEqual((await local()).plan, seed.schedules[term].plan);
+        if (other) assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).plan,
+            'studev_personal:' + account + ':' + other), otherPlan);
         await dialog.getByText('Android · 调整了结课时间').waitFor();
         await dialog.screenshot({ path: join(output, 'sync.png') });
 
@@ -92,7 +97,7 @@ export async function scheduleSync(browser, origin, term, output) {
         await button('重试').click();
         await synced.waitFor();
         assert.deepEqual(await local(), { plan: end(7), revision: 3 });
-        assert.equal(await button('移除本学期的云端课表和考表').count(), 0);
+        assert.equal(await button(remove).count(), 0);
         const options = dialog.locator('summary').filter({ hasText: '同步选项' });
         // Exercise the native disclosure, including the installed theme and keyboard behavior.
         await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -108,15 +113,16 @@ export async function scheduleSync(browser, origin, term, output) {
         await options.press('Enter');
         assert.equal(await options.evaluate(row => row.parentElement.open), false);
         await options.click();
-        await button('移除本学期的云端课表和考表').click();
+        await button(remove).click();
         await dialog.getByRole('switch', { checked: false }).waitFor();
         assert.deepEqual(await local(), { plan: end(7) });
-        const remote = await exchange({ account, client: 'windows', tasks: [], schedule: { term } });
-        assert.equal(remote.schedule.plan, null);
-        assert.equal(remote.schedule.revision, 4);
-        assert(sent.every(data => data.account === account && data.client === 'web' && data.schedule.term === term));
+        const remote = await exchange({ account, client: 'windows', tasks: [], schedules: (terms.length ? terms : [term]).map(term => ({ term })) });
+        assert.equal(remote.schedules[term].plan, null);
+        assert.equal(remote.schedules[term].revision, 4);
+        if (other) assert.deepEqual(remote.schedules[other].plan, otherPlan);
+        assert(sent.every(data => data.account === account && data.client === 'web' && data.schedules.some(item => item.term === term)));
     } catch (error) {
-        console.error('Sync exchanges:', sent.map(({ schedule }) => [schedule.term, schedule.revision, Object.keys(schedule.changes ?? {})]));
+        console.error('Sync exchanges:', sent.map(({ schedules }) => schedules.map(s => [s.term, s.revision, Object.keys(s.changes ?? {})])));
         console.error((await page.locator('body').innerText()).slice(-520));
         throw error;
     } finally { await context.close(); }

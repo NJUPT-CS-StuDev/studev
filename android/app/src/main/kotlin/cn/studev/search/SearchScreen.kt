@@ -10,6 +10,8 @@ import dev.linen.ui.TextTabs
 import dev.linen.ui.bottomHairline
 import android.content.Intent
 import android.net.Uri
+import java.time.LocalDate
+import cn.studev.world.semesterOn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -121,7 +123,7 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
     var facets by remember(repository) { mutableStateOf<Facets?>(null) }
     var answer by remember { mutableStateOf<Answer?>(null) }
     var failure by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var courseSheet by remember { mutableStateOf<String?>(null) }
+    var courseSheet by remember { mutableStateOf<Hit?>(null) }
     val channel = channels.firstOrNull { it.id == route.scope } ?: channels[0]
     val query = route.query.trim()
     val list = rememberLazyListState()
@@ -191,8 +193,9 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
             SearchField(route.query, "搜索课程、老师、地点、通知、资料", Modifier.focusRequester(searchFocus), height = Linen.Size.search.dp) { route.query = it; route.searchPage = 1 }
         }
         Spacer(Modifier.height(6.dp))
-        route.within?.let { place -> Box(Modifier.padding(bottom = 8.dp)) { Chip("在 ${Names.room(place)} 里 ×", { route.within = null; route.searchPage = 1 }) } }
+        route.within?.let { place -> Box(Modifier.padding(bottom = 8.dp)) { Chip(if (place.startsWith("term/")) (if (place.endsWith("-1")) "第一学期 ×" else "第二学期 ×") else "在 ${Names.room(place)} 里 ×", { route.within = null; route.searchPage = 1 }) } }
         TextTabs(channels.map { it.id to it.label }, channel.id, gap = 12.dp) { next ->
+            if (route.within?.startsWith("term/") == true && next != "academic") route.within = null
             route.scope = next; route.searchSource = null; route.searchType = null; route.searchByDate = false; route.searchPage = 1
             if (next != "all" && channels.first { it.id == next }.dated != true) route.searchSince = ""
         }
@@ -223,13 +226,13 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
             currentAnswer?.takeIf { it.total > 0 }?.let { current ->
                 item { Plain((if (browsing) "${current.total} 条" else (if (current.total >= 1000) "超过 1000" else "约 ${current.total}") + " 条结果") + "（${"%.2f".format(current.seconds)} 秒）" + (if (page > 1) " · 第 $page 页" else ""), 12.5.sp, Ink.faint, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
             }
-            items(hits, key = { it.id }) { hit -> if (hit.source in ENTITIES) EntityRow(hit) { if (hit.source == "courses") courseSheet = hit.title else open(hit.url) } else DocumentRow(hit, ::open) }
+            items(hits, key = { it.id }) { hit -> if (hit.source in ENTITIES) EntityRow(hit) { if (hit.source == "courses") courseSheet = hit else open(hit.url) } else DocumentRow(hit, ::open) }
             currentAnswer?.takeIf { it.total == 0 }?.let { item { Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain(if (browsing) "这段时间没有结果，试试扩大时间范围。" else "没有找到“$query”" + if (channel.id != "all") "，试试切换到“全部”。" else "，试试更短的关键词。", 14.sp, Ink.faint) } } }
             failure?.takeIf { it.first == key }?.let { (_, message) -> item { Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain(message, 14.sp, Ink.faint) } } }
             currentAnswer?.let { current -> item { Pages(page, current.total) { route.searchPage = it } } }
         }
     }
-    courseSheet?.let { name -> CourseSheet(name, model, route) { courseSheet = null } }
+    courseSheet?.let { hit -> CourseSheet(hit, state, route) { courseSheet = null } }
 }
 
 @Composable private fun <T> Pick(label: String, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
@@ -350,17 +353,36 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
     }
 }
 
-@Composable private fun CourseSheet(name: String, model: CampusModel, route: Route, onClose: () -> Unit) {
-    var groups by remember { mutableStateOf<List<List<TeachingMeeting>>?>(null) }
-    LaunchedEffect(name) { groups = model.meetings().filter { Names.course(it.course.name) == name }.groupBy { it.teaching_class.id }.values.sortedByDescending { it.size } }
+@Composable private fun CourseSheet(hit: Hit, state: AcademicState, route: Route, onClose: () -> Unit) {
+    val name = hit.title
+    val date = Uri.parse(cn.studev.app.absolute(hit.url, PLATFORM_ORIGIN)).getQueryParameter("t")
+        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val selected = date?.let { state.calendar.semesterOn(it) }
+    val source = remember(state.repository, selected) { state.repository?.forSemester(selected) }
+    var groups by remember(hit, source) { mutableStateOf<List<List<TeachingMeeting>>?>(null) }
+    var weeks by remember(hit, source) { mutableStateOf(emptyList<cn.studev.data.TeachingWeek>()) }
+    var failed by remember(hit, source) { mutableStateOf(false) }
+    LaunchedEffect(hit, source) {
+        if (source == null) return@LaunchedEffect
+        try {
+            weeks = source.term().weeks
+            groups = source.meetings().filter { Names.course(it.course.name) == name }
+                .groupBy { it.teaching_class.id }.values.sortedByDescending { it.size }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { failed = true }
+    }
     PlainSheet(name, onClose) {
-        Plain(groups?.let { "${it.size} 个教学班，点一个叠到你的课表上看看" } ?: "正在读取…", 13.5.sp, Ink.muted)
-        KeyRow(null, "这门课的全部时段", chevron = true, onClick = { onClose(); route.timetable("course", name) })
+        val semester = selected?.let { if (it.number == 1) "第一学期 · " else "第二学期 · " }.orEmpty()
+        Plain(semester + if (failed) "教学班暂时无法加载" else groups?.let { "${it.size} 个教学班，点选即可预览" } ?: "正在读取…", 13.5.sp, Ink.muted)
+        KeyRow(null, "这门课的全部时段", chevron = true, onClick = { onClose(); route.timetable("course", name, at = date) })
         LazyColumn(Modifier.heightIn(max = 460.dp)) {
             items(groups.orEmpty(), key = { it.first().teaching_class.id }) { rows ->
                 val slots = rows.map { "${WEEKDAYS[it.weekday]} ${it.periods.first()}–${it.periods.last()} 节" }.distinct().take(3).joinToString("，")
                 KeyRow(null, rows.flatMap { row -> row.teachers.map { it.name } }.distinct().joinToString(" ").ifEmpty { "教师待定" }, slots + (rows.first().room?.let { " · ${Names.room(it)}" } ?: ""), onClick = {
-                    onClose(); route.whoType = "me"; route.preview = rows.first().teaching_class.id; route.scale = "week"; route.tab = "timetable"
+                    val first = weeks.firstOrNull { week -> rows.any { week.week in it.weeks } }
+                    onClose()
+                    route.timetable("me", "", "week", first?.start?.let { LocalDate.parse(it) } ?: date)
+                    route.preview = rows.first().teaching_class.id
                 })
             }
         }

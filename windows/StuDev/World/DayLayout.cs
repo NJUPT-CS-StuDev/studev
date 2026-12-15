@@ -55,3 +55,29 @@ internal sealed class DayLayout
         }
     }
 }
+
+/** One priority table per calendar. A date only needs the set of kinds present. */
+internal sealed class CalendarLayers
+{
+    private static readonly string[] Kinds = CampusLine.LayerOrder;
+    private readonly int[] words = new int[1 + Kinds.Length + (1 << Kinds.Length) * Kinds.Length];
+
+    public CalendarLayers(IReadOnlyList<string> order, bool planning)
+    {
+        words[0] = planning ? Array.IndexOf(Kinds, "run") : -1;
+        for (int i = 0; i < order.Count; i++) words[1 + i] = Array.IndexOf(Kinds, order[i]);
+        if (Core.CalendarLayers(words, words.Length) != 1) throw new InvalidDataException("日程图层顺序有误。");
+    }
+
+    public List<string> For(IEnumerable<LineEvent> events, bool due, bool run)
+    {
+        int mask = 0;
+        foreach (var e in events) mask |= 1 << Array.IndexOf(Kinds, e.Kind);
+        if (due) mask |= 1 << Array.IndexOf(Kinds, "task");
+        if (run) mask |= 1 << Array.IndexOf(Kinds, "run");
+        int offset = 1 + (mask + 1) * Kinds.Length;
+        var row = new List<string>();
+        for (int i = 0; i < Kinds.Length && words[offset + i] >= 0; i++) row.Add(Kinds[words[offset + i]]);
+        return row;
+    }
+}

@@ -2,6 +2,10 @@ package cn.studev.me
 
 import cn.studev.device.DeviceRefreshWorker
 import cn.studev.widget.WidgetRefreshWorker
+import cn.studev.world.MorningRun
+import cn.studev.world.RunWindow
+import cn.studev.world.RunPlan
+import cn.studev.world.window
 import cn.studev.world.Courses
 import cn.studev.world.LabChoices
 import android.content.Context
@@ -13,6 +17,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
+
+@Serializable
+data class RunSettings(val days: List<String> = emptyList(), val adjust: Int = 0, val on: Boolean? = null,
+    val window: RunWindow? = null, val modified: String? = null)
 
 @Serializable
 data class TimetableEdits(
@@ -48,13 +56,7 @@ data class PersonalSettings(
     val examAttendance: Map<String, Map<String, Boolean>> = emptyMap(),
     val calendarExams: Boolean = false,
     val calendarTasks: Boolean = false,
-    /** null until someone chooses: 大一大二 see 早锻炼 by default. */
-    val runTerm: String? = null,
-    val runShown: Boolean? = null,
-    /** The mornings put down for 早锻炼; gone by counts as run. */
-    val runDays: List<String> = emptyList(),
-    /** The bonus or penalty entered from the sports office. */
-    val runAdjust: Int = 0,
+    val runs: Map<String, RunSettings> = emptyMap(),
     val calendarRun: Boolean = false,
     /** What the home-screen widget shows: "auto" follows its size. */
     val widgetView: String = "auto",
@@ -73,19 +75,25 @@ data class PersonalSettings(
     val modified: Map<String, String> = emptyMap(),
     val owner: String? = null,
 ) {
-    fun scopedRun(term: String, rule: cn.studev.world.MorningRun): PersonalSettings {
-        val match = when (runTerm) { null -> -1; term -> 1; else -> 0 }
-        val days = runDays.distinct().sorted().mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+    fun scopedRun(term: String, rule: MorningRun): RunSettings {
+        val saved = runs[term] ?: RunSettings()
+        val days = saved.days.distinct().sorted().mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
         val words = intArrayOf(java.time.LocalDate.parse(rule.start).toEpochDay().toInt(), java.time.LocalDate.parse(rule.end).toEpochDay().toInt(),
-            match, runAdjust, *days.map { it.toEpochDay().toInt() }.toIntArray())
+            saved.adjust, *days.map { it.toEpochDay().toInt() }.toIntArray())
         require(cn.studev.world.core.studev_run_scope(words, words.size) == 1)
-        return copy(runTerm = term, runShown = runShown?.takeIf { words[2] == 1 }, runAdjust = words[3],
-            runDays = days.filterIndexed { index, _ -> words[index + 4] == 1 }.map { it.toString() })
+        return saved.copy(adjust = words[2], days = days.filterIndexed { index, _ -> words[index + 3] == 1 }.map { it.toString() })
     }
-    fun runPlan(term: String, rule: cn.studev.world.MorningRun?, grade: Int?): cn.studev.world.RunPlan? {
+    fun runPlan(term: String, rule: MorningRun?, grade: Int?, preview: Boolean = false): RunPlan? {
         val current = scopedRun(term, rule ?: return null)
-        if (!(current.runShown ?: (grade == 1 || grade == 2))) return null
-        return cn.studev.world.RunPlan(rule, current.runDays, current.runAdjust)
+        if (!preview && !(current.on ?: (current.days.isNotEmpty() || rule.source.isNotBlank() && grade in 1..2))) return null
+        return RunPlan(rule, current.days, current.adjust)
+    }
+    fun editRun(term: String, rule: MorningRun, change: (RunSettings) -> RunSettings): PersonalSettings {
+        val edited = change(scopedRun(term, rule).copy(on = true, window = rule.window()))
+        val outside = runs[term]?.days.orEmpty().filter { it < rule.start || it > rule.end }
+        val next = edited.copy(days = (outside + edited.days).distinct().sorted(), adjust = edited.adjust.coerceIn(-200, 200),
+            modified = cn.studev.world.Tasks.stamp(java.time.Instant.now()))
+        return copy(runs = runs + (term to next))
     }
     fun timetableEdits(term: String): TimetableEdits = timetable[term] ?: TimetableEdits()
     fun examChoices(term: String?, klass: String?): Map<String, Boolean> =
@@ -131,6 +139,20 @@ class CampusSettings(context: Context) {
         device.edit().putString("navigation", next.order.joinToString(",")).putStringSet("hidden-tabs", next.hidden).apply()
     }
 
+    private fun loadRuns(store: android.content.SharedPreferences): Map<String, RunSettings> {
+        store.getString("runs", null)?.let { return runCatching { json.decodeFromString<Map<String, RunSettings>>(it) }.getOrDefault(emptyMap()) }
+        if (!store.contains("run-days") && !store.contains("run-term")) return emptyMap()
+        val days = runCatching { Json.decodeFromString<List<String>>(store.getString("run-days", null) ?: "[]") }.getOrDefault(emptyList())
+        val term = store.getString("run-term", null) ?: days.firstNotNullOfOrNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }?.let {
+            val year = it.year - if (it.monthValue < 8) 1 else 0
+            "$year-${year + 1}-${if (it.monthValue in 2..7) 2 else 1}"
+        }
+        val plan = RunSettings(days, store.getInt("run-adjust", 0), if (store.contains("run-shown")) store.getBoolean("run-shown", false) else null)
+        val plans = if (term != null) mapOf(term to plan) else emptyMap()
+        store.edit().putString("runs", json.encodeToString(plans)).remove("run-term").remove("run-days").remove("run-adjust").remove("run-shown").apply()
+        return plans
+    }
+
     private fun load(owner: String?): PersonalSettings {
         val theme = device.getString("theme", "system")!!
         if (owner == null) return PersonalSettings(theme = theme)
@@ -155,10 +177,7 @@ class CampusSettings(context: Context) {
         } ?: emptyMap(),
         calendarExams = store.getBoolean("calendar-exams", false),
         calendarTasks = store.getBoolean("calendar-tasks", false),
-        runTerm = store.getString("run-term", null),
-        runShown = if (store.contains("run-shown")) store.getBoolean("run-shown", false) else null,
-        runDays = store.getString("run-days", null)?.let { raw -> runCatching { Json.decodeFromString<List<String>>(raw) }.getOrNull() } ?: emptyList(),
-        runAdjust = store.getInt("run-adjust", 0),
+        runs = loadRuns(store),
         calendarRun = store.getBoolean("calendar-run", false),
         widgetView = store.getString("widget-view", "auto")!!,
         examVisits = store.getString("exam-visits", null)?.let { Json.decodeFromString<Map<String, ExamVisit>>(it) }.orEmpty(),
@@ -204,8 +223,8 @@ class CampusSettings(context: Context) {
             .putString("timetable", if (next.timetable.isEmpty()) null else Json.encodeToString(next.timetable))
             .putString("exam-attendance", if (next.examAttendance.isEmpty()) null else Json.encodeToString(next.examAttendance))
             .putBoolean("calendar-exams", next.calendarExams).putBoolean("calendar-tasks", next.calendarTasks).putString("events", Json.encodeToString(next.events))
-            .putString("run-term", next.runTerm).putString("run-days", Json.encodeToString(next.runDays)).putInt("run-adjust", next.runAdjust).putBoolean("calendar-run", next.calendarRun).putString("widget-view", next.widgetView).putString("exam-visits", Json.encodeToString(next.examVisits)).putString("exam-reminders", Json.encodeToString(next.examReminders)).putStringSet("hidden-layers", next.hiddenLayers.toSet()).putString("layers", Json.encodeToString(next.layers)).putString("labs", Json.encodeToString(next.labs)).putBoolean("memory-on", next.memory.on).putString("memory", next.memory.text).putString("hints", Json.encodeToString(next.hints)).putString("modified", Json.encodeToString(next.modified))
-            .apply { if (next.runShown == null) remove("run-shown") else putBoolean("run-shown", next.runShown) }.apply()
+            .putString("runs", json.encodeToString(next.runs)).putBoolean("calendar-run", next.calendarRun).putString("widget-view", next.widgetView).putString("exam-visits", Json.encodeToString(next.examVisits)).putString("exam-reminders", Json.encodeToString(next.examReminders)).putStringSet("hidden-layers", next.hiddenLayers.toSet()).putString("layers", Json.encodeToString(next.layers)).putString("labs", Json.encodeToString(next.labs)).putBoolean("memory-on", next.memory.on).putString("memory", next.memory.text).putString("hints", Json.encodeToString(next.hints)).putString("modified", Json.encodeToString(next.modified))
+            .apply()
         _state.value = next
         WidgetRefreshWorker.refresh(context)
         // Settings changes are data changes too: rebuild the rolling reminder
@@ -236,7 +255,7 @@ class CampusSettings(context: Context) {
             "hiddenLayers" to json.encodeToJsonElement(s.hiddenLayers),
             "layers" to json.encodeToJsonElement(s.layers),
             "events" to json.encodeToJsonElement(s.events),
-            "run" to kotlinx.serialization.json.buildJsonObject { s.runTerm?.let { put("term", JsonPrimitive(it)) }; s.runShown?.let { put("on", JsonPrimitive(it)) }; put("days", json.encodeToJsonElement(s.runDays)); put("adjust", JsonPrimitive(s.runAdjust)) },
+            "run" to if (s.runs.isEmpty()) kotlinx.serialization.json.JsonNull else json.encodeToJsonElement(s.runs),
             "hints" to (if (s.hints == TaskHints()) kotlinx.serialization.json.JsonNull else kotlinx.serialization.json.buildJsonObject { put("setAside", json.encodeToJsonElement(s.hints.setAside)); if (s.hints.dragTold) put("dragTold", JsonPrimitive(true)) }),
         )
 
@@ -253,9 +272,7 @@ class CampusSettings(context: Context) {
                 "hiddenLayers" -> s.copy(hiddenLayers = if (none) emptyList() else cn.studev.world.CampusLine.LAYER_ORDER.intersect(json.decodeFromJsonElement<List<String>>(value).toSet()).toList())
                 "layers" -> s.copy(layers = if (none) cn.studev.world.CampusLine.LAYER_ORDER else json.decodeFromJsonElement<List<String>>(value).takeIf { it.sorted() == cn.studev.world.CampusLine.LAYER_ORDER.sorted() } ?: cn.studev.world.CampusLine.LAYER_ORDER)
                 "events" -> s.copy(events = if (none) emptyMap() else json.decodeFromJsonElement(value))
-                "run" -> if (none) s.copy(runTerm = null, runShown = null, runDays = emptyList(), runAdjust = 0) else (value as kotlinx.serialization.json.JsonObject).let { run ->
-                    s.copy(runTerm = (run["term"] as? JsonPrimitive)?.content, runShown = (run["on"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull(), runDays = run["days"]?.let { json.decodeFromJsonElement<List<String>>(it) }.orEmpty(), runAdjust = (run["adjust"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0)
-                }
+                "run" -> s.copy(runs = if (none) emptyMap() else json.decodeFromJsonElement(value))
                 "hints" -> s.copy(hints = if (none) TaskHints() else json.decodeFromJsonElement(value))
                 else -> s
             }

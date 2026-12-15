@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { AddSitting, RelatedExams } from './RelatedExams';
 import type { Timeline } from '@/world/events';
 import type { Exam, TeachingMeeting } from '@/world/facts';
-import { examsPublished, type ExamRecord } from '@/world/data';
+import { academicData, type ExamRecord } from '@/world/data';
 import { writtenPlace } from '@/world/exams';
 import { ExamReviews } from './ExamReviews';
 import { seatOf, when } from '@/world/plan';
@@ -52,7 +52,7 @@ export function ExamNotice({ courses, known, personal, term, record, reference, 
     const mine = imported && !showClass;
     const mixed = mine && !imported.at && rows.retained.length > 0;
     const prompt = mine || reference.length ? null
-        : !examsPublished ? words.examNoPublic : !classId ? words.examStartLocal
+        : !academicData(term).examsPublished ? words.examNoPublic : !classId ? words.examStartLocal
         : record ? words.examNoReference : words.examCheckClass;
     const count = upcoming.length;
     const manual = mixed ? upcoming.filter(e => rows.exams.some(x => x.id === e.id)).length : 0;

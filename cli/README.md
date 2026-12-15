@@ -21,8 +21,12 @@ The installed executable reads one release from the public origin in `product.js
 studev campus rooms --date 2026-12-15 --time 10:01 --campus 仙林 --building 教4 --minutes 60
 studev campus rooms --date 2026-12-15 --period 3 --campus 三牌楼
 studev campus courses --date 2026-12-16 --class B240402
+studev campus courses --date 2027-02-22 --class B240402
 studev campus exams --class B240402
+studev campus exams --class B240402 --term 2026-2027-2
 ```
+
+The campus calendar selects the semester for each date, including summer teaching weeks. For exams, omit both filters for this semester or specify either `--term` or `--date`. If the school has yet to publish that semester’s exams, the result reports `outside-coverage`.
 
 The same inputs go to `campus_rooms`, `campus_courses` and `campus_exams` over MCP. Times in the results are minutes since local midnight in Asia/Shanghai. `place` is the map identifier when the room is mapped. A room without a map binding still has its timetable identifier. `coverage: outside-coverage` means the release does not cover this query. A published list with no matches is a separate result. Exam results include sources and a link for checking personal assignments. A class list cannot establish individual attendance.
 

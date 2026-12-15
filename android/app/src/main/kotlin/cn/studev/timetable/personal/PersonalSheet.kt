@@ -64,16 +64,17 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     val status = if (local.owner.isEmpty() || progress.owner != local.owner) "未登录" else progress.label
     val term = state.term ?: return
     val grade = cn.studev.world.CampusLine.grade(state.classes.find { it.id == settings.klass }?.grade, term)
-    val runOn = settings.runPlan(term.term, state.run, grade) != null
+    val effectiveRule = state.rule(settings)
+    val runOn = settings.runPlan(term.term, effectiveRule, grade) != null
     MenuRows(Navigation.schedule, mapOf(
         "class" to MenuItem(detail = settings.klass ?: "未选择") { open("class") },
         "lessons" to MenuItem(ScheduleCopy.courseActions) { open("lessons") },
         "courses" to MenuItem(plan.courses?.let { importedAt(it.at) + " 导入" } ?: ScheduleCopy.courseHint) { open("courses") },
         "exams" to MenuItem(plan.exams?.describe() ?: ScheduleCopy.examHint) { open("exams") },
         "labs" to settings.klass?.let { MenuItem { open("labs") } },
-        "run" to state.run?.let { rule ->
-            MenuItem(detail = if (grade == 1 || grade == 2) "本学期 ${rule.required} 次" else null, checked = runOn) {
-                model.setRun { it.copy(runShown = !runOn) }
+        "run" to effectiveRule?.let { rule ->
+            MenuItem(detail = if (runOn) "目标 ${rule.required} 次" else null, checked = runOn) {
+                model.setRun { it.copy(on = !runOn) }
             }
         },
         "layers" to MenuItem { open("layers") },
@@ -203,7 +204,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
             } else when (page) {
                 "schedule" -> ScheduleMenu(state, model) { page = it }
                 "add" -> MenuRows(Navigation.add, mapOf(
-                    "catalog" to MenuItem { close(); route.search(scope = "academic", source = "courses", focus = true) },
+                    "catalog" to MenuItem { close(); route.search(scope = "academic", source = "courses", within = "term/$term", focus = true) },
                     "custom" to MenuItem { page = "custom" }
                 ))
                 "manual" -> {
@@ -260,7 +261,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                 }
                 "sync" -> {
                     val progress by model.sync.progress.collectAsState()
-                    SyncDetails(model.sync, progress, local, login = { close(); onAccount() }) { confirm = it }
+                    SyncDetails(model.sync, progress, term, local, login = { close(); onAccount() }) { confirm = it }
                 }
             }
         }

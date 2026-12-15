@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { timetablePublished } from './data';
+import { academicData } from './data';
+const { timetablePublished } = academicData();
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { TeachingMeeting } from '@/world/facts';
 import { customMeetings, managedCourses, personalCourseName, type CustomCourse } from './courses';

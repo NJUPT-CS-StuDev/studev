@@ -114,7 +114,7 @@ class CampusTools(private val context: android.content.Context, private val repo
         if (name == "remember") { remember(args.getValue("fact").jsonPrimitive.content); return buildJsonObject { put("remembered", true) } }
         if (name == "free_rooms") {
             val repo = repository() ?: error("校园数据还没准备好。")
-            val date = date(args.getValue("date").jsonPrimitive.content); val index = repo.rooms(); val day = repo.roomDay(index.term, date.toString())
+            val date = date(args.getValue("date").jsonPrimitive.content); val index = repo.rooms(); val day = repo.roomDay(date.toString())
             if (day == null) return buildJsonObject { put("date", date.toString()); put("known", false); put("rooms", JsonArray(emptyList())) }
             val reader = RoomReader(repo.periods()); val min = args.getValue("minute").jsonPrimitive.int; val minutes = args.getValue("minutes").jsonPrimitive.int
             val rooms = index.rooms.filter(RoomReader::classroom).filter { args["building"]?.jsonPrimitive?.content?.let { said -> it.building.contains(buildingWord(said)) } ?: true }

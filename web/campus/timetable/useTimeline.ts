@@ -1,5 +1,5 @@
 import { schedule as words } from '../../../design/strings.json';
-import { scopedRun } from '@/world/mornings';
+import { runRule, scopedRun } from '@/world/mornings';
 import { finish } from '@/world/plan';
 import type { Personal } from './personal/usePersonal';
 import { useMemo, useEffect } from 'react';
@@ -10,9 +10,9 @@ import { attendingLabs, personalLabs } from '@/world/labs';
 import { customMeetings } from '@/world/courses';
 import { examAttendance } from '@/world/examAttendance';
 import { examAttendanceScope, timetableEdits, type Preferences, type TimetableEdits } from '@/world/preferences';
-import { loadCalendar, loadClasses, loadClassExams, loadClassLabs, loadClassMeetings, loadExams, loadLabs, loadMeetings, loadRuns, type MorningRun, type CalendarTerm } from '@/world/data';
+import { SCHOOL_CALENDAR } from '@/world/config';
+import { academicData, loadRuns, type MorningRun, type CalendarTerm } from '@/world/data';
 import { gradeOf, holidayMap, type Timeline } from '@/world/events';
-import { SEMESTER } from '@/world/config';
 import { useSource } from '@/app/useSource';
 import { courseName } from '@/world/names';
 
@@ -23,25 +23,25 @@ export const parseWho = (value: string | null): Who => {
     return type === 'class' || type === 'teacher' || type === 'course' || type === 'room' ? { type, id: value!.slice(cut + 1) } : { type: 'me' };
 };
 
-interface Base { calendar: CalendarTerm[]; term: TeachingTerm; periods: TeachingPeriod[]; classes: TeachingClass[]; holidays: Map<string, string>; run: MorningRun | null }
+interface Base { calendar: CalendarTerm[]; term: TeachingTerm; periods: TeachingPeriod[]; classes: TeachingClass[]; holidays: Map<string, string>; notice?: MorningRun }
 export interface Loaded extends Base {
+    run: MorningRun; runLink?: string;
     unavailable: string[]; loading: boolean; retry: () => void; sessions: Lab[];
     line: Timeline; reference: Exam[]; uncut: TeachingMeeting[]; basis: TeachingMeeting[]; added: TeachingMeeting[]; classInfo: TeachingClass | null }
 
 const distinct = (meetings: TeachingMeeting[]) => [...new Map(meetings.map(meeting => [meeting.id, meeting])).values()];
 
 /** Everything needed to draw one person, class, course or room along time. */
-export function useTimeline(who: Who, prefs: Preferences, ready: boolean, preview: string | null, tasks: Task[], personal?: Personal) {
+export function useTimeline(who: Who, prefs: Preferences, ready: boolean, preview: string | null, tasks: Task[], personal?: Personal, semester = personal?.term) {
     const me = who.type === 'me';
     const mine = me ? personal : undefined;
     const classId = me ? prefs.class : who.type === 'class' ? who.id : undefined;
     const other = !me && who.type !== 'class';
     const plan = mine?.plan;
-    const { term, periods } = SEMESTER;
+    const { term, periods, loadClasses, loadClassMeetings, loadMeetings, loadClassExams, loadExams, loadClassLabs, loadLabs } = academicData(semester);
     const edits = useMemo<TimetableEdits>(() => me ? timetableEdits(prefs, term.term) : { hidden: [], added: [] }, [prefs, term, me]);
 
     const classes = useSource(classId ? loadClasses : undefined);
-    const calendar = useSource(loadCalendar);
     const runs = useSource(me ? loadRuns : undefined);
     const teaching = useSource(classId && !plan?.courses ? loadClassMeetings : undefined, classId);
     const exams = useSource(classId ? loadClassExams : who.type === 'course' ? loadExams : undefined, classId);
@@ -57,18 +57,17 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
     }, [term, account, picks, me, ready, mine?.ready, catalog.state]);
     const previewRows = useMemo(() => preview && meetings ? meetings.filter(row => row.teaching_class.id === preview) : [], [meetings, preview]);
     const base = useMemo<Base>(() => {
-        const days = calendar.state === 'available' ? calendar.value : [];
-        return { term, periods, calendar: days, holidays: holidayMap(days),
+        return { term, periods, calendar: SCHOOL_CALENDAR, holidays: holidayMap(SCHOOL_CALENDAR),
             classes: classes.state === 'available' ? classes.value : [],
-            run: runs.state === 'available' ? runs.value[term.term] ?? null : null };
-    }, [term, periods, calendar, classes, runs]);
+            notice: runs.state === 'available' ? runs.value[term.term] : undefined };
+    }, [term, periods, classes, runs]);
 
     return useMemo(() => {
         const sources = { 课表: other ? catalog : teaching, 考试: exams, 实验: other ? allLabs : labs };
         const unavailable = Object.entries(sources).filter(([, source]) => source.state === 'unavailable').map(([name]) => name);
         const loading = Object.values(sources).some(source => source.state === 'loading');
         const retry = () => {
-            for (const source of [teaching, classes, exams, labs, allLabs, catalog, runs, calendar]) {
+            for (const source of [teaching, classes, exams, labs, allLabs, catalog, runs]) {
                 if (source.state === 'unavailable') source.retry();
             }
         };
@@ -101,16 +100,18 @@ export function useTimeline(who: Who, prefs: Preferences, ready: boolean, previe
         const choices = (classId && prefs.examAttendance?.[examAttendanceScope(base.term.term, classId)]) || {};
         const attendance = me ? examAttendance(candidates, choices) : { attending: reference, skipped: [] };
         const grade = gradeOf(classInfo?.grade, base.term);
-        const planRun = base.run && scopedRun(prefs.run, base.term.term, base.run);
-        const runOn = who.type === 'me' && planRun && (planRun.on ?? (grade === 1 || grade === 2));
+        const saved = prefs.run?.[term.term];
+        const run = runRule(term, base.calendar.find(item => item.start === term.weeks[0]!.start), base.notice, saved?.window);
+        const runOn = me && (saved?.on ?? (!!saved?.days.length || !!run.source && (grade === 1 || grade === 2)));
         const ownLabs = me ? personalLabs(sessions, prefs.labs?.classes ?? [], catalogLabs) : sessions;
         const attending = me ? attendingLabs(ownLabs, prefs.labs) : sessions;
-        const line: Timeline = { term: base.term, periods, meetings: finished, labs: attending, exams: attendance.attending, holidays: base.holidays, run: runOn && base.run ? { rule: base.run, days: planRun!.days, adjust: planRun!.adjust } : null, tasks: who.type === 'me' ? tasks : [], names: edits.names };
+        const line: Timeline = { term: base.term, periods, meetings: finished, labs: attending, exams: attendance.attending, holidays: base.holidays, run: runOn ? scopedRun(saved, run) : null, tasks: who.type === 'me' ? tasks : [], names: edits.names };
         line.preferences = who.type === 'me' ? prefs.events : undefined;
         line.skippedExams = attendance.skipped;
         line.courseMeetings = distinct([...baseRows, ...plain]);
-        const loaded: Loaded = { ...base, line, basis: baseRows, added, classInfo, reference, uncut: plain, unavailable, loading, retry, sessions: ownLabs };
+        const runLink = grade && grade >= 3 ? base.notice?.makeup?.source ?? base.notice?.source : base.notice?.source;
+        const loaded: Loaded = { ...base, run, runLink, line, basis: baseRows, added, classInfo, reference, uncut: plain, unavailable, loading, retry, sessions: ownLabs };
         return { loaded, term, error, previewRows };
     }, [ready, me, mine?.ready, mine?.rows, plan, base, term, periods, edits, tasks, prefs, previewRows, classId, who, other,
-        teaching, exams, labs, allLabs, catalog, meetings, classes, runs, calendar, picks]);
+        teaching, exams, labs, allLabs, catalog, meetings, classes, runs, picks]);
 }

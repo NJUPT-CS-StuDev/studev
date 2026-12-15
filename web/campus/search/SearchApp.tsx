@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type SearchClient, type FilterOptions, type SearchFilters, type SearchResult, type SortMode } from 'wasm-search';
 import type { TeachingMeeting } from '@/world/facts';
-import { loadMeetings, loadRoomIndex, loadRoomDay } from '@/world/data';
+import { termLabel } from '@/world/semester';
+import { semesterOn } from '@/world/config';
+import { academicData, loadRoomIndex, loadRoomDay } from '@/world/data';
 import { courseName, roomLabel } from '@/world/names';
 import { makeRoomReader } from '@/world/rooms';
 import { hm, momentNow, WEEKDAYS } from '@/world/time';
@@ -47,7 +49,7 @@ function Marked({ text, ranges }: { text: string; ranges: [number, number][] }) 
     return <>{out}</>;
 }
 
-function Result({ result, destinations, roomState, onCourse }: { result: SearchResult; destinations: ReadonlySet<string>; roomState: (id: string) => { busy: boolean; text: string } | null; onCourse: (name: string) => void }) {
+function Result({ result, destinations, roomState, onCourse }: { result: SearchResult; destinations: ReadonlySet<string>; roomState: (id: string) => { busy: boolean; text: string } | null; onCourse: (result: SearchResult) => void }) {
     const title = <Marked text={result.title} ranges={result.titleHighlights ?? []} />;
     // A file's page often has no text but the file's own name, which says nothing new.
     const says = (text: string) => text.replace(/\.[a-z0-9]{1,5}$/i, '').trim();
@@ -69,7 +71,7 @@ function Result({ result, destinations, roomState, onCourse }: { result: SearchR
             <a className="game-action" href={game} data-astro-reload data-astro-prefetch="false">{strings.world.goInGame}</a>
         </div>;
         return result.source === 'courses'
-            ? <button className="hit entity" onClick={() => onCourse(result.title)}>{body}</button>
+            ? <button className="hit entity" onClick={() => onCourse(result)}>{body}</button>
             : <a className="hit entity" href={result.url}>{body}</a>;
     }
     const date = result.publishedAt ?? result.updatedAt;
@@ -132,19 +134,20 @@ export default function SearchApp() {
     const category = params.get('type');
     const since = hasTime(channel) ? params.get('since') ?? '' : '';
     const within = params.get('within');
+    const byTerm = within?.startsWith('term/');
     const sort: SortMode = params.get('sort') === 'date' ? 'date_desc' : 'relevance';
     const [text, setText] = useState(query);
     const [answer, setAnswer] = useState<{ key: string; results: SearchResult[]; total: number; seconds: number | null } | null>(null);
     const [failed, setFailed] = useState(false);
     const [options, setOptions] = useState<FilterOptions | null>(null);
-    const [course, setCourse] = useState<string | null>(null);
+    const [course, setCourse] = useState<SearchResult | null>(null);
     const [rooms, setRooms] = useState<((id: string) => { busy: boolean; text: string } | null) | null>(null);
     const input = useRef<HTMLInputElement>(null);
     const [client, setClient] = useState<SearchClient | null>(null);
     useEffect(() => { setClient(searchClient()); }, []);
     useEffect(() => {
         const scope = params.get('scope');
-        if (scope === 'place' || scope === 'course') input.current?.focus();
+        if (scope === 'place' || params.get('source') === 'courses') input.current?.focus();
     }, [params]);
     useEffect(() => { if (client) void client.initialize().then(ready => setOptions(ready.filterOptions)).catch(() => { setFailed(true); void checkCampusUpdate(); }); }, [client]);
 
@@ -220,9 +223,9 @@ export default function SearchApp() {
         <div className="sd page campus-entry search">
             <div className="wrap narrow">
                 <CampusHeader><div className="sfield"><Magnifier /><input ref={input} value={text} placeholder="搜课程、老师、班级、地点、通知、资料" aria-label="搜索" autoComplete="off" enterKeyHint="search" onChange={event => type(event.target.value)} /></div></CampusHeader>
-                {within && <button className="ib within" onClick={() => go({ within: null })}>在 {roomLabel(within)} 里 ×</button>}
+                {within && <button className="ib within" onClick={() => go({ within: null })}>{byTerm ? termLabel(within) : '在 ' + roomLabel(within) + ' 里'} ×</button>}
                 <div className="chips" role="tablist">
-                    {CHANNELS.map(item => <button key={item.id} role="tab" aria-selected={item.id === channel.id} className={`chip ${item.id === channel.id ? 'on' : ''}`} onClick={() => go({ scope: item.id === 'all' ? null : item.id, source: null, type: null, since: hasTime(item) ? since || null : null })}>{item.label}</button>)}
+                    {CHANNELS.map(item => <button key={item.id} role="tab" aria-selected={item.id === channel.id} className={`chip ${item.id === channel.id ? 'on' : ''}`} onClick={() => go({ scope: item.id === 'all' ? null : item.id, source: null, type: null, within: byTerm && item.id !== 'academic' ? null : within, since: hasTime(item) ? since || null : null })}>{item.label}</button>)}
                 </div>
                 {live ? <RoomsBrowse /> : <>
                     {hasTime(channel) && <div className="since">{SINCE.map(([value, label]) => <button key={value} className={since === value ? 'on' : ''} onClick={() => go({ since: value || null })}>{label}</button>)}</div>}
@@ -242,27 +245,32 @@ export default function SearchApp() {
                     </>}
                 </>}
             </div>
-            {course && <CourseSheet name={course} onClose={() => setCourse(null)} />}
+            {course && <CourseSheet name={course.title} date={new URL(course.url, location.href).searchParams.get('t')} onClose={() => setCourse(null)} />}
         </div>
     );
 }
 
-function CourseSheet({ name, onClose }: { name: string; onClose: () => void }) {
+function CourseSheet({ name, date, onClose }: { name: string; date: string | null; onClose: () => void }) {
+    const { loadMeetings, term } = academicData(date ? semesterOn(date).term.term : undefined);
+    const start = term.weeks[0]!.start;
     const [groups, setGroups] = useState<TeachingMeeting[][] | null>(null);
+    const [failed, setFailed] = useState(false);
     useEffect(() => {
+        let live = true;
         void loadMeetings().then(all => {
             const byClass = new Map<string, TeachingMeeting[]>();
             for (const row of all) if (courseName(row.course.name) === name) byClass.set(row.teaching_class.id, [...(byClass.get(row.teaching_class.id) ?? []), row]);
-            setGroups([...byClass.values()].sort((left, right) => right.length - left.length));
-        });
-    }, [name]);
-    const slots = (rows: TeachingMeeting[]) => [...new Set(rows.map(row => `${WEEKDAYS[row.weekday]} ${row.periods[0]}–${row.periods[1]} 节`))].slice(0, 3).join('，');
+            if (live) setGroups([...byClass.values()].sort((left, right) => right.length - left.length));
+        }).catch(() => { if (live) setFailed(true); });
+        return () => { live = false; };
+    }, [name, loadMeetings]);
+    const slots = (rows: TeachingMeeting[]) => [...new Set(rows.map(row => `${WEEKDAYS[row.weekday]} ${row.periods[0]}–${row.periods.at(-1)} 节`))].slice(0, 3).join('，');
     return (
         <Sheet title={name} onClose={onClose}>
-            <div className="meta">{groups ? `${groups.length} 个教学班，点一个叠到你的课表上看看` : '正在读取…'}</div>
-            <a className="kv" href={`/?who=course:${encodeURI(name)}&scale=week`}><span className="v">这门课的全部时段</span><Chevron /></a>
+            <div className="meta">{termLabel(term.term)} · {failed ? '教学班暂时无法加载' : groups ? `${groups.length} 个教学班，点选即可预览` : '正在读取…'}</div>
+            <a className="kv" href={`/?who=course:${encodeURIComponent(name)}&scale=week&t=${start}`}><span className="v">这门课的全部时段</span><Chevron /></a>
             <div className="sheet-list">{groups?.slice(0, 60).map(rows => (
-                <a key={rows[0]!.teaching_class.id} className="res" href={`/?preview=${encodeURIComponent(rows[0]!.teaching_class.id)}&scale=week`}>
+                <a key={rows[0]!.teaching_class.id} className="res" href={`/?preview=${encodeURIComponent(rows[0]!.teaching_class.id)}&scale=week&t=${term.weeks.find(w => rows.some(row => row.weeks.includes(w.week)))?.start ?? start}`}>
                     <span className="m"><span className="a">{[...new Set(rows.flatMap(row => row.teachers.map(teacher => teacher.name)))].join(' ') || '教师待定'}</span><span className="b">{slots(rows)}{rows[0]!.room ? ` · ${roomLabel(rows[0]!.room)}` : ''}</span></span>
                     <WeekGlyph slots={rows.map(row => ({ weekday: row.weekday, period: row.periods[0] }))} />
                 </a>

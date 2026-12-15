@@ -64,7 +64,17 @@ function validatePlan(plan, term) {
 
 // Only the conflicting sections need a decision. The account and term name the
 // document. A delivery receipt and its per-section revisions belong to that document.
-export async function mergeSchedule(repo, account, input, writing, source) {
+// Prepare every edit before applying any. Each term has its own revision and
+// conflicts. Retrying a partially delivered batch is safe at each document.
+export async function mergeSchedules(repo, account, inputs, writing, source) {
+  if (inputs === undefined) return [];
+  valid(list(inputs, 3) && inputs.every(record));
+  valid(new Set(inputs.map(item => item.term)).size === inputs.length);
+  const operations = await Promise.all(inputs.map(item => prepare(repo, account, item, writing, source)));
+  return Promise.all(operations.map(async (apply, i) => ({ term: inputs[i].term, ...await apply() })));
+}
+
+async function prepare(repo, account, input, writing, source) {
   const fields = ['courses', 'exams', 'last'];
   valid(exact(input, ['term', 'changes', 'revision']) && JSON.stringify(input).length <= 128 * 1024 &&
     text(input.term, 11) && /^20\d\d-20\d\d-[123]$/.test(input.term));
@@ -77,9 +87,12 @@ export async function mergeSchedule(repo, account, input, writing, source) {
   const key = keys.at(-1);
   const current = key ? await repo.get(key) : { revision: 0, plan: null };
   if (!current) fail(409, 'SCHEDULE_CHANGED', '云端日程已更新，请重新核对。');
-  if (keys.length > 1) await Promise.all(keys.slice(0, -1).map(old => repo.remove(old)));
+  const commit = apply => async () => {
+    if (keys.length > 1) await Promise.all(keys.slice(0, -1).map(old => repo.remove(old)));
+    return apply();
+  };
   const view = ({ revision, plan, activity }, conflicts) => ({ revision, plan, activity, conflicts });
-  if (!Object.hasOwn(input, 'changes')) return view(current);
+  if (!Object.hasOwn(input, 'changes')) return commit(() => view(current));
   valid(Number.isSafeInteger(input.revision) && input.revision >= 0 && input.revision <= current.revision);
   const clear = input.changes === null;
   if (clear && input.revision !== current.revision)
@@ -100,20 +113,22 @@ export async function mergeSchedule(repo, account, input, writing, source) {
     }
   }
   const changed = fields.filter(key => !equivalent(current.plan?.[key], plan[key]));
-  if (!changed.length) return view(current);
+  if (!changed.length) return commit(() => view(current));
   // A lost reply can be retried without touching the clock or bumping the
   // revision. An offline edit can cross an unrelated change, never a clear.
   const versions = current.versions ? { ...current.versions } : Object.fromEntries(fields.map(key => [key, current.revision]));
   const conflicts = changed.filter(key => versions[key] > input.revision);
-  if (conflicts.length) return view(current, conflicts);
+  if (conflicts.length) return commit(() => view(current, conflicts));
   for (const field of clear ? fields : changed) versions[field] = current.revision + 1;
   const actions = clear ? ['clear'] : changed.map(key => plan[key] ? key :
     ({ courses: 'removeCourses', exams: 'removeExams', last: 'resetLast' })[key]);
-  await writing();
-  const activity = { ...source, actions };
-  const saved = await repo.append(prefix, { plan: Object.keys(plan).length ? plan : null, versions, activity }, current.revision);
-  if (key) await repo.remove(key);
-  return view(saved);
+  return commit(async () => {
+    await writing();
+    const activity = { ...source, actions };
+    const saved = await repo.append(prefix, { plan: Object.keys(plan).length ? plan : null, versions, activity }, current.revision);
+    if (key) await repo.remove(key);
+    return view(saved);
+  });
 }
 
 // JSON object order differs across encoders. The order of rows in a file is significant.

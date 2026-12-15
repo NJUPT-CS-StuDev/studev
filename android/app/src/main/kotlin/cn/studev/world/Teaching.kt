@@ -14,8 +14,8 @@ internal data class TermDay(val date: LocalDate, val part: DayPart)
 internal data class TermRow(val number: Int, val label: String, val days: List<TermDay>)
 internal data class TermGrid(val rows: List<TermRow>, val duration: Int, val opening: LocalDate?)
 
-internal fun termGrid(term: TeachingTerm, calendar: CalendarTerm?, following: CalendarTerm?, run: Boolean): TermGrid {
-    val pause = calendar?.pause?.takeUnless { run }
+internal fun termGrid(term: TeachingTerm, calendar: CalendarTerm?, following: CalendarTerm?): TermGrid {
+    val pause = calendar?.pause
     val data = IntArray(4 + 55 * 8)
     data[0] = epoch(calendar?.start ?: term.weeks.first().start)
     data[1] = epoch(calendar?.end ?: term.weeks.last().end)

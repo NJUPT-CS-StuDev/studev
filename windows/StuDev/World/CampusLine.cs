@@ -46,8 +46,8 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
     public List<string> RunDays { get; init; } = [];
     public int RunAdjust { get; init; }
 
-    /** Front first: an exam, then one's own task, a lab, a lesson, 早锻炼. */
-    public static readonly string[] LayerOrder = ["exam", "task", "lab", "class", "run"];
+    /** Shared default priority, front first. */
+    public static readonly string[] LayerOrder = ["exam", "lab", "run", "class", "task"];
 
     public int? WeekOf(DateOnly date) => WeekOf(Term, date);
     public static int? WeekOf(TeachingTerm term, DateOnly date) => Teaching.Week(term, date);

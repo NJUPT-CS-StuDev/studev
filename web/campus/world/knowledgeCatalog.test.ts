@@ -1,4 +1,5 @@
-import { timetablePublished } from './data';
+import { academicData } from './data';
+const { timetablePublished } = academicData();
 import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';

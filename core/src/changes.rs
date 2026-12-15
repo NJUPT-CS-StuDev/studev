@@ -11,6 +11,20 @@ pub fn visits(words: &mut [i32]) -> Option<()> {
     Some(())
 }
 
+/// Newest first. Keep the current edition, baselines and observed changes.
+/// Replace every other maximal run with its length at its head and zeroes
+/// thereafter. A gap says only that no change was *recorded* for this class.
+/// It is a view over the unchanged publication order, never a read receipt.
+pub fn history(words: &mut [i32]) -> Option<()> {
+    if let Some((latest, rest)) = words.split_first_mut() {
+        *latest = 1;
+        for run in rest.chunk_by_mut(|a, b| *a == 0 && *b == 0) {
+            run[0] = i32::try_from(run.len()).ok()?;
+        }
+    }
+    Some(())
+}
+
 /// Calendar leads for exam reminders in minutes: week, three days, previous 20:00, two hours, hour.
 pub fn reminders(words: &mut [i32]) -> Option<()> {
     for row in words.chunks_exact_mut(5) {
@@ -26,6 +40,30 @@ pub fn reminders(words: &mut [i32]) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn history_is_lossless_and_never_folds_across_an_anchor() {
+        for len in 0..=13 {
+            for mask in 0..(1 << len) {
+                let mut spans: Vec<i32> = (0..len).map(|i| (mask >> i) & 1).collect();
+                let anchors = spans.clone();
+                history(&mut spans).unwrap();
+                let mut at = 0;
+                while at < len {
+                    let end = at + spans[at] as usize;
+                    assert!(end > at && end <= len);
+                    assert!(spans[at + 1..end].iter().all(|&s| s == 0));
+                    if at == 0 || anchors[at] != 0 {
+                        assert_eq!(end, at + 1);
+                    } else {
+                        assert!(anchors[at..end].iter().all(|&a| a == 0));
+                        assert_ne!(anchors.get(end), Some(&0));
+                    }
+                    at = end;
+                }
+                assert_eq!(at, len);
+            }
+        }
+    }
     #[test]
     fn publications_are_positions_and_change_is_class_specific() {
         for (mut input, expected) in [

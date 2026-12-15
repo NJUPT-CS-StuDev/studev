@@ -5,7 +5,7 @@ using StuDev.Timetable.Personal;
 namespace StuDev.World;
 
 /** The selected class and personal course changes form the same line in the app and for local queries. */
-public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMeetings, List<Lab> ClassLabs, List<Lab> PersonalLabs, MorningRun? Run, Selection Selected)
+public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMeetings, List<Lab> ClassLabs, List<Lab> PersonalLabs, MorningRun Run, Selection Selected, MorningRun? Notice, string? RunLink)
 {
     public static async Task<PersonalLine> Read(Repository repo, Preferences preferences, LocalPlan local, string? klass, TeachingTerm term, List<TeachingPeriod> periods, List<CalendarTerm> calendar, ScheduleReads reads)
     {
@@ -33,8 +33,10 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
         var candidates = selected.Candidates;
         var examChoices = preferences.Get("examAttendance", StorageJson.Default.DictionaryStringDictionaryStringBoolean)?.GetValueOrDefault($"{term.Term}:{klass}") ?? [];
         var (attendingExams, skippedExams) = ExamAttendance.Partition(candidates, examChoices);
-        var runRule = runs.Result?.GetValueOrDefault(term.Term);
-        var run = RunSettings.For(preferences, term.Term, runRule);
+        var notice = runs.Result?.GetValueOrDefault(term.Term);
+        var saved = RunSettings.Plans(preferences).GetValueOrDefault(term.Term) ?? new([]);
+        var runRule = Mornings.Rule(term, calendar, notice, saved.Window);
+        var run = saved.Scope(runRule);
         var grade = int.TryParse(schedule.Result?.Klass?.Grade, out var year) ? term.Year - year + 1 : 0;
         var line = new CampusLine(term, periods, End.Finish(term, uncut, local.Plan.Last), Choices.Labs(personalLabs, labChoices), attendingExams, CampusLine.HolidaysOf(calendar))
         {
@@ -44,10 +46,10 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
             Preferences = preferences.Get("events", StorageJson.Default.DictionaryStringEventChoice),
             HiddenLayers = preferences.Get("hiddenLayers", StorageJson.Default.ListString) ?? [],
             Order = preferences.Get("layers", StorageJson.Default.ListString) is { } order && order.Count == CampusLine.LayerOrder.Length && CampusLine.LayerOrder.All(order.Contains) ? order : CampusLine.LayerOrder,
-            Run = (run.On ?? (grade is 1 or 2)) ? runRule : null,
+            Run = (run.On ?? (run.Days.Count > 0 || runRule.Source.Length > 0 && grade is 1 or 2)) ? runRule : null,
             RunDays = run.Days,
             RunAdjust = run.Adjust,
         };
-        return new(line, basis, classLabs, personalLabs, runRule, selected);
+        return new(line, basis, classLabs, personalLabs, runRule, selected, notice, grade >= 3 ? notice?.Makeup?.Source ?? notice?.Source : notice?.Source);
     }
 }

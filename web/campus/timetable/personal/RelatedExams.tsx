@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { schedule as words } from '../../../../design/strings.json';
-import { examsPublished, loadExams } from '@/world/data';
+import { academicData } from '@/world/data';
 import type { Exam, TeachingMeeting } from '@/world/facts';
 import { useSource } from '@/app/useSource';
 import { Chevron } from '@/ui/Icons';
@@ -44,7 +44,8 @@ export function AddSitting({ term, personal, seat }: { term: string; personal: P
 export function RelatedExams({ courses, exams, term, personal }: {
     courses: TeachingMeeting[]; exams: Exam[]; term: string; personal: Personal;
 }) {
-    const load = useCallback(async () => related(courses, exams, await loadExams()), [courses, exams]);
+    const { examsPublished, loadExams } = academicData(term);
+    const load = useCallback(async () => related(courses, exams, await loadExams()), [courses, exams, loadExams]);
     const result = useSource(examsPublished && courses.length ? load : undefined);
     if (result.state !== 'available' || !result.value.suggestions.length) return null;
     const groups = result.value.suggestions;

@@ -5,7 +5,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use studev_core::public::{
-    self, Calendar, Courses, Day, Exams, Labs, Period, Rooms, Selection, Semester,
+    self, Calendar, Courses, Day, Exams, Labs, Period, Rooms, Schedule, Selection, Semester,
 };
 
 const POINTER: &str = "/campus-release-v5.json";
@@ -84,10 +84,39 @@ impl Snapshot {
         )
         .await
     }
-    async fn rooms(&self, q: &Input<'_>) -> Result<Value> {
+    async fn lookup(&self, name: &str, q: &Input<'_>) -> Result<Value> {
+        let calendar: Calendar = self.read("calendar").await?;
+        let today = (chrono::Utc::now() + chrono::Duration::hours(8))
+            .date_naive()
+            .to_string();
+        let r = &self.release;
+        let primary = Schedule {
+            teaching: r.teaching.clone(),
+            labs: r.labs.as_ref() == Some(&r.teaching),
+            exams: r.exams.as_ref() == Some(&r.teaching),
+        };
+        let schedule = if let Some(id) = q.term {
+            calendar
+                .named(id)
+                .or_else(|| (id == r.teaching).then_some(&primary))
+                .context("term outside this release")?
+        } else {
+            calendar
+                .schedule(q.date.unwrap_or(&today))
+                .unwrap_or(&primary)
+        };
+        ensure!(segment(&schedule.teaching), "{INVALID}");
+        match name {
+            "campus_rooms" => self.rooms(q, &schedule.teaching).await,
+            "campus_courses" => self.courses(q, schedule, &calendar).await,
+            "campus_exams" => self.exams(q, schedule).await,
+            _ => anyhow::bail!("{ARGUMENT}"),
+        }
+    }
+    async fn rooms(&self, q: &Input<'_>, term: &str) -> Result<Value> {
         let date = q.date.context(ARGUMENT)?;
         let r = &self.release;
-        let path = format!("rooms/{}/{date}", r.rooms);
+        let path = format!("rooms/{term}/{date}");
         let index: Rooms = self.read("rooms/index").await?;
         ensure!(index.term == r.rooms, "{INVALID}");
         let bell = public::bell(&index.periods).context(INVALID)?;
@@ -97,7 +126,7 @@ impl Snapshot {
             let p = q.period.context(ARGUMENT)?;
             bell.interval(p, p).context("unknown teaching period")?.0
         };
-        let mut result = json!({"term":r.rooms,"minute":at,"campus":q.campus,"building":q.building,
+        let mut result = json!({"term":term,"minute":at,"campus":q.campus,"building":q.building,
             "minimum":q.minimum,"coverage":UNKNOWN,"items":[]});
         if !self.has(&path) {
             return Ok(result);
@@ -122,40 +151,34 @@ impl Snapshot {
         Ok(result)
     }
 
-    async fn courses(&self, q: &Input<'_>) -> Result<Value> {
+    async fn courses(&self, q: &Input<'_>, schedule: &Schedule, cal: &Calendar) -> Result<Value> {
         let date = q.date.context(ARGUMENT)?;
         let day = public::day(date).context(ARGUMENT)?;
         let class = q.class.context(ARGUMENT)?;
-        let r = &self.release;
-        let base = format!("teaching/{}", r.teaching);
+        let term = &schedule.teaching;
+        let base = format!("teaching/{term}");
         let path = format!("{base}/classes/{class}");
-        let mut result = json!({"term":r.teaching,"class":class,"coverage":UNKNOWN,"items":[]});
+        let mut result = json!({"term":term,"class":class,"coverage":UNKNOWN,"items":[]});
         if !self.has(&path) {
             return Ok(result);
         }
         let term_path = format!("{base}/term");
         let periods_path = format!("{base}/periods");
-        let (sem, cal, periods, classes): (Semester, Calendar, Vec<Period>, Courses) = tokio::try_join!(
+        let (sem, periods, classes): (Semester, Vec<Period>, Courses) = tokio::try_join!(
             self.read(&term_path),
-            self.read("calendar"),
             self.read(&periods_path),
             self.read(&path)
         )?;
-        ensure!(
-            sem.term == r.teaching && classes.class.id == class,
-            "{INVALID}"
-        );
-        let calendar = sem.calendar(&cal).context(INVALID)?;
+        ensure!(&sem.term == term && classes.class.id == class, "{INVALID}");
+        let calendar = sem.calendar(cal).context(INVALID)?;
         if !calendar.covers(day) {
             return Ok(result);
         }
         let bell = public::bell(&periods).context(INVALID)?;
         let mut rows = classes.on(&calendar, &bell, day).context(INVALID)?;
-        let labs = r
+        let labs = schedule
             .labs
-            .as_ref()
-            .filter(|t| **t == r.teaching)
-            .map(|term| format!("labs/{term}/classes/{class}"))
+            .then(|| format!("labs/{term}/classes/{class}"))
             .filter(|p| self.has(p));
         result["labCoverage"] = json!(if labs.is_some() { "published" } else { UNKNOWN });
         if let Some(path) = labs {
@@ -169,14 +192,14 @@ impl Snapshot {
         Ok(result)
     }
 
-    async fn exams(&self, q: &Input<'_>) -> Result<Value> {
+    async fn exams(&self, q: &Input<'_>, schedule: &Schedule) -> Result<Value> {
         let class = q.class.context(ARGUMENT)?;
-        let r = &self.release;
-        let mut result = json!({"class":class,"term":r.exams,"coverage":UNKNOWN,"items":[],
+        let term = &schedule.teaching;
+        let mut result = json!({"class":class,"term":term,"coverage":UNKNOWN,"items":[],
             "scope":"class-reference","verify":"http://jwglxt.njupt.edu.cn/"});
-        let Some(term) = &r.exams else {
+        if !schedule.exams {
             return Ok(result);
-        };
+        }
         let index: Value = self.read(&format!("exams/{term}/index")).await?;
         result["sources"] = json!(index["sources"].as_array().context(INVALID)?);
         result["checked"] = index["checked"].clone();
@@ -194,6 +217,7 @@ impl Snapshot {
 
 struct Input<'a> {
     class: Option<&'a str>,
+    term: Option<&'a str>,
     date: Option<&'a str>,
     campus: Option<&'a str>,
     building: Option<&'a str>,
@@ -206,6 +230,11 @@ impl<'a> Input<'a> {
         let get = |key: &str| args.get(key).and_then(Value::as_str);
         let class = get("class");
         let date = get("date");
+        let term = get("term");
+        ensure!(
+            term.is_none_or(|t| name == "campus_exams" && date.is_none() && segment(t)),
+            "use either date or term"
+        );
         ensure!(class.is_none_or(segment), "invalid class");
         ensure!(
             date.is_none_or(|s| public::day(s).is_some()),
@@ -234,6 +263,7 @@ impl<'a> Input<'a> {
         ensure!((0..=1440).contains(&minimum), "invalid minutes");
         Ok(Self {
             class,
+            term,
             date,
             campus: get("campus"),
             building: get("building"),
@@ -246,12 +276,7 @@ impl<'a> Input<'a> {
 pub async fn query(name: &str, args: &Map<String, Value>) -> Result<Value> {
     let q = Input::parse(name, args)?;
     let s = Snapshot::open().await?;
-    let mut result = match name {
-        "campus_rooms" => s.rooms(&q).await?,
-        "campus_courses" => s.courses(&q).await?,
-        "campus_exams" => s.exams(&q).await?,
-        _ => anyhow::bail!("{ARGUMENT}"),
-    };
+    let mut result = s.lookup(name, &q).await?;
     result["date"] = json!(q.date);
     result["timeZone"] = json!("Asia/Shanghai");
     result["release"] = json!({"version":s.release.version,"builtAt":s.release.built_at,"source":format!("{}{}",s.origin,POINTER)});
@@ -270,6 +295,11 @@ mod tests {
             json!({"date":"2026-12-15","time":"08:00","period":"1"})
         ));
         assert!(!accepts(json!({"date":"2026-02-29","time":"08:00"})));
+        let exams = |v: Value| Input::parse("campus_exams", v.as_object().unwrap()).is_ok();
+        assert!(exams(json!({"class":"B240402","term":"2026-2027-2"})));
+        assert!(!exams(
+            json!({"class":"B240402","term":"2026-2027-1","date":"2027-02-22"})
+        ));
         assert!(segment("Q240102(JK)"));
         for s in ["../a", "https://test", "%2f", "a?b", "a#b", "a\\b", ""] {
             assert!(!segment(s));

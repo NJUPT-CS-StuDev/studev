@@ -1,3 +1,4 @@
+import { termLabel } from '@/world/semester';
 import { Toggle } from '@/ui/Controls';
 import { accountSync, type SyncActivity } from '@/world/sync';
 import { sync as words } from '../../../../design/strings.json';
@@ -7,7 +8,7 @@ import type { Personal } from './usePersonal';
 function Activity({ receipt }: { receipt?: SyncActivity }) {
     if (!receipt) return null;
     return <p className="sync-change">{words.latest} · <time dateTime={receipt.at}>{when(receipt.at)}</time><br />
-        {words[receipt.client]} · {receipt.actions.map(action => words[action]).join('，')}</p>;
+        {receipt.client && words[receipt.client] + ' · '}{receipt.actions.map(action => words[action]).join('，')}</p>;
 }
 
 type LabelRows = (plan: Plan, kind: 'exams' | 'courses') => string[];
@@ -25,13 +26,15 @@ function Comparison({ plan, fields, labels }: { plan: Plan; fields: (keyof Plan)
 export function ScheduleSync({ personal, run, busy, labels }: {
     personal: Personal; busy: boolean; run: (act: () => void | Promise<void>) => Promise<void>; labels: LabelRows;
 }) {
-    const { account, plan, enabled, status, state, activity, conflict } = personal;
+    const { account, enabled, status, state, activity, conflict: decision, term } = personal;
+    const conflict = decision?.reply;
+    const selected = (text: string) => text.replace('{term}', termLabel(term!));
     if (!account) return <>
         <p>{words.guest}</p>
         <a className="text-action" href="/login/">{words.login}</a>
     </>;
     const choose = (choice: 'mine' | 'theirs') => run(async () => {
-        if (window.confirm(words[choice] + '？\n' + words.resolveBody)) await accountSync.resolve(choice);
+        if (window.confirm(termLabel(decision!.term) + ' · ' + words[choice] + '？\n' + words.resolveBody)) await accountSync.resolve(choice);
     });
     const locked = busy || !personal.ready;
     return <>
@@ -47,10 +50,10 @@ export function ScheduleSync({ personal, run, busy, labels }: {
             {(state === 'error' || state === 'offline') && <>
                 <p>{words.failed}</p><button className="text-action" disabled={locked} onClick={accountSync.retry}>{words.retry}</button>
             </>}
-            {conflict?.conflicts && <>
-                <p role="alert">{words.mismatch}</p>
+            {decision && conflict?.conflicts && <>
+                <p role="alert">{termLabel(decision.term)} · {words.mismatch}</p>
                 <div className="sync-compare">
-                    <section><h4>{words.thisDevice}</h4><Comparison plan={plan} fields={conflict.conflicts} labels={labels} /></section>
+                    <section><h4>{words.thisDevice}</h4><Comparison plan={decision.local.plan} fields={conflict.conflicts} labels={labels} /></section>
                     <section><h4>{words.other}</h4><Comparison plan={conflict.plan ?? {}} fields={conflict.conflicts} labels={labels} /></section>
                 </div>
                 <div className="personal-actions">
@@ -62,9 +65,9 @@ export function ScheduleSync({ personal, run, busy, labels }: {
         {enabled && <details className="sync-options">
             <summary>{words.options}</summary>
             <p>{words.scope}{words.files}</p><p>{words.stopped}</p>
-            {personal.canClear && <button className="text-action danger" disabled={locked} onClick={() =>
-                run(async () => { if (window.confirm(words.clearTitle + '\n' + words.clearBody)) await accountSync.clear(); })}>
-                {words.clearCloud}
+            {term && personal.canClear && <button className="text-action danger" disabled={locked} onClick={() =>
+                run(async () => { if (window.confirm(selected(words.clearTitle) + '\n' + words.clearBody)) await accountSync.clear(term); })}>
+                {selected(words.clearCloud)}
             </button>}
         </details>}
     </>;

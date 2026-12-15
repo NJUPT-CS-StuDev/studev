@@ -4,7 +4,8 @@ import {
 } from '../../../.data/campus-release.json';
 import * as bundle from '../../../.data/campus-release.json';
 import product from '../../../product.json';
-import { readSemester, validSemester, type Semester } from './semester';
+import { readYear, validYear, semesterAt, type AcademicYear } from './semester';
+import { momentNow } from './time';
 import { PRODUCT_CONFIG } from './product';
 import { readsV5Formats } from './formats';
 import { CAMPUS_POINTER_V5_PATH, V5_BROWSER_RELEASE_CACHE, releaseAt, validV5Release, type CampusPointer } from './release';
@@ -25,53 +26,63 @@ const browser = typeof window !== 'undefined';
 const entry = new URL(CAMPUS_POINTER_V5_PATH, product.campusOrigin).href;
 const dataOrigin = import.meta.env.DEV ? (browser ? location.origin : product.origin) : product.campusOrigin;
 let available: string | undefined;
-interface Snapshot { release: CampusPointer; semester: Semester }
+interface Snapshot { release: CampusPointer; year: AcademicYear }
 
-declare const __SEMESTER__: Semester;
-const packaged = { release: local, semester: __SEMESTER__ };
-if (!validSemester(packaged.semester, teaching)) throw new Error('invalid semester in app package');
+declare const __ACADEMIC_YEAR__: AcademicYear;
+const packaged: Snapshot = { release: local, year: __ACADEMIC_YEAR__ };
+if (!validYear(packaged.year, local)) throw new Error('invalid academic year in app package');
+
+function older(a: CampusPointer, b: CampusPointer) {
+    const order = Date.parse(a.built_at) - Date.parse(b.built_at);
+    return order < 0 || order === 0 && a.version < b.version;
+}
 
 function kept(): Snapshot | undefined {
     try {
         const value = JSON.parse(localStorage.getItem(CAMPUS_RELEASE_CACHE) ?? 'null');
-        if (value?.entry === entry && readable(value.release) && validSemester(value.semester, value.release.teaching)
-            && value.release.built_at >= local.built_at) return { release: value.release, semester: value.semester };
+        if (value?.entry === entry && readable(value.release) && validYear(value.year, value.release)
+            && !older(value.release, packaged.release)) return { release: value.release, year: value.year };
     } catch { /* Site storage can be disabled. */ }
 }
 const installed = (browser && !import.meta.env.DEV && kept()) || packaged;
-let discovering: Promise<Snapshot | undefined> | undefined;
-function latestCampusRelease(): Promise<Snapshot | undefined> {
-    return discovering ??= discoverCampus().finally(() => { discovering = undefined; });
+let discovering: ReturnType<typeof discoverCampus> | undefined;
+function latestCampusRelease() {
+    return discovering ??= discoverCampus();
 }
-async function discoverCampus(): Promise<Snapshot | undefined> {
-    try {
-        const signal = AbortSignal.timeout(4000);
-        const response = await fetch(entry, { signal });
+function discoverCampus() {
+    const signal = AbortSignal.timeout(4000);
+    const pointer = fetch(entry, { signal }).then(async response => {
         if (!response.ok) return;
         const release: unknown = await response.json();
-        if (!readable(release)) return;
+        return readable(release) ? release : undefined;
+    }).catch(() => undefined);
+    const snapshot = pointer.then(async release => {
+        if (!release) return;
         const previous = kept() ?? installed;
-        if (previous.release.version === release.version) return previous;
+        if (previous.release.version === release.version || older(release, previous.release)) return previous;
         const base = new URL(release.base, product.campusOrigin).href;
-        const semester = await readSemester(base, release.teaching, signal).catch(() =>
-            previous.semester.term.term === release.teaching ? previous.semester : undefined);
-        if (!semester) return;
-        const snapshot = { release, semester };
+        const year = await readYear(base, release, signal);
+        const snapshot = { release, year };
         try { localStorage.setItem(CAMPUS_RELEASE_CACHE, JSON.stringify({ entry, ...snapshot })); } catch { /* Keep the active snapshot in memory. */ }
         return snapshot;
-    } catch { return undefined; }
+    }).catch(() => undefined).finally(() => { discovering = undefined; });
+    return { pointer, snapshot };
 }
-// Reuse a fresh preload, but a failing campus host must not hold the timetable hostage.
+// Only race the preload. Once a new release is known, read its calendar and both
+// semesters together under the original timeout. Old data URLs may already be gone.
 const opensCampus = browser && !import.meta.env.DEV && navigator.onLine && document.querySelector('link[data-campus-entry]');
 const discovery = opensCampus ? latestCampusRelease() : undefined;
-const opening = discovery && await Promise.race([discovery, new Promise<undefined>(resolve => setTimeout(resolve, 320))]);
-const selected = opening ?? installed;
-export const SEMESTER = selected.semester;
+const ready = discovery && await Promise.race([discovery.pointer, new Promise<undefined>(resolve => setTimeout(resolve, 320))]);
+const selected = (discovery && ready && await discovery.snapshot) ?? installed;
+export const SCHOOL_YEAR = selected.year.semesters;
+export const SCHOOL_CALENDAR = selected.year.calendar;
+export const semesterOn = (date: string) => semesterAt(SCHOOL_YEAR, date);
+export const SEMESTER = semesterOn(momentNow().date);
 export const DATA_RELEASE: CampusPointer = browser ? releaseAt(selected.release, dataOrigin, import.meta.env.DEV) : selected.release;
 /** A new release cannot navigate away from drafts or a personal import preview. */
 export async function checkCampusUpdate() {
     if (!browser || import.meta.env.DEV || !navigator.onLine) return;
-    const next = (await latestCampusRelease())?.release;
+    const next = (await latestCampusRelease().snapshot)?.release;
     // Published versions are immutable. Only the loader rewrites their paths into absolute URLs.
     if (!next || next.version === selected.release.version || next.version === available) return;
     available = next.version;
@@ -82,7 +93,7 @@ if (browser && !import.meta.env.DEV) {
     setInterval(check, 10 * 60_000);
     window.addEventListener('online', check);
     window.addEventListener('focus', check);
-    if (discovery && !opening) void checkCampusUpdate();
+    if (discovery && !ready) void checkCampusUpdate();
     if (!opensCampus) {
         if ('requestIdleCallback' in window) requestIdleCallback(check, { timeout: 2000 });
         else setTimeout(check, 1000);

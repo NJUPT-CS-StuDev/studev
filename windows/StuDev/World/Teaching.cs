@@ -17,9 +17,9 @@ internal static class Teaching
     private static readonly ConditionalWeakTable<TeachingTerm, int[]> Days = new();
     private static int Day(string text) => Clock.Parse(text).DayNumber - Epoch.DayNumber;
 
-    public static TermGrid Grid(TeachingTerm term, CalendarTerm? calendar, CalendarTerm? following, bool run)
+    public static TermGrid Grid(TeachingTerm term, CalendarTerm? calendar, CalendarTerm? following)
     {
-        var pause = run ? null : calendar?.Pause;
+        var pause = calendar?.Pause;
         var data = new int[4 + 55 * 8];
         data[0] = Day(calendar?.Start ?? term.Weeks[0].Start);
         data[1] = Day(calendar?.End ?? term.Weeks[^1].End);

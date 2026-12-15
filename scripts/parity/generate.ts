@@ -15,7 +15,6 @@ import { mergeTasks, mergeSettings, settingsOf, settingsTaken } from '@/world/sy
 import { initialModified } from '../../server/contract/merge.mjs';
 import type { Preferences } from '@/world/preferences';
 import { preferenceKey, type EventPreferences } from '@/world/schedule';
-import { LAYER_ORDER } from '@/world/layers';
 import { dueOn } from '@/world/events';
 import { weekFrame } from '@/world/week';
 import { addDays, momentNow } from '@/world/time';
@@ -37,7 +36,7 @@ import { finish, affected, endOf } from '@/world/plan';
 import { classExam, examAttendance as roster } from '@/world/examAttendance';
 import { EXAM_REMINDERS, examReminderMinutes } from '@/timetable/model/calendar';
 import { practiceName, practiceProgress, practiceResourceName, practiceTeachers } from '@/world/practice';
-import { changeLines, examHistory, examImpact, examTime, examVersionSeen, examVersionTime } from '@/world/exams';
+import { changeLines, examHistory, historyGroups, examImpact, examTime, examVersionSeen, examVersionTime } from '@/world/exams';
 import { clusters, eventsOn, holidayMap, lastLesson, layers, meetingAround, nextEvent, nextLesson, overlapping, sharingSlot, planRuns, runTally, weekShown, type EventKind, type Timeline } from '@/world/events';
 import { compactPlace, courseName, courseShort, roomLabel } from '@/world/names';
 import { buildingWord, isClassroom, makeRoomReader } from '@/world/rooms';
@@ -72,7 +71,7 @@ const examHistoryCases = {
     times: ['2026-11-04', '2026-11-17T00:01:00+00:00', '2026-11-16T16:01:00+00:00'].map(value => ({ value, text: examTime(value) })),
     classes: [...new Set(['B240402', ...examChanges.slice(0, 1).map(change => change.class)])].map(klass => {
         const record: ExamRecord = { ...examIndex, changes: examChanges.filter(change => change.class === klass) };
-        return { klass, record, versions: examHistory(record).map(version => ({ id: version.id, time: examVersionTime(version), seen: examVersionSeen(version), impact: examImpact(version.baseline, version.changes), changes: version.changes.map(change => ({ course: change.course.name, kind: change.change, lines: changeLines(change) })) })) };
+        return { klass, record, groups: historyGroups(examHistory(record)).map(group => group.map(v => v.id)), versions: examHistory(record).map(version => ({ id: version.id, time: examVersionTime(version), seen: examVersionSeen(version), impact: examImpact(version.baseline, version.changes), changes: version.changes.map(change => ({ course: change.course.name, kind: change.change, lines: changeLines(change) })) })) };
     }),
 };
 const term = read<TeachingTerm>(`${base}/teaching/${release.teaching}/term.json`);
@@ -327,8 +326,8 @@ const oldSettings: Preferences = {
     timetable: { [term.term]: { hidden: [labMeetings[0]!.teaching_class.id], added: [], names: {}, custom: [ownCourse] } },
     examAttendance: { [`${term.term}:${schedules[0]!.class}`]: { [classExam(labExam)]: false } },
     examReminders: [], labs: { off: [], drop: [], skip: [classLabs[0]!.id], classes: [] },
-    layers: [...LAYER_ORDER].reverse(), events: { [scheduled[0]!.id]: { avoid: 'allow', layer: 5 } },
-    run: { on: false, days: line.run!.days.slice(0, 2), adjust: 2 },
+    layers: ['run', 'class', 'lab', 'task', 'exam'], events: { [scheduled[0]!.id]: { avoid: 'allow', layer: 5 } },
+    run: { [term.term]: { on: false, days: line.run!.days.slice(0, 2), adjust: 2 } },
     appearance: 'dark', memory: { on: true, text: '- 在准备考研' }, hints: { setAside: [`exam:${labExam.id}`], dragTold: true },
 };
 const initialSettings = { ...oldSettings, modified: initialModified(oldSettings) };

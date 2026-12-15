@@ -108,15 +108,12 @@ internal static class PersonalSheet
             PersonalMenu.Item? morning = null;
             if (campus.Run is { } run)
             {
-                var settings = RunSettings.For(campus.Preferences, term.Term, run);
-                var info = campus.Classes.FirstOrDefault(c => c.Id == campus.Preferences.Class);
-                var grade = int.TryParse(info?.Grade, out var year) ? term.Year - year + 1 : 0;
-                var enabled = settings.On ?? (grade is 1 or 2);
+                var enabled = campus.Line?.Run != null;
                 morning = new(() =>
                 {
                     enabled = !enabled;
-                    campus.Preferences.Set("run", settings with { On = enabled }, StorageJson.Default.RunSettings);
-                }, grade is 1 or 2 ? $"本学期 {run.Required} 次" : null, Checked: enabled);
+                    RunSettings.Update(campus.Preferences, term.Term, run, settings => settings with { On = enabled });
+                }, enabled ? $"目标 {run.Required} 次" : null, Checked: enabled);
             }
             PersonalMenu.Append(body, "schedule", new()
             {

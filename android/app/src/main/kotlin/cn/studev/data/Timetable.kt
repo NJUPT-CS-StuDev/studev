@@ -78,12 +78,14 @@ internal data class DeviceTimetable(val line: CampusLine, val plan: Plan, val ca
 
 internal suspend fun AcademicRepository.timetable(settings: PersonalSettings, tasks: List<cn.studev.world.Task> = emptyList()): DeviceTimetable {
     val reads = ScheduleReads()
-    val term = term()
-    val periods = periods()
-    val grade = CampusLine.grade(reads.read(ScheduleSource.Classes) { classes() }?.find { it.id == settings.klass }?.grade, term)
-    val own = enrollment(settings, term)
     val calendar = reads.read(ScheduleSource.Calendar) { calendar() }.orEmpty()
-    val rule = reads.read(ScheduleSource.Runs) { runs() }?.get(term.term)
+    val today = forSemester(calendar.semesterOn(CampusDay.now().toLocalDate()))
+    val term = today.term()
+    val periods = today.periods()
+    val grade = CampusLine.grade(reads.read(ScheduleSource.Classes) { today.classes() }?.find { it.id == settings.klass }?.grade, term)
+    val own = today.enrollment(settings, term)
+    val notice = reads.read(ScheduleSource.Runs) { runs() }?.get(term.term)
+    val rule = cn.studev.world.runRule(term, calendar, notice, settings.runs[term.term]?.window)
     val line = own.selected.line(settings, term, periods, own.labs, CampusLine.holidays(calendar), rule, grade, tasks)
     return DeviceTimetable(line, own.selected.plan, calendar, rule, reads.missing + own.missing)
 }

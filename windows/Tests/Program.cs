@@ -57,6 +57,7 @@ foreach (var test in golden["examHistory"]!["comparisons"]!.AsArray()) Equal("ex
 foreach (var test in golden["examHistory"]!["classes"]!.AsArray())
 {
     var record = Read<ExamRecord>(test!["record"]!);
+    Equal("class exam history groups", Exams.HistoryGroups(Exams.History(record)).Select(g => g.Select(v => v.Id)), test["groups"]);
     Equal("class exam history", Exams.History(record).Select(version => new { id = version.Id, time = Exams.VersionTime(version), seen = Exams.VersionSeen(version), impact = Exams.Impact(version.Baseline, version.Changes), changes = version.Changes.Select(change => new { course = change.Course.Name, kind = change.Change, lines = Exams.ChangeLines(change) }) }), test["versions"]);
 }
 var holidays = CampusLine.HolidaysOf(Read<List<CalendarTerm>>(golden["calendar"]!));
@@ -237,6 +238,14 @@ Equal("Windows 5 reads only its own campus entry", StuDev.Data.Repository.Campus
 var nativeRelease = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(repositoryRoot.FullName, ".data", "campus-release.json")), StuDev.Data.FactsJson.Default.DataRelease)!;
 Equal("native route graph pin", nativeRelease.Formats.Wayfind, JsonValue.Create("wayfind-graph/2"));
 Equal("native bundle has v5 data and mandatory formats", Repository.Valid(nativeRelease), JsonValue.Create(true));
+var firstPack = nativeRelease with { Version = "v5-r20261215162914850" };
+var nextPack = nativeRelease with { Version = "v5-r20261215165453405" };
+Equal("same facts, newer index", Repository.Newer(nextPack, firstPack), JsonValue.Create(true));
+Equal("same facts, superseded index", Repository.Newer(firstPack, nextPack), JsonValue.Create(false));
+Equal("a stale network release cannot replace the local school year",
+    Repository.Newer(nativeRelease with { Version = "v5-previous", BuiltAt = "2000-01-01T00:00:00Z" }, nativeRelease), JsonValue.Create(false));
+Equal("a later data snapshot wins even with a different time offset",
+    Repository.Newer(nativeRelease with { Version = "v5-later", BuiltAt = "2099-01-01T08:00:00+08:00" }, nativeRelease), JsonValue.Create(true));
 var wrongCampusReceipts = new (string, DataRelease)[]
 {
     ("unprefixed data", nativeRelease with { Version = "older", Base = "/data/older" }),

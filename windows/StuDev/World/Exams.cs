@@ -23,6 +23,13 @@ public static class Exams
         (string.IsNullOrWhiteSpace(campus) ? "" : campus + " ") + (string.IsNullOrWhiteSpace(location) ? Copy.Schedule("examPlacePending") : location);
     public sealed record Version(string Id, string? Observed, string Published, bool Baseline, List<ExamSource> Files, List<ExamChange> Changes);
     public static List<Version> History(ExamRecord record) => record.History.Select(version => new Version(version.Id, version.Observed, version.Published, version.Baseline, version.Files, record.Changes.Where(change => change.Version == version.Id).ToList())).Reverse().ToList();
+    public static IEnumerable<List<Version>> HistoryGroups(List<Version> versions)
+    {
+        if (versions.Count == 0) yield break;
+        var spans = versions.Select(v => v.Baseline || v.Changes.Count > 0 ? 1 : 0).ToArray();
+        if (Core.History(spans, spans.Length) != 1) throw new InvalidDataException("考表记录不完整");
+        for (int i = 0; i < spans.Length; i += spans[i]) yield return versions.GetRange(i, spans[i]);
+    }
     public static string Impact(bool baseline, List<ExamChange> changes) => baseline ? "首次记录" : changes.Count > 0 ? $"本班 {changes.Count} 门考试有变动" : Copy.Schedule("classUnchanged");
     public static string Time(string value)
     {

@@ -23,6 +23,7 @@ export const PRODUCT_CONFIG = {
     VERSION: product.version,
     DOWNLOAD: {
         PAGE: '/download/',
+        CLI: product.cli.archives,
         ANDROID_SUMMARY: '课表、地图和搜索，桌面小组件，离线可用。',
         APK: `${product.downloadOrigin}/studev-${product.version}.apk`,
         WINDOWS: `${product.downloadOrigin}/windows/studev-${product.version}-windows.zip`,

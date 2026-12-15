@@ -1,4 +1,5 @@
 import './WeekView.css';
+import { LayerButton } from '../LayerSheet';
 import { layers as words } from '../../../../design/strings.json';
 import { useMemo } from 'react';
 import { weekAxis, weekFrame } from '@/world/week';
@@ -46,9 +47,7 @@ export function WeekView({ line, attending, unconfigured, day, now, wide, record
         <div className="wk" role="region" aria-label="周课表" data-columns={columns} data-due={hasDue || undefined} style={{ gridTemplateColumns: (wide ? '66px' : '34px') + ' repeat(' + columns + ', minmax(0, 1fr))' }}>
             <div className="corner">
                 <div className="week-controls">
-                    {onLayers && <button className="layer-action" onClick={onLayers} title={words.title} aria-label={words.title}>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5" /></svg>
-                    </button>}
+                    {onLayers && <LayerButton open={onLayers} />}
                     {inThisWeek && <time>{hm(now.min)}</time>}
                 </div>
                 {hasDue && <span className="due-k">截止</span>}

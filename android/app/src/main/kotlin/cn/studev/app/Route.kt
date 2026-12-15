@@ -65,7 +65,7 @@ class Route {
                     else -> INITIAL_SCALE
                 }
                 termMode = if (scale == "term") when (val mode = param("mode")) {
-                    "other", "run" -> mode
+                    "run" -> mode
                     else -> "course"
                 } else "course"
                 day = param("t")?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }

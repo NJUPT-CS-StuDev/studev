@@ -131,7 +131,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     // The previous date's occupancy must not remain visible while the next date loads.
     var day by remember(moment.date, state.repository, rooms) { mutableStateOf<RoomDay?>(null) }
     LaunchedEffect(moment.date, state.repository, rooms) {
-        day = rooms?.let { index -> state.repository?.let { repo -> runCatching { repo.roomDay(index.term, moment.date.toString()) }.getOrNull() } }
+        day = rooms?.let { state.repository?.let { repo -> runCatching { repo.roomDay(moment.date.toString()) }.getOrNull() } }
     }
     val classrooms = remember(rooms) { rooms?.rooms.orEmpty().filter { Names.placed(it.id) && RoomReader.classroom(it) } }
     val teachingRooms = remember(classrooms) { classrooms.mapTo(HashSet()) { it.id } }

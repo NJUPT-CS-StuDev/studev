@@ -1,4 +1,5 @@
-import { scopedRun } from './mornings';
+import { windowOf } from './mornings';
+import { validDay, validTime } from './semester';
 import type { MorningRun } from './data';
 import { accountId, localKey, subscribeRecord } from '../../platform/owner';
 // A visitor's own settings, kept in this browser: their class, their usual campus,
@@ -9,7 +10,7 @@ import { LAYER_ORDER } from '@/world/layers';
 import { type EventKind } from './events';
 import type { CustomCourse } from '@/world/courses';
 import type { EventPreferences } from './schedule';
-import { initialModified, SECTIONS } from '../../../server/contract/merge.mjs';
+import { initialModified, migrateRuns, SECTIONS } from '../../../server/contract/merge.mjs';
 
 /** A part of the settings that goes with one to one's other devices. */
 export type Section = 'class' | 'campus' | 'timetable' | 'examAttendance' | 'examReminders' | 'labs' | 'layers' | 'hiddenLayers' | 'events' | 'run' | 'hints';
@@ -33,7 +34,7 @@ export interface Preferences {
     /** Explicit attendance choices, scoped to exam term and class. */
     examAttendance?: Record<string, Record<string, boolean>>;
     /** 早锻炼: the count is copied by hand from the school's mini program. */
-    run?: RunSettings;
+    run?: Record<string, RunSettings>;
     /** Distinguish first seeing a term from actually opening its exams. */
     examVisits?: Record<string, { baseline: string; opened?: string }>;
     /** When exams in a downloaded calendar remind; absent means the default. */
@@ -55,7 +56,8 @@ export interface Preferences {
 }
 
 /** The mornings put down in this browser, plus the bonus or penalty entered from the sports office. */
-export interface RunSettings { term?: string; on?: boolean; days: string[]; adjust: number }
+export type RunWindow = Pick<MorningRun, 'start' | 'end' | 'time' | 'required'>;
+export interface RunSettings { on?: boolean; days: string[]; adjust: number; window?: RunWindow; modified?: string }
 
 const KEY = 'studev_prefs';
 const EVENT = 'studev:preferences';
@@ -161,12 +163,21 @@ const sanitize = (raw: unknown): Preferences => {
         result.hints = { setAside: ids(hints.setAside).slice(-200), ...(hints.dragTold === true ? { dragTold: true as const } : {}) };
     }
     if (record.run && typeof record.run === 'object' && !Array.isArray(record.run)) {
-        const run = record.run as Record<string, unknown>;
-        const listed = Array.isArray(run.days) ? run.days : [];
-        const days = [...new Set(listed.filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)))].sort();
-        result.run = { days, adjust: Math.max(-200, Math.min(200, Math.trunc(Number(run.adjust)) || 0)) };
-        if (typeof run.term === 'string' && /^\d{4}-\d{4}-[12]$/.test(run.term)) result.run.term = run.term;
-        if (typeof run.on === 'boolean') result.run.on = run.on;
+        const plans: Record<string, RunSettings> = {};
+        for (const [term, rawPlan] of Object.entries(migrateRuns(record.run))) {
+            if (!/^\d{4}-\d{4}-[12]$/.test(term) || !rawPlan || typeof rawPlan !== 'object') continue;
+            const run = rawPlan as RunSettings;
+            const days = [...new Set(Array.isArray(run.days) ? run.days.filter(validDay) : [])].sort();
+            const saved: RunSettings = { days, adjust: Math.max(-200, Math.min(200, Math.trunc(Number(run.adjust)) || 0)) };
+            if (typeof run.on === 'boolean') saved.on = run.on;
+            const w = run.window;
+            if (w && validDay(w.start) && validDay(w.end) && w.start <= w.end && Number.isInteger(w.required) &&
+                w.required > 0 && w.required <= 366 && Array.isArray(w.time) && w.time.length === 2 &&
+                w.time.every(validTime) && w.time[0] < w.time[1]) saved.window = { start: w.start, end: w.end, required: w.required, time: w.time };
+            if (typeof run.modified === 'string' && run.modified.length < 40) saved.modified = run.modified;
+            plans[term] = saved;
+        }
+        if (Object.keys(plans).length) result.run = plans;
     }
     return result;
 };
@@ -177,9 +188,10 @@ export const readPreferences = (account = accountId()): Preferences => {
     const raw = store.getItem(localKey(KEY, account));
     if (raw === null) return {};
     try {
-        const prefs = sanitize(JSON.parse(raw));
+        const stored = JSON.parse(raw);
+        const prefs = sanitize(stored);
         const modified = initialModified(prefs);
-        if (Object.keys(modified).length && JSON.stringify(modified) !== JSON.stringify(prefs.modified)) {
+        if (Array.isArray(stored?.run?.days) || (Object.keys(modified).length && JSON.stringify(modified) !== JSON.stringify(prefs.modified))) {
             prefs.modified = modified;
             try { store.setItem(localKey(KEY, account), JSON.stringify(prefs)); } catch { /* Readable even when storage is full. */ }
         }
@@ -231,5 +243,13 @@ export const updateExamAttendance = (term: string, className: string, choices: R
         return { ...current, examAttendance: { ...current.examAttendance, [scope]: { ...current.examAttendance?.[scope], ...choices } } };
     });
 
-export const updateRun = (term: string, rule: MorningRun, patch: Partial<Omit<RunSettings, 'term'>>) =>
-    writePreferences(current => ({ ...current, run: { ...scopedRun(current.run, term, rule), ...patch } }));
+export const updateRun = (term: string, rule: MorningRun, patch: Partial<RunSettings>) =>
+    writePreferences(current => {
+        const prior = current.run?.[term] ?? { days: [], adjust: 0 };
+        const next: RunSettings = { ...prior, window: windowOf(rule), on: true, ...patch, modified: new Date().toISOString() };
+        if (patch.days && prior.days.length) {
+            const outside = prior.days.filter(date => date < rule.start || date > rule.end);
+            next.days = [...outside, ...patch.days].sort();
+        }
+        return { ...current, run: { ...current.run, [term]: next } };
+    });

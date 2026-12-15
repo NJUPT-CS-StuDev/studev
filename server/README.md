@@ -134,7 +134,7 @@ sign-in and password changes run there with native scrypt. `edge-budget.test.mjs
 keeps the edge requests within their budget. Deploy the static output and both
 functions together.
 
-`POST /sync` exchanges `{ account, client, tasks, settings, schedule, known }`.
+`POST /sync` exchanges `{ account, client, tasks, settings, schedules, known }`.
 One switch on this device belongs to the signed-in account and spans terms.
 Saving, coming online and resuming all use this same exchange. Turning the
 switch off keeps both copies and cancels scheduled sends, including tasks and
@@ -158,7 +158,8 @@ and failure stage (and HTTP status when relevant) without prompts or credentials
 A device using its own provider key calls that provider directly.
 
 A successful edit carries one optional `activity` with server acceptance time `at`,
-the declared `client` (web, android, windows or cli) and server-derived `actions`.
+server-derived `actions` and the optional `client` (web, android, windows or cli).
+A missing label leaves the time and actions visible without attributing a device.
 The last change travels with each record. Reads and retries return the same
 receipt. The ordinary exchange returns the latest change across tasks, settings and the term,
 combining edits from the same exchange. There is no device ID, user-supplied
@@ -166,9 +167,12 @@ activity text, separate activity stream, or claim about the time of an offline e
 
 ## Personal schedules
 
-The optional `schedule` field carries `{term}` for a read and returns
-`{revision, plan}` under the same field. Files are parsed on the device.
-A term such as `2026-2027-1` scopes records, never the sync switch.
+The optional `schedules` array carries one entry per term. Read a term with
+`{term}`, or edit it with `{term, revision, changes}`. The reply maps each
+requested term to its own `{revision, plan, conflicts?}` under `schedules`.
+All edits are validated before the first write. Each document commits independently.
+A conflict in one term leaves its local changes pending while other terms converge.
+Files are parsed on the device. The account has one sync switch for the whole year.
 
 An exam keeps the original sitting and an optional `confirmation` with `at`,
 `revision` (a digest of the relevant public alternatives) and `slot` (date,

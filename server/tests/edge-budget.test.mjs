@@ -31,7 +31,7 @@ test('every edge request stays within its subrequest budget on a well-used accou
     store[name] = (...args) => { operations++; return original(...args); };
   }
   const measured = async (path, init) => { operations = 0; const result = await client.call(path, init); return { status: result.status, operations }; };
-  for (const [path, init] of [['/auth/config'], ['/auth/session'], ['/sync', { method: 'POST', body: { client: 'web', tasks: [], schedule: { term: '2026-2027-1' } } }], ['/auth/refresh', { method: 'POST', body: {} }], ['/auth/session']]) {
+  for (const [path, init] of [['/auth/config'], ['/auth/session'], ['/sync', { method: 'POST', body: { client: 'web', tasks: [], schedules: [{ term: '2026-2027-1' }, { term: '2026-2027-2' }] } }], ['/auth/refresh', { method: 'POST', body: {} }], ['/auth/session']]) {
     const { status, operations: used } = await measured(path, init);
     assert.equal(status, 200, path);
     assert.ok(used <= BUDGET, `${path} used ${used} Blob operations`);

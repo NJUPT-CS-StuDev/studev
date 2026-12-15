@@ -6,14 +6,15 @@ import { writtenPlace } from '@/world/exams';
 import { ClassPicker } from '../ClassPicker';
 import { updateRun, type Preferences } from '@/world/preferences';
 import { useTasks } from '@/app/useTasks';
-import { gradeOf } from '@/world/events';
-import { scopedRun } from '@/world/mornings';
 import { CalendarSheet } from '../CalendarSheet';
 import { LayerSheet } from '../LayerSheet';
 import { LabSettings } from '../LabSettings';
 import { useTimeline, type Loaded } from '../useTimeline';
 import { CourseManager } from '../CourseManager';
-import { DATA_RELEASE } from '@/world/config';
+import { semesterOn } from '@/world/config';
+import { useUrl } from '@/app/useUrl';
+import { validDay } from '@/world/semester';
+import { momentNow as campusNow } from '@/world/time';
 import { schedule as words, importRows } from '../../../../design/strings.json';
 import { useState } from 'react';
 import { Sheet } from '@/ui/Sheet';
@@ -68,10 +69,12 @@ const title = { manual: words.addExam, exams: '个人考表', courses: '个人�
 const me = { type: 'me' } as const;
 
 export function ScheduleFromMenu({ onClose, onBack, prefs }: { prefs: Preferences; onClose: () => void; onBack: () => void }) {
-    const term = DATA_RELEASE.teaching;
+    const { params } = useUrl();
+    const date = params.get('t') ?? '';
+    const term = semesterOn(validDay(date) ? date : campusNow().date).term.term;
     const personal = usePersonal(term, prefs.class);
     const { loaded } = useTimeline(me, prefs, true, null, useTasks(), personal);
-    return <PersonalSheet key={personal.account} personal={personal} term={term} prefs={prefs} loaded={loaded} onClose={onClose} onBack={onBack} />;
+    return <PersonalSheet key={personal.account + term} personal={personal} term={term} prefs={prefs} loaded={loaded} onClose={onClose} onBack={onBack} />;
 }
 
 function Guide({ kind }: { kind: Kind }) {
@@ -94,7 +97,7 @@ export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule
     const [page, setPage] = useState<Page>(start);
     const [index, setIndex] = useState<number>();
     const [preview, setPreview] = useState<Preview>();
-    const draft = useProjection(preview?.after);
+    const draft = useProjection(term, preview?.after, prefs.class);
     const [error, setError] = useState(''), [busy, setBusy] = useState(false);
     const run = async (act: () => void | Promise<void>) => {
         setError(''); setBusy(true);
@@ -111,8 +114,7 @@ export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule
     const { class: classId } = prefs;
     const home = () => setPage('schedule');
     const rule = loaded?.run;
-    const grade = loaded && gradeOf(loaded.classInfo?.grade, loaded.term);
-    const runOn = rule && (scopedRun(prefs.run, term, rule).on ?? (grade === 1 || grade === 2));
+    const runOn = !!loaded?.line.run;
     if (page === 'labs') return <LabSettings loaded={loaded} prefs={prefs} onBack={home} onClose={onClose} />;
     if (page === 'layers') return <LayerSheet prefs={prefs} onBack={home} onClose={onClose} />;
     if (page === 'calendar') {
@@ -123,7 +125,7 @@ export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule
     }
     const status = personal.account ? personal.status : '未登录';
     if (page === 'class') return <Sheet menu="class" title={words.chooseClass} onBack={home} onClose={onClose}>
-        <ClassPicker onPicked={onClose} />
+        <ClassPicker term={term} onPicked={onClose} />
     </Sheet>;
     if (page === 'lessons') return <CourseManager personal={personal} onBack={home} onClose={onClose} />;
     const back = preview ? () => setPreview(undefined) : page === 'manual' ? () => setPage('exams') : page !== start ? () => setPage('schedule') : onBack;
@@ -155,7 +157,7 @@ export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule
                 lessons: { icon: BookOpen, open: () => setPage('lessons'), note: words.courseActions },
                 labs: classId ? { icon: FlaskConical, open: () => setPage('labs') } : undefined,
                 run: rule ? { icon: Footprints, checked: !!runOn, open: () => updateRun(term, rule, { on: !runOn }),
-                    detail: grade === 1 || grade === 2 ? '本学期 ' + rule.required + ' 次' : undefined } : undefined,
+                    detail: runOn ? `${rule.required} 次` : undefined } : undefined,
                 layers: { icon: Layers, open: () => setPage('layers') },
                 calendar: { icon: CalendarArrowDown, open: () => setPage('calendar'), detail: '.ics' },
                 courses: { icon: CalendarDays, open: () => setPage('courses'),

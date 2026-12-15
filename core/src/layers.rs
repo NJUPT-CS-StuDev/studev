@@ -24,6 +24,44 @@ impl Event {
     }
 }
 
+fn ranks(order: &[i32]) -> Option<[usize; KINDS]> {
+    let mut rank = [usize::MAX; KINDS];
+    for (i, &kind) in order.iter().enumerate() {
+        let next = rank.get_mut(kind as usize)?;
+        if *next != usize::MAX {
+            return None;
+        }
+        *next = i;
+    }
+    Some(rank)
+}
+
+/// Date cells group by day, not time interval. All days share just 32 possible
+/// sets of kinds. Build their front-to-back rows once per ordering. An editor
+/// may temporarily bring its kind to the front without changing a preference.
+/// Input: selected kind (-1 normally), full order. Output: one row of kind ids
+/// per presence mask, padded with -1. The mask comes from the visible timeline.
+pub fn calendar(data: &mut [i32]) -> Option<()> {
+    let (header, table) = data.split_at_mut_checked(KINDS + 1)?;
+    if table.len() != (1 << KINDS) * KINDS {
+        return None;
+    }
+    let (selected, order) = header.split_first_mut()?;
+    let rank = ranks(order)?;
+    if *selected != -1 {
+        let i = *rank.get(*selected as usize)?;
+        order[..=i].rotate_right(1);
+    }
+    for (mask, row) in table.chunks_exact_mut(KINDS).enumerate() {
+        row.fill(-1);
+        let kinds = order.iter().filter(|&&kind| mask & (1 << kind) != 0);
+        for (dst, &kind) in row.iter_mut().zip(kinds) {
+            *dst = kind;
+        }
+    }
+    Some(())
+}
+
 /// Input: visible order length, selected event index (-1 for none), visible kinds front first,
 /// then (kind, start, end, pin high, pin low, ordinal ID rank, four spare words) per event.
 /// Output: visible count, switchable count, visible kinds, then parallel projections of the same set. Each row holds
@@ -39,14 +77,7 @@ pub fn arrange(data: &mut [i32]) -> Option<()> {
     if rows.len() % WIDTH != 0 {
         return None;
     }
-    let mut rank = [usize::MAX; KINDS];
-    for (i, &kind) in order.iter().enumerate() {
-        let next = rank.get_mut(kind as usize)?;
-        if *next != usize::MAX {
-            return None;
-        }
-        *next = i;
-    }
+    let rank = ranks(order)?;
     let mut events = Vec::with_capacity(rows.len() / WIDTH);
     for (index, row) in rows.chunks_exact(WIDTH).enumerate() {
         let priority = *rank.get(row[0] as usize)?;
@@ -159,6 +190,22 @@ mod tests {
                 order.swap(index, j);
             }
             return;
+        }
+        for selected in -1..KINDS as i32 {
+            let mut table = vec![selected];
+            table.extend_from_slice(order);
+            table.resize(1 + KINDS + (1 << KINDS) * KINDS, 0);
+            calendar(&mut table).unwrap();
+            for (mask, row) in table[1 + KINDS..].chunks_exact(KINDS).enumerate() {
+                let mut expected: Vec<_> = order
+                    .iter()
+                    .copied()
+                    .filter(|&k| mask & (1 << k) != 0)
+                    .collect();
+                expected.sort_by_key(|&k| k != selected);
+                expected.resize(KINDS, -1);
+                assert_eq!(row, expected);
+            }
         }
         for mask in 0..32 {
             let visible: Vec<_> = order

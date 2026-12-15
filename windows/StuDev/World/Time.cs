@@ -12,6 +12,13 @@ public static class CampusDay
     public static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("China Standard Time");
     public static DateTime At(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, Zone).DateTime;
     public static DateTime Now() => At(DateTimeOffset.UtcNow);
+    public static Data.CalendarTerm? SemesterOn(List<Data.CalendarTerm> calendar, DateOnly date)
+        => calendar.LastOrDefault(item => item.Schedule != null && Clock.Parse(item.Start) <= date)
+           ?? calendar.FirstOrDefault(item => item.Schedule != null);
+
+    public static DateOnly LandOn(Data.CalendarTerm target, Data.CalendarTerm? current, DateOnly today)
+        => target == current ? today : Clock.Parse(target.Start);
+
     public static DateOnly Today() => DateOnly.FromDateTime(Now());
 }
 
