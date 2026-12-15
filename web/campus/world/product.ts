@@ -20,13 +20,14 @@ export const PRODUCT_CONFIG = {
         APP: { TEXT: product.filings.app, URL: 'https://beian.miit.gov.cn/' },
         POLICE: { TEXT: product.filings.police.number, URL: `https://beian.mps.gov.cn/#/query/webSearch?code=${product.filings.police.code}` },
     },
-    ANDROID_APP: {
-        VERSION: product.android.versionName,
-        DOWNLOAD_URL: '/download/',
-        SUMMARY: '课表、地图和搜索，桌面小组件，离线可用。',
-        PACKAGE_URL: `${product.downloadOrigin}/studev-${product.android.versionName}.apk`,
-        BACKUP_URL: `https://github.com/${product.repository}/releases/download/v${product.android.versionName}/studev-${product.android.versionName}.apk`,
-        RELEASES_URL: `https://github.com/${product.repository}/releases/latest`,
+    VERSION: product.version,
+    DOWNLOAD: {
+        PAGE: '/download/',
+        ANDROID_SUMMARY: '课表、地图和搜索，桌面小组件，离线可用。',
+        APK: `${product.downloadOrigin}/studev-${product.version}.apk`,
+        WINDOWS: `${product.downloadOrigin}/windows/studev-${product.version}-windows.zip`,
+        APK_MIRROR: `https://github.com/${product.repository}/releases/download/v${product.version}/studev-${product.version}.apk`,
+        RELEASES: `https://github.com/${product.repository}/releases/latest`,
     },
     /** 招新模块展示开关：招新期设为 true 首页展示入群及二维码，招新结束后设为 false 撤回 */
     SHOW_RECRUITMENT: false,

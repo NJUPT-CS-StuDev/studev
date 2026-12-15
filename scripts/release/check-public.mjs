@@ -37,7 +37,7 @@ export async function waitForArchive(url, size) {
 }
 
 export async function publicRelease(product, request = fetch, verify = waitForArchive) {
-    const { versionName } = product.android;
+    const versionName = product.version;
     const token = process.env.GH_TOKEN;
     const response = await request(`https://api.github.com/repos/${product.repository}/releases/tags/v${versionName}`, {
         headers: { Accept: 'application/vnd.github+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -60,7 +60,7 @@ export async function publicRelease(product, request = fetch, verify = waitForAr
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
     const product = JSON.parse(await readFile(new URL('../../product.json', import.meta.url), 'utf8'));
     const ready = await publicRelease(product);
-    console.log(ready ? `Android and Windows downloads for v${product.android.versionName} are public`
-        : `Waiting for the public v${product.android.versionName} release. The website stays on the current version.`);
+    console.log(ready ? `Android and Windows downloads for v${product.version} are public`
+        : `Waiting for the public v${product.version} release. The website stays on the current version.`);
     if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `ready=${ready}\n`);
 }

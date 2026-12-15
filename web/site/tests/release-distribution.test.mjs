@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import published from '../../../product.json' with { type: 'json' };
 import { publicRelease, verifyArchive } from '../../../scripts/release/check-public.mjs';
 import { listDownloadObjects } from '../../../scripts/release/objects.mjs';
 import { archivedAssets, feedObjects, planRetention } from '../../../scripts/release/prune.mjs';
 
-const product = { repository: 'example/studev', downloadOrigin: 'https://downloads.test', android: { versionName: '1.2.3' } };
+const product = { repository: 'example/studev', downloadOrigin: 'https://downloads.test', version: '1.2.3' };
 const apk = { name: 'studev-1.2.3.apk', state: 'uploaded', size: 100 };
 const windows = { name: 'studev-1.2.3-windows.zip', state: 'uploaded', size: 200 };
 
@@ -59,7 +60,7 @@ test('object inventory follows pagination and decodes object names', async () =>
 });
 
 const object = (key, size = 20, etag = '"00000000000000000000000000000000"') => ({ key, size, etag });
-const packageId = 'top.hicancan.studev';
+const { packageId } = published.windows;
 const update = (Version, Type = 'Full') => ({ PackageId: packageId, Version, Type, FileName: packageId + '-' + Version + '-' + Type.toLowerCase() + '.nupkg', Size: 20 });
 const asset = (version, name, size = 20) => ({
     name, state: 'uploaded', size,

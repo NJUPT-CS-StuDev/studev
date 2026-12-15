@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import product from '../../product.json' with { type: 'json' };
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { downloadStore, signedFetch } from './object-store.mjs';
@@ -9,10 +9,10 @@ import { listDownloadObjects } from './objects.mjs';
 const versionPattern = /^\d+\.\d+\.\d+$/;
 const directPatterns = [/^(studev-(\d+\.\d+\.\d+)(?:\.apk|-windows\.exe))$/, /^windows\/(studev-(\d+\.\d+\.\d+)-windows\.zip)$/];
 const directArchive = key => directPatterns.map(pattern => pattern.exec(key)).find(Boolean) || [];
-const packagePattern = /^windows\/top\.hicancan\.studev-(\d+\.\d+\.\d+)-(full|delta)\.nupkg$/;
+const { packageId } = product.windows;
+const packagePattern = new RegExp('^windows/' + packageId.replaceAll('.', '\\.') + String.raw`-(\d+\.\d+\.\d+)-(full|delta)\.nupkg$`);
 const feedKey = 'windows/releases.win.json';
-const oldPortable = 'windows/top.hicancan.studev-win-Portable.zip';
-const packageId = 'top.hicancan.studev';
+const oldPortable = 'windows/' + packageId + '-win-Portable.zip';
 const call = promisify(execFile);
 const isOlder = (candidate, current) => {
     const target = current.split('.').map(part => BigInt(part));
@@ -134,14 +134,13 @@ async function main() {
     if (process.argv.slice(2).some(arg => arg !== '--apply')) throw new Error('Use prune.mjs [--apply].');
     const store = downloadStore();
     if (!store) throw new Error('Object storage is not configured.');
-    const product = JSON.parse(await readFile(new URL('../../product.json', import.meta.url), 'utf8'));
     const [live, inventory, { stdout }] = await Promise.all([
         liveRelease(product),
         listDownloadObjects(store),
         call('gh', ['api', 'repos/' + product.repository + '/releases?per_page=100', '--paginate', '--slurp'], { maxBuffer: 32 * 1024 * 1024, windowsHide: true }),
     ]);
     const version = live.versionName;
-    if (apply && (version !== product.android.versionName || live.versionCode !== product.android.versionCode)) {
+    if (apply && (version !== product.version || live.applicationId !== product.android.applicationId || live.versionCode !== product.android.versionCode)) {
         throw new Error('Wait until the site and both native downloads serve the release being published.');
     }
     const archives = archivedAssets(JSON.parse(stdout).flat(), product.repository);

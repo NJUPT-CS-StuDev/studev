@@ -115,7 +115,7 @@ export async function discoverRemoteTools(connection: RemoteConnection, signal?:
     const old = existing.get(connection.id);
     if (!refresh && old && old.until > Date.now() && same(old.connection, connection)) return old.tools;
     const session = { connection, version: '' } as Session;
-    const init = await rpc(session, 'initialize', { protocolVersion: versions[0], capabilities: {}, clientInfo: { name: 'StuDev', version: product.android.versionName } }, signal);
+    const init = await rpc(session, 'initialize', { protocolVersion: versions[0], capabilities: {}, clientInfo: { name: 'StuDev', version: product.version } }, signal);
     if (typeof init.protocolVersion !== 'string' || !versions.includes(init.protocolVersion)) throw new Error('MCP 服务使用了当前客户端不支持的协议版本。');
     session.version = init.protocolVersion;
     await rpc(session, 'notifications/initialized', {}, signal);

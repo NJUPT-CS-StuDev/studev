@@ -1,18 +1,17 @@
 ---
 import SiteLayout from '../site/SiteLayout.astro';
 import { PRODUCT_CONFIG } from '../campus/world/product';
-import product from '../../product.json';
 
-const android = PRODUCT_CONFIG.ANDROID_APP;
+const downloads = PRODUCT_CONFIG.DOWNLOAD;
 const runtimeRelease = 'https://github.com/hicancan/local-runtime-mcp/releases/latest';
 const clients = [
   {
     id: 'android',
     name: 'Android',
     description: '课表和地图离线可用，桌面小组件显示下一节课，导航时锁屏也能继续。',
-    detail: `${android.VERSION} · APK`,
+    detail: `${PRODUCT_CONFIG.VERSION} · APK`,
     action: '下载 Android 版',
-    href: android.PACKAGE_URL,
+    href: downloads.APK,
     package: true,
     icon: 'M8.5 2.5h7a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Zm2.5 16h2',
   },
@@ -20,9 +19,9 @@ const clients = [
     id: 'windows',
     name: 'Windows',
     description: '原生桌面客户端，常驻托盘，桌面卡片显示下一节课，新版本自动更新。',
-    detail: `${android.VERSION} · x64`,
+    detail: `${PRODUCT_CONFIG.VERSION} · x64`,
     action: '下载 Windows 版',
-    href: `${product.downloadOrigin}/windows/studev-${android.VERSION}-windows.zip`,
+    href: downloads.WINDOWS,
     package: true,
     icon: 'M3.5 5.5 10.5 4.5v7h-7Zm9-1.3 8-1.2v8.5h-8Zm-9 8.3h7v7l-7-1Zm9 0h8V21l-8-1.2Z',
   },
@@ -46,7 +45,7 @@ const clients = [
       <p>南邮的课表、地图、知识、搜索和 AI，放在一起。</p>
       <div class="download-primary" data-download-primary>
         <a class="download-button primary" href={clients[0]!.href} rel="nofollow" data-astro-prefetch="false" data-for="android">{clients[0]!.action}</a>
-        <span class="download-version">版本 {android.VERSION}</span>
+        <span class="download-version">版本 {PRODUCT_CONFIG.VERSION}</span>
       </div>
     </header>
 
@@ -68,8 +67,8 @@ const clients = [
     <div class="download-support">
       <p>在微信或 QQ 里下载 Android 版，请先点右上角，选择「在浏览器打开」。</p>
       <div class="support-links">
-        <a href={android.BACKUP_URL} rel="nofollow" data-astro-prefetch="false">Android 备用下载</a>
-        <a href={android.RELEASES_URL}>版本记录</a>
+        <a href={downloads.APK_MIRROR} rel="nofollow" data-astro-prefetch="false">Android 备用下载</a>
+        <a href={downloads.RELEASES}>版本记录</a>
         <button class="text-copy" type="button" data-copy-link data-copy-text={`${PRODUCT_CONFIG.ORIGIN}/download/`}><span aria-live="polite" data-copy-label>复制下载页链接</span></button>
       </div>
     </div>

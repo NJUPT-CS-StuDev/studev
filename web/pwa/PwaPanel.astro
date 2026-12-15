@@ -3,16 +3,16 @@ import './pwa.css';
 import { PRODUCT_CONFIG } from '../campus/world/product';
 interface Props { floating?: boolean }
 const { floating = true } = Astro.props;
-const app = PRODUCT_CONFIG.ANDROID_APP;
+const downloads = PRODUCT_CONFIG.DOWNLOAD;
 ---
-{floating && <a class="pwa-entry" href={app.DOWNLOAD_URL} data-pwa-open aria-haspopup="dialog">下载 App</a>}
+{floating && <a class="pwa-entry" href={downloads.PAGE} data-pwa-open aria-haspopup="dialog">下载 App</a>}
 <dialog class="pwa-panel" data-pwa-panel aria-labelledby="pwa-title" transition:persist="pwa-panel">
   <header><h2 id="pwa-title">StuDev App</h2><button type="button" data-pwa-close aria-label="关闭">×</button></header>
   <section class="pwa-app" data-app-android>
-    <p class="pwa-app-name"><strong>Android 版</strong><span class="pwa-version">v{app.VERSION}</span></p>
-    <p>{app.SUMMARY}</p>
-    <a class="pwa-primary pwa-download" href={app.DOWNLOAD_URL}>下载 App（APK）</a>
-    <p class="pwa-hint">首次安装时按系统提示允许浏览器安装应用；之后可在 App 的「我的」中检查更新。</p>
+    <p class="pwa-app-name"><strong>Android 版</strong><span class="pwa-version">v{PRODUCT_CONFIG.VERSION}</span></p>
+    <p>{downloads.ANDROID_SUMMARY}</p>
+    <a class="pwa-primary pwa-download" href={downloads.PAGE}>下载 App（APK）</a>
+    <p class="pwa-hint">首次安装时，按系统提示允许浏览器安装应用。</p>
     <hr />
   </section>
   <h3 data-pwa-web-title>网页版添加到主屏幕</h3>

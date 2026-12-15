@@ -6,7 +6,8 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $output = [IO.Path]::GetFullPath($OutputDir)
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 $product = Get-Content (Join-Path $repo 'product.json') -Raw | ConvertFrom-Json
-$versionName = $product.android.versionName
+$versionName = $product.version
+$packageId = $product.windows.packageId
 $env:DOTNET_ROOT = 'D:\Dev\dotnet'
 $env:Path = "D:\Dev\dotnet;$env:USERPROFILE\.dotnet\tools;$env:Path"
 $windows = Join-Path $repo 'windows'
@@ -23,10 +24,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows smoke test failed' }
 $velopack = Join-Path $output 'windows-releases'
 New-Item -ItemType Directory -Path $velopack -Force | Out-Null
 # Each Windows release provides one full package, usable directly by every installed version.
-& vpk pack --runtime win-x64 --packId top.hicancan.studev --packVersion $versionName --packDir $publish --mainExe StuDev.exe --packTitle StuDev --packAuthors 'NJUPT StuDev' --delta None `
+& vpk pack --runtime win-x64 --packId $packageId --packVersion $versionName --packDir $publish --mainExe StuDev.exe --packTitle StuDev --packAuthors 'NJUPT StuDev' --delta None `
     --icon (Join-Path $windows 'StuDev\Assets\StuDev.ico') --shortcuts 'Desktop,StartMenuRoot' --outputDir $velopack
 if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
-$portable = Join-Path $velopack 'top.hicancan.studev-win-Portable.zip'
+$portable = Join-Path $velopack "$packageId-win-Portable.zip"
 if (-not (Test-Path -LiteralPath $portable)) { throw "Windows portable zip is missing: $portable" }
-if (-not (Test-Path -LiteralPath (Join-Path $velopack "top.hicancan.studev-$versionName-full.nupkg"))) { throw 'Windows full update package is missing' }
+if (-not (Test-Path -LiteralPath (Join-Path $velopack "$packageId-$versionName-full.nupkg"))) { throw 'Windows full update package is missing' }
 Copy-Item -LiteralPath $portable -Destination (Join-Path $output "studev-$versionName-windows.zip") -Force

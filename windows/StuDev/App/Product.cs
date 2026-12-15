@@ -7,7 +7,7 @@ namespace StuDev;
 public static class Product
 {
     public static JsonElement Root { get; } = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "product.json"))).RootElement;
-    public static string Version { get; } = Root.GetProperty("android").GetProperty("versionName").GetString()!;
+    public static string Version { get; } = Root.GetProperty("version").GetString()!;
     public static string Origin { get; } = Root.GetProperty("origin").GetString()!;
     public static string CampusOrigin { get; } = Root.GetProperty("campusOrigin").GetString()!;
     public static string DownloadOrigin { get; } = Root.GetProperty("downloadOrigin").GetString()!;

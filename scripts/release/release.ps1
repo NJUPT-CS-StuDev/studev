@@ -70,7 +70,7 @@ $env:JAVA_HOME = 'D:\Dev\java\jdk-21.0.13+9'
 $env:ANDROID_HOME = 'D:\Dev\Android\Sdk'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $product = Get-Content (Join-Path $repo 'product.json') -Raw | ConvertFrom-Json
-$versionName = $product.android.versionName
+$versionName = $product.version
 $versionCode = [int]$product.android.versionCode
 if (-not $versionName) { throw 'release version metadata is missing' }
 $tag = "v$versionName"
@@ -109,7 +109,7 @@ $badging = (& $aapt dump badging $apk 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) { throw 'Could not read release APK metadata' }
 $package = [regex]::Match($badging, "package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'")
 $sdk = [regex]::Match($badging, "(?m)^sdkVersion:'(\d+)'")
-if (-not $package.Success -or $package.Groups[1].Value -ne 'top.hicancan.studev' -or
+if (-not $package.Success -or $package.Groups[1].Value -cne $product.android.applicationId -or
     [int]$package.Groups[2].Value -ne $versionCode -or $package.Groups[3].Value -ne $versionName -or
     -not $sdk.Success -or [int]$sdk.Groups[1].Value -ne [int]$product.android.minSdk) {
     throw "Release APK metadata disagrees with product.json; refusing to package or publish: $($package.Value), $($sdk.Value)"
@@ -139,7 +139,7 @@ Mark 'Windows build, parity, smoke test and package done'
 $feed = "$($product.downloadOrigin)/windows"
 $velopack = Join-Path $tempRoot 'windows-releases'
 $fullPortable = Join-Path $tempRoot "studev-$versionName-windows.zip"
-$fullUpdate = Join-Path $velopack "top.hicancan.studev-$versionName-full.nupkg"
+$fullUpdate = Join-Path $velopack "$($product.windows.packageId)-$versionName-full.nupkg"
 # Dry runs execute the same signed builds, smoke tests and packaging, stopping
 # before distribution credentials, R2 writes, GitHub changes or update-feed publication.
 if ($DryRun) {

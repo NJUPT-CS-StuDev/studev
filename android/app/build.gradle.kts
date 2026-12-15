@@ -39,7 +39,7 @@ abstract class DesignTokensTask : DefaultTask() {
     @TaskAction fun generate() {
         val tokens = JsonSlurper().parse(tokensFile.get().asFile) as Map<*, *>
         val source = buildString {
-            appendLine("package top.hicancan.studev.app")
+            appendLine("package cn.studev.app")
             appendLine("// Generated from design/tokens.json. Do not edit.")
             appendLine("internal object Tokens {")
             fun emit(name: String, values: Map<*, *>) {
@@ -60,12 +60,12 @@ abstract class DesignTokensTask : DefaultTask() {
             }
             appendLine("}")
         }
-        kotlinDir.file("top/hicancan/studev/app/Tokens.kt").get().asFile.apply {
+        kotlinDir.file("cn/studev/app/Tokens.kt").get().asFile.apply {
             parentFile.mkdirs(); writeText(source)
         }
         val copy = JsonSlurper().parse(stringsFile.get().asFile) as Map<*, *>
-        kotlinDir.file("top/hicancan/studev/CourseNames.kt").get().asFile.writeText(buildString {
-            appendLine("package top.hicancan.studev")
+        kotlinDir.file("cn/studev/CourseNames.kt").get().asFile.writeText(buildString {
+            appendLine("package cn.studev")
             appendLine("internal val shortCourses = mapOf(")
             fun quote(value: Any?) = groovy.json.JsonOutput.toJson(value).replace("$", "\$")
             for ((name, label) in copy["shortCourses"] as Map<*, *>) {
@@ -73,8 +73,8 @@ abstract class DesignTokensTask : DefaultTask() {
             }
             appendLine(")")
         })
-        kotlinDir.file("top/hicancan/studev/app/Copy.kt").get().asFile.writeText(buildString {
-            appendLine("package top.hicancan.studev.app")
+        kotlinDir.file("cn/studev/app/Copy.kt").get().asFile.writeText(buildString {
+            appendLine("package cn.studev.app")
             for (section in listOf("world", "schedule", "importRows", "layers")) {
                 appendLine("internal object ${section.replaceFirstChar { it.uppercase() }}Copy {")
                 for ((name, value) in copy[section] as Map<*, *>) if (value is String) {
@@ -88,8 +88,8 @@ abstract class DesignTokensTask : DefaultTask() {
             }
         })
         val navigation = JsonSlurper().parse(navigationFile.get().asFile) as Map<*, *>
-        kotlinDir.file("top/hicancan/studev/app/Navigation.kt").get().asFile.writeText(buildString {
-            appendLine("package top.hicancan.studev.app")
+        kotlinDir.file("cn/studev/app/Navigation.kt").get().asFile.writeText(buildString {
+            appendLine("package cn.studev.app")
             appendLine("internal object Navigation {")
             for ((page, groups) in navigation) {
                 appendLine("val $page = listOf(")
@@ -338,14 +338,14 @@ androidComponents.onVariants { variant ->
 }
 
 android {
-    namespace = "top.hicancan.studev"
+    namespace = androidProduct["applicationId"] as String
     compileSdk {
         version = release(compileSdkVersion) { minorApiLevel = 0 }
     }
     buildToolsVersion = "36.1.0"
 
     defaultConfig {
-        applicationId = "top.hicancan.studev"
+        applicationId = androidProduct["applicationId"] as String
         minSdk = (androidProduct["minSdk"] as Number).toInt()
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -362,7 +362,7 @@ android {
         buildConfigField("String", "DEFAULT_CAMPUS", "\"${campus["id"]}\"")
         buildConfigField("String", "CAMPUS_OPENS", "\"${checkNotNull(campus["opens"]) { "product.json campus.opens" }}\"")
         versionCode = (androidProduct["versionCode"] as Number).toInt()
-        versionName = androidProduct["versionName"] as String
+        versionName = product["version"] as String
         manifestPlaceholders["siteHost"] = URI(productOrigin).host
     }
 
