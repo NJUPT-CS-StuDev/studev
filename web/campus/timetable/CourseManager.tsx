@@ -5,7 +5,9 @@ import { timetableEdits, updateTimetableEdits, type Preferences } from '@/world/
 import { courseName, roomLabel } from '@/world/names';
 import { dateLabel, WEEKDAYS } from '@/world/time';
 import { weeksText } from '@/world/exams';
-import { Chevron, Sheet, TextAction } from '@/world/ui';
+import { Chevron } from '@/ui/Icons';
+import { Sheet } from '@/ui/Sheet';
+import { TextAction } from '@/ui/Controls';
 import { courseIdentity, sameCourse, managedCourses, type CustomCourse } from '@/world/courses';
 import { CourseResources } from './EventSheet';
 import { CustomCourses } from './CustomCourses';

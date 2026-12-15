@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Sheet } from '@/world/ui';
+import { Sheet } from '@/ui/Sheet';
 import { PROJECT_LIMIT } from './instructions';
 import { folderAvailable, listSkills, saveSkill, savedFolder, skillText, type Folder, type Project } from './projects';
 import ProjectFiles from './ProjectFiles';

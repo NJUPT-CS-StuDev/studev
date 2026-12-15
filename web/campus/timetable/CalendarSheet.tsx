@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { writePreferences, type Preferences } from '@/world/preferences';
 import { loadCalendar } from '@/world/data';
 import type { Timeline } from '@/world/events';
-import { Sheet, Toggle } from '@/world/ui';
+import { Sheet } from '@/ui/Sheet';
+import { Toggle } from '@/ui/Controls';
 import { CALENDARS, DEFAULT_EXAM_REMINDERS, EXAM_REMINDERS, calendarFile, daysOffEntries, downloadCalendar, examEntries, labEntries, lessonEntries, runEntries, taskEntries, type CalendarKind, type ExamReminder } from './model/calendar';
 
 export function CalendarSheet({ line, className, prefs, onClose }: { line: Timeline; className: string; prefs: Preferences; onClose: () => void }) {

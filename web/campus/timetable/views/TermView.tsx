@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { layers as layerWords } from '../../../../design/strings.json';
 import { dueOn, eventsOn, examDays, lastLesson, planRuns, runDates, runGone, runTally, toggleRun, type CampusEvent, type RunPlan, type Timeline } from '@/world/events';
 import { updateRun, writePreferences } from '@/world/preferences';
-import { usePreferences } from '@/world/usePreferences';
+import { usePreferences } from '@/app/usePreferences';
 import { loadCalendar, type CalendarTerm, type ExamRecord } from '@/world/data';
 import type { Exam, Practice } from '@/world/facts';
 import { examVisit, examWarning, wasChanged, weeksText } from '@/world/exams';
@@ -12,7 +12,8 @@ import { PracticeSheet } from '../PracticeSheet';
 import { ExamHistory } from '../ExamHistory';
 import { courseName, courseShort, roomLabel } from '@/world/names';
 import { addDays, dateLabel, daysBetween, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
-import { Chevron, TextAction } from '@/world/ui';
+import { Chevron } from '@/ui/Icons';
+import { TextAction } from '@/ui/Controls';
 
 /** The term in three pages: the grid with everything on it, the exams as a list, and 早锻炼 to plan. */
 /** The academic year's two terms (this one, with everything on it, and the other one's calendar), 早锻炼 planned on

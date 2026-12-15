@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CampusEvent, Timeline } from '@/world/events';
-import { usePreferences } from '@/world/usePreferences';
+import { usePreferences } from '@/app/usePreferences';
 import { writePreferences } from '@/world/preferences';
 import { AVOIDANCE, eventPreference, preferenceKey, type EventPreference } from '@/world/schedule';
 

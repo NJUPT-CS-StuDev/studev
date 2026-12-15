@@ -3,7 +3,7 @@ import { layers as words } from '../../../design/strings.json';
 import { LAYER_ORDER } from '@/world/layers';
 import { writePreferences, type Preferences } from '@/world/preferences';
 import type { EventKind } from '@/world/events';
-import { Sheet } from '@/world/ui';
+import { Sheet } from '@/ui/Sheet';
 
 function move(kind: EventKind, by: number) {
     writePreferences(current => {

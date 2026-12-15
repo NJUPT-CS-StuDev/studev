@@ -1,6 +1,7 @@
 import './personal.css';
 import { Info } from 'lucide-react';
-import { Chevron, Sheet } from '@/world/ui';
+import { Chevron } from '@/ui/Icons';
+import { Sheet } from '@/ui/Sheet';
 import { schedule as words } from '../../../../design/strings.json';
 import { useState } from 'react';
 import type { Exam } from '@/world/facts';

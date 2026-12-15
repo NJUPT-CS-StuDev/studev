@@ -4,8 +4,9 @@ import type { CachedAccount } from '../../platform/auth-status';
 import { APPEARANCES, readAppearance, setAppearance, type Appearance } from '@/world/appearance';
 import { DATA_RELEASE } from '@/world/config';
 import { formLink, PRODUCT_CONFIG } from '@/world/product';
-import { Sheet, TextAction } from '@/world/ui';
-import { usePreferences } from '@/world/usePreferences';
+import { Sheet } from '@/ui/Sheet';
+import { TextAction } from '@/ui/Controls';
+import { usePreferences } from '@/app/usePreferences';
 import { Menu } from './Menu';
 import '../campus.css';
 

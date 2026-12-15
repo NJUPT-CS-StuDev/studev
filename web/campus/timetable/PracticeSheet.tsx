@@ -2,7 +2,7 @@ import type { Practice, TeachingTerm } from '@/world/facts';
 import { weeksText } from '@/world/exams';
 import { practiceName, practiceProgress, practiceResourceName, practiceTeachers } from '@/world/practice';
 import { dateLabel } from '@/world/time';
-import { Sheet } from '@/world/ui';
+import { Sheet } from '@/ui/Sheet';
 import { CourseResources, Teachers } from './EventSheet';
 
 /** One piece of practice coursework: who leads it, which weeks, how far along, and the course's resources. */

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { replaceSheetRoute } from './ui';
+import { replaceSheetRoute } from '@/ui/Sheet';
 
 const URL_CHANGE = 'studev:url-change';
 const subscribeUrl = (change: () => void) => {

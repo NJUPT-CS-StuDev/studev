@@ -7,11 +7,14 @@ import { containsAnchor, knowledgeFile, knowledgePlace, loadKnowledge, loadKnowl
 import { referencePreviews } from './references';
 import { catalogScope, courseRelations, type CatalogCourse, type CatalogCurriculum, type KnowledgeCatalog } from './catalog';
 import { checkCampusUpdate } from '@/world/config';
-import { usePreferences } from '@/world/usePreferences';
+import { usePreferences } from '@/app/usePreferences';
 import { loadClasses } from '@/world/data';
 import type { TeachingClass } from '@/world/facts';
-import { useUrl, useWide } from '@/world/useUrl';
-import { Back, Chevron, Sheet, TextAction, CampusHeader } from '@/world/ui';
+import { useUrl, useWide } from '@/app/useUrl';
+import { Back, Chevron } from '@/ui/Icons';
+import { Sheet } from '@/ui/Sheet';
+import { TextAction } from '@/ui/Controls';
+import { CampusHeader } from '@/app/CampusHeader';
 import '../campus.css';
 
 /** The subject's colour as the variables the page's styles read. */

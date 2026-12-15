@@ -2,7 +2,7 @@ import './menu.css';
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import navigation from '../../../design/navigation.json';
-import { Chevron } from '@/world/ui';
+import { Chevron } from '@/ui/Icons';
 
 type Item = { icon: LucideIcon; detail?: string; note?: string; warm?: () => void } &
     ({ href: string } | { open: () => void } | { control: ReactNode });

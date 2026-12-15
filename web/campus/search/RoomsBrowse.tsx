@@ -6,8 +6,8 @@ import { loadPeriods, loadRoomDay, loadRoomIndex } from '@/world/data';
 import { unplaced } from '@/world/names';
 import { isClassroom, makeRoomReader } from '@/world/rooms';
 import { addDays, dateLabel, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
-import { useUrl } from '@/world/useUrl';
-import { Back, Chevron } from '@/world/ui';
+import { useUrl } from '@/app/useUrl';
+import { Back, Chevron } from '@/ui/Icons';
 
 const byNumber = new Intl.Collator('zh-CN', { numeric: true });
 const CAMPUSES = ['仙林', '三牌楼', '锁金'];

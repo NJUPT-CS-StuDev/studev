@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { addressError, fetchModels, freeService, MODEL_SETTINGS_CHANGED, readModelSettings, RUNTIME_EXPERIMENT, runtimeProvider, visibleModelProviders, writeModelSettings, type ModelOption, type ModelProvider, type ModelSettings as Settings } from './model';
 import { FreeServiceAvatar } from './FreeServiceAvatar';
 import { runtimeModels } from './runtime';
-import { Chevron, Toggle } from '@/world/ui';
+import { Chevron } from '@/ui/Icons';
+import { Toggle } from '@/ui/Controls';
 
 const newProvider = (): ModelProvider => ({ id: crypto.randomUUID(), kind: 'api', name: '', base: '', key: '', enabled: true, models: [] });
 

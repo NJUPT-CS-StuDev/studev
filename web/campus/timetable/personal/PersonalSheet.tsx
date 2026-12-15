@@ -3,7 +3,7 @@ import { Menu } from '@/me/Menu';
 import { DATA_RELEASE } from '@/world/config';
 import { schedule as words, importRows } from '../../../../design/strings.json';
 import { useState } from 'react';
-import { Sheet } from '@/world/ui';
+import { Sheet } from '@/ui/Sheet';
 import { dateLabel, WEEKDAYS } from '@/world/time';
 import { type Plan, type Projection, type Seat, type Lesson, hasPlan, when } from './model';
 import { ExamReviews, Registrar } from './ExamNotice';

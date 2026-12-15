@@ -1,9 +1,8 @@
 import { writePreferences } from './preferences';
-// Appearance is one choice for the whole product. "auto" lets the interface follow the
-// system and the campus scene follow the sun; light and dark hold both. It is one of the parts
-// of oneself (preferences.ts), going with one to one's other devices; SiteLayout applies it
-// before first paint with the same two attributes set here.
+// Appearance stays on this device and applies before the first paint.
 export type Appearance = 'auto' | 'light' | 'dark';
+export const nextAppearance: Record<Appearance, Appearance> = { auto: 'light', light: 'dark', dark: 'auto' };
+export const appearanceName: Record<Appearance, string> = { auto: '跟随系统', light: '浅色', dark: '深色' };
 export const APPEARANCES: [Appearance, string][] = [['auto', '自动'], ['light', '浅色'], ['dark', '深色']];
 
 export const readAppearance = (): Appearance => {
