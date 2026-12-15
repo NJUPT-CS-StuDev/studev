@@ -88,7 +88,10 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) run {
             val imported = parse(context.contentResolver, uri, choosingExams, term, plan)
-            pending = Preview(imported.next, repo.stored.project(imported.next), choosingExams, imported.changes)
+            val rows = repo.stored.project(imported.next)
+            val next = if (choosingExams) imported.next else imported.next.copy(
+                courses = requireNotNull(imported.next.courses).copy(rows = rows.resolved))
+            pending = Preview(next, rows, choosingExams, imported.changes)
         }
     }
     Confirm(confirm) { confirm = null }

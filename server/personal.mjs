@@ -19,7 +19,12 @@ const confirmation = (c, manual) => exact(c, ['at', 'revision', 'slot']) && stam
 const seat = (x, manual) => exact(x, ['name', 'code', 'date', 'start', 'end', 'campus', 'location', 'confirmation']) &&
   text(x.name) && (manual && x.code === '' || text(x.code, 40)) && slot(x, manual) &&
   (x.confirmation === undefined || confirmation(x.confirmation, manual));
-const lesson = x => exact(x, ['name', 'teacher', 'campus', 'location', 'weekday', 'periods', 'weeks']) &&
+const binding = value => exact(value, ['id', 'group', 'code']) &&
+  text(value.id, 64) && text(value.group, 80) && (value.code === undefined || text(value.code, 40)) &&
+  (/^[0-9a-f]{16}$/i.test(value.id) && /^teaching-class\/(?:[0-9a-f]{16}){1,2}$/i.test(value.group) ||
+    /^personal\/lesson\/[0-9a-f]{1,32}$/.test(value.id) && /^personal\/group\/[0-9a-f]{1,32}$/.test(value.group));
+const lesson = x => exact(x, ['name', 'teacher', 'campus', 'location', 'weekday', 'periods', 'weeks', 'binding']) &&
+  (x.binding === undefined || binding(x.binding)) &&
   text(x.name) && (x.teacher === '' || text(x.teacher, 180)) && (x.campus === '' || text(x.campus, 40)) &&
   (x.location === '' || text(x.location)) && positive(x.weekday, 7) &&
   list(x.periods, 2) && x.periods.length === 2 && x.periods.every(p => positive(p, 20)) && x.periods[0] <= x.periods[1] &&

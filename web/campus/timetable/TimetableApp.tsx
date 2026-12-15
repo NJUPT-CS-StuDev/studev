@@ -187,7 +187,7 @@ export default function TimetableApp() {
 
     const lesson = open?.meeting;
     const ends = personal.plan.last ?? {};
-    const ending = lesson && open && isMe && !personal.rows.coursesPending ? {
+    const ending = lesson && open && isMe ? {
         active: Boolean(ends[lesson.teaching_class.id]),
         choose: () => {
             const id = lesson.teaching_class.id;

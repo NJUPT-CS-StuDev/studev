@@ -209,6 +209,21 @@ test('a confirmed sitting syncs only its time, place and comparison, with the im
   assert.deepEqual((await send([chosen])).body, { revision: 1, plan: { exams: { at, rows: [chosen] } } });
 });
 
+test('a course remembers only its meeting, group and optional subject, including long teaching IDs', async () => {
+  const f = await fixture();
+  const user = await f.member('100002', '成员甲');
+  const at = '2026-12-14T12:00:00Z';
+  const row = { name: '课程', teacher: '', campus: '', location: '教1-101', weekday: 1, periods: [1, 2], weeks: [1, 3] };
+  const first = { id: '0011223344556677', group: 'teaching-class/7766554433221100', code: 'M01' };
+  const send = bindings => user.client.call('/sync/schedule', { method: 'POST', body: {
+    account: user.user.id, term: '2026-2027-1', revision: 0, changes: { courses: { at, rows: bindings.map((binding, i) => ({ ...row, weekday: i+1, binding })) } },
+  } });
+  for (const bad of [{ student: 'x' }, { group: 'class/A' }, { code: [] }, { id: 'personal/lesson/32' }])
+    assert.equal((await send([{ ...first, ...bad }])).status, 400);
+  const bindings = [first, { ...first, group: first.group + 'AABBCDEEFF112233' }, { id: 'personal/lesson/8', group: 'personal/group/9' }];
+  assert.deepEqual((await send(bindings)).body.plan.courses.rows.map(r => r.binding), bindings);
+});
+
 test('only a skipped sitting can carry a dismissed public change', async () => {
   const f = await fixture();
   const user = await f.member('100002', '成员甲');

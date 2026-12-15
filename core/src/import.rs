@@ -316,18 +316,19 @@ pub fn exams(previous: Value, at: String, mut rows: Vec<Seat>) -> Result<Value> 
     Ok(preview(plan.apply(previous)?, changes))
 }
 
-pub fn courses(mut previous: Value, at: String, rows: Vec<Lesson>) -> Result<Value> {
+pub fn courses(mut previous: Value, at: String, mut rows: Vec<Lesson>) -> Result<Value> {
     let old: Vec<Lesson> = if previous["courses"].is_null() {
         vec![]
     } else {
         serde_json::from_value(previous["courses"]["rows"].clone())
             .map_err(|_| "无法核对原课表，请先检查本机记录。")?
     };
+    crate::courses::retain_bindings(&old, &mut rows);
     let changes = compare(
         &old,
         &rows,
         old.len(),
-        |row| json!(row).to_string(),
+        |row| json!(row.evidence()).to_string(),
         |row| normalize(&row.name),
     );
     previous["courses"] = json!({"at":at,"rows":rows});

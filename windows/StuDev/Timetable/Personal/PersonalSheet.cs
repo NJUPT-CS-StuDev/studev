@@ -176,7 +176,11 @@ internal static class PersonalSheet
                 preview.Children.Add(content);
                 var rows = await Reader.Project(repo.Stored, draft.Next, new Data.ScheduleReads());
                 if (!body.IsLoaded || campus.Selected != selection) return;
-                ShowDraft(draft.Next, rows);
+                var next = exams ? draft.Next : draft.Next with
+                {
+                    Courses = draft.Next.Courses! with { Rows = rows.Resolved! }
+                };
+                ShowDraft(next, rows);
                 window.Sheet(preview, 600);
 
                 async void Review(Plan next)

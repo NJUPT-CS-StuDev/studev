@@ -28,6 +28,11 @@ internal static class TimetableSourcesTest
         const string stamp = "2026-12-15T10:00:00Z";
         var paths = new[] { coursePath, examPath, $"teaching/{key}/meetings.json", $"exams/{key}/index.json", $"exams/{key}/exams.json", "morning-run.json", "calendar.json" };
         var groupId = m.TeachingClass.Id;
+        var resolved = Reader.Project(new Plan(new(stamp, [lesson])), null,
+            File.ReadAllBytes(Path.Combine(facts, paths[2]))).Resolved!;
+        equal("bound group", resolved.Single().Binding?.Group, JsonValue.Create(groupId));
+        var start = Clock.Parse(term.Weeks.Single(week => week.Week == m.Weeks.First()).Start);
+        var end = new End(Clock.Text(start.AddDays(m.Weekday - 1)), m.Periods.Last(), m.Course.Name);
         var chosen = schedule.Meetings.Where(row => row.TeachingClass.Id == groupId).ToList();
         Choices.Add(prefs, key, chosen);
         var absent = new Repository(release with { Version = "v5-absent", Base = "/data/v5-absent" }, null);
@@ -120,7 +125,7 @@ internal static class TimetableSourcesTest
             }
             for (var personal = 0; personal < 4; ++personal)
             {
-                var plan = new Plan((personal & 1) != 0 ? new(stamp, [lesson]) : null, (personal & 2) != 0 ? new(stamp, [seat]) : null);
+                var plan = new Plan((personal & 1) != 0 ? new(stamp, resolved) : null, (personal & 2) != 0 ? new(stamp, [seat]) : null);
                 store.Save(store.Read(), plan);
                 var reads = new ScheduleReads();
                 var line = await Read(repo, group, reads);
@@ -138,6 +143,17 @@ internal static class TimetableSourcesTest
                 var reopened = await Read(repo.Stored, group, new());
                 Check("reopen", reopened.Exams.Select(e => e.Id).SequenceEqual(line.Exams.Select(e => e.Id)));
 
+                if (plan.Courses != null)
+                {
+                    var bound = own.Meetings.Single(row => row.Id == m.Id);
+                    Check("bound course", bound.TeachingClass.Id == groupId && bound.Course.Code == m.Course.Code);
+                    store.Save(store.Read(), plan.Until(groupId, end));
+                    var last = await Read(repo.Stored, null, new());
+                    Check("saved last lesson", last.Meetings.Single(row => row.Id == m.Id).Weeks.SequenceEqual([m.Weeks.First()]));
+                    Check("end leaves exams", last.Exams.Select(e => e.Id).SequenceEqual(own.Exams.Select(e => e.Id)));
+                    if (plan.Exams != null) Check("saved course code", Reader.Related(last.Meetings, last.Exams).Links.Any(l => l.Group == groupId && l.Basis == "code"));
+                    store.Save(store.Read(), plan);
+                }
                 var added = new Seat("", "自行安排", "", "", "2026-12-18", "08:00", "10:00");
                 var combined = Reader.Manual(key, plan, null, added);
                 store.Save(store.Read(), combined);

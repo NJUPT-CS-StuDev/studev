@@ -43,7 +43,7 @@ function Changes({ preview, result, term, onChange, onBusy }: {
             {[result.matched.length > 0 && result.matched.length + ' ' + words.reviewMatched,
                 pending > 0 && pending + ' ' + words.reviewPending].filter(Boolean).join('，')}{pending > 0 && '。' + words.reviewLater}
         </p> : <p>共 {result.meetings.length} 条上课安排，{result.local} 条仅使用个人记录。未排时间的「其他课程」不生成日程。</p>}
-        {kind === 'courses' && result.coursesPending && <p role="status">暂时无法读取全校课表，可先保存个人记录。联网后会重新核对教学班。</p>}
+        {kind === 'courses' && result.coursesPending && <p role="status">全校课表暂时无法读取。可以先保存个人课表，之后仍可标记最后一节课。</p>}
         {kind === 'exams' && <ExamReviews rows={result} term={term} plan={after} onChange={onChange} onBusy={onBusy} />}
         {previous.length > 0 && <p className="fine lead">{kind === 'exams' ? words.examReplace : words.courseReplace}</p>}
         <div className="personal-list">{changes.map((row, index) => <div key={index} className="import-row">
@@ -119,7 +119,10 @@ export function PersonalSheet({ personal, term, start = 'schedule', onClose, onB
             <div className="personal-actions"><button className="ib" disabled={busy} onClick={() => { setPreview(undefined); setError(''); }}>取消</button>
                 <button className="ib primary" disabled={busy || !draft.ready || !!draft.error} onClick={() => run(() => {
                     if (JSON.stringify(preview.before) !== JSON.stringify(plan)) throw new Error('日程已更新，请重新选择文件。');
-                    save(preview.after);
+                    const file = preview.after.courses;
+                    save(preview.kind === 'courses' && file
+                        ? { ...preview.after, courses: { ...file, rows: draft.rows.resolved } }
+                        : preview.after);
                 })}>确认导入{title[preview.kind]}</button></div>
         </> : page === 'schedule' ? <>
             <Menu page="schedule" actions={{

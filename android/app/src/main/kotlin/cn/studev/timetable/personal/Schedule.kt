@@ -16,8 +16,9 @@ import cn.studev.timetable.ExamAttendance
     fun effective(): Seat = confirmation?.slot?.let { Seat(code, name, it.campus, it.location, it.date, it.start, it.end) } ?: this
 }
 @Serializable data class ExamConfirmation(val at: String, val revision: String, val slot: ExamPlaceTime)
+@Serializable data class CourseBinding(val id: String, val group: String, val code: String? = null)
 @Serializable data class Lesson(val name: String, val campus: String, val location: String, val teacher: String,
-    val weekday: Int, val periods: List<Int>, val weeks: List<Int>)
+    val weekday: Int, val periods: List<Int>, val weeks: List<Int>, val binding: CourseBinding? = null)
 @Serializable data class CoursesFile(val at: String, val rows: List<Lesson>)
 @Serializable data class ExamPlan(val at: String? = null, val rows: List<Seat>, val added: List<Seat> = emptyList(), val skip: List<String> = emptyList(),
     val dismissed: Map<String, String> = emptyMap()) {
@@ -32,7 +33,8 @@ import cn.studev.timetable.ExamAttendance
 }
 @Serializable data class Projection(val meetings: List<TeachingMeeting> = emptyList(), val local: Int = 0,
     val exams: List<Exam> = emptyList(), val matched: List<String> = emptyList(), val checked: String? = null,
-    val retained: List<Exam> = emptyList(), val pending: Int = 0, val unavailable: Boolean = false)
+    val retained: List<Exam> = emptyList(), val pending: Int = 0, val unavailable: Boolean = false,
+    val resolved: List<Lesson> = emptyList())
 
 @Serializable data class ExamLink(val group: String, val exam: String, val basis: String)
 @Serializable data class Suggestion(val name: String, val code: String, val campus: String, val basis: String,
