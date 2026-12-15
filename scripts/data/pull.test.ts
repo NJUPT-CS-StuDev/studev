@@ -31,8 +31,8 @@ afterAll(async () => { for (const work of workspaces) if (resolve(work).startsWi
 async function workspace() {
     await mkdir(tempBase, { recursive: true });
     const work = await mkdtemp(join(tempBase, 'studev-pull-')); workspaces.push(work);
-    await mkdir(join(work, 'src/data'), { recursive: true });
-    await writeFile(join(work, 'src/data/campus-release.json'), 'previous complete snapshot');
+    await mkdir(join(work, '.data'), { recursive: true });
+    await writeFile(join(work, '.data/campus-release.json'), 'previous complete snapshot');
     return work;
 }
 
@@ -53,7 +53,7 @@ it('bounds a persistent resource 503 to three requests without activating an inc
     });
     vi.stubGlobal('fetch', fetch);
     await expect(pullSnapshot(entry, work)).rejects.toThrow('503');
-    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+    expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
     expect(fetch.mock.calls.map(([url]) => urlPath(url)).filter(path => path === releasePath || path === target))
         .toEqual([releasePath, ...Array(3).fill(target)]);
 });
@@ -99,10 +99,10 @@ it('drains cancelled requests and pending writes before adopting a newer complet
         await new Promise(resolve => setImmediate(resolve));
         expect(reads).toBe(1);
         expect(pending).toBe(1);
-        expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+        expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
     } finally { release(); }
     await expect(pull).resolves.toMatchObject({ version: current.version });
-    expect(JSON.parse(await readFile(join(work, 'src/data/campus-release.json'), 'utf8'))).toEqual(current);
+    expect(JSON.parse(await readFile(join(work, '.data/campus-release.json'), 'utf8'))).toEqual(current);
     for (const path of current.all) expect(await readFile(join(work, 'public', path))).toEqual(Buffer.from(fixtureBytes(path)));
     expect(calls.filter(path => path === shared)).toHaveLength(1); // Complete immutable work survives the retired attempt.
     const nextRead = calls.indexOf(releasePath, 1);
@@ -121,7 +121,7 @@ it('reads a publication again while its files appear on the edge, and fails a re
     await expect(pullSnapshot(entry, work, 0)).rejects.toThrow('404');
     expect(reads).toBe(3);
     expect(fetch.mock.calls.filter(([input]) => urlPath(input) === missing)).toHaveLength(3);
-    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+    expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
 it.each([502, 503, 504])('retries a temporary resource %s at the same URL without re-discovering the snapshot', async status => {
@@ -136,7 +136,7 @@ it.each([502, 503, 504])('retries a temporary resource %s at the same URL withou
     }));
     await expect(pullSnapshot(entry, work)).resolves.toMatchObject({ version: snapshot.version });
     expect({ reads, requests, cancelled }).toEqual({ reads: 1, requests: 2, cancelled: 1 });
-    expect(JSON.parse(await readFile(join(work, 'src/data/campus-release.json'), 'utf8'))).toEqual(snapshot);
+    expect(JSON.parse(await readFile(join(work, '.data/campus-release.json'), 'utf8'))).toEqual(snapshot);
 });
 
 it('cancels a resource backoff immediately when another worker stops the snapshot', async () => {
@@ -155,7 +155,7 @@ it('cancels a resource backoff immediately when another worker stops the snapsho
     }));
     await expect(pullSnapshot(entry, work)).rejects.toThrow('502');
     expect({ reads, requests, sleeping: backoff.active, aborted: backoff.aborted }).toEqual({ reads: 1, requests: 1, sleeping: 0, aborted: 1 });
-    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+    expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
 it('shares an EdgeOne cooldown across the batch, then retries only the limited file', async () => {
@@ -192,7 +192,7 @@ it('honours a long Retry-After by stopping without installing any files', async 
     vi.stubGlobal('fetch', fetch);
     await expect(pullSnapshot(entry, work)).rejects.toThrow('571');
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+    expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
 it('does not treat an HTTP429 as a transient CDN error', async () => {
@@ -243,7 +243,7 @@ it.each(['JSON', 'filesystem'] as const)('does not retry an invalid %s result as
     }));
     await expect(pullSnapshot(entry, work)).rejects.toThrow(kind === 'JSON' ? 'JSON' : 'disk write failed');
     expect({ reads, requests }).toEqual({ reads: 1, requests: 1 });
-    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+    expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
 it('preserves the original network failure after its bounded resource retries', async () => {
@@ -258,7 +258,7 @@ it('preserves the original network failure after its bounded resource retries', 
     }));
     await expect(pullSnapshot(entry, work)).rejects.toBe(failure);
     expect({ reads, requests }).toEqual({ reads: 1, requests: 3 });
-    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+    expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
 it('can re-discover a changed component set without relying only on the facts version', async () => {
@@ -274,7 +274,7 @@ it('can re-discover a changed component set without relying only on the facts ve
     }));
     await expect(pullSnapshot(entry, work)).resolves.toMatchObject({ version: old.version, map_base: map });
     expect(reads).toBe(2);
-    expect(JSON.parse(await readFile(join(work, 'src/data/campus-release.json'), 'utf8'))).toEqual(current);
+    expect(JSON.parse(await readFile(join(work, '.data/campus-release.json'), 'utf8'))).toEqual(current);
 });
 
 it('does not retry another HTTP failure just because a concurrent resource returned 404', async () => {
@@ -293,7 +293,7 @@ it('does not retry another HTTP failure just because a concurrent resource retur
     }));
     await expect(pullSnapshot(entry, work, 0)).rejects.toThrow('503');
     expect(reads).toBe(1);
-    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+    expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
 it('bounds a publication race to three fixed snapshot attempts', async () => {
@@ -309,7 +309,7 @@ it('bounds a publication race to three fixed snapshot attempts', async () => {
     await expect(pullSnapshot(entry, work)).rejects.toThrow('404');
     expect(reads).toBe(3);
     expect(snapshots.every(snapshot => requests.includes(`${snapshot.base}/rooms/index.json`))).toBe(true);
-    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+    expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });
 
 it('mirrors only the inventoried v5 map assets and leaves previously installed legacy bytes and mtime untouched', async () => {
@@ -342,5 +342,5 @@ it('rejects a v5 local component alias to legacy files without mutating them or 
     expect(await readdir(legacy)).toEqual(['unchanged.json']);
     expect(await readFile(frozen, 'utf8')).toBe('exact legacy');
     expect((await stat(frozen)).mtimeMs).toBe(before);
-    expect(await readFile(join(work, 'src/data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
+    expect(await readFile(join(work, '.data/campus-release.json'), 'utf8')).toBe('previous complete snapshot');
 });

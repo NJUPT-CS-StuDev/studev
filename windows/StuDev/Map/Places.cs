@@ -1,4 +1,4 @@
-// How a place is named, and what is worth going to at a moment: src/campus/map/model/displayName.ts, homePolicy.ts and
+// How a place is named, and what is worth going to at a moment: web/campus/map/model/displayName.ts, homePolicy.ts and
 // routeText.ts, the same answers as the web and Android (the parity golden locks the recommendations).
 namespace StuDev.Map;
 

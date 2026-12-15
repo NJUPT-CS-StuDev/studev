@@ -1,5 +1,5 @@
 // The week: a column per day, the periods down the side, everything on at its own time, back to front so what is
-// behind shows beside what is in front. src/campus/timetable/views/WeekView.tsx, drawn natively.
+// behind shows beside what is in front. web/campus/timetable/views/WeekView.tsx, drawn natively.
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Documents;

@@ -24,7 +24,7 @@ val productOrigin = product["origin"] as String
 val campusOrigin = product["campusOrigin"] as String
 val compileSdkVersion = providers.gradleProperty("studev.compileSdk").orNull?.toInt() ?: 37
 val campusMetadata = providers.gradleProperty("studev.campusManifest")
-    .map { file(it) }.orElse(rootProject.file("../src/data/campus-release.json"))
+    .map { file(it) }.orElse(rootProject.file("../.data/campus-release.json"))
 val campusReleases = providers.gradleProperty("studev.campusRoot")
     .map { file(it) }.orElse(rootProject.file("../public/data"))
 

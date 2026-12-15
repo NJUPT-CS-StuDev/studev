@@ -77,11 +77,11 @@ flowchart TB
 
 ### 服务端与对外接口
 
-`server/` 标明执行和信任边界。当前 `src/platform` 中的浏览器调用随 Web 走，服务与测试集中到 `server/`。对外继续使用 `/api/platform`，云端保留现有边缘函数与云函数，日常公共查询只读静态发布物。
+`server/` 标明执行和信任边界。浏览器从 `web/platform` 发起请求。对外继续使用 `/api/platform`，云端保留现有边缘函数与云函数，日常公共查询只读静态发布物。
 
-| 现在 | 目标归属与约束 |
+| 位置 | 职责与约束 |
 | --- | --- |
-| `src/platform/client` | Web 账号、会话、授权请求随 `web/` 走。其他端沿用原生客户端 |
+| `web/platform` | Web 账号、会话和授权请求。其他端沿用原生客户端 |
 | `server`、`server/tests` | 服务与测试相邻。账号、收集、私有同步按能力组织。服务端验证权限、范围、写入字段和修订 |
 | `server/contract` | 浏览器与服务共用的表单、组织、同步及模型工具协议。不能依赖任何客户端或凭据 |
 | `scripts/release` | 安装包签名与分发。用户附件的授权仍由 `server/storage.mjs` 负责 |

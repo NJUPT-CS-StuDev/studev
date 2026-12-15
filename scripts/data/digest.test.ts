@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { locateKnowledge, locateMap, stageMapSpace } from './digest';
 import { twinFixture } from './test-v5-fixture';
-import { TWIN_FORMAT, WAYFIND_FORMAT } from '../../src/campus/world/release';
+import { TWIN_FORMAT, WAYFIND_FORMAT } from '../../web/campus/world/release';
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 

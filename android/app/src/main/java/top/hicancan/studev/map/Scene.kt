@@ -23,7 +23,7 @@ import kotlin.math.*
 @Serializable data class CampusModel(val buildings: List<ModelBuilding>, val context: List<ModelContext>, val floors: Map<String, ModelFloor>)
 
 /**
- * Where the campus is, read from its own footprints rather than written down, as src/campus/map/model/frame.ts reads it:
+ * Where the campus is, read from its own footprints rather than written down, as web/campus/map/model/frame.ts reads it:
  * the box around every building and the buildings around it, a little wider, and its middle, which the sun is reckoned
  * for for.
  */

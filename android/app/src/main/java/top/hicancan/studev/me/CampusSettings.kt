@@ -27,7 +27,7 @@ data class TimetableEdits(
 @Serializable
 data class LabChoices(val off: List<String> = emptyList(), val drop: List<String> = emptyList(), val skip: List<String> = emptyList(), val classes: List<String> = emptyList())
 
-/** Suggestions put aside and whether dragging a task has been explained, as hints in src/campus/world/preferences.ts. */
+/** Suggestions put aside and whether dragging a task has been explained, as hints in web/campus/world/preferences.ts. */
 @Serializable
 data class TaskHints(val setAside: List<String> = emptyList(), val dragTold: Boolean = false)
 

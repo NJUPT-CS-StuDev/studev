@@ -22,7 +22,7 @@ import top.hicancan.studev.app.*
 import top.hicancan.studev.world.*
 
 /**
- * Courses of one's own, as src/campus/timetable/CustomCourses.tsx: what the teaching office's timetable does not have
+ * Courses of one's own, as web/campus/timetable/CustomCourses.tsx: what the teaching office's timetable does not have
  * (an elective it misses, a practical that takes a week), added by hand alongside the published timetable.
  */
 @Composable fun CustomCourseSheet(weeks: Int, periods: Int, model: CampusModel, course: CustomCourse? = null, onClose: () -> Unit) {

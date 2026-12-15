@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { afterEach, expect, it, vi } from 'vitest';
-import { FORMATS, readsV5Formats } from '../../src/campus/world/formats.ts';
+import { FORMATS, readsV5Formats } from '../../web/campus/world/formats.ts';
 import {
     CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, TWIN_FORMAT, campusPointer, releaseAt, validV5Release,
-} from '../../src/campus/world/release.ts';
+} from '../../web/campus/world/release.ts';
 import { locateMap } from './digest';
 import { pullSnapshot } from './pull';
 import { prepareSite, v5SiteHeaders } from './site';
@@ -174,7 +174,7 @@ it('stages the site and native bundle with matching bytes and proves both HTTP R
         await verifyPublishedTwin(entry, join(source, 'public'), twin);
         expect(ranges).toEqual([`bytes=0-${pair.wire.length - 1}`, `bytes=${2 * pair.wire.length}-${3 * pair.wire.length - 1}`]);
         await expect(pullSnapshot(entry.replace('-v5.json', '.json'), app, 0)).rejects.toThrow('explicit campus v5 entry URL');
-        await expect(readFile(join(app, 'src/data/campus-release.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+        await expect(readFile(join(app, '.data/campus-release.json'))).rejects.toMatchObject({ code: 'ENOENT' });
         await pullSnapshot(entry, app, 0);
         const installed = join(app, 'public', snapshot.base, 'space/仙林/twin');
         expect(await readFile(join(installed, 'twin.pack'))).toEqual(pair.pack);
@@ -186,14 +186,14 @@ it('stages the site and native bundle with matching bytes and proves both HTTP R
         badRange = false; encoded = true;
         await expect(verifyPublishedTwin(entry, join(source, 'public'), twin)).rejects.toThrow('identity Range');
 
-        const previous = await readFile(join(app, 'src/data/campus-release.json'));
+        const previous = await readFile(join(app, '.data/campus-release.json'));
         await rm(join(app, 'public', twin.pack.url)); // Force a fresh download of this file.
         await expect(pullSnapshot(entry, app, 0)).rejects.toThrow('must not have HTTP Content-Encoding');
-        expect(await readFile(join(app, 'src/data/campus-release.json'))).toEqual(previous);
+        expect(await readFile(join(app, '.data/campus-release.json'))).toEqual(previous);
         encoded = false;
         await put(site, twin.pack.url, Buffer.alloc(pair.pack.length));
         await expect(pullSnapshot(entry, app, 0)).rejects.toThrow('checksum mismatch');
-        expect(await readFile(join(app, 'src/data/campus-release.json'))).toEqual(previous);
+        expect(await readFile(join(app, '.data/campus-release.json'))).toEqual(previous);
         await put(site, CAMPUS_RELEASE_V5_PATH, JSON.stringify({ ...snapshot, all: snapshot.all.filter(x => x !== twin.pack.url) }));
         await expect(pullSnapshot(entry, app, 0)).rejects.toThrow('omitted a required map or core asset');
     } finally {

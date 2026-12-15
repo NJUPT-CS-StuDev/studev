@@ -7,7 +7,7 @@ import top.hicancan.studev.world.dateLabel
 import top.hicancan.studev.world.hm
 
 /**
- * What the AI looked up, as src/campus/ai/steps.ts says it: one line for the whole (搜索资料 ×2 · 读原文 · 规划路线), and
+ * What the AI looked up, as web/campus/ai/steps.ts says it: one line for the whole (搜索资料 ×2 · 读原文 · 规划路线), and
  * each call with what it asked and what came back, including failed attempts and retries.
  */
 object Steps {

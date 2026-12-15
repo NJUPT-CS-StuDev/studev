@@ -226,10 +226,10 @@ class Assistant(private val contract: JsonObject, val tools: List<JsonObject>) {
     }
 }
 
-/** One's own provider, as Own in src/campus/ai/model.ts: where, which model, and the key, which never leaves this device. */
+/** One's own provider, as Own in web/campus/ai/model.ts: where, which model, and the key, which never leaves this device. */
 data class Own(val base: String, val model: String, val key: String)
 
-/** Which model answers, as src/campus/ai/model.ts: the free quota, or one's own key. */
+/** Which model answers, as web/campus/ai/model.ts: the free quota, or one's own key. */
 object Models {
     fun endpoint(base: String): String { val root = base.trim().trimEnd('/'); return if (root.endsWith("/chat/completions")) root else "$root/chat/completions" }
     fun modelsEndpoints(base: String): List<String> {

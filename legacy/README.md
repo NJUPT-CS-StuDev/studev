@@ -4,7 +4,7 @@
 host. All of them now answer with a 301 (Redirect Rules in the `hicancan.top` zone):
 
 - a page visit (`Sec-Fetch-Mode: navigate`) goes to `studev.cn/moved/<old host><path>`, the site's moving-day page
-  (`src/pages/moved.astro`). It names the old address, counts down and opens the same page on `studev.cn`;
+  (`web/pages/moved.astro`). It names the old address, counts down and opens the same page on `studev.cn`;
 - anything else on a site address goes to the same path on `studev.cn`, and everything on the data host to the same
   path on `data.studev.cn`.
 
@@ -21,6 +21,6 @@ Pages project `studev-legacy`:
   `studev.cn/download/`. A Windows app updates itself from `dl.hicancan.top`, which did not move.
 
 Retiring another address: point it at `studev-legacy`, add it to the two site rules and to `RETIRED` in
-`src/pages/moved.astro`.
+`web/pages/moved.astro`.
 
 Deploy: `npx wrangler pages deploy legacy --project-name studev-legacy`.

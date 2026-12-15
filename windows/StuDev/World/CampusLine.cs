@@ -1,5 +1,5 @@
 // A person along time: lessons, labs and exams on one line, with the school calendar's days off; the same rules as
-// src/campus/world/events.ts and android world/CampusLine.kt, and the same answers (the parity golden locks them).
+// web/campus/world/events.ts and android world/CampusLine.kt, and the same answers (the parity golden locks them).
 using StuDev.Data;
 
 namespace StuDev.World;

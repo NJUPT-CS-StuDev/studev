@@ -1,5 +1,5 @@
 // One day: what is next, the week as a strip of days, what is due, then the day's hours with everything at its own
-// time and the free stretches between said with a way to the free rooms. src/campus/timetable/views/DayView.tsx.
+// time and the free stretches between said with a way to the free rooms. web/campus/timetable/views/DayView.tsx.
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;

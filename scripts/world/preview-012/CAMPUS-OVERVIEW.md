@@ -18,7 +18,7 @@ to sun angle, direct intensity, exposure, materials, walk distance, or package
 lock. The point is to retain sunlight and shadow boundaries while making the
 ground inside shade readable, not to match an uncalibrated photo's exposure.
 
-Run the focused checks with `npx vitest run src/campus/game-next` and
+Run the focused checks with `npx vitest run web/campus/game-next` and
 `npx tsc --noEmit`. Stage the locked v0.2.1 release and build the production
 site. With a Chromium binary available, set `CHROME_BIN` and run:
 

@@ -52,7 +52,6 @@ GEMINI.md
 # Digested campus data (scripts/data/digest.ts)
 /.data/
 /public/data/
-/src/data/campus-release.json
 /public/space/
 /public/knowledge/
 /public/search/

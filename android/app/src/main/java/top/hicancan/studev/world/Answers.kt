@@ -7,7 +7,7 @@ import top.hicancan.studev.knowledge.KnowledgeIndex
 
 class UnknownReference : IllegalArgumentException("未知资料引用。请重新查询，并原样使用结果中的原文标识。")
 
-/** What the AI is told when it asks about a course, a schedule or a training plan: src/campus/world/answers.ts. */
+/** What the AI is told when it asks about a course, a schedule or a training plan: web/campus/world/answers.ts. */
 object Answers {
     private val WEEKDAY = listOf("", "周一", "周二", "周三", "周四", "周五", "周六", "周日")
     private const val SHOWN = 24

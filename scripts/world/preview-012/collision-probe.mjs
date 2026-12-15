@@ -7,7 +7,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 // An offline probe of the locked data, not a replacement for the browser controller.
 const dir = process.argv[2] ?? 'public/world/next/assets';
 const withBoundary = process.argv.includes('--boundary');
-const { prism, waterBarriers, limitStep } = await import('../../../src/campus/game-next/authored-collision.ts');
+const { prism, waterBarriers, limitStep } = await import('../../../web/campus/game-next/authored-collision.ts');
 const manifestBytes = await readFile(join(dir, 'manifest.json'));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 assert.equal(sha(manifestBytes), '807468144ec19528cd84148bbbcdfb7eab8ee2e61a76b98f5247336cc3cca079');

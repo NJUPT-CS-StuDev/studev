@@ -1,5 +1,5 @@
 // What a glance outside the app shows: the desktop widgets here and the home-screen widgets on Android read the same
-// line through the same rules as src/campus/world/glance.ts, locked by the parity golden. The calendar glance shows a
+// line through the same rules as web/campus/world/glance.ts, locked by the parity golden. The calendar glance shows a
 // day, a week or the term; the list glance shows what is due and the exams ahead.
 namespace StuDev.World;
 

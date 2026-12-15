@@ -1,7 +1,7 @@
 package top.hicancan.studev.ai
 
 /**
- * What the AI keeps in mind about the person asking, as src/campus/ai/memory.ts: plain lines kept in one's settings and going with one to one's other devices, shown
+ * What the AI keeps in mind about the person asking, as web/campus/ai/memory.ts: plain lines kept in one's settings and going with one to one's other devices, shown
  * and changed in “记忆”, turned off there too (then nothing is sent and nothing is kept).
  */
 data class Memory(val on: Boolean = true, val text: String = "") {

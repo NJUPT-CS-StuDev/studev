@@ -78,7 +78,7 @@ async function main() {
 
   // 1. Export Master SVGs
   console.log("  -> Generating Master SVGs...");
-  await fs.writeFile(path.join(ROOT_DIR, 'src', 'assets', 'logo.svg'), MASTER_GLYPH_SVG.trim(), 'utf-8');
+  await fs.writeFile(path.join(ROOT_DIR, 'web', 'assets', 'logo.svg'), MASTER_GLYPH_SVG.trim(), 'utf-8');
   await fs.writeFile(path.join(ROOT_DIR, 'public', 'favicon.svg'), FAVICON_SVG.trim(), 'utf-8');
 
   // 2. Generate Master 512x512 High-Res PNGs via sharp
@@ -87,7 +87,7 @@ async function main() {
     .resize(512, 512)
     .png({ quality: 100, compressionLevel: 9 })
     .toBuffer();
-  await fs.writeFile(path.join(ROOT_DIR, 'src', 'assets', 'logo.png'), png512Buffer);
+  await fs.writeFile(path.join(ROOT_DIR, 'web', 'assets', 'logo.png'), png512Buffer);
   await fs.writeFile(path.join(ROOT_DIR, 'public', 'assets', 'logo.png'), png512Buffer);
 
   // 3. Generate Android Native VectorDrawables (Safe-zone compliant)

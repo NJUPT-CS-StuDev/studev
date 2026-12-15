@@ -1,4 +1,4 @@
-// What the AI is told when it asks about a course, a schedule or a training plan: src/campus/world/answers.ts, as
+// What the AI is told when it asks about a course, a schedule or a training plan: web/campus/world/answers.ts, as
 // Android's Answers.kt.
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;

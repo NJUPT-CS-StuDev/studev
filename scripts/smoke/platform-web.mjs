@@ -33,7 +33,7 @@ async function shot(page,name){await page.screenshot({path:join(output,name+'.pn
 
 async function releasedCourses() {
   if (!process.argv.includes('--course')) return [];
-  const release = JSON.parse(await readFile(new URL('../../src/data/campus-release.json', import.meta.url), 'utf8'));
+  const release = JSON.parse(await readFile(new URL('../../.data/campus-release.json', import.meta.url), 'utf8'));
   const file = new URL('../../public' + release.base + '/entities/information.json', import.meta.url);
   const { items } = JSON.parse(await readFile(file, 'utf8'));
   const facts = items.filter(item => item.subtype === 'information:course-plan' && /^[A-Z0-9]{6,16}$/.test(item.id.split('/').at(-1)) && item.names.length).slice(0, 2);

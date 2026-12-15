@@ -1,12 +1,12 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "include": [".astro/types.d.ts", "*.ts", "*.mjs", "src", "scripts", "cloud-functions", "edge-functions"],
+  "include": [".astro/types.d.ts", "*.ts", "*.mjs", "web", "scripts", "cloud-functions", "edge-functions"],
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "react",
     "noUncheckedIndexedAccess": true,
     "paths": {
-      "@/*": ["./src/campus/*"]
+      "@/*": ["./web/campus/*"]
     }
   }
 }

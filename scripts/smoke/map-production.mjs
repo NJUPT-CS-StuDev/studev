@@ -12,7 +12,7 @@ import sharp from 'sharp';
 import { v5Inventory } from '../data/channel-v5.ts';
 import { verifyVersionedTwin } from '../data/twin.ts';
 import { verifyGraphFiles } from '../data/space-contract.ts';
-import { CAMPUS_RELEASE_V5_PATH, CAMPUS_POINTER_V5_PATH, campusPointer } from '../../src/campus/world/release.ts';
+import { CAMPUS_RELEASE_V5_PATH, CAMPUS_POINTER_V5_PATH, campusPointer } from '../../web/campus/world/release.ts';
 
 const types = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -105,7 +105,7 @@ export async function listenStatic(directory, data, served) {
 async function authenticData(repo, staged) {
     const directory = await realpath(staged ? resolve(staged) : join(repo, 'public'));
     const releaseFile = staged ? join(directory, CAMPUS_RELEASE_V5_PATH.slice(1)) :
-        join(repo, 'src/data/campus-release.json');
+        join(repo, '.data/campus-release.json');
     const raw = await readFile(releaseFile).catch(error => {
         throw new Error('Install a complete v5 snapshot with npm run data:pull, or set STUDEV_MAP_SMOKE_DATA_DIR to a prepared site directory.', { cause: error });
     });

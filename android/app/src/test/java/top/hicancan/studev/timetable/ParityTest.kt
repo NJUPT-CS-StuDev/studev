@@ -12,11 +12,11 @@ import top.hicancan.studev.map.Recommendations
 import top.hicancan.studev.timetable.ExamAttendance
 import top.hicancan.studev.world.*
 
-/** Every expectation comes from src/campus/world/parity/golden.json, written by the web code. */
+/** Every expectation comes from scripts/parity/golden.json, written by the web code. */
 class ParityTest {
     private val json = Json { ignoreUnknownKeys = true }
     private val golden = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }
-        .map { File(it, "src/campus/world/parity/golden.json") }.first { it.isFile }
+        .map { File(it, "scripts/parity/golden.json") }.first { it.isFile }
         .let { json.parseToJsonElement(it.readText()).jsonObject }
     private val term = json.decodeFromJsonElement<TeachingTerm>(golden.getValue("term"))
     private val periods = json.decodeFromJsonElement<List<TeachingPeriod>>(golden.getValue("periods"))
@@ -543,7 +543,7 @@ class ParityTest {
         }
     }
     @Test fun courseMaterialsAreFoundAndSaidTheSame() {
-        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }.first { File(it, "src/campus/world/parity/golden.json").isFile }
+        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }.first { File(it, "scripts/parity/golden.json").isFile }
         val all = json.decodeFromString<List<CourseMaterials>>(File(root, "public/data/${golden.getValue("source").jsonObject.getValue("release").jsonPrimitive.content}/materials.json").readText())
         val cases = golden.getValue("materials").jsonObject
         cases.getValue("cases").jsonArray.forEach { item -> val case = item.jsonObject
@@ -553,7 +553,7 @@ class ParityTest {
             assertEquals(case.getValue("counts").jsonArray.map { it.jsonArray[0].jsonPrimitive.content to it.jsonArray[1].jsonPrimitive.int }, Materials.counts(found.items)) }
     }
     @Test fun courseScheduleAndPlanAnswersAreTheSame() {
-        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }.first { File(it, "src/campus/world/parity/golden.json").isFile }
+        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }.first { File(it, "scripts/parity/golden.json").isFile }
         val release = golden.getValue("source").jsonObject; val base = File(root, "public/data/${release.getValue("release").jsonPrimitive.content}")
         val lenient = Json { ignoreUnknownKeys = true }
         val index = lenient.decodeFromString<top.hicancan.studev.knowledge.KnowledgeIndex>(File(base, "knowledge/knowledge.json").readText())

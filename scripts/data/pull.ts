@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import product from '../../product.json' with { type: 'json' };
-import { CAMPUS_RELEASE_V5_PATH, bundledComponents, resourceAt, validV5Release, type CampusRelease } from '../../src/campus/world/release.ts';
+import { CAMPUS_RELEASE_V5_PATH, bundledComponents, resourceAt, validV5Release, type CampusRelease } from '../../web/campus/world/release.ts';
 import { matchesReceipt, verifyVersionedTwin } from './twin.ts';
 import { verifyGraphFiles } from './space-contract.ts';
 import { v5Entry, v5Inventory } from './channel-v5.ts';
@@ -171,7 +171,7 @@ export async function pullSnapshot(
             else if (!(await readFile(source)).equals(await readFile(target))) throw new Error(`v5 bundled mirror has different bytes: ${resource}`);
         }
     }
-    const manifest = join(root, 'src/data/campus-release.json');
+    const manifest = join(root, '.data/campus-release.json');
     await exactDirectory(root, dirname(manifest));
     await localFile(manifest);
     const pending = manifest + `.pending-${process.pid}`;

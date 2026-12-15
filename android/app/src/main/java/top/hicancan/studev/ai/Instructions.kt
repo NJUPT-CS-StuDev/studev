@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.InputStreamReader
 
-/** What a project asks of the AI. What one asks for oneself is memory, as on the web (src/campus/ai/instructions.ts). */
+/** What a project asks of the AI. What one asks for oneself is memory, as on the web (web/campus/ai/instructions.ts). */
 internal object Instructions {
     const val PROJECT_LIMIT = 8000
     const val TOTAL_LIMIT = 12000

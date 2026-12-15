@@ -1,4 +1,4 @@
-// The ball that turns the map, as on the web (src/campus/map/ball.ts): a solid sphere seen under the map's own bearing
+// The ball that turns the map, as on the web (web/campus/map/ball.ts): a solid sphere seen under the map's own bearing
 // and pitch, its equator turning and flattening with the map and a red mark on its rim pointing north, so it reads as
 // the way the campus faces and moves exactly as dragging it moves the map. Dragging it turns and tilts the map; a tap
 // goes back to north seen from above, and from there back to the raised view.

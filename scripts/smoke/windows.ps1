@@ -18,7 +18,7 @@ if (![SmokeDesktop]::IsIsolated()) {
 }
 Write-Output 'Windows acceptance is running on a separate, non-input desktop.'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$release = Get-Content -LiteralPath (Join-Path $repo 'src/data/campus-release.json') -Raw | ConvertFrom-Json
+$release = Get-Content -LiteralPath (Join-Path $repo '.data/campus-release.json') -Raw | ConvertFrom-Json
 $product = Get-Content -LiteralPath (Join-Path $repo 'product.json') -Raw | ConvertFrom-Json
 $places = Get-Content -LiteralPath (Join-Path $repo "public/data/$($release.version)/space/$($product.campus.id)/entities.json") -Raw | ConvertFrom-Json
 $building = $places | Where-Object id -EQ $product.campus.opens | Select-Object -First 1
@@ -118,7 +118,7 @@ if (-not $Online) {
         New-Item -ItemType Directory -Path (Split-Path $destination) -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $repo "public$base") -Destination (Split-Path $destination) -Recurse
     }
-    Copy-Item -LiteralPath (Join-Path $repo 'src/data/campus-release.json') -Destination (Join-Path $cacheRoot 'release.json')
+    Copy-Item -LiteralPath (Join-Path $repo '.data/campus-release.json') -Destination (Join-Path $cacheRoot 'release.json')
 }
 $start = [Diagnostics.ProcessStartInfo]::new($Exe)
 $start.Environment['STUDEV_DATA_DIR'] = $home_

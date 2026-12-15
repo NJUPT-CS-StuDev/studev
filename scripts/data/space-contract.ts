@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CAMPUS_MAP_FILES, CAMPUS_MAP_ID, WAYFIND_FORMAT, type CampusRelease } from '../../src/campus/world/release.ts';
+import { CAMPUS_MAP_FILES, CAMPUS_MAP_ID, WAYFIND_FORMAT, type CampusRelease } from '../../web/campus/world/release.ts';
 
 import { verifyInstalledGraphV5 } from './wayfind-v5.ts';
 

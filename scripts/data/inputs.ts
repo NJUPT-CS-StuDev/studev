@@ -30,8 +30,8 @@ const values = {
     docstream: kernel('docstream'), wasm_search: kernel('wasm-search'),
     previous_map: previous.map_base.split('/').at(-1)!, previous_search: previous.search_base.split('/').at(-1)!,
 };
-await mkdir('src/data', { recursive: true });
-await writeFile('src/data/campus-release.json', JSON.stringify(previous));
+await mkdir('.data', { recursive: true });
+await writeFile('.data/campus-release.json', JSON.stringify(previous));
 for (const [name, value] of Object.entries(values)) {
     if (!/^[A-Za-z0-9._-]+$/.test(value)) throw new Error(`unexpected ${name} release name`);
     console.log(`${name}=${value}`);

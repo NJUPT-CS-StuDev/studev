@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
     CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, campusPointer, validV5Release, type CampusRelease,
-} from '../../src/campus/world/release.ts';
+} from '../../web/campus/world/release.ts';
 import { verifyVersionedTwin } from './twin.ts';
 import { verifyGraphFiles } from './space-contract.ts';
 import { v5Inventory } from './channel-v5.ts';
@@ -54,7 +54,7 @@ async function exactDirectory(root: string, dir: string) {
 
 /** Stage just the two locators and the inventory they publish. */
 export async function prepareSite(destination: string, release?: CampusRelease, root = process.cwd()) {
-    const snapshot = release ?? await (await import('../../src/pwa/release.ts')).offlineRelease();
+    const snapshot = release ?? await (await import('../../web/pwa/release.ts')).offlineRelease();
     const paths = v5Inventory(snapshot);
     const publicRoot = resolve(await realpath(root), 'public');
     if (!(await lstat(publicRoot)).isDirectory()) throw new Error('the v5 public source is not a regular directory');

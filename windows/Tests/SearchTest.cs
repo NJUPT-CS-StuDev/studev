@@ -31,7 +31,7 @@ internal static class SearchTest
     {
         if (!string.Equals(Storage.Root, home, StringComparison.OrdinalIgnoreCase) || !string.Equals(Storage.Cache, Path.Combine(home, "cache"), StringComparison.OrdinalIgnoreCase))
             throw new IOException("Windows verification did not isolate its data directory");
-        var releaseText = await File.ReadAllTextAsync(Path.Combine(root, "src/data/campus-release.json"));
+        var releaseText = await File.ReadAllTextAsync(Path.Combine(root, ".data/campus-release.json"));
         var release = JsonSerializer.Deserialize(releaseText, FactsJson.Default.DataRelease)!;
         var searchFolder = Path.Combine(root, "public", release.SearchBase.TrimStart('/'));
         var activeRelease = Path.Combine(Storage.CacheFor("campus-v5"), "release.json");

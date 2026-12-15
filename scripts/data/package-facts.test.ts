@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { packageFacts } from './package-facts';
-import type { Exam, ExamChange, ExamVersion, Room, Building, TeachingClass, TeachingMeeting } from '../../src/campus/world/facts';
+import type { Exam, ExamChange, ExamVersion, Room, Building, TeachingClass, TeachingMeeting } from '../../web/campus/world/facts';
 
 const tempRoot = process.platform === 'win32' ? 'D:/Temp/codex' : '/tmp/codex';
 const read = async <T>(path: string): Promise<T> => JSON.parse(await readFile(path, 'utf8')) as T;
@@ -13,7 +13,7 @@ beforeAll(async () => {
     await mkdir(tempRoot, { recursive: true });
     taskDir = await mkdtemp(join(tempRoot, 'web-contract-tests-'));
     output = join(taskDir, 'package');
-    release = await read('src/data/campus-release.json');
+    release = await read('.data/campus-release.json');
     input = join('.data', release.data_version);
     places = await read(join('public', release.map_base, '仙林/entities.json'));
     await packageFacts(input, output, { teaching: [release.teaching], exams: [release.exams], labs: [release.labs], rooms: [release.rooms] }, places);

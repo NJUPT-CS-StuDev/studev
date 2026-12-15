@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import product from '../../product.json' with { type: 'json' };
 import { CAMPUS_MAP_FILES, CAMPUS_MAP_ID, CAMPUS_POINTER_V5_PATH, CAMPUS_RELEASE_V5_PATH, campusPointer,
-    type CampusRelease } from '../../src/campus/world/release.ts';
+    type CampusRelease } from '../../web/campus/world/release.ts';
 import { prepareSite, directoryBytes, v5SiteHeaders } from './site.ts';
 import { verifyPublishedTwin } from './twin.ts';
 import { requireInstalledWayfindV5 } from './wayfind-v5.ts';
@@ -142,7 +142,7 @@ async function main() {
     const root = process.cwd();
     const destination = process.env.STUDEV_V5_CAMPUS_ENTRY;
     if (mode === 'verify' && !destination) throw new Error('set STUDEV_V5_CAMPUS_ENTRY to the approved v5 verification URL');
-    const snapshot = await (await import('../../src/pwa/release.ts')).offlineRelease();
+    const snapshot = await (await import('../../web/pwa/release.ts')).offlineRelease();
     v5Inventory(snapshot);
     const wasm = await requireInstalledWayfindV5();
     if (mode === 'prepare') {

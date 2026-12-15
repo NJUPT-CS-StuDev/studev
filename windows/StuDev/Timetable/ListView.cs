@@ -23,7 +23,7 @@ public static class ListView
     private static string? beside;
     private static string? besideOpen;
     /**
-     * What the list was told to stop offering, as readHints in src/campus/world/suggestions.ts: one of the parts of
+     * What the list was told to stop offering, as readHints in web/campus/world/suggestions.ts: one of the parts of
      * oneself (preferences "hints"), so a suggestion put aside here is put aside on one's other devices too.
      */
     private static Me.Preferences Kept => Campus.Shared.Preferences;

@@ -3,7 +3,7 @@ using StuDev.Data;
 namespace StuDev.Ai;
 
 /** Personal instructions used to live on this device apart from memory. Whatever one wrote there becomes lines of
- * memory once, so it follows the account like the rest, as on the web (src/campus/ai/instructions.ts). */
+ * memory once, so it follows the account like the rest, as on the web (web/campus/ai/instructions.ts). */
 internal static class PersonalInstructions
 {
     private const string File = "ai/instructions.txt";

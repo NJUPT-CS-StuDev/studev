@@ -1,4 +1,4 @@
-// One's own settings on this device, in the same shape the web keeps them (src/campus/world/preferences.ts), so that
+// One's own settings on this device, in the same shape the web keeps them (web/campus/world/preferences.ts), so that
 // they sync alike: the class one is in, the campus one is usually on.
 using System.Text.Json;
 using System.Text.Json.Nodes;

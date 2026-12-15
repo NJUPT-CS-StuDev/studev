@@ -76,7 +76,7 @@ refresh and ask again with it; only the server refusing it signs a device out.
 Browser tabs serialize refreshes with Web Locks. No credentials
 enter browser localStorage. All navigation/session checks use that same client.
 Reads cost no round trip on screen: the web client keeps an IndexedDB copy of each
-GET answer per account (`src/platform/client/replica.ts`), shows it at once and then the server's
+GET answer per account (`web/platform/replica.ts`), shows it at once and then the server's
 answer when it differs. Any write, sign-in or sign-out drops the whole copy; an
 answer that began before a write is never kept; a 401/403/404 in the background drops
 the copy and reloads the page; a session copy whose access fields differ from the

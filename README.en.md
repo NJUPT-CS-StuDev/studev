@@ -40,8 +40,8 @@
 <table>
   <tr>
     <td width="50%">
-      <img src="./README.assets/02-timetable-week.png" alt="Weekly Timetable with Odd/Even Week Split" />
-      <p align="center"><sub><b>Weekly Timetable</b>: Collision-free 12-tone color wheel, 50/50 odd-even week split, and in-place off-week course preview</sub></p>
+      <img src="./README.assets/02-timetable-week.png" alt="Classes, labs and other commitments across one week" />
+<p align="center"><sub><b>Weekly timetable</b>　Course colours stay stable as you toggle layers. Open an overlap to see each event.</sub></p>
     </td>
     <td width="50%">
       <img src="./README.assets/03-timetable-term.png" alt="20-Week Term Grid with Exams and Academic Calendar" />
@@ -88,10 +88,10 @@ StuDev answers with its two identities—the Center's official site and club pla
 
 Enter a class code—or jump directly from search to any instructor, course, or classroom schedule—to switch seamlessly between **Day, Week, and Term** views.
 
-- **Collision-Free 12-Tone Palette**: Courses within a timetable are jointly assigned hues spaced 30° apart around the color wheel, guaranteeing adjacent same-day courses never collide and reusing hues only across courses that never meet on the same day.
-- **Odd/Even Split & In-Place Off-Week Lessons**: Odd-week and even-week courses share a 50/50 split cell; courses within their active week span that do not meet in the current week remain in place in muted gray—tapping jumps straight to the next active week.
+- **Course colours** use the whole timetable. Courses on the same day get priority for distinct hues, labs share their parent course’s colour, and filtering leaves all other colours in place.
+- **Visibility and order** apply independently to classes, exams, labs, personal tasks and morning exercise. Open an overlap to switch events or pin one occurrence. A muted hint marks a week off when its slot is free.
 - **Personal schedule.** In the timetable, open 我的日程 and choose a personal exam export (.xlsx, .txt or .dbf) or a timetable exported with 输出PDF (grid or list). Review the term, rows and changes before saving. Files stay on this device. Mark the last class from a specific meeting to hide later meetings of that teaching section. Undo restores the current public schedule.
-- **Exam checks.** Compare your personal exam list with the class reference. Ambiguous or changed public records need review. Check the university portal and current notices before every exam.
+- **Exam checks.** The university removed class and instructor details from [two public schedules](https://jwc.njupt.edu.cn/2026/1214/c1594a313631/page.htm) on 14 December 2026. Only unchanged sessions with a unique previous match retain their old class links. Changes and electives can cause omissions or extra entries. Confirm your own time and room in the [registrar’s system](http://jwglxt.njupt.edu.cn/) and check your department’s notices.
 
 ### 3. Digital Twin: 3D Campus Map, Free Classrooms & Walking Navigation (`/map/`)
 
@@ -110,19 +110,20 @@ Driven by [`wasm-search`](https://github.com/hicancan/wasm-search), a custom Rus
 ---
 
 ## System Architecture
-
+The [21-repository architecture](6.0.0.md) keeps independently useful engines and frameworks separate. Four entry points share [StuDev’s Rust core](core/). The graphical clients combine [Linen UI](https://github.com/hicancan/linen-ui) with [product design](design/README.md). See [architecture](ARCHITECTURE.md) for data ownership.
 The diagram below shows the current implementation. The [6.0.0 plan for 21 repositories](6.0.0.md) calls for independent `collect-kit` and `linen-ui` repositories. The plan, [architecture](ARCHITECTURE.md) and [interface design](design/README.md) are available in Chinese.
 
 ```mermaid
 flowchart TB
     upstream["Map · campus facts · knowledge"] --> data["Published campus data and search index"]
-    data --> rules["Local schedule rules · Rust"]
+    data --> rules["StuDev domain logic · Rust"]
     files["Personal files on this device"] --> rules
     rules --> clients["Web · Android · Windows"]
-    data --> clients
+    rules --> tools["CLI and MCP · public campus queries"]
+    ui["Linen UI · product design"] --> clients
     clients <-->|Opt-in schedule sync| platform["StuDev platform · accounts, forms, sync"]
     framework["Collect Kit · collection rules"] --> platform
-    tools["CLI and MCP · one command table"] --> platform
+    tools -->|Authorized operations| platform
 ```
 
 ### Technology Stack
@@ -139,8 +140,8 @@ flowchart TB
 
 ### Ownership and data boundaries
 
-1. [core](./core/) builds for WebAssembly, Android and Windows. It reads personal files and compares them with the public release. Class and exam choices affect the student’s own calendar only. Occupancy uses the public schedule.
-2. The clients share [reference cases](./src/campus/world/parity/) for calendar rules, meetings, navigation and reminders. A last-class marker includes the selected meeting and respects the term and teaching section.
+1. [core](./core/) calculates teaching dates, room availability, meetings and overlaps, and reconciles registrar files locally. CLI and MCP also use its public queries. Only the public timetable affects room occupancy.
+2. The clients share [reference cases](./scripts/parity/) for calendar rules, meetings, navigation and reminders. A last-class marker includes the selected meeting and respects the term and teaching section.
 3. [Collect Kit](https://github.com/hicancan/collect-kit) owns reusable collection rules. [StuDev](./server/) supplies identity, permissions, storage and the HTTP API. The [CLI and MCP interface](./cli/) share one command table and read the authorized export through that API.
 
 ---
@@ -149,20 +150,22 @@ flowchart TB
 
 ```text
 studev/
-├── src/
-│   ├── campus/            # Campus spatial-temporal core (Timetable, Map, Search, Me panel)
-│   │   ├── timetable/     # Day / Week / Term views, 12-tone color allocator & ICS export
+├── web/
+│   ├── campus/            # Campus services, data access and interactions
+│   │   ├── timetable/     # Day, week, term, exams, tasks and personal schedule
 │   │   ├── map/           # Twinview 3D building/floor cutaways, free-room timeline & routing
 │   │   ├── search/        # Wasm full-text search client & multi-facet filters
-│   │   └── world/         # Public data, time rules and cross-client reference cases
-│   ├── platform/          # Identity, collections and sync
+│   │   └── world/         # Campus data, bindings and shared state
+│   ├── platform/          # Web identity, collections and sync client
 │   ├── site/              # Static publishing layout, dual-theme Mermaid, per-page font subsetting
 │   ├── content/           # Markdown collections for Study, Develop, Life, History & About
 │   └── pages/             # Astro routes (including /terms/ and /privacy/)
 ├── android/               # Native Android app (Kotlin, Compose, Twinview, Rust JNI, Widget)
 ├── windows/               # Windows app and native parity tests
-├── core/                  # Shared Rust import and reconciliation library
-├── cli/                   # CLI and MCP server
+├── core/                  # Rust domain logic for WASM, native libraries and the CLI
+├── cli/                   # CLI and MCP command table
+├── server/                # Authorized services, shared contracts and tests
+├── scripts/               # Publishing, cross-client replays and packaging
 ├── design/                # Shared text and design tokens
 ├── campus.config.ts       # Search synonyms, notice categories & study room type rules
 └── product.json           # Origins and release metadata
@@ -174,9 +177,9 @@ studev/
 
 **StuDev is architected from the ground up as a reusable, general-purpose open-source digital campus blueprint for universities everywhere.**
 
-Every university shares the same fundamental spatial-temporal primitives: academic calendars, daily period bells, odd/even week schedules, final exam rosters, multi-floor classroom buildings, and departmental bulletins. StuDev cleanly decouples its **universal spatial-temporal engine** from **institution-specific data and configuration**:
+Start with one term, a timetable and a room ID. Verify the same room appears in the schedule, map and search before adding more campuses or accounts. Check local calendar rules, export formats and authentication separately.
 
-1. **Populate the Standardized Facts Contract ([`src/campus/world/facts.ts`](./src/campus/world/facts.ts))**
+1. **Populate the Standardized Facts Contract ([`web/campus/world/facts.ts`](./web/campus/world/facts.ts))**
    Convert your university's public term calendar (`TeachingTerm`), bell schedule (`TeachingPeriod`), class meetings (`TeachingMeeting`), exam schedule (`Exam`), and room directory (`Room`) into the static JSON schema defined in `facts.ts` to immediately power both the Web and Android clients.
 2. **Customize Declarative Campus & Search Configs ([`product.json`](./product.json) & [`campus.config.ts`](./campus.config.ts))**
    - Update [`product.json`](./product.json) with your institution name, domain, campus list, and center coordinates (`campus.centre`);
@@ -192,8 +195,8 @@ Every university shares the same fundamental spatial-temporal primitives: academ
 ## Independent Data and Application Releases
 
 `studev.cn` serves the application and account API; `data.studev.cn` serves public campus data.
-Both origins are configured in `product.json`. All three clients discover the data entry through the application's
-`app-release.json`. The public snapshot selects independently versioned map, facts, knowledge and search resources.
+Both origins come from `product.json`. Web uses the build snapshot and offline update manifest.
+Native clients read compatible snapshots from the configured data origin. The snapshot selects independently versioned map, facts, knowledge and search resources.
 Data updates do not rebuild the website or require a new native application.
 
 Upstream releases trigger the independent data workflow: read map / data / knowledge, compile changed inputs,

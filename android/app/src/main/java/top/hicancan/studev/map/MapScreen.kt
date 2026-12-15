@@ -64,7 +64,7 @@ private const val RULER_END = 22 * 60
 private data class ScenePackage(val repository: AcademicRepository, val files: TwinFiles)
 private class Placed(val key: String, val text: String, val count: Int?, val x: Int, val y: Int, val kind: String, val tap: (() -> Unit)?)
 
-/** A photo of a place, sent with where it is, as photoLink in src/campus/map/MapApp.tsx. */
+/** A photo of a place, sent with where it is, as photoLink in web/campus/map/MapApp.tsx. */
 private fun photoLink(place: Place, name: String, within: Place? = null): String {
     val centre = place.centre ?: within?.centre
     val fill = listOfNotNull("place" to "$name · ${place.id}", centre?.let { "position" to "%.6f,%.6f".format(java.util.Locale.ROOT, it[1], it[0]) })

@@ -3,7 +3,7 @@ package top.hicancan.studev.timetable
 import kotlinx.serialization.Serializable
 import top.hicancan.studev.data.TeachingMeeting
 
-/** A lesson off its week, as src/campus/timetable/model/weekPattern.ts offWeekLessons gives it. */
+/** A lesson off its week, as web/campus/timetable/model/weekPattern.ts offWeekLessons gives it. */
 @Serializable data class OffWeekLesson(val id: String, val day: Int, val periods: List<Int>, val course: String, val room: String, val label: String)
 object WeekPattern {
     private fun alternating(weeks: List<Int>): String? = if (weeks.size >= 2 && weeks.all { it % 2 == weeks.first() % 2 }) {

@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 /**
- * The conversations kept on this device, as src/campus/ai/chats.ts: each named by its first question until renamed,
+ * The conversations kept on this device, as web/campus/ai/chats.ts: each named by its first question until renamed,
  * the newest first, grouped by when they were last spoken in.
  */
 internal data class SavedChat(val id: String, val title: String, val updated: Long, val thread: ChatThread, val selection: ModelSelection? = null, val projectId: String? = null,
