@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+from pathlib import Path
 import secrets
 import socket
 import subprocess
@@ -9,7 +10,9 @@ import sys
 import tempfile
 import time
 
-binary = sys.argv[1]
+binary = Path(sys.argv[1]).resolve(strict=True)
+version = json.loads((Path(__file__).resolve().parents[2] / "product.json").read_text(encoding="utf-8"))["version"]
+assert subprocess.check_output([binary, "--version"], text=True).strip() == f"studev {version}"
 init = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": {"protocolVersion": "2025-11-25", "capabilities": {},
                    "clientInfo": {"name": "fixture", "version": "1"}}}
@@ -32,13 +35,15 @@ with tempfile.TemporaryDirectory() as data:
     if os.name == "nt":
         # Winsock resolves its providers relative to SystemRoot.
         env["SystemRoot"] = os.environ["SystemRoot"]
-    with subprocess.Popen([binary, "mcp", "stdio"], env=env, stdin=subprocess.PIPE,
+    with subprocess.Popen([binary, "mcp", "stdio"], cwd=data, env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as proc:
         for msg in (init,ready,tools,call,denied):
             proc.stdin.write(json.dumps(msg)+"\n");proc.stdin.flush()
             if "id" not in msg: continue
             response=json.loads(proc.stdout.readline())
-            if msg==init: assert response["result"]["serverInfo"]["name"]=="studev"
+            if msg == init:
+                info = response["result"]["serverInfo"]
+                assert info["name"] == "studev" and info["version"] == version
             if msg==tools: names(response)
             if msg==call: check(response["result"])
             if msg==denied: assert "error" in response
@@ -51,7 +56,7 @@ with tempfile.TemporaryDirectory() as data:
         sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
     secret=secrets.token_urlsafe(32)
     env.update(STUDEV_MCP_PORT=str(port),STUDEV_MCP_TOKEN=secret)
-    proc=subprocess.Popen([binary,"mcp","http"],env=env)
+    proc=subprocess.Popen([binary,"mcp","http"],cwd=data,env=env)
     try:
         for _ in range(100):
             try:

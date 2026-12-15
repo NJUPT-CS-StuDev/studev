@@ -1,8 +1,5 @@
 //! Copy the authorized live object manifest. Only the platform elects revisions.
-use crate::{
-    platform::setting,
-    storage::{StoreDef, storage},
-};
+use crate::{platform::setting, storage::StoreDef};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use bytes::{Bytes, BytesMut};
 use futures_util::StreamExt;
@@ -340,12 +337,12 @@ pub async fn dispatch(action: &str, args: &Map<String, Value>) -> Result<Value> 
         moving || action == "state_mirror",
         "unknown storage operation"
     );
-    let config = storage()?;
+    let config = &crate::PRODUCT.storage;
     ensure!(
         env::var_os("STUDEV_DEV_BACKUP_DIR").is_none(),
         "object transfers require explicit object stores"
     );
-    let active = StoreDef::active(&config)?;
+    let active = StoreDef::active(config)?;
     let conf = if let Some(v) = args.get("confirm") {
         Some(
             v.as_str()
@@ -529,7 +526,7 @@ mod tests {
     }
     #[test]
     fn source_configuration_and_r2_origin_are_not_inferred() {
-        let s = storage().unwrap();
+        let s = &crate::PRODUCT.storage;
         assert!(s.stores.contains_key(&s.store));
         for u in [
             "",
