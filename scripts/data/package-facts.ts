@@ -2,7 +2,7 @@ import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 import type { TeachingTerm, TeachingPeriod, TeachingClass, TeachingMeeting, Exam, ExamChange, ExamSource, ExamVersion, Lab, Room, Building, Campus } from '../../web/campus/world/facts.ts';
 
-export interface FactTerms { teaching: string[]; exams: string[]; labs: string[]; rooms?: string[] }
+export interface FactTerms { built_at: string; teaching: string[]; exams: string[]; labs: string[]; rooms?: string[] }
 const read = async <T>(path: string): Promise<T> => JSON.parse(await readFile(path, 'utf8')) as T;
 const write = async (path: string, value: unknown) => { await mkdir(join(path, '..'), { recursive: true }); await writeFile(path, JSON.stringify(value)); };
 interface MapPlace { id: string; kind: string; parent?: string; name?: string; names?: readonly string[] }
@@ -10,8 +10,26 @@ interface MapPlace { id: string; kind: string; parent?: string; name?: string; n
 /** Package facts while deriving academic room indexes from canonical map ids. */
 export async function packageFacts(dir: string, out: string, index: FactTerms, mapPlaces: MapPlace[]) {
     const clocks = (await readdir(join(dir, 'teaching'), { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name);
-    const teachingTerm = clocks.sort().at(-1);
-    if (!teachingTerm || index.teaching.some(id => !clocks.includes(id))) throw new Error('missing semester clock');
+    if (!clocks.length || index.teaching.some(id => !clocks.includes(id))) throw new Error('missing semester clock');
+    const semesters = [];
+    for (const id of clocks.sort()) semesters.push(await packageTerm(dir, out, index, id));
+
+    // The publication date decides which schedule the campus opens. A new term
+    // may arrive months before its first day. A break belongs to the previous term.
+    const today = new Date(Date.parse(index.built_at) + 8 * 3600_000).toISOString().slice(0, 10);
+    const current = semesters.findLast(item => item.start <= today) ?? semesters[0]!;
+    const calendar = await read<{ terms: { number: number; start: string }[] }>(join(dir, 'calendar.json'));
+    const byStart = new Map(semesters.map(item => [item.start, item]));
+    if (byStart.size !== semesters.length) throw new Error('two semesters start on the same day');
+    await write(join(out, 'calendar.json'), { ...calendar, terms: calendar.terms.map(entry => {
+        const item = byStart.get(entry.start);
+        return item ? { ...entry, schedule: { teaching: item.teaching, exams: !!item.exams, labs: !!item.labs } } : entry;
+    }) });
+    await packageRooms(dir, out, current.term, mapPlaces);
+    return { ...current, semesters };
+}
+
+async function packageTerm(dir: string, out: string, index: FactTerms, teachingTerm: string) {
     const from = join(dir, 'teaching', teachingTerm);
     const to = join(out, 'teaching', teachingTerm);
     const term = await read<TeachingTerm>(join(from, 'term.json'));
@@ -55,6 +73,15 @@ export async function packageFacts(dir: string, out: string, index: FactTerms, m
     if (labTerm) { const labs = await read<Lab[]>(join(dir, 'labs', labTerm, 'labs.json')); const labTo = join(out, 'labs', labTerm); await write(join(labTo, 'labs.json'), labs); const labClasses = [...new Set(labs.flatMap(lab => lab.classes))]; await write(join(labTo, 'index.json'), { classes: labClasses }); for (const c of labClasses) await write(join(labTo, 'classes', c + '.json'), { labs: labs.filter(lab => lab.classes.includes(c)) }); }
     const roomTerm = teachingTerm;
     if (!index.rooms?.includes(roomTerm)) throw new Error('the semester is missing its room index');
+    const roomFrom = join(dir, 'rooms', roomTerm);
+    const roomTo = join(out, 'rooms', roomTerm);
+    await mkdir(roomTo, { recursive: true });
+    for (const file of await readdir(roomFrom)) await copyFile(join(roomFrom, file), join(roomTo, file));
+    return { term, start: term.weeks[0]!.start, teaching: teachingTerm, classes, meetings, exams: examTerm, labs: labTerm, rooms: roomTerm };
+}
+
+async function packageRooms(dir: string, out: string, term: TeachingTerm, mapPlaces: MapPlace[]) {
+    const roomTerm = term.term;
     const rawRooms = await read<any[]>(join(dir, 'places', 'rooms.json'));
     const places = new Map(mapPlaces.map(place => [place.id, place]));
     const rooms: Room[] = rawRooms.flatMap(raw => {
@@ -92,6 +119,4 @@ export async function packageFacts(dir: string, out: string, index: FactTerms, m
         if (building && !building.floors.includes(room.floor)) building.floors.push(room.floor);
     }
     await write(join(out, 'rooms', 'index.json'), { term: roomTerm, weeks: term.weeks, periods: await read<TeachingPeriod[]>(join(dir, 'teaching', roomTerm, 'periods.json')), rooms, buildings: [...buildingsById.values()], campuses: [...new Set(rooms.map(room => room.campus))].map(id => ({ id, aliases: [] } satisfies Campus)) });
-    const roomFrom = join(dir, 'rooms', roomTerm); const roomTo = join(out, 'rooms', roomTerm); await mkdir(roomTo, { recursive: true }); for (const file of await readdir(roomFrom)) await copyFile(join(roomFrom, file), join(roomTo, file));
-    return { teaching: teachingTerm, classes, meetings, ...(examTerm ? { exams: examTerm } : {}), ...(labTerm ? { labs: labTerm } : {}), rooms: roomTerm };
 }
