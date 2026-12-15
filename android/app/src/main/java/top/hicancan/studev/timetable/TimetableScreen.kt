@@ -54,7 +54,14 @@ import java.time.LocalDate
 @Composable fun TimetableScreen(route: Route, model: CampusModel, state: AcademicState, settings: PersonalSettings, now: Moment, walk: suspend (String) -> top.hicancan.studev.navigation.WalkEstimate?, onEvent: (LineEvent, CampusLine) -> Unit) {
     val views = rememberSaveableStateHolder()
     val term = state.term
-    if (term == null) { Box(Modifier.fillMaxSize()); return }
+    if (state.error != null || state.busy || term == null) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Plain(state.error ?: "正在读取课表…", 15.sp, Ink.muted)
+            if (state.error != null) TextAction("重试", model::load)
+        }
+        return
+    }
     val isMe = route.whoType == "me"
     var managing by remember(term.term, isMe) { mutableStateOf<String?>(null) }
     managing?.let { PersonalSheet(state, model, route, start = it) { managing = null } }
