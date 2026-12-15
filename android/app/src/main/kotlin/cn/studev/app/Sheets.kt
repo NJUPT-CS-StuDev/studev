@@ -108,9 +108,8 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
 @Composable private fun TeacherRow(teachers: List<String>, onOpen: (String) -> Unit) {
     val names = teachers.flatMap { it.split("、") }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     if (names.isEmpty()) return
-    Row(Modifier.fillMaxWidth().topHairline(Ink.line).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Plain("老师", 12.5.sp, Ink.faint, maxLines = 1, modifier = Modifier.width(56.dp))
-        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    KeyRow("老师") {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             names.forEach { name ->
                 Surface({ onOpen(name) }, shape = RoundedCornerShape(50), color = Ink.sunken, modifier = Modifier.semantics { contentDescription = "$name 的课表" }) {
                     Plain(name, 13.5.sp, Ink.text, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))

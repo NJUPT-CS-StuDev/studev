@@ -34,7 +34,7 @@
     "@astrojs/sitemap": "^3.7.4",
     "@dimforge/rapier3d-compat": "0.21.0",
     "@edgeone/pages-blob": "^0.0.17",
-    "@hicancan/linen-ui": "https://github.com/hicancan/linen-ui/releases/download/v0.1.1/hicancan-linen-ui-0.1.1.tgz",
+    "@hicancan/linen-ui": "https://github.com/hicancan/linen-ui/releases/download/v0.1.2/hicancan-linen-ui-0.1.2.tgz",
     "@local-runtime-mcp/browser-extension": "https://github.com/hicancan/local-runtime-mcp/releases/download/v14.2.0/local-runtime-mcp-web-sdk-14.2.0.tgz",
     "@noble/hashes": "^2.4.0",
     "astro": "^7.4.12",
