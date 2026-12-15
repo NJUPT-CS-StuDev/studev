@@ -54,7 +54,6 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@tailwindcss/vite": "^4.3.3",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^26.6.6",
     "@types/qrcode": "^1.5.6",
@@ -66,7 +65,6 @@
     "playwright-core": "1.57.0",
     "sharp": "^0.35.5",
     "subset-font": "^2.9.0",
-    "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",
     "vitest": "^5.0.5"
   }

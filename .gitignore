@@ -49,27 +49,22 @@ GEMINI.md
 # jetbrains setting folder
 .idea/
 
-# Digested campus data (scripts/data/digest.ts)
+# Campus snapshots for native clients and the independent data publication.
 /.data/
-/public/data/
-/public/space/
-/public/knowledge/
-/public/search/
-/public/texts/
+/public/
 
 # Android build output
 /android/.gradle/
 /android/.kotlin/
 /android/**/build/
 
-# APK distribution is fetched from GitHub Releases during deployment.
-/public/download/
-/public/deployment.txt
+# Identity of the generated website.
+/web/public/deployment.txt
 
 # Content-addressed browser game release staged by npm run world:stage.
-/public/world/release.json
-/public/world/assets/
-/public/world/next/assets/
+/web/public/world/release.json
+/web/public/world/assets/
+/web/public/world/next/assets/
 
 # World build helper bytecode
 /scripts/world/__pycache__/

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler
 
 RECEIPT = Path("world-next.release.json")
-TARGET = Path("public/world/next/assets")
+TARGET = Path("web/public/world/next/assets")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 ARCHIVE = re.compile(r"https://github\.com/hicancan/njupt-map/releases/download/world-three-pilot-v[0-9.]+/world-three-pilot\.tar\.gz")
 ASSET = re.compile(r"(?:[a-z0-9_-]+/)*[a-z0-9_-]+\.(?:json|glb)", re.I)

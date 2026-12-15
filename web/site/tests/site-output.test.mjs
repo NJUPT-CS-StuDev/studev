@@ -98,6 +98,8 @@ test('the first page starts light: the timetable loads itself after the shell', 
   const size = (await Promise.all(scripts.map(async (path) => (await stat(path)).size))).reduce((sum, bytes) => sum + bytes, 0);
   assert.ok(size < 40_000, `initial JavaScript is ${size} bytes`);
   assert.ok(!existsSync(join(output, 'logo.png')), 'full logo original must not be distributed');
+  assert.ok(!existsSync(join(output, 'assets', 'logo.png')));
+  assert.deepEqual((await readdir(join(output, 'download'))).sort(), ['index.html']);
 });
 
 test('knowledge starts with a published catalogue and refreshes from the independent snapshot', async () => {
@@ -257,7 +259,7 @@ test('homepage exposes the Baidu and Bing ownership verifications in its head', 
 test('stable sitemap files revalidate without changing other asset headers', async () => {
   assert.ok(existsSync('edgeone.json'), 'EdgeOne reads its configuration from the project root');
   assert.ok(existsSync(join(output, 'edgeone.json')), 'raw dist deployment must include the cache policy');
-  assert.ok(!existsSync('public/edgeone.json'), 'keep a single source for deployment configuration');
+  assert.ok(!existsSync('web/public/edgeone.json'), 'keep a single source for deployment configuration');
   const sourceConfig = await readFile('edgeone.json', 'utf8');
   const builtConfig = await readFile(join(output, 'edgeone.json'), 'utf8');
   assert.equal(builtConfig, sourceConfig, 'Astro must copy the deployment configuration unchanged');

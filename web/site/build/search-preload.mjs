@@ -12,6 +12,7 @@ export function searchBootstrap(release, origin, bundled) {
         return { source: 'public' + url.pathname, asset };
     });
     if (bundled) manifest.mirrors = mirrors;
+    if (!bundled) base.pathname = '/public' + base.pathname;
     return { base: base.href.slice(0, -1), manifest, inputs };
 }
 

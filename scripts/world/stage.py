@@ -188,6 +188,6 @@ def main():
         p.add_argument("--"+name,type=Path,required=True)
         p.add_argument("--"+name+"-sha256",required=True)
     p.add_argument("--rev",type=Path,default=ROOT / "world.rev")
-    p.add_argument("--out",type=Path,default=ROOT / "public/world")
+    p.add_argument("--out",type=Path,default=ROOT / "web/public/world")
     print(json.dumps(stage(p.parse_args()),sort_keys=True))
 if __name__ == "__main__": main()

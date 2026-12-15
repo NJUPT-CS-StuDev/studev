@@ -289,7 +289,7 @@ val generateDesignTokens = tasks.register<DesignTokensTask>("generateDesignToken
     stringsFile.set(rootProject.layout.projectDirectory.file("../design/strings.json"))
     linenFile.set(linen.resolve("tokens/values.json"))
     tokensFile.set(rootProject.layout.projectDirectory.file("../design/tokens.json"))
-    freeServiceAvatar.set(rootProject.layout.projectDirectory.file("../public/assets/hicancan-avatar.png"))
+    freeServiceAvatar.set(rootProject.layout.projectDirectory.file("../web/public/assets/hicancan-avatar.png"))
     kotlinDir.set(layout.buildDirectory.dir("generated/design/kotlin"))
     resourceDir.set(layout.buildDirectory.dir("generated/design/res"))
 }
