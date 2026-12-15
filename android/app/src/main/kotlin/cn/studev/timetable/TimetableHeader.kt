@@ -59,7 +59,7 @@ internal fun TimetableHeader(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        val inline = mine && week && maxWidth >= 660.dp * fontScale
+        val inline = mine && week && maxWidth >= maxOf(660.dp, 250.dp + 310.dp * fontScale)
         val room = maxWidth >= 340.dp * fontScale
         val gap = if (maxWidth >= 448.dp) 20.dp else 10.dp
         Column {

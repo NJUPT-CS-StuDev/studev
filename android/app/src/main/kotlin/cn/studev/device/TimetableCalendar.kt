@@ -94,7 +94,7 @@ class TimetableCalendar(private val account: String) {
         flush()
     }
     private fun day(date: LocalDate) = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    suspend fun sync(context: Context, events: List<LineEvent>, facts: PhoneFacts, scope: CalendarScope, settings: PersonalSettings, ownTasks: List<Task> = emptyList()): Int = withContext(Dispatchers.IO) {
+    suspend fun sync(context: Context, events: List<LineEvent>, facts: PhoneFacts, scope: CalendarScope, settings: PersonalSettings, ownTasks: List<Task> = emptyList()): Unit = withContext(Dispatchers.IO) {
         fun entry(event: LineEvent, title: String, reminders: List<Int>) = Entry(event.id, title, event.startsAt.toEpochMilli(), event.endsAt.toEpochMilli(),
             Names.room(event.room), (listOfNotNull(event.lab?.project) + event.teachers + listOfNotNull(event.exam?.note)).joinToString(" · "), false, reminders)
         // A gap among the lessons says why it is there: the term's days without lessons, whole-day. The break is left out.
@@ -125,6 +125,5 @@ class TimetableCalendar(private val account: String) {
             }
         } }
         if (settings.calendarTasks) write(context, tasks, taskRows) else remove(context, tasks)
-        lessonRows.size + examRows.size + taskRows.size
     }
 }

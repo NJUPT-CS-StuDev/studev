@@ -402,13 +402,10 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
                 } else emptyList()
                 if (snapshot.selected !== state.value.selected || settings.state.value != expectedSettings) return@launch
                 DeviceSchedule.update(getApplication(), events, expectedSettings,
-                    PhoneFacts(snapshot.calendar, snapshot.rule(expectedSettings), requireNotNull(snapshot.term).term, snapshot.selected.plan, snapshot.missing))?.let { tell("已同步到手机日历") }
+                    PhoneFacts(snapshot.calendar, snapshot.rule(expectedSettings), requireNotNull(snapshot.term).term, snapshot.selected.plan, snapshot.missing))
                 CampusWidget.refreshAll(getApplication())
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { tell("同步未完成，请检查权限后重试") }
         }
-    }
-    fun calendar(enabled: Boolean) {
-        settings.update { it.copy(calendar = enabled) }; syncPhone()
     }
 }
