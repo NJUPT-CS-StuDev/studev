@@ -27,7 +27,7 @@ internal static class PersonalSheet
     }
 
     private static IEnumerable<string> Labels(Plan plan, bool exams) => exams
-        ? (plan.Exams?.Rows ?? []).Concat(plan.Exams?.Added ?? []).Select(x => x.Describe())
+        ? (plan.Exams?.Seats ?? []).Select(x => x.Describe())
         : (plan.Courses?.Rows ?? []).Select(x => $"{x.Name} · {Clock.Weekdays[x.Weekday]} {string.Join("–", x.Periods)} 节 · {x.Location} · 第 {string.Join("、", x.Weeks)} 周 · {x.Teacher}");
 
     private static TextBlock Note(string text, string colour = "muted") => Kit.Text(text, Role.Label, colour, wrap: true);
@@ -167,28 +167,54 @@ internal static class PersonalSheet
                 else picker.FileTypeFilter.Add(".pdf");
                 if (await picker.PickSingleFileAsync() is not { } file) return;
                 var draft = await Reader.Open(file.Path, exams, term.Term, plan);
-                var next = draft.Next;
-                var projection = await Reader.Project(repo.Stored, next, new Data.ScheduleReads());
-                if (!body.IsLoaded || campus.Selected != selection) return;
-                var preview = Card("核对导入内容");
                 var before = Labels(plan, exams).ToList();
-                var after = Labels(next, exams).ToList();
-                preview.Children.Add(Note(exams
-                    ? projection.Unavailable ? "请逐场核对科目、时间和考场。" : $"共 {after.Count} 场考试，{projection.Matched.Count} 场与公开表一致，{projection.Exams.Count(e => e.Review != null)} 场需要核对。"
-                    : $"个人课表 {after.Count} 行 · {projection.Local} 条只按个人记录显示。原有课程调整和结课标记保留。"));
-                if (before.Count > 0) preview.Children.Add(Note(Copy.Schedule(exams ? "examReplace" : "courseReplace")));
-                if (exams) ExamNotice.AppendReviews(preview, projection);
-                foreach (var row in draft.Changes)
-                {
-                    if (before.Count > 0) preview.Children.Add(Note(Copy.ImportRow(row.Kind) + (row.Hidden ? " · " + Copy.Schedule("stillHidden") : ""),
-                        row.Recheck || row.Kind == "removed" ? "danger" : "muted"));
-                    preview.Children.Add(Note(row.After is { } i ? after[i] : before[row.Before!.Value], "ink"));
-                    if (row.Kind == "changed") preview.Children.Add(Note(Copy.Schedule("priorTime") + " · " + before[row.Before!.Value]));
-                    if (row.Recheck) preview.Children.Add(Note(Copy.Schedule(row.Kind == "manual" ? "checkManual" : "checkChange"), "danger"));
-                }
-                preview.Children.Add(Kit.Line(14, Kit.TextAction("取消", () => Show(page, direct)),
-                    Kit.Action(exams ? "确认导入个人考表" : "确认导入个人课表", () => Save(selection, next), true)));
+                var prior = plan.Exams?.Seats.ToList();
+                var preview = Card("核对导入内容");
+                var content = Kit.Column(10);
+                preview.Children.Add(content);
+                var rows = await Reader.Project(repo.Stored, draft.Next, new Data.ScheduleReads());
+                if (!body.IsLoaded || campus.Selected != selection) return;
+                ShowDraft(draft.Next, rows);
                 window.Sheet(preview, 600);
+
+                async void Review(Plan next)
+                {
+                    if (!preview.IsLoaded) return;
+                    content.IsHitTestVisible = false;
+                    try
+                    {
+                        var result = await Reader.Project(repo.Stored, next, new Data.ScheduleReads());
+                        if (preview.IsLoaded) ShowDraft(next, result);
+                    }
+                    catch (Exception ex) { if (preview.IsLoaded) Error(ex); }
+                    finally { content.IsHitTestVisible = true; }
+                }
+                void ShowDraft(Plan next, Projection projection)
+                {
+                    content.Children.Clear();
+                    var after = Labels(next, exams).ToList();
+                    if (exams)
+                    {
+                        content.Children.Add(Kit.Text($"个人考表 · {after.Count} 场", Role.Body, bold: true));
+                        if (projection.Matched.Count > 0) content.Children.Add(Note(projection.Matched.Count + " " + Copy.Schedule("reviewMatched")));
+                        var pending = projection.Exams.Count(e => e.Review != null);
+                        if (pending > 0) content.Children.Add(Note(pending + " " + Copy.Schedule("reviewPending") + "。" + Copy.Schedule("reviewLater"), "ink"));
+                        ExamReviews.Append(content, term.Term, next, projection, Review);
+                    }
+                    else content.Children.Add(Note($"个人课表 {after.Count} 行 · {projection.Local} 条只按个人记录显示。原有课程调整和结课标记保留。"));
+                    if (before.Count > 0) content.Children.Add(Note(Copy.Schedule(exams ? "examReplace" : "courseReplace")));
+                    foreach (var row in draft.Changes)
+                    {
+                        if (before.Count > 0) content.Children.Add(Note(Copy.ImportRow(row.Kind) + (row.Hidden ? " · " + Copy.Schedule("stillHidden") : ""),
+                            row.Recheck || row.Kind == "removed" ? "danger" : "muted"));
+                        content.Children.Add(Note(row.After is { } i ? after[i] : before[row.Before!.Value], "ink"));
+                        if (row.Kind == "changed") content.Children.Add(Note(Copy.Schedule("priorTime") + " · " + before[row.Before!.Value]));
+                        if (row.Recheck) content.Children.Add(Note(Copy.Schedule(row.Kind == "manual" ? "checkManual"
+                            : row.Before is { } n && prior?.ElementAtOrDefault(n)?.Confirmation != null ? "reviewChanged" : "checkChange"), "danger"));
+                    }
+                    content.Children.Add(Kit.Line(14, Kit.TextAction("取消", () => Show(page, direct)),
+                        Kit.Action(exams ? "确认导入个人考表" : "确认导入个人课表", () => { if (content.IsHitTestVisible) Save(selection, next); }, true)));
+                }
             }
             catch (Exception e) { Error(e); }
         }

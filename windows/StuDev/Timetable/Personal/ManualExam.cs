@@ -24,11 +24,11 @@ internal static class ManualExam
             HorizontalAlignment = HorizontalAlignment.Stretch, FirstDayOfWeek = Windows.Globalization.DayOfWeek.Monday,
             DateFormat = "{year.full}年{month.integer}月{day.integer}日"
         };
-        if (row != null) date.Date = new DateTimeOffset(Clock.Parse(row.Date).ToDateTime(TimeOnly.MinValue));
-        var start = Field("examStartTime", row?.Start, "09:00");
-        var end = Field("examEndTime", row?.End, "11:00");
-        var room = Field("examRoom", row?.Location);
-        var campus = Field("examCampus", row?.Campus);
+        if (row != null) date.Date = new DateTimeOffset(Clock.Parse(row.Current.Date).ToDateTime(TimeOnly.MinValue));
+        var start = Field("examStartTime", row?.Current.Start, "09:00");
+        var end = Field("examEndTime", row?.Current.End, "11:00");
+        var room = Field("examRoom", row?.Current.Location);
+        var campus = Field("examCampus", row?.Current.Campus);
         var code = Field("examCode", row?.Code);
         var error = Kit.Text("", Role.Label, "danger", wrap: true);
         body.Children.Add(name);

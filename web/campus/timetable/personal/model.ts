@@ -1,10 +1,12 @@
-import type { Exam, TeachingMeeting, TeachingTerm } from '@/world/facts';
+import type { ExamPlaceTime, Exam, TeachingMeeting, TeachingTerm } from '@/world/facts';
 import { lessons } from '@/world/teaching';
 
-export interface Seat {
-    code: string; name: string; campus: string; location: string;
-    date: string; start: string; end: string;
+export interface Seat extends ExamPlaceTime {
+    code: string; name: string;
+    confirmation?: { at: string; revision: string; slot: ExamPlaceTime };
 }
+export const seats = (plan: Plan) => [...(plan.exams?.rows ?? []), ...(plan.exams?.added ?? [])];
+export const effective = (row: Seat): Seat => row.confirmation ? { ...row, ...row.confirmation.slot } : row;
 export interface Lesson {
     name: string; campus: string; location: string; teacher: string;
     weekday: number; periods: [number, number]; weeks: number[];

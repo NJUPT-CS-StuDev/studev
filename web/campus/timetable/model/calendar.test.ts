@@ -29,7 +29,7 @@ describe('the timeline as a calendar', () => {
     it('keeps the printed time and flags an unverified sitting in the calendar and its alarm', () => {
         const exam = { id: 'local', course: { code: 'X', name: '离散数学' }, date: '2026-11-11', start: '13:30', end: '15:20',
             classes: [], room: null, campus: '仙林', location: '教2-519', teacher: null, students: null, source: 'personal',
-            note: '请核对教务系统', review: { reason: 'different', options: [] } } satisfies Exam;
+            note: '请核对教务系统', review: { reason: 'different', revision: 'personal/review/a', count: 0, sessions: [] } } satisfies Exam;
         const file = calendarFile('t', examEntries([exam], ['hour']), new Date('2026-11-08T00:00:00Z'));
         expect(file).toContain('DTSTART;TZID=Asia/Shanghai:20261111T133000');
         expect(file).toContain('SUMMARY:待核对 · 考试 · 离散数学');

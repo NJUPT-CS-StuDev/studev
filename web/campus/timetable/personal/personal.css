@@ -46,7 +46,23 @@
   .exam-editor input { display:block; width:100%; min-width:0; margin-top:6px; min-height:44px; font:inherit; font-size:16px;
       color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:9px 10px; background:var(--paper); }
   .exam-editor input:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
-  .review-alert { margin-block:12px; padding:14px; background:color-mix(in srgb,var(--danger) 7%,var(--paper)); border-radius:12px; }
+  .exam-review { margin-block:14px; padding:16px; background:var(--surface-sunken); border-radius:14px; }
+  .exam-review h3 { margin:0; font-size:16px; line-height:1.45; }
+  .exam-review .review-reason { margin-top:2px; color:var(--muted); }
+  .exam-review dl { margin:14px 0; font-size:14px; line-height:1.55; }
+  .exam-review dt { color:var(--muted); font-size:13px; }
+  .exam-review dd { margin:2px 0 10px; font-variant-numeric:tabular-nums; }
+  .exam-review dd strong { color:var(--brand); font-weight:600; }
+  .exam-review .personal-actions { gap:8px; }
+  .exam-review .personal-actions .ib { padding:8px 12px; min-height:42px; }
+  .review-choices { margin-top:14px; border-top:1px solid var(--line); }
+  .review-choices,.review-saved { font-size:14px; }
+  .review-choices summary,.review-saved summary { cursor:pointer; padding-block:12px; color:var(--brand); }
+  .review-choices:not([open])>summary { padding-bottom:0; }
+  .review-choices>div { margin-block:12px; }
+  .room-options { display:flex; flex-wrap:wrap; gap:8px; }
+  .room-options .ib { font-size:14px; min-height:42px; }
+  .review-saved .text-action { margin-inline-start:14px; min-height:40px; }
   @media (min-width:1000px) { .sheet.personal-sheet { width:490px; } }
   @media (max-width:600px) { .exam-advice { padding:12px 13px 8px; } .exam-advice>svg { display:none; } .exam-scope h2 { font-size:16px; } .exam-advice .text-action { min-height:40px; } }
 }

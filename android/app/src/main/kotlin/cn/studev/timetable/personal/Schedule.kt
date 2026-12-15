@@ -10,11 +10,18 @@ import cn.studev.timetable.CatalogCourse
 import cn.studev.timetable.ExamAttendance
 
 @Serializable data class Seat(val code: String, val name: String, val campus: String, val location: String,
-    val date: String, val start: String, val end: String)
+    val date: String, val start: String, val end: String, val confirmation: ExamConfirmation? = null) {
+    val original get() = ExamPlaceTime(date, start, end, campus, location)
+    val current get() = confirmation?.slot ?: original
+    fun effective(): Seat = confirmation?.slot?.let { Seat(code, name, it.campus, it.location, it.date, it.start, it.end) } ?: this
+}
+@Serializable data class ExamConfirmation(val at: String, val revision: String, val slot: ExamPlaceTime)
 @Serializable data class Lesson(val name: String, val campus: String, val location: String, val teacher: String,
     val weekday: Int, val periods: List<Int>, val weeks: List<Int>)
 @Serializable data class CoursesFile(val at: String, val rows: List<Lesson>)
-@Serializable data class ExamPlan(val at: String? = null, val rows: List<Seat>, val added: List<Seat> = emptyList(), val skip: List<String> = emptyList())
+@Serializable data class ExamPlan(val at: String? = null, val rows: List<Seat>, val added: List<Seat> = emptyList(), val skip: List<String> = emptyList()) {
+    val seats get() = rows + added
+}
 @Serializable data class ImportChange(val kind: String, val before: Int? = null, val after: Int? = null, val hidden: Boolean, val recheck: Boolean)
 @Serializable data class ImportDraft(val next: Plan, val changes: List<ImportChange>)
 @Serializable data class End(val date: String, val period: Int, val name: String)
@@ -39,7 +46,7 @@ import cn.studev.timetable.ExamAttendance
 
 fun Exam.seat(): Seat? { return Seat(course.code ?: return null, course.name, campus ?: return null, location, date, start, end) }
 fun Exam.label() = "${course.name} · $date $start–$end · ${Exams.writtenPlace(campus, location)}"
-fun Seat.label() = "$name · $date $start–$end · ${Exams.writtenPlace(campus, location)}"
+fun Seat.label() = current.let { "$name · ${it.date} ${it.start}–${it.end} · ${Exams.writtenPlace(it.campus, it.location)}" }
 
 fun finish(term: TeachingTerm, rows: List<TeachingMeeting>, last: Map<String, End>): List<TeachingMeeting> =
     if (last.isEmpty()) rows else lessons(term, rows) { key -> last[key]?.let { it.date to it.period } }.mapNotNull { lesson ->

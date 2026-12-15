@@ -11,6 +11,8 @@ import cn.studev.data.ScheduleSource
 import cn.studev.me.PersonalSettings
 import cn.studev.timetable.personal.*
 import cn.studev.world.LineEvent
+import cn.studev.world.CampusLine
+import cn.studev.world.startsAt
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -24,16 +26,64 @@ class CalendarSyncTest {
     private val account = InstrumentationRegistry.getInstrumentation().context.packageName
     private val books = TimetableCalendar(account)
 
-    private fun entries(ctx: Context): List<String> {
+    private fun entries(ctx: Context, column: String = CalendarContract.Events.TITLE): List<String> {
         val calendars = mutableListOf<Long>()
         ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf("_id"),
             "account_name = ? AND account_type = ?", arrayOf(account, CalendarContract.ACCOUNT_TYPE_LOCAL), null)!!
             .use { while (it.moveToNext()) calendars.add(it.getLong(0)) }
         return calendars.flatMap { id ->
-            ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf("title"),
+            ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(column),
                 "calendar_id = ?", arrayOf(id.toString()), null)!!.use { cursor ->
                 buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
             }
+        }
+    }
+
+    @Test fun aVerifiedMoveReplacesJustOneCalendarSitting() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(BuildConfig.DEBUG && Build.HARDWARE == "ranchu" && TimetableCalendar.permitted(ctx))
+        assertNotEquals(BuildConfig.APPLICATION_ID, account)
+        assertTrue(entries(ctx).isEmpty())
+        val repo = AcademicRepository.bundled(ctx)
+        val term = repo.term()
+        val periods = repo.periods()
+        val seats = repo.allExams().mapNotNull { it.seat() }.groupBy { it.code }.values.filter { group ->
+            group.map { Triple(it.date, it.start, it.end) }.distinct().size == 1 &&
+                group.distinctBy { it.campus to it.location }.size == group.size
+        }.maxBy { it.size }
+        val fresh = seats.first()
+        val stale = fresh.copy(date = LocalDate.parse(fresh.date).minusDays(1).toString())
+        val original = Plan(exams = ExamPlan("2026-12-15T10:00:00Z", listOf(stale)))
+        val pending = repo.project(original).exams.single()
+        val check = requireNotNull(pending.review)
+        assertEquals(fresh.original, check.sameRoom)
+        assertEquals(seats.size, check.count)
+        assertEquals(1, check.sessions.size)
+        val kept = review(term.term, original, pending, stale.original)
+        assertNull(repo.project(kept).exams.single().review)
+        val selected = review(term.term, original, pending, check.sameRoom)
+        val confirmed = repo.project(selected).exams.single()
+        assertEquals(stale.original, selected.exams!!.rows.single().original)
+        assertEquals(fresh, confirmed.seat())
+        assertNull(confirmed.review)
+        val undone = review(term.term, selected, confirmed, null)
+        assertEquals(pending, repo.project(undone).exams.single())
+        val prefs = PersonalSettings(calendar = true, calendarExams = true, owner = "")
+        suspend fun replace(plan: Plan, exam: cn.studev.data.Exam) {
+            val facts = PhoneFacts(emptyList(), null, term.term, plan, setOf(ScheduleSource.Exams))
+            val scope = CalendarScope(prefs, facts)
+            val line = CampusLine(term, periods, emptyList(), emptyList(), listOf(exam), emptyMap(), null)
+            val event = line.on(LocalDate.parse(exam.date)).single()
+            books.sync(ctx, listOf(scope.identify(event)), facts, scope, prefs)
+            assertEquals(listOf(event.startsAt.toEpochMilli().toString()), entries(ctx, CalendarContract.Events.DTSTART))
+        }
+        try {
+            replace(original, pending)
+            replace(selected, confirmed)
+            replace(undone, pending)
+        } finally {
+            val facts = PhoneFacts(emptyList(), null, term.term, Plan(), emptySet())
+            books.sync(ctx, emptyList(), facts, CalendarScope(prefs, facts), prefs.copy(calendar = false, calendarExams = false))
         }
     }
 

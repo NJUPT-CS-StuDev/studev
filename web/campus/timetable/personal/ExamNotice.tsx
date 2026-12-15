@@ -9,7 +9,8 @@ import type { Timeline } from '@/world/events';
 import type { Exam, TeachingMeeting } from '@/world/facts';
 import type { ExamRecord } from '@/world/data';
 import { examTime, writtenPlace } from '@/world/exams';
-import { seatOf, when, type Projection } from './model';
+import { ExamReviews } from './ExamReviews';
+import { seatOf, when } from './model';
 import type { Personal } from './usePersonal';
 
 const announcement = `studev:exam-notice:${words.noticeTerm}`;
@@ -26,20 +27,6 @@ export function Registrar({ record }: { record?: ExamRecord | null }) {
             {examTime(day)}{words.publicNotice}{notices.length > 1 && ' ' + (i + 1)} ↗
         </a>)}
     </div>;
-}
-
-export function ExamReviews({ rows }: { rows: Projection }) {
-    return <>
-        {rows.unavailable && <p role="status" className="fine">{words.unavailable}</p>}
-        {rows.exams.map(exam => {
-            const review = exam.review;
-            return review && <div className="review-alert" role="alert" key={exam.id}>
-                <b className="danger">待核对 · {words[review.reason]}</b><p>个人记录 · {label(exam)}</p>
-                {review.options.map(option => <p key={option}>公开安排 · {option}</p>)}
-                <p>{words.verify}</p>
-            </div>;
-        })}
-    </>;
 }
 
 export function ExamAnnouncement({ term, record, individual = false }: { term: string; record: ExamRecord | null; individual?: boolean }) {
@@ -100,7 +87,7 @@ export function ExamNotice({ courses, known, onAdd, personal, term, record, refe
                 <button className="ib" onClick={onManage}>{imported ? '管理个人考表' : '导入个人考表'}</button>
             </div>
         </div>
-        <ExamReviews rows={rows} />
+        {mine && <ExamReviews rows={rows} plan={plan} term={term} onChange={personal.save} />}
         <ExamAnnouncement term={term} record={record} individual={Boolean(mine && imported.at)} />
         {!showClass && <RelatedExams courses={courses} exams={recorded} term={term} personal={personal} />}
         {imported?.at && extra.length > 0 && <details>

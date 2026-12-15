@@ -102,26 +102,94 @@ fn preview(next: Value, mut changes: Vec<Change>) -> Value {
     json!({"next":next,"changes":changes})
 }
 
+impl Previous {
+    fn read(plan: &Value) -> Result<Self> {
+        if plan["exams"].is_null() {
+            return Ok(Self::default());
+        }
+        serde_json::from_value(plan["exams"].clone()).map_err(|_| "本机考表无法读取。".into())
+    }
+
+    fn apply(self, mut previous: Value) -> Result<Value> {
+        if self.rows.is_empty() && self.added.is_empty() {
+            previous
+                .as_object_mut()
+                .ok_or("本机考表无法读取。")?
+                .remove("exams");
+        } else {
+            let mut exams = json!({"rows":self.rows,"added":self.added,"skip":self.skip});
+            if let Some(stamp) = previous["exams"]["at"].as_str() {
+                exams["at"] = json!(stamp);
+            }
+            previous["exams"] = exams;
+        }
+        Ok(previous)
+    }
+
+    fn includes(&self, id: &str) -> bool {
+        self.rows
+            .iter()
+            .chain(&self.added)
+            .any(|s| s.id() == id || s.effective().id() == id)
+    }
+}
+
+/// Resolve only the sitting the user saw. The original row is preserved for undo,
+/// reimport and the next comparison. A different appointment cannot inherit a skip.
+pub fn review(
+    previous: Value,
+    term: &str,
+    id: &str,
+    choice: Option<crate::review::Confirmation>,
+) -> Result<Value> {
+    let mut plan = Previous::read(&previous)?;
+    let mut found = false;
+    let mut changed = false;
+    let mut reserved = BTreeSet::new();
+    for row in plan.rows.iter_mut().chain(&mut plan.added) {
+        if row.effective().id() == id {
+            if found || (choice.is_none() && row.confirmation.is_none()) {
+                return Err("核对记录已变化，请重新打开这场考试。".into());
+            }
+            row.select(choice.clone(), term)?;
+            changed = row.effective().id() != id;
+            found = true;
+        }
+        let raw = row.id();
+        let active = row.effective().id();
+        if !reserved.insert(raw.clone()) || (raw != active && !reserved.insert(active)) {
+            return Err("这场考试已在你的考表里。请先核对是否有重复添加的场次。".into());
+        }
+    }
+    if !found {
+        return Err("考试安排已变化，请重新打开这场考试。".into());
+    }
+    if changed {
+        plan.skip.retain(|key| key != id);
+    }
+    plan.apply(previous)
+}
+
 /// Editing a sitting never mutates a row of the originating file. In
 /// particular, an empty set of file rows does not pretend to be an import.
 pub fn manual(
-    mut previous: Value,
+    previous: Value,
     term: &str,
     index: Option<usize>,
     seat: Option<Seat>,
 ) -> Result<Value> {
-    let mut plan = if previous["exams"].is_null() {
-        Previous::default()
-    } else {
-        serde_json::from_value::<Previous>(previous["exams"].clone())
-            .map_err(|_| "本机考表无法读取。")?
-    };
-    let row = seat.map(|s| s.manual(term)).transpose()?;
+    let mut plan = Previous::read(&previous)?;
+    let row = seat
+        .map(|mut seat| {
+            seat.confirmation = None;
+            seat.manual(term)
+        })
+        .transpose()?;
     if let Some(i) = index {
         if i >= plan.added.len() {
             return Err("这场考试已变化，请重新打开。".into());
         }
-        let old = plan.added.remove(i).id();
+        let old = plan.added.remove(i).effective().id();
         if row.as_ref().map(Seat::id).as_ref() != Some(&old) {
             plan.skip.retain(|key| *key != old);
         }
@@ -133,42 +201,51 @@ pub fn manual(
             return Err("本学期手动添加的考试已达 100 场。".into());
         }
         let key = row.id();
-        if plan.rows.iter().chain(&plan.added).any(|s| s.id() == key) {
+        if plan.includes(&key) {
             return Err("这场考试已经在你的考表里了。".into());
         }
         plan.added.insert(index.unwrap_or(plan.added.len()), row);
     }
-    if plan.rows.is_empty() && plan.added.is_empty() {
-        previous
-            .as_object_mut()
-            .ok_or("本机考表无法读取。")?
-            .remove("exams");
-    } else {
-        let mut exams = json!({"rows":plan.rows,"added":plan.added,"skip":plan.skip});
-        if let Some(stamp) = previous["exams"]["at"].as_str() {
-            exams["at"] = json!(stamp);
-        }
-        previous["exams"] = exams;
-    }
-    Ok(previous)
+    plan.apply(previous)
 }
 
-pub fn exams(mut previous: Value, at: String, rows: Vec<Seat>) -> Result<Value> {
-    let prior: Previous = if previous["exams"].is_null() {
-        Previous::default()
-    } else {
-        serde_json::from_value(previous["exams"].clone())
-            .map_err(|_| "无法核对原考表，请先检查本机记录。")?
-    };
+pub fn exams(mut previous: Value, at: String, mut rows: Vec<Seat>) -> Result<Value> {
+    let prior = Previous::read(&previous)?;
     let hidden: BTreeSet<_> = prior.skip.into_iter().collect();
     let file_rows = prior.rows.len();
-    let all: Vec<_> = prior.rows.into_iter().chain(prior.added).collect();
+    let incoming: BTreeSet<_> = rows.iter().map(Seat::id).collect();
+    // When the registrar catches up to a correction, the new file is self-contained.
+    let all: Vec<_> = prior
+        .rows
+        .into_iter()
+        .chain(prior.added)
+        .map(|row| {
+            if row.confirmation.is_some()
+                && !incoming.contains(&row.id())
+                && incoming.contains(&row.effective().id())
+            {
+                row.effective()
+            } else {
+                row
+            }
+        })
+        .collect();
     let mut changes = compare(&all, &rows, file_rows, Seat::id, Seat::subject);
     let mut skip = BTreeSet::new();
     let mut added = Vec::new();
     for change in &mut changes {
         let Some(i) = change.before else { continue };
         let prior = &all[i];
+        if let (Some(after), Some(choice)) = (change.after, &prior.confirmation) {
+            if change.kind == "kept"
+                && (prior.id() == prior.effective().id()
+                    || !incoming.contains(&prior.effective().id()))
+            {
+                rows[after].confirmation = Some(choice.clone());
+            } else {
+                change.recheck = true;
+            }
+        }
         if i >= file_rows {
             if change.after.is_some() {
                 change.kind = "merged";
@@ -179,9 +256,9 @@ pub fn exams(mut previous: Value, at: String, rows: Vec<Seat>) -> Result<Value> 
                 added.push(prior);
             }
         }
-        let id = prior.id();
+        let id = prior.effective().id();
         if hidden.contains(&id) {
-            if change.kind == "changed" {
+            if change.kind == "changed" || change.recheck {
                 change.recheck = true;
             } else if change.after.is_some() {
                 change.hidden = true;
@@ -216,6 +293,7 @@ mod tests {
     use super::*;
     fn seat(code: &str, room: &str) -> Seat {
         Seat {
+            confirmation: None,
             code: code.into(),
             name: code.into(),
             campus: "仙林".into(),

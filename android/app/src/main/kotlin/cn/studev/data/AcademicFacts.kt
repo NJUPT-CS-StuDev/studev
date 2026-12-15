@@ -51,7 +51,11 @@ val dataJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 @Serializable data class TeachingMeeting(val id: String, val course: Course, val teachers: List<Teacher>, val teaching_class: TeachingGroup, val campus: String?, val room: String?, val location: String? = null, val weekday: Int, val periods: List<Int>, val weeks: List<Int>, val method: String?, val classes: List<String>, val kind: String, val subtype: String)
 @Serializable data class ClassSchedule(@SerialName("class") val klass: TeachingClass, val meetings: List<TeachingMeeting>)
 @Serializable data class ExamCourse(val code: String?, val name: String)
-@Serializable data class ExamReview(val reason: String, val options: List<String>)
+@Serializable data class ExamPlaceTime(val date: String, val start: String, val end: String, val campus: String, val location: String)
+@Serializable data class ReviewSite(val campus: String, val rooms: List<String>)
+@Serializable data class ReviewSession(val date: String, val start: String, val end: String, val sites: List<ReviewSite>)
+@Serializable data class ExamReview(val reason: String, val revision: String, val count: Int, val sessions: List<ReviewSession>,
+    val sameRoom: ExamPlaceTime? = null)
 @Serializable data class Exam(val id: String, val classes: List<String>, val course: ExamCourse, val teacher: String?, val campus: String?, val location: String, val room: String?, val date: String, val start: String, val end: String, val students: Int?, val note: String?, val source: String, val kind: String, val subtype: String, val review: ExamReview? = null) {
     val warning get() = if (review == null) "" else "待核对 · "
 }

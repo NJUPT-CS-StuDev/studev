@@ -15,19 +15,6 @@ internal static class ExamNotice
         Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))),
         Kit.TextAction(Copy.Schedule("portal") + " ↗", () => App.OpenLink(Copy.Schedule("portalUrl"))));
 
-    internal static void AppendReviews(StackPanel body, Projection rows)
-    {
-        if (rows.Unavailable) body.Children.Add(Note(Copy.Schedule("unavailable")));
-        foreach (var exam in rows.Exams)
-        {
-            if (exam.Review is not { } review) continue;
-            body.Children.Add(Note("待核对 · " + Copy.Schedule(review.Reason), "danger"));
-            body.Children.Add(Note("个人记录 · " + Label(exam), "ink"));
-            foreach (var option in review.Options) body.Children.Add(Note("公开安排 · " + option, "ink"));
-            body.Children.Add(Note(Copy.Schedule("verify")));
-        }
-    }
-
     private static void Explain(bool updated)
     {
         var body = Kit.Column(10, Pages.SheetHead(Pages.SheetTitle("怎样核对自己的考试？"), () => App.Window?.Close()));
@@ -111,7 +98,7 @@ internal static class ExamNotice
             actions.Children.Add(Kit.TextAction(showClass ? "回到我的考试" : "查看班级参考", change));
         actions.Children.Add(Kit.Button(imported == null ? "导入个人考表" : "管理个人考表", PersonalSheet.OpenExams));
         body.Children.Add(actions);
-        AppendReviews(body, rows);
+        if (mine) ExamReviews.Append(body, term, selected.Plan, rows, next => PersonalSheet.Save(selected, next));
         body.Children.Add(Announcement(term, mine && imported?.At != null, record));
         if (!showClass) _ = RelatedExams.Show(body, selected, term);
         var extra = selected.Reference.Where(e => !rows.Matched.Contains(e.Id)).ToList();

@@ -9,6 +9,7 @@ pub mod layers;
 pub mod mornings;
 pub mod public;
 mod related;
+mod review;
 pub mod rooms;
 mod table;
 pub mod teaching;
@@ -64,6 +65,12 @@ enum Request {
         exams: Vec<Value>,
         catalog: Option<Vec<Value>>,
     },
+    Review {
+        term: String,
+        previous: Value,
+        id: String,
+        choice: Option<review::Confirmation>,
+    },
     Manual {
         term: String,
         previous: Value,
@@ -100,6 +107,12 @@ pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
             exams,
             catalog,
         } => Ok(related::related(&meetings, &exams, catalog.as_deref())),
+        Request::Review {
+            term,
+            previous,
+            id,
+            choice,
+        } => import::review(previous, &term, &id, choice),
         Request::Manual {
             term,
             previous,

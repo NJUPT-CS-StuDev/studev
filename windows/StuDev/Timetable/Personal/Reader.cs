@@ -83,6 +83,23 @@ public static partial class Reader
             }
         });
 
+    public static Plan Review(string term, Plan previous, Exam exam, ExamPlaceTime? slot) =>
+        Read(StorageJson.Default.Plan, writer =>
+        {
+            writer.WriteString("kind", "review");
+            writer.WriteString("term", term);
+            writer.WriteString("id", exam.Id);
+            writer.WritePropertyName("previous");
+            JsonSerializer.Serialize(writer, previous, StorageJson.Default.Plan);
+            if (slot != null)
+            {
+                var revision = exam.Review?.Revision ?? throw new InvalidDataException("考试安排有变，请重新核对。");
+                var choice = new ExamConfirmation(DateTime.UtcNow.ToString("O"), revision, slot);
+                writer.WritePropertyName("choice");
+                JsonSerializer.Serialize(writer, choice, StorageJson.Default.ExamConfirmation);
+            }
+        });
+
     public static Related Related(List<TeachingMeeting> meetings, List<Exam> exams, List<Exam>? catalog = null) =>
         Read(FactsJson.Default.Related, writer =>
         {

@@ -27,7 +27,8 @@ const examImpact = ownExamChanges ? `本班 ${ownExamChanges} 门考试有变动
 assert(affectedExam && examIndex.history.some(version => version.baseline), 'the released exam history has a baseline and a real affected class');
 const ownMeetings = JSON.parse(await readFile(join(root, `public/data/${release.version}/teaching/${release.teaching}/classes/B240402.json`), 'utf8')).meetings;
 const navigationMeeting = ownMeetings.find(meeting => meeting.teachers.length > 0 && meeting.course.code);
-const navigationExam = JSON.parse(await readFile(join(root, `public/data/${release.version}/exams/${release.exams}/exams.json`), 'utf8'))[0];
+const examCatalogue = JSON.parse(await readFile(join(root, `public/data/${release.version}/exams/${release.exams}/exams.json`), 'utf8'));
+const navigationExam = examCatalogue[0];
 const military = knowledge.topics.find(topic => topic.id === '军事理论/现代国防观');
 assert(military);
 const groups = new Map();
@@ -100,6 +101,71 @@ async function localTimetable() {
     await context.close();
     active = null;
     log('offline: install during campus outage, add a lesson without a class, reopen and export a real calendar');
+}
+
+async function reviewedSitting() {
+    // A registrar export made before a move. Use an actual single-session course
+    // with multiple exam rooms, without storing a student's document or identity.
+    const groups = Map.groupBy(examCatalogue.filter(e => e.course.code && e.location && e.campus), e => e.course.code);
+    const candidates = [...groups.values()].filter(rows => rows.length > 1
+        && new Set(rows.map(e => [e.date, e.start, e.end].join())).size === 1
+        && new Set(rows.map(e => [e.campus, e.location].join())).size === rows.length);
+    const rooms = candidates.sort((a, b) => b.length - a.length)[0];
+    assert(rooms, 'the published exams include a multi-room course');
+    const exam = rooms[0], [start, end, semester] = release.exams.split('-');
+    const date = new Date(Date.parse(exam.date) - 86400000).toISOString().slice(0, 10);
+    const file = Buffer.from('学年\t学期\t课程代码\t课程名称\t考试校区\t考试地点\t考试时间\r\n' +
+        [start + '-' + end, semester, exam.course.code, exam.course.name, exam.campus, exam.location,
+            date + '(' + exam.start + '-' + exam.end + ')'].join('\t') + '\r\n');
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark',
+        locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    active = page;
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('dialog', dialog => dialog.accept());
+    await context.route(new URL(CAMPUS_POINTER_V5_PATH, dataOrigin).href, route =>
+        route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: campusPointer(release) }));
+    await page.goto(new URL('/?scale=exam', origin).href);
+    const click = name => page.getByRole('button', { name, exact: true }).first().click();
+    const choose = () => page.locator('input[type=file]').last().setInputFiles({
+        name: '考试信息.txt', mimeType: 'text/plain', buffer: file,
+    });
+    const stored = () => page.evaluate(term =>
+        JSON.parse(localStorage.getItem('studev_personal:guest:' + term) ?? 'null')?.plan?.exams?.rows, release.exams);
+    await click('导入个人考表');
+    await choose();
+    const review = page.locator('.exam-review');
+    await review.waitFor();
+    assert.equal(await review.locator('.room-options button:visible').count(), 0);
+    assert((await review.innerText()).includes(rooms.length + ' 个考场'));
+    assert((await review.boundingBox()).height < 520);
+    await click(scheduleCopy.reviewChoose);
+    await page.locator('.review-saved').waitFor();
+    assert.equal(await stored(), undefined);
+    await click('取消');
+    await choose();
+    await review.waitFor();
+    assert.equal(await stored(), undefined);
+    await click('确认导入个人考表');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await click(scheduleCopy.reviewChoose);
+    await page.locator('.review-saved').waitFor();
+    const rows = await stored();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].date, date);
+    assert.equal(rows[0].confirmation.slot.date, exam.date);
+    await page.reload();
+    await page.locator('.review-saved summary').click();
+    await click(scheduleCopy.reviewUndo);
+    await review.waitFor();
+    await click(scheduleCopy.reviewKeep);
+    await page.locator('.review-saved').waitFor();
+    assert.equal((await stored())[0].confirmation.slot.date, date);
+    assert.deepEqual(errors, []);
+    await context.close();
+    active = null;
+    log('exam review: preview without writes, reschedule, reload, undo and verify the original sitting');
 }
 
 async function manualExamWithUpdate() {
@@ -722,6 +788,7 @@ async function mapAvailability(name, viewport) {
 try {
     await localTimetable();
     await manualExamWithUpdate();
+    await reviewedSitting();
     for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1440, height: 1000 }]]) {
         await coldAvatar(viewport, name);
         const context = await browser.newContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
