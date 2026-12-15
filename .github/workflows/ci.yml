@@ -22,13 +22,36 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: cargo test --manifest-path core/Cargo.toml --locked
-      - run: cargo test --manifest-path cli/Cargo.toml --locked
       - run: npm ci
       - run: npm run core
       - uses: ./.github/actions/campus
       - run: npm run typecheck
       - run: npm run test:campus
       - run: npm run test:platform
+
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: cargo test --release --locked --manifest-path cli/Cargo.toml
+      - run: cargo build --release --locked --manifest-path cli/Cargo.toml
+      - run: python scripts/release/build-cli.py
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push'
+        with:
+          name: studev-cli-${{ matrix.os }}
+          path: cli/target/studev-*-cli-*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
 
   android-apk:
     runs-on: ubuntu-latest
