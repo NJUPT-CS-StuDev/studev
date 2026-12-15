@@ -26,9 +26,11 @@
     "app": "苏ICP备2026038426号-2A",
     "police": { "number": "苏公网安备32011302323512号", "code": "32011302323512" }
   },
+  "version": "6.0.0",
+  "windows": { "packageId": "top.hicancan.studev" },
   "android": {
-    "versionName": "5.3.0",
-    "versionCode": 117,
+    "applicationId": "cn.studev",
+    "versionCode": 118,
     "minSdk": 26
   },
   "campus": {

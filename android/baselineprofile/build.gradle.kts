@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "top.hicancan.studev.baselineprofile"
+    namespace = "cn.studev.baselineprofile"
     compileSdk = providers.gradleProperty("studev.compileSdk").orNull?.toInt() ?: 37
     defaultConfig {
         minSdk = 28

@@ -21,7 +21,7 @@ cd android
 .\gradlew.bat assembleDebug testDebugUnitTest lint
 ```
 
-`product.json` supplies versionName, versionCode, minimum SDK, site origin,
+`product.json` supplies the product version, Android application ID, versionCode, minimum SDK, site origin,
 campus time zone and initial map presentation to Gradle, the web and release
 scripts. `design/tokens.json` generates Compose colors and launch resources.
 Campus data and native binaries are generated and ignored. The Android map uses the published twin scene, not the older tile, font and 3D model assets.
@@ -34,8 +34,7 @@ builds both ABIs. Android also pins the level-aware Wayfind kernel in
 `android/wayfind.rev`; Gradle requires both matching build receipts.
 
 The release APK carries a baseline profile: the code StuDev runs when it starts
-and opens its tabs, compiled ahead of time on installation (cold start on the
-emulator 1.56 s → 1.44 s median). After a change to startup or navigation,
+and opens its tabs, compiled ahead of time on installation. After a change to startup or navigation,
 regenerate it with a device or emulator attached:
 `.\gradlew.bat :app:generateReleaseBaselineProfile`; the result lands in
 `app/src/release/generated/baselineProfiles/` and is committed.
@@ -62,12 +61,15 @@ From the repository root, `npm run release` builds and signs the APK, puts it
 on object storage and publishes it on GitHub Releases. Signing keys and credentials
 stay in external private storage. A direct `assembleRelease` without signing
 properties creates a debug-signed build, not an update. Increase versionCode for
-each release and retain the signing certificate. 我的 → 下载新版本 opens `/download/`
-in the browser; the browser owns the download and installation.
+each release and retain the signing certificate. From 6.0.0 the application ID
+and Kotlin namespace are both `cn.studev`. App updates are independent of campus
+data. Only a higher build for this installation ID in `/app-release.json`
+requires an update. The last confirmed requirement survives a network outage.
+The installation action opens `/download/` in the browser.
 
 ## Data and feature ownership
 
-Packages under `top.hicancan.studev` say what they are. `world` is what every entry
+The main, test and device-test source trees follow `kotlin/cn/studev/`. The app ID and Kotlin namespace are `cn.studev`. `world` is what every entry
 shares: the person's line along time (`CampusLine`), names, rooms and the campus
 clock. `timetable`, `map`, `search` and `me` are the entries. `navigation`,
 `device` (calendar, reminders, background refresh), `widget` and `location` are what
@@ -156,7 +158,7 @@ existing controls:
 
 ```powershell
 adb -s <emulator-serial> install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s <emulator-serial> shell am start -n top.hicancan.studev.debug/top.hicancan.studev.MainActivity
+adb -s <emulator-serial> shell am start -n cn.studev.debug/cn.studev.MainActivity
 adb -s <emulator-serial> logcat -d -s CampusMap
 ```
 

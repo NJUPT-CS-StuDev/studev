@@ -47,7 +47,7 @@ export default function MePanel({ account, face, onClose }: { account: CachedAcc
         </Sheet>;
     }
     if (section === 'about') return <Sheet title="关于 StuDev" onBack={back} onClose={onClose}>
-        <p className="menu-version">StuDev {PRODUCT_CONFIG.ANDROID_APP.VERSION} · 校园数据 {DATA_RELEASE.data_version}</p>
+        <p className="menu-version">StuDev {PRODUCT_CONFIG.VERSION} · 校园数据 {DATA_RELEASE.data_version}</p>
         <Menu page="about" actions={{
             intro: { icon: Info, href: '/about/' },
             terms: { icon: ScrollText, href: '/terms/' },
@@ -66,8 +66,8 @@ export default function MePanel({ account, face, onClose }: { account: CachedAcc
             contribute: { icon: FilePlus2, href: formLink('data') },
             members: account ? { icon: Users, href: '/members/' } : undefined,
             club: { icon: GraduationCap, href: '/club/' },
-            download: { icon: Download, href: PRODUCT_CONFIG.ANDROID_APP.DOWNLOAD_URL },
-            about: { icon: Info, detail: PRODUCT_CONFIG.ANDROID_APP.VERSION, open: () => show({ section: 'about' }) },
+            download: { icon: Download, href: PRODUCT_CONFIG.DOWNLOAD.PAGE },
+            about: { icon: Info, detail: PRODUCT_CONFIG.VERSION, open: () => show({ section: 'about' }) },
         }} />
     </Sheet>;
 }

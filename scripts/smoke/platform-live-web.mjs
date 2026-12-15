@@ -148,7 +148,7 @@ try {
   const published = await context.request.get(origin + '/app-release.json', { headers: { 'Cache-Control': 'no-cache' } });
   assert.equal(published.status(), 200);
   const { android } = await published.json();
-  assert.equal(android.versionName, product.android.versionName);
+  assert.equal(android.versionName, product.version);
   assert.equal(android.versionCode, product.android.versionCode);
   await guestCollections();
   if (!guestOnly) await signedInChecks();

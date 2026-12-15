@@ -17,7 +17,7 @@ $taskDir = 'D:\Temp\codex\app-nav'
 if (-not $Route) {
     New-Item -ItemType Directory -Force $taskDir | Out-Null
     $Route = Join-Path $taskDir 'replay-route.json'
-    & $Adb -s $Device pull /sdcard/Android/data/top.hicancan.studev/files/route.json $Route
+    & $Adb -s $Device pull /sdcard/Android/data/cn.studev/files/route.json $Route
     if ($LASTEXITCODE) { throw 'Export a route from the debug planner first.' }
 }
 $routeData = Get-Content -LiteralPath $Route -Raw | ConvertFrom-Json

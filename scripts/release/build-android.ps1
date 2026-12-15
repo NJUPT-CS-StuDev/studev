@@ -39,10 +39,10 @@ Set-Content -LiteralPath (Join-Path $output 'android-build.log') -Value $log -En
 $start.Environment.Remove('ORG_GRADLE_PROJECT_studev.storePassword') | Out-Null
 $password = $null
 if ($process.ExitCode -ne 0) { throw "Android build or checks failed ($($process.ExitCode)); see android-build.log" }
-$apk = Join-Path $output "studev-$($product.android.versionName).apk"
+$apk = Join-Path $output "studev-$($product.version).apk"
 Copy-Item -LiteralPath (Join-Path $android 'app/build/outputs/apk/release/app-release.apk') -Destination $apk -Force
 $badging = (& (Join-Path $sdk 'build-tools/36.1.0/aapt.exe') dump badging $apk 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0 -or $badging -notmatch "package: name='top.hicancan.studev' versionCode='$($product.android.versionCode)' versionName='$([regex]::Escape($product.android.versionName))'") { throw 'Signed APK product metadata is incorrect' }
+if ($LASTEXITCODE -ne 0 -or $badging -notmatch "package: name='$([regex]::Escape($product.android.applicationId))' versionCode='$($product.android.versionCode)' versionName='$([regex]::Escape($product.version))'") { throw 'Signed APK product metadata is incorrect' }
 $certificate = (& (Join-Path $sdk 'build-tools/36.1.0/apksigner.bat') verify --print-certs $apk 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0 -or $certificate -notmatch '(?im)SHA-1 digest:\s*c1026e54') { throw 'Signed APK certificate is incorrect' }
 $archive = [IO.Compression.ZipFile]::OpenRead($apk)
@@ -53,6 +53,6 @@ try {
     try { $bundledVersion = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
     if ($release.version -cne $bundledVersion) { throw 'APK bundled manifest and campus files disagree' }
 } finally { $archive.Dispose() }
-$receipt = @{ apk = $apk; version = $product.android.versionName; versionCode = $product.android.versionCode; campus = $release.version; knowledge = $release.knowledge_version; bytes = (Get-Item $apk).Length; sha256 = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash }
+$receipt = @{ apk = $apk; version = $product.version; versionCode = $product.android.versionCode; campus = $release.version; knowledge = $release.knowledge_version; bytes = (Get-Item $apk).Length; sha256 = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'android-build.json') -Encoding utf8NoBOM
 $receipt | ConvertTo-Json -Compress | Write-Output

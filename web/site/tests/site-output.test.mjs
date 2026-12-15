@@ -27,7 +27,7 @@ const attributes = (node) => Object.fromEntries((node.attrs ?? []).map(({ name, 
 test('the application publishes the same snapshot entry that all three clients read', async () => {
   const product = JSON.parse(await readFile('product.json', 'utf8'));
   const release = JSON.parse(await readFile(join(output, 'app-release.json'), 'utf8'));
-  assert.deepEqual(release.android, product.android);
+  assert.deepEqual(release.android, { ...product.android, versionName: product.version });
   assert.equal(release.campus_entry, new URL('/campus-release-v5.json', product.campusOrigin).href);
 });
 
@@ -38,8 +38,8 @@ test('download links name immutable packages without depending on a weekly site 
     if (node.tagName === 'a') hrefs.push(attributes(node).href);
   });
   assert.deepEqual(hrefs.filter(href => href?.startsWith(`${product.downloadOrigin}/windows/`)),
-    [`${product.downloadOrigin}/windows/studev-${product.android.versionName}-windows.zip`]);
-  assert.ok(hrefs.includes(`${product.downloadOrigin}/studev-${product.android.versionName}.apk`));
+    [`${product.downloadOrigin}/windows/studev-${product.version}-windows.zip`]);
+  assert.ok(hrefs.includes(`${product.downloadOrigin}/studev-${product.version}.apk`));
   assert.ok(hrefs.every(href => !href?.includes('X-Amz-Expires=')), 'public releases have no expiring build-time download signature');
 });
 

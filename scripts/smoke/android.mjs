@@ -260,7 +260,7 @@ async function fillField(label, value, step) {
     await find(node => node.class === 'android.widget.EditText' && node.text === value, `${step}: the entered value remains`);
 }
 const quote = text => "'" + text.replaceAll("'", "'\\''") + "'";
-const startLink = path => adb('shell', 'am', 'start', '-W', '-n', `${app}/top.hicancan.studev.MainActivity`, '-a', 'android.intent.action.VIEW', '-d', quote(origin + path));
+const startLink = path => adb('shell', 'am', 'start', '-W', '-n', `${app}/cn.studev.MainActivity`, '-a', 'android.intent.action.VIEW', '-d', quote(origin + path));
 async function link(path, step) {
     startLink(path);
     await sleep(900);
@@ -608,11 +608,11 @@ async function personalViews() {
     await tap('返回', 'back to profile');
     await scrollTap('检查更新', 'check for updates');
     const answers = ['已是最新', '校园数据已更新', '暂时连不上', '新数据暂时无法读取'];
-    await find(node => answers.includes(node.text) || node.text.startsWith('发现新版本'), 'the update check answers over 我');
+    await find(node => answers.includes(node.text), 'the update check answers over 我');
     await tap(node => node.text === '好' || node.text === '稍后', 'close the update answer');
     await scrollTap('关于 StuDev', 'open About from the profile');
     const currentRelease = JSON.parse(adb('exec-out', 'cat', `/data/user/0/${app}/files/campus/release.json`));
-    await find(node => node.text.includes(`App ${product.android.versionName} · 数据 ${currentRelease.data_version}`), 'the installed app and current cached campus data versions');
+    await find(node => node.text.includes(`App ${product.version} · 数据 ${currentRelease.data_version}`), 'the installed app and current cached campus data versions');
     await healthy('personal settings show the selected class, account and released version');
     await capture('personal-settings');
     adb('shell', 'input', 'keyevent', '4');

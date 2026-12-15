@@ -1,0 +1,203 @@
+package cn.studev.world
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import cn.studev.data.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
+
+@Serializable data class DaySpan(val name: String, val start: String, val end: String)
+@Serializable data class CalendarTerm(val number: Int, val start: String, val end: String, val weeks: Int, @SerialName("break") val pause: DaySpan? = null,
+    val holidays: List<DaySpan> = emptyList(), val events: List<DaySpan> = emptyList())
+@Serializable data class CalendarFile(val terms: List<CalendarTerm>)
+@Serializable data class RunPlace(val route: List<String>, val metres: Int, val male_minutes: Int, val female_minutes: Int, val start_scan_end: String? = null, val end_scan_end: String? = null)
+@Serializable data class RunMakeup(val start: String? = null, val end: String? = null, val weeks: List<Int>? = null, val time: List<String>, val source: String)
+@Serializable data class MorningRun(val required: Int, val start: String, val end: String, val time: List<String>, val bonus: List<List<Int>> = emptyList(),
+    val fail_score: Int? = null, val source: String, val xianlin: RunPlace? = null, val makeup: RunMakeup? = null)
+
+/** A moment on campus: a date and the minute of that day. */
+data class Moment(val date: LocalDate, val min: Int) {
+    companion object { fun of(at: ZonedDateTime) = Moment(at.toLocalDate(), at.hour * 60 + at.minute) }
+}
+fun clock(value: String) = value.substring(0, 2).toInt() * 60 + value.substring(3, 5).toInt()
+fun hm(minutes: Int) = "%02d:%02d".format(minutes / 60, minutes % 60)
+fun dateLabel(date: LocalDate) = "${date.monthValue}月${date.dayOfMonth}日"
+val WEEKDAYS = listOf("", "周一", "周二", "周三", "周四", "周五", "周六", "周日")
+/** A day said from today: 今天, 明天, 昨天, a weekday within the week ahead, else its date (time.ts dayWord). */
+fun dayWord(date: java.time.LocalDate, today: java.time.LocalDate): String = when (val days = java.time.temporal.ChronoUnit.DAYS.between(today, date).toInt()) {
+    0 -> "今天"; 1 -> "明天"; -1 -> "昨天"; in 2..6 -> WEEKDAYS[date.dayOfWeek.value]; else -> dateLabel(date)
+}
+fun durationText(minutes: Int) = if (minutes >= 60) "${minutes / 60} 小时" + (if (minutes % 60 != 0) " ${minutes % 60} 分" else "") else "$minutes 分钟"
+
+object Names {
+    private val brackets = Regex("[（(].*?[)）]")
+    fun course(name: String) = brackets.replace(name, "").trim().ifEmpty { name.trim() }
+    fun courseShort(name: String) = cn.studev.shortCourses[course(name)] ?: course(name)
+    fun room(room: String?) = room.orEmpty().replaceFirst(Regex("^[^/:]*[/:]"), "").replace("/", " ")
+    fun roomShort(room: String?) = room(room).removePrefix("教")
+    fun compactPlace(place: String) = Regex("\\d+(?:/\\d+){2,}").replace(place.replaceFirst(Regex("^([^\\d\\s/-]+)[-\\s]+(?=\\d)"), "$1")) { rooms -> "${rooms.value.substringBefore('/')}等${rooms.value.split('/').size}间" }
+    /** A slash means the map has it. */
+    fun placed(room: String?) = RoomReader.link(room) == 2
+    /** A room in the teaching office's list, on the map or not; anything else is only a written place. */
+    fun isRoom(room: String?) = RoomReader.link(room) != 0
+    /** The building of a room id, or the id itself when it is not a room. */
+    fun building(id: String): String {
+        val slash = id.indexOf('/')
+        if (slash < 0) return id
+        val rest = id.substring(slash + 1)
+        val cut = rest.indexOfFirst { it == '-' || it == '/' }
+        return if (cut < 0) id else id.substring(0, slash + 1 + cut)
+    }
+}
+
+data class LineEvent(val kind: String, val id: String, val date: LocalDate, val name: String, val short: String, val start: Int, val end: Int,
+                     val room: String?, val teachers: List<String>, val meeting: TeachingMeeting? = null, val lab: Lab? = null, val exam: Exam? = null, val task: Task? = null,
+                     val avoid: String? = null, val layer: Long = 0L)
+/** An event as drawn among those it shares a time with: how many lie behind it and how many in front. */
+data class Layer(val event: LineEvent, val under: Int, val labelStart: Int, val labelEnd: Int)
+/** Where there is no room to stack them, a run of events that overlap one another, named by the one in front. */
+data class Cluster(val front: LineEvent, val events: List<LineEvent>, val start: Int, val end: Int)
+val LineEvent.startsAt: Instant get() = date.atStartOfDay(CampusDay.zone).plusMinutes(start.toLong()).toInstant()
+val LineEvent.endsAt: Instant get() = date.atStartOfDay(CampusDay.zone).plusMinutes(end.toLong()).toInstant()
+/** The mornings put down for 早锻炼, and the bonus or penalty the sports office recorded. A morning put down
+ *  and gone by counts as run: people mostly go, so only a missed one is touched (taken off). */
+data class RunPlan(val rule: MorningRun, val days: List<String>, val adjust: Int)
+data class RunTally(val done: Int, val planned: Int, val count: Int, val need: Int, val nextBonus: List<Int>?)
+
+/** A person or room along time: lessons, labs, exams, the school calendar, 早锻炼 and one's own tasks on one line. */
+class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val meetings: List<TeachingMeeting>, val labs: List<Lab>, val exams: List<Exam>,
+                 val holidays: Map<LocalDate, String>, val run: RunPlan?,
+                 /** One's own tasks, steps included; only someone's own line has any. */
+                 val tasks: List<Task> = emptyList(), val preferences: Map<String, EventPreference> = emptyMap(), val names: Map<String, String> = emptyMap(),
+                 val courseMeetings: List<TeachingMeeting> = meetings, val reference: Boolean = false) {
+    fun visible(hidden: List<String>): CampusLine = if (hidden.isEmpty()) this else CampusLine(term, periods,
+        if ("class" in hidden) emptyList() else meetings, if ("lab" in hidden) emptyList() else labs,
+        if ("exam" in hidden) emptyList() else exams, holidays, if ("run" in hidden) null else run,
+        if ("task" in hidden) emptyList() else tasks, preferences, names, courseMeetings, reference)
+
+    private val calendar by lazy { TeachingCalendar(term.weeks) }
+    private val classes by lazy {
+        val days = mutableMapOf<LocalDate, MutableList<Lesson>>()
+        for (lesson in lessons(term, meetings, holidays.keys, periods)) {
+            if (lesson.start < 0) continue
+            for (day in lesson.dates) if (day.status == 1 && day.date != null)
+                days.getOrPut(day.date) { mutableListOf() }.add(lesson)
+        }
+        days
+    }
+    fun weekOf(date: LocalDate) = calendar.week(date)
+    fun on(date: LocalDate): List<LineEvent> = buildList<LineEvent> {
+        for (lesson in classes[date].orEmpty()) {
+            val meeting = lesson.meeting
+            add(LineEvent("class", "${meeting.id}@$date", date, Names.course(meeting.course.name), Names.courseShort(meeting.course.name),
+                lesson.start, lesson.end, meeting.room ?: meeting.location, meeting.teachers.map { it.name }, meeting = meeting))
+        }
+        // A lab is set for its date, so it stands even on a day the school calendar stops lessons: the sheet does not
+        // say it moved, and the day's name shows beside it for the person to judge.
+        for (lab in labs) if (lab.date == date.toString()) add(LineEvent("lab", lab.id, date, Names.course(lab.course.name), Names.courseShort(lab.course.name),
+            clock(lab.start), clock(lab.end), lab.room ?: lab.place, lab.teachers, lab = lab))
+        for (exam in exams) if (exam.date == date.toString()) add(LineEvent("exam", exam.id, date, Names.course(exam.course.name), Names.courseShort(exam.course.name),
+            clock(exam.start), clock(exam.end), exam.room ?: exam.location, listOfNotNull(exam.teacher), exam = exam))
+        // A task with a time stands at it; its steps go with it, not on the line.
+        for (task in tasks) if (task.parent == null && task.date == date.toString() && task.start != null)
+            add(LineEvent("task", task.id, date, task.title, task.title, task.start, task.end ?: minOf(1440, task.start + Tasks.MINUTES), null, emptyList(), task = task))
+        val plan = run
+        if (plan != null && date.toString() in plan.days) add(LineEvent("run", "run@$date", date, "早锻炼", "早锻炼", clock(plan.rule.time[0]), clock(plan.rule.time[1]), null, emptyList()))
+    }.map { event ->
+        val preference = Schedule.preference(event, term.term, preferences)
+        val course = event.meeting?.course?.let { it.code to it.name } ?: event.lab?.course?.let { it.code to it.name } ?: event.exam?.course?.let { it.code to it.name }
+        val name = event.meeting?.takeIf { Courses.isCustom(it.teaching_class.id) }?.course?.name
+            ?: course?.let { Courses.personalName(it.first, it.second, courseMeetings, names) }
+        val warning = event.exam?.warning.orEmpty()
+        event.copy(name = warning + (name ?: event.name), short = warning + (name ?: event.short), avoid = preference.avoid, layer = preference.layer ?: 0L)
+    }
+        .let { DayLayout(it).time }
+    /** The tasks due by the end of a day, with no time of their own. */
+    fun dueOn(date: LocalDate) = tasks.filter { it.parent == null && it.due?.date == date.toString() }
+    /** What else is on at the same time as an event. */
+    fun overlapping(event: LineEvent) = DayLayout(on(event.date), selected = event).overlaps
+    /** Every lesson, lab and exam one goes to, in order, for what lives outside the app: the calendar and reminders. */
+    fun lessonsAndExams(): List<LineEvent> {
+        val first = LocalDate.parse(term.weeks.first().start)
+        val last = LocalDate.parse(term.weeks.last().end)
+        val days = generateSequence(first) { it.plusDays(1) }.takeWhile { it <= last }.toSet() + exams.map { LocalDate.parse(it.date) } + labs.map { LocalDate.parse(it.date) }
+        return days.sorted().flatMap(::on).filter { it.kind != "run" && it.kind != "task" }
+    }
+    /** The next lesson, lab or exam: not 早锻炼, optional on any given morning, nor one's own task. Of two starting together, the one in front. */
+    fun next(now: Moment, horizon: Int = 40): LineEvent? {
+        for (offset in 0 until horizon) for (event in on(now.date.plusDays(offset.toLong()))) if (event.kind != "run" && event.kind != "task" && (offset > 0 || event.end > now.min)) return event
+        return null
+    }
+    /** The next lesson of a course not yet begun, by its identity: what "before the next class" means for a task. */
+    fun nextLesson(course: String, now: Moment, horizon: Int = 140): LineEvent? {
+        for (offset in 0 until horizon) for (event in on(now.date.plusDays(offset.toLong())))
+            if (event.kind == "class" && event.meeting?.let { Courses.identity(it) } == course && (offset > 0 || event.start > now.min)) return event
+        return null
+    }
+    fun upcomingExams(today: LocalDate) = exams.filter { it.date >= today.toString() }.sortedWith(compareBy({ it.date }, { it.start }))
+    /** Exams still ahead, one entry per day, in order: people prepare by the day, not by the paper. */
+    fun examDays(today: LocalDate) = upcomingExams(today).groupBy { it.date }.map { (date, list) -> Triple(LocalDate.parse(date), daysBetween(today, LocalDate.parse(date)), list) }
+    /** The week a "now" view shows: this one while something in it is still ahead, otherwise the week
+     *  of the next thing. On a Sunday evening that is next week. */
+    fun weekShown(now: Moment): LocalDate {
+        val date = (0L until 60L).map { now.date.plusDays(it) }.firstOrNull { date ->
+            dueOn(date).any { it.done == null } || on(date).any { it.kind != "run" && it.task?.done == null && (date > now.date || it.end > now.min) }
+        } ?: now.date
+        return date.minusDays(date.dayOfWeek.value - 1L)
+    }
+    /** The last day with a lesson on this line: where the term's teaching ends. */
+    /** Other lessons at this lesson's weekday and periods that do not meet this week: hidden behind it in the week view. */
+    fun sharingSlot(event: LineEvent): List<TeachingMeeting> {
+        val own = event.meeting ?: return emptyList()
+        val week = weekOf(event.date) ?: return emptyList()
+        return meetings.filter { other -> other.id != own.id && other.weekday == own.weekday && week !in other.weeks &&
+            other.periods.first() <= own.periods.last() && own.periods.first() <= other.periods.last() && week in other.weeks.min()..other.weeks.max() }
+    }
+    /** A lesson where it next meets from a date on, or else where it last met: what a lesson off that week opens. */
+    fun meetingAround(meetingId: String, from: LocalDate): LineEvent? {
+        val first = LocalDate.parse(term.weeks.first().start); val last = LocalDate.parse(term.weeks.last().end)
+        fun find(date: LocalDate) = on(date).firstOrNull { it.meeting?.id == meetingId }
+        return generateSequence(from) { it.plusDays(1) }.takeWhile { it <= last }.firstNotNullOfOrNull(::find)
+            ?: generateSequence(from.minusDays(1)) { it.minusDays(1) }.takeWhile { it >= first }.firstNotNullOfOrNull(::find)
+    }
+    fun lastLesson(): LocalDate? {
+        val first = LocalDate.parse(term.weeks.firstOrNull()?.start ?: return null)
+        var date = LocalDate.parse(term.weeks.last().end)
+        while (date >= first) { if (on(date).any { it.kind == "class" || it.kind == "lab" }) return date; date = date.minusDays(1) }
+        return null
+    }
+    companion object {
+        /**
+         * Things on the line may share a time: a lab during a lecture, two labs at once, later one's own task during a
+         * lesson. Sharing a time says only that they clash; neither is called off. Which one shows in front is a choice
+         * of the person looking, front first. By default an exam; then one's own task, a plan made for that time; then a
+         * lab, a lesson, 早锻炼.
+         */
+        val LAYER_ORDER = listOf("exam", "task", "lab", "class", "run")
+        fun layers(events: List<LineEvent>, order: List<String> = LAYER_ORDER) = DayLayout(events, order).layers
+        fun clusters(events: List<LineEvent>, order: List<String> = LAYER_ORDER) = DayLayout(events, order).clusters
+        /** The days without lessons: public holidays, and the school events (运动会, 校庆日) that stop lessons by custom. */
+        fun holidays(terms: List<CalendarTerm>): Map<LocalDate, String> = buildMap {
+            for (term in terms) for (item in term.holidays + term.events) {
+                var date = LocalDate.parse(item.start)
+                while (date <= LocalDate.parse(item.end)) { put(date, get(date)?.let { "$it、${item.name}" } ?: item.name); date = date.plusDays(1) }
+            }
+        }
+        /** A morning put down counts as run once its time is over. */
+        fun runGone(rule: MorningRun, date: LocalDate, now: Moment) = date < now.date || (date == now.date && now.min >= clock(rule.time[1]))
+        fun tally(plan: RunPlan, now: Moment) = Mornings(plan.rule, plan.days, plan.adjust, now).tally
+        /** One tap puts a morning down or takes it off, past or ahead. */
+        fun toggleRun(days: List<String>, date: LocalDate): List<String> = date.toString().let { key -> if (key in days) days - key else (days + key).sorted() }
+        /** Every morning in the term one can run, in order. */
+        fun runDates(rule: MorningRun, holidays: Map<LocalDate, String>) =
+            Mornings(rule, emptyList(), 0, Moment(LocalDate.parse(rule.start), 0), holidays).available
+        fun planRuns(plan: RunPlan, line: CampusLine, now: Moment) =
+            Mornings(plan.rule, plan.days, plan.adjust, now, line.holidays) { date ->
+                line.on(date).any { (it.kind == "class" || it.kind == "lab") && it.start <= 480 }
+            }.proposal
+        fun grade(classGrade: String?, term: TeachingTerm) = classGrade?.toIntOrNull()?.let { term.year - it + 1 }
+        fun daysBetween(from: LocalDate, to: LocalDate) = ChronoUnit.DAYS.between(from, to).toInt()
+    }
+}
