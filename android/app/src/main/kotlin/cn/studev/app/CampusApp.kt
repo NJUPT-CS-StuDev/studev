@@ -100,7 +100,11 @@ import cn.studev.world.Moment
     ReportDrawnWhen { !personal || ready || state.error != null }
     val snackbar = remember { SnackbarHostState() }
     val location = remember(context) { CampusLocation.get(context) }
-    val needPlaces = route.tab == "map" || location.fix.value != null
+    // A first fix enables walking estimates. Further position updates belong
+    // to the map and navigation, not to the whole campus shell.
+    val fixState = location.fix.collectAsStateWithLifecycle()
+    val positioned by remember(fixState) { derivedStateOf { fixState.value != null } }
+    val needPlaces = route.tab == "map" || positioned
     var campus by remember { mutableStateOf<CampusPackage?>(null) }
     var placeError by remember(state.repository) { mutableStateOf(false) }
     LaunchedEffect(state.repository, needPlaces, placeError) {
@@ -191,7 +195,7 @@ import cn.studev.world.Moment
                     .widthIn(max = 88.dp).heightIn(min = 48.dp).testTag("world-game-to-map"))
             when (route.tab) {
                 "timetable" -> views.SaveableStateProvider("timetable") {
-                    Surface(Modifier.fillMaxSize(), color = Ink.paper) { TimetableScreen(route, model, state, settings, now, walk) { event, line -> open = event to line } }
+                    Surface(Modifier.fillMaxSize(), color = Ink.paper) { TimetableScreen(route, model, state, settings, ready, now, walk) { event, line -> open = event to line } }
                 }
                 "knowledge" -> views.SaveableStateProvider("knowledge") {
                     Surface(Modifier.fillMaxSize(), color = Ink.paper) { cn.studev.knowledge.KnowledgeScreen(route, state, settings) }

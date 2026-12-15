@@ -147,10 +147,13 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
     val answerTarget by remember(scroll, tailInset) {
         derivedStateOf { (answerBottom - viewportSize + tailInset).coerceIn(0, scroll.maxValue) }
     }
-    val scrolling = remember(scroll, tailRoom) {
+    val awayFromAnswer by remember(scroll, tailInset, tailRoom) {
+        derivedStateOf { kotlin.math.abs(answerTarget - scroll.value) > tailRoom }
+    }
+    val scrolling = remember(scroll, tailInset, tailRoom) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && consumed.y != 0f) followsLatest = kotlin.math.abs(answerTarget - scroll.value) <= tailRoom
+                if (source == NestedScrollSource.UserInput && consumed.y != 0f) followsLatest = !awayFromAnswer
                 return Offset.Zero
             }
         }
@@ -390,7 +393,7 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
             }
             Spacer(Modifier.height(8.dp))
         }
-            if (!followsLatest && kotlin.math.abs(answerTarget - scroll.value) > tailRoom) {
+            if (!followsLatest && awayFromAnswer) {
                 Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), shape = CircleShape, color = Ink.paper,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Ink.line), shadowElevation = 2.dp) {
                     IconButton(onClick = { followsLatest = true }, modifier = Modifier.size(40.dp)) {

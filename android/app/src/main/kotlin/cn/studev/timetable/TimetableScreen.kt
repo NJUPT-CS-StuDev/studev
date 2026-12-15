@@ -52,10 +52,10 @@ import cn.studev.world.*
 import java.time.LocalDate
 
 /** Whoever is being looked at, unfolded along time. */
-@Composable fun TimetableScreen(route: Route, model: CampusModel, state: AcademicState, settings: PersonalSettings, now: Moment, walk: suspend (String) -> cn.studev.navigation.WalkEstimate?, onEvent: (LineEvent, CampusLine) -> Unit) {
+@Composable fun TimetableScreen(route: Route, model: CampusModel, state: AcademicState, settings: PersonalSettings, ready: Boolean, now: Moment, walk: suspend (String) -> cn.studev.navigation.WalkEstimate?, onEvent: (LineEvent, CampusLine) -> Unit) {
     val views = rememberSaveableStateHolder()
     val term = state.term
-    if (term == null || !state.readyFor(settings) || settings.owner != model.presence.value.owner) {
+    if (term == null || !ready) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Plain(state.error ?: "正在读取课表…", 15.sp, Ink.muted)
