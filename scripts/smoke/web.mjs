@@ -246,7 +246,8 @@ async function manualExamWithUpdate() {
     const info = await notice.boundingBox();
     assert(bar && info && info.y + info.height <= bar.y, 'the notice must leave phone navigation available');
     await button('稍后更新').click();
-    const past = page.locator('details.xhist:not([open]) > summary').filter({ hasText: '已考' });
+    await page.locator('.xlist button').filter({ hasText: title }).first().waitFor({ state: 'attached' });
+    const past = page.locator('details.xhist:not([open]) > summary').filter({ hasText: scheduleCopy.examEnded });
     if (await past.isVisible()) await past.click();
     await page.locator('.xlist button:visible').filter({ hasText: title }).first().waitFor();
     await page.locator('.xlist button:visible').filter({ hasText: scheduleCopy.examPlacePending }).first().waitFor();
