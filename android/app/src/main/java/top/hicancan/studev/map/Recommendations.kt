@@ -1,5 +1,8 @@
 package top.hicancan.studev.map
 
+import top.hicancan.studev.world.clock
+import top.hicancan.studev.world.hm
+import top.hicancan.studev.world.core
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.max
@@ -10,14 +13,11 @@ import kotlin.math.sqrt
 import top.hicancan.studev.data.OpeningHours
 import top.hicancan.studev.data.Place
 
-/** Where to go at a moment. The web's homePolicy.ts is the reference; the same golden cases pass here. */
+/** Where to go at a moment. Opening times come from the shared calendar. */
 object Recommendations {
     enum class Open(val label: String) { Open("营业中"), Closing("即将关闭"), Closed("已关闭"), Unknown("") }
     data class Item(val place: Place, val metres: Double, val status: Open)
 
-    private fun clock(value: String) = value.split(":").let { it[0].toInt() * 60 + it[1].toInt() }
-
-    /** Whether a place is open, its hours today and when it closes, as openingStatus in src/campus/map/model/homePolicy.ts. */
     data class Hours(val open: Open, val today: String, val closesAt: String?)
 
     fun status(hours: OpeningHours?, day: Int, minute: Int): Open = hoursAt(hours, day, minute).open
@@ -27,17 +27,18 @@ object Recommendations {
         if (hours == null) return Hours(Open.Unknown, "", null)
         val todays = hours.week[day.toString()].orEmpty()
         val today = if (todays.isEmpty()) "今日不开放" else todays.joinToString(" · ") { it.joinToString("–") }
-        val intervals = mutableListOf<Pair<Int, Int>>()
-        hours.week[day.toString()].orEmpty().forEach { val start = clock(it[0]); val end = clock(it[1]); intervals += start to if (end <= start) end + 1440 else end }
-        hours.week[(if (day == 1) 7 else day - 1).toString()].orEmpty().forEach { val start = clock(it[0]); val end = clock(it[1]); if (end < start) intervals += start - 1440 to end }
-        hours.week[(if (day == 7) 1 else day + 1).toString()].orEmpty().forEach { val start = clock(it[0]); val end = clock(it[1]); intervals += start + 1440 to end + if (end <= start) 2880 else 1440 }
-        var end = intervals.filter { minute >= it.first && minute < it.second }.maxOfOrNull { it.second } ?: return Hours(Open.Closed, today, null)
-        while (true) {
-            val next = max(end, intervals.filter { it.first <= end && it.second > minute }.maxOfOrNull { it.second } ?: end)
-            if (next == end) break
-            end = next
+        val words = IntArray(2 + 3 * hours.week.values.sumOf { it.size })
+        words[0] = day
+        words[1] = minute
+        var at = 2
+        for ((weekday, windows) in hours.week) for ((a, b) in windows) {
+            words[at++] = weekday.toInt()
+            words[at++] = clock(a)
+            words[at++] = clock(b)
         }
-        return Hours(if (end - minute <= 30) Open.Closing else Open.Open, today, "%02d:%02d".format((end % 1440) / 60, end % 60))
+        check(core.studev_hours(words, words.size) == 1)
+        val state = when (words[0]) { 1 -> Open.Closed; 2 -> Open.Closing; else -> Open.Open }
+        return Hours(state, today, if (state == Open.Closed) null else hm(words[1]))
     }
 
     /** Where people on campus go at each part of the day, most likely first, as categories of the map's vocabulary. */

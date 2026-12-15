@@ -4,6 +4,8 @@ namespace StuDev.World;
 
 internal static partial class Core
 {
+    [LibraryImport("studev_core", EntryPoint = "studev_hours")]
+    internal static partial int Hours([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_run_scope")]
     internal static partial int RunScope([In, Out] int[] words, int length);
     [LibraryImport("studev_core", EntryPoint = "studev_mornings")]

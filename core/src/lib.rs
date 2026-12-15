@@ -3,6 +3,7 @@
 pub mod changes;
 mod courses;
 mod exams;
+pub mod hours;
 mod import;
 pub mod layers;
 pub mod mornings;
