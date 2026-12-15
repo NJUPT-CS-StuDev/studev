@@ -39,6 +39,19 @@ async function start(at: unknown, nickname: unknown) {
   }
   const release = await worldRelease();
   const mode = launchMode(document.body.dataset.worldLaunchMode, release.world);
+  // Load engine bytes only after an explicit launch and a verified release.
+  // Match the classic script and streaming WASM request without running either early.
+  for (const file of ['luanti.js', 'luanti.wasm']) {
+    const hint = document.createElement('link');
+    hint.rel = 'preload';
+    hint.href = asset(release.engine, file);
+    hint.as = file === 'luanti.js' ? 'script' : 'fetch';
+    if (hint.as === 'fetch') {
+      hint.crossOrigin = 'anonymous';
+      hint.type = 'application/wasm';
+    }
+    document.head.append(hint);
+  }
   const [arrival] = await Promise.all([
     typeof at === 'string' ? arrivals(release).then(idx => resolvePlace(idx, at, release.world)) : null,
     loadScript(asset(release.engine, 'launcher.js')),
