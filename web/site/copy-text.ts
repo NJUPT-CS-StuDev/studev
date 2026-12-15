@@ -21,13 +21,13 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy-text], [data-copy-link]
       button.parentElement?.querySelector('[data-copy-fallback]')?.remove();
     } catch {
       label.textContent = '请手动复制';
-      const existing = button.parentElement?.querySelector<HTMLInputElement>('[data-copy-fallback]');
-      const input = existing ?? document.createElement('input');
+      const existing = button.parentElement?.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-copy-fallback]');
+      const input = existing ?? (value.includes('\n') ? document.createElement('textarea') : document.createElement('input'));
       input.className = 'copy-fallback';
       input.dataset.copyFallback = '';
       input.readOnly = true;
       input.value = value;
-      input.setAttribute('aria-label', button.hasAttribute('data-copy-link') ? '网页链接' : 'QQ群号');
+      input.setAttribute('aria-label', button.dataset.copyName ?? (button.hasAttribute('data-copy-link') ? '网页链接' : 'QQ群号'));
       if (!existing) button.parentElement?.append(input);
       input.focus();
       input.select();

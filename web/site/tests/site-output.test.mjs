@@ -33,10 +33,20 @@ test('the application publishes the same snapshot entry that all three clients r
 
 test('download links name immutable packages without depending on a weekly site rebuild', async () => {
   const product = JSON.parse(await readFile('product.json', 'utf8'));
+  const clients = [];
+  let prompt;
   const hrefs = [];
   walk(parse(await readFile(join(output, 'download/index.html'), 'utf8')), node => {
     if (node.tagName === 'a') hrefs.push(attributes(node).href);
+    if (node.tagName === 'article') clients.push(attributes(node)['data-client']);
+    if (node.tagName === 'button' && attributes(node)['data-copy-name'] === '安装提示词') prompt = attributes(node)['data-copy-text'];
   });
+  assert.deepEqual(clients.sort(), ['android', 'cli', 'web', 'windows']);
+  const prefix = `https://github.com/${product.repository}/releases/download/v${product.version}/`;
+  const files = ['windows-x64.zip', 'macos-x64.tar.gz', 'macos-arm64.tar.gz', 'linux-x64.tar.gz', 'linux-arm64.tar.gz']
+    .map(target => `studev-${product.version}-cli-${target}`).concat('SHA256SUMS');
+  assert.ok(prompt.includes(prefix) && prompt.includes('studev --version'));
+  for (const file of files) assert.ok(hrefs.includes(prefix + file) && prompt.includes(file), file);
   assert.deepEqual(hrefs.filter(href => href?.startsWith(`${product.downloadOrigin}/windows/`)),
     [`${product.downloadOrigin}/windows/studev-${product.version}-windows.zip`]);
   assert.ok(hrefs.includes(`${product.downloadOrigin}/studev-${product.version}.apk`));
