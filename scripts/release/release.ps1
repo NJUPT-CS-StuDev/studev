@@ -94,6 +94,9 @@ if ($Stage -eq 'prepare') {
     $windows = Start-Process pwsh -ArgumentList $options -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     try {
         & (Join-Path $PSScriptRoot 'build-android.ps1') -OutputDir $build -GradleArgs $GradleArgs
+        $bundled = Get-Content -LiteralPath (Join-Path $build 'android-build.json') -Raw | ConvertFrom-Json
+        $snapshot = Get-Content -LiteralPath '.data/campus-release.json' -Raw | ConvertFrom-Json
+        if (!$snapshot.version -or $bundled.campus -cne $snapshot.version) { throw 'The signed APK does not contain the tested campus snapshot.' }
         $scope = @(if ($Conversations) { '--conversations' })
         node scripts/smoke/android.mjs $apk @scope
     } finally {
