@@ -203,6 +203,10 @@ studev/
 免费静态托管当前仍按完整部署压缩包上传；本地编译和客户端缓存复用未变化的资源，不代表托管平台只传变化文件。
 考试公开最新安排、变更记录、本班影响和官方来源，不向用户归档旧原件。
 
+## 安装包和命令行
+
+[正式发行页](https://github.com/NJUPT-CS-StuDev/studev/releases) 提供签名 APK、Windows 便携包和完整更新包。自动化和终端用户可下载对应操作系统的 [CLI](cli/README.md)，同一可执行文件提供 MCP。核对 `SHA256SUMS` 后解压运行。开发者发布步骤见 [6.0.0 交付说明](6.0.0.md#正式交付的先后约束)。
+
 ## 本地开发与质量门禁
 
 推荐使用 Node.js 24、Rust stable、Python 3 和 zstd。Android 需要 JDK 21、Android SDK 和 NDK。Windows 客户端还需要 Windows、.NET 10 和 MSVC。

@@ -1,6 +1,6 @@
 # 校园数据发布
 
-Web、Android 和 Windows 共用 [当前快照](https://data.studev.cn/campus-release-v5.json)。
+Web、Android、Windows 和 CLI 共用 [当前快照](https://data.studev.cn/campus-release-v5.json)。
 [在线入口](https://data.studev.cn/campus-pointer-v5.json) 只省略资源清单和字节数。
 应用站点的 `app-release.json` 给出同一个快照地址和应用版本。
 
@@ -10,7 +10,7 @@ Web、Android 和 Windows 共用 [当前快照](https://data.studev.cn/campus-re
    `main` 的 **Publish campus data**，手动运行也走同一条队列。
 2. `npm run data:inputs` 固定三份输入的版本，核对线上两个入口，选择可复用的地图、
    知识库与搜索缓存。`npm run digest` 根据输入生成新快照。
-3. `npm run test:data` 用上游原始数据验证分片和课程、考试、教室关联。
+3. 先运行 `npm run core` 构建当前业务内核。`npm run test:data` 用上游原始数据验证分片和课程、考试、教室关联。
    `npm run test:campus` 检查客户端规则、资源路径、地图格式和发布行为。
 4. `npm run data:publish` 只把清单内的资源和两个入口放入新的临时目录，
    检查当前提交仍是主线最新提交，向既有的 `studev-data` 项目部署一次完整目录。
@@ -18,6 +18,8 @@ Web、Android 和 Windows 共用 [当前快照](https://data.studev.cn/campus-re
    边缘节点生效期间只重试读取。部署状态不明时先检查生产地址和控制台。
 5. 三端构建执行 `npm run data:pull`，使用已发布的快照。日常数据更新与应用发版独立。
    老客户端遇到无法读取的格式会保留本机数据，须更新应用才能继续获得新安排。
+
+学校官网由 [njupt-data](https://github.com/hicancan/njupt-data) 独立巡检。北京时间每天 08:55 到 21:55，每小时检查通知、链接和附件内容。常规检查一致时结束，变化时请求独立的考试更新。遇到需要深入重验的公告也交给上游处理。06:47 的全量刷新独立运行，覆盖其他来源和夜间变化。只有正式上游版本进入本仓的数据发布流程。
 
 ## 本地验证
 

@@ -57,8 +57,11 @@ For a local build from an unpublished campus snapshot, pass
 `-Pstudev.campusRoot=<directory-containing-the-version>`. This is a build-time
 choice, not a debug activity or a fallback data source in the installed app.
 
-From the repository root, `npm run release` builds and signs the APK, puts it
-on object storage and publishes it on GitHub Releases. Signing keys and credentials
+From a clean commit run `npm run release -- prepare` on the Windows build host.
+This signs the APK and tests the same file on the designated emulator. Once
+that commit has passed main CI, `npm run release -- publish` distributes the
+tested artifacts. The Windows feed and historical cleanup are separate
+[release steps](../6.0.0.md#正式交付的先后约束). Signing keys and credentials
 stay in external private storage. A direct `assembleRelease` without signing
 properties creates a debug-signed build, not an update. Increase versionCode for
 each release and retain the signing certificate. From 6.0.0 the application ID
