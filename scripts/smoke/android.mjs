@@ -261,7 +261,8 @@ async function type(text, step) {
     alive(step);
 }
 const dismissKeyboard = () => {
-    const input = adb('shell', 'dumpsys', 'input_method');
+    // Keep the IME dump on the device. Large replies can disconnect the emulator transport.
+    const input = adb('shell', 'dumpsys input_method | grep -Eo "(mInputShown|isInputViewShown)=(true|false)"');
     // The IME service can retain mIsInputViewShown=true after it lost its target.
     // InputMethodManager's mInputShown is the actual display request; sending
     // Back for that stale service flag would dismiss a sheet or the whole app.
