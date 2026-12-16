@@ -669,7 +669,10 @@ async function shortScheduleLabels() {
     page.setDefaultTimeout(timeout);
     await page.addInitScript(() => {
         localStorage.studev_prefs = JSON.stringify({
-            class: 'B240402', run: { '2026-2027-1': { on: true, days: ['2026-12-17', '2026-12-18'], adjust: 0 } },
+            class: 'B240402', run: {
+                '2026-2027-1': { on: true, days: ['2026-12-17', '2026-12-18'], adjust: 0 },
+                '2026-2027-2': { on: true, days: ['2027-02-22', '2027-02-23', '2027-02-24', '2027-02-25', '2027-02-26'], adjust: 0 },
+            },
         });
     });
     try {
@@ -711,6 +714,37 @@ async function shortScheduleLabels() {
             assert.equal(result.rows.length, 2);
             assert(result.rows.every(row => row.named && row.clear && (row.text || width === 320)), JSON.stringify(result));
             await screenshot(page, 'week-short-' + width);
+        }
+        // Only Monday and Thursday have a first period. The other columns must
+        // reserve the same gap, even when the due-date row reduces the height.
+        await page.addInitScript(() => {
+            if (location.search.includes('scale=week')) localStorage.studev_tasks = JSON.stringify([{
+                id: 'report', title: '实验报告', due: { date: '2027-02-22' }, modified: '2027-02-20T02:30:00Z',
+            }]);
+        });
+        await goto(page, '/?scale=week&t=2027-02-25');
+        await page.locator('.wk[data-due] .t.run').first().waitFor();
+        for (const [width, height] of [[1280, 720], [390, 844], [360, 740], [320, 568]]) {
+            await page.setViewportSize({ width, height });
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            const row = await page.evaluate(() => {
+                const first = document.querySelector('.wk .ax>span').getBoundingClientRect().top;
+                return [...document.querySelectorAll('.wk .t.run')].map(button => {
+                    const text = button.querySelector('strong');
+                    const mark = (text ?? button.querySelector('.linen-brief')).getBoundingClientRect();
+                    const column = button.parentElement.getBoundingClientRect();
+                    const x = mark.left + mark.width / 2, y = mark.top + mark.height / 2;
+                    return {
+                        y, dx: x - (column.left + column.width / 2), label: text?.innerText ?? '',
+                        inside: button.getBoundingClientRect().bottom <= first + 0.5 && mark.top >= column.top,
+                        clickable: button.contains(document.elementFromPoint(x, y)),
+                    };
+                });
+            });
+            assert.equal(row.length, 5);
+            assert(row.every(item => Math.abs(item.y - row[0].y) <= 0.5 && Math.abs(item.dx) <= 0.5 &&
+                item.inside && item.clickable && item.label === (width === 320 ? '' : '早锻炼')), JSON.stringify({ width, row }));
+            await screenshot(page, 'week-alignment-' + width);
         }
         await page.addInitScript(() => {
             localStorage.studev_tasks = JSON.stringify([450, 510, 526].map((start, index) => ({

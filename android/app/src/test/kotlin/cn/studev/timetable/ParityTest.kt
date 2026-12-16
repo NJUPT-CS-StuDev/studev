@@ -44,6 +44,23 @@ class ParityTest {
         val overlap = TrackSpan(morning.start, first.end)
         assertEquals(morning, morning.label(22.dp, extent, column + overlap))
     }
+    @Test fun shortLabelsStayAtTheSameTimeWithAndWithoutAnEarlyClass() {
+        val axis = WeekAxis(periods)
+        for (extent in listOf(260.dp, 540.dp, 1200.dp)) {
+            fun y(time: String) = extent * axis[clock(time)]
+            val morning = TrackSpan(y(run.rule.time.first()), y(run.rule.time.last()))
+            val first = TrackSpan(y(periods.first().start), y(periods.first().end))
+            val lines = periods.map { y(it.start) }
+            fun label(vararg others: TrackSpan) =
+                morning.anchoredLabel(26.dp, extent, listOf(morning, *others), lines)
+            val free = label()
+            assertEquals(free, label(first))
+            assertEquals((morning.start + morning.end).value, (free.start + free.end).value, .001f)
+            assertTrue(free.start >= 0.dp && free.end <= (morning.end + first.start) / 2)
+            assertEquals(morning, label(TrackSpan(morning.end, first.start)))
+            assertEquals(morning, label(TrackSpan(morning.start, first.end)))
+        }
+    }
     @Test fun aCustomCourseKeepsItsOwnNameWhenAPublicCourseWithTheSameNameHasAnAlias() {
         val source = line.meetings.first()
         val custom = CustomCourse("independent-name", source.course.name, listOf(source.weekday), source.periods, source.weeks)
