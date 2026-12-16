@@ -107,6 +107,18 @@ impl Release {
                 })
     }
 }
+
+// A long-running MCP session can read many classes. Share the public connection
+// pool, but always read the current release pointer at the start of each command.
+fn campus_client() -> Result<reqwest::Client> {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let client = http::client()?;
+    Ok(CLIENT.get_or_init(|| client).clone())
+}
+
 struct Snapshot {
     origin: String,
     client: reqwest::Client,
@@ -129,7 +141,7 @@ impl Snapshot {
                 .ascii_serialization(),
             None => crate::PRODUCT.campus_origin.clone(),
         };
-        let client = http::client()?;
+        let client = campus_client()?;
         let release: Release = fetch(&client, &format!("{origin}{POINTER}")).await?;
         ensure!(release.valid(), "unsupported campus release");
         Ok(Self {
