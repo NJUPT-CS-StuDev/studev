@@ -22,7 +22,14 @@ export function LabSettings({ loaded, prefs, onBack, onClose }: {
         if (on) list.add(value); else list.delete(value);
         return { ...current, labs: { ...current.labs, [key]: [...list] } };
     });
-    const dropped = [...new Map(classLabs.filter(lab => choices.drop?.includes(labCourseKey(lab))).map(lab => [labCourseKey(lab), lab])).values()];
+    const courses = new Map<string, { name: string; sessions: typeof classLabs }>();
+    for (const lab of classLabs) {
+        const key = labCourseKey(lab);
+        const course = courses.get(key);
+        if (course) course.sessions.push(lab);
+        else courses.set(key, { name: courseName(lab.course.name), sessions: [lab] });
+    }
+    const dropped = [...courses].filter(([key]) => choices.drop?.includes(key));
     const skipped = classLabs.filter(lab => choices.skip?.includes(lab.id));
     return (
         <Sheet menu="labs" title="实验安排" onBack={onBack} onClose={onClose}>
@@ -37,13 +44,14 @@ export function LabSettings({ loaded, prefs, onBack, onClose }: {
             {prefs.class && loaded && !loaded.loading && !loaded.unavailable.includes('实验') && !sheets.length && <p className="fine">你的班级不在已收到的实验表里。</p>}
             <a className="kv" href={formLink('data')}><span className="v">提供实验课表</span><Chevron /></a>
             {dropped.length > 0 && <h3 className="sh gap">去掉的实验</h3>}
-            {dropped.map(lab => <div key={labCourseKey(lab)} className="kv"><span className="v">{courseName(lab.course.name)}<small>整门实验</small></span><button className="ib" onClick={() => setChoice('drop', labCourseKey(lab), false)}>恢复</button></div>)}
+            {dropped.map(([key, course]) => <div key={key} className="kv"><span className="v">{course.name}<small>整门实验</small></span><button className="ib" onClick={() => setChoice('drop', key, false)}>恢复</button></div>)}
             {skipped.length > 0 && <h3 className="sh gap">不上的几次</h3>}
             {skipped.map(lab => <div key={lab.id} className="kv"><span className="v">{courseName(lab.course.name)}<small>{dateLabel(lab.date)} {hm(minutesOf(lab.start))} · {lab.project}</small></span><button className="ib" onClick={() => setChoice('skip', lab.id, false)}>恢复</button></div>)}
             {classLabs.length > 0 && <h3 className="sh gap">全部实验</h3>}
-            {[...new Map(classLabs.map(lab => [labCourseKey(lab), lab])).values()].map(course => <details className="kv together" key={labCourseKey(course)}><summary><span className="v">{courseName(course.course.name)}<small>{classLabs.filter(lab => labCourseKey(lab) === labCourseKey(course)).length} 次</small></span></summary>
-                <button className="kv" onClick={() => setChoice('drop', labCourseKey(course), !choices.drop?.includes(labCourseKey(course)))}><span className="v">参加这门实验</span><Toggle on={!choices.drop?.includes(labCourseKey(course))} /></button>
-                {classLabs.filter(lab => labCourseKey(lab) === labCourseKey(course)).map(lab => <div className="kv" key={lab.id}><span className="v">{lab.project}<small>{dateLabel(lab.date)} {lab.start}–{lab.end} · {lab.place}</small><small>{lab.teachers.join('、')}</small></span><button className="ib" disabled={choices.off?.includes(labSheet(lab)) || choices.drop?.includes(labCourseKey(lab))} onClick={() => setChoice('skip', lab.id, !choices.skip?.includes(lab.id))}>{choices.skip?.includes(lab.id) ? '恢复' : '不参加'}</button></div>)}
+            {[...courses].map(([key, { name, sessions }]) => <details className="kv together lab-course" key={key}>
+                <summary><span className="v">{name}</span><small className="meta">{sessions.length} 次</small></summary>
+                <button className="kv" onClick={() => setChoice('drop', key, !choices.drop?.includes(key))}><span className="v">参加这门实验</span><Toggle on={!choices.drop?.includes(key)} /></button>
+                {sessions.map(lab => <div className="kv" key={lab.id}><span className="v">{lab.project}<small>{dateLabel(lab.date)} {lab.start}–{lab.end} · {lab.place}</small><small>{lab.teachers.join('、')}</small></span><button className="ib" disabled={choices.off?.includes(labSheet(lab)) || choices.drop?.includes(key)} onClick={() => setChoice('skip', lab.id, !choices.skip?.includes(lab.id))}>{choices.skip?.includes(lab.id) ? '恢复' : '不参加'}</button></div>)}
             </details>)}
         </Sheet>
     );

@@ -17,7 +17,7 @@ object Suggestions {
     fun suggest(line: CampusLine, now: Moment, setAside: Collection<String>): List<Suggestion> {
         val titles = line.tasks.filter { it.deleted != true }.mapTo(HashSet()) { it.title }
         val exams = Exams.agenda(line.exams, Moment(now.date.plusDays(1), 0)).upcoming.map { exam ->
-            Suggestion("exam:${exam.id}", Task("", "复习${Names.courseShort(exam.course.name)}", course = Courses.linked(exam.course.code, exam.course.name, line.meetings),
+            Suggestion("exam:${exam.id}", Task("", "复习${line.short(exam.course.name)}", course = Courses.linked(exam.course.code, exam.course.name, line.meetings),
                 due = TaskDeadline(LocalDate.parse(exam.date).minusDays(1).toString()), modified = ""))
         }
         val seen = HashSet<String>()

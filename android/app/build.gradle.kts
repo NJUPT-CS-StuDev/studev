@@ -31,6 +31,7 @@ val campusReleases = layout.projectDirectory.dir(providers.gradleProperty("stude
 abstract class DesignTokensTask : DefaultTask() {
     @get:InputFile abstract val navigationFile: RegularFileProperty
     @get:InputFile abstract val stringsFile: RegularFileProperty
+    @get:InputFile abstract val guideFile: RegularFileProperty
     @get:InputFile abstract val linenFile: RegularFileProperty
     @get:InputFile abstract val tokensFile: RegularFileProperty
     @get:InputFile abstract val freeServiceAvatar: RegularFileProperty
@@ -65,17 +66,9 @@ abstract class DesignTokensTask : DefaultTask() {
         }
         val copy = JsonSlurper().parse(stringsFile.get().asFile) as Map<*, *>
         kotlinDir.dir("cn/studev/design").get().asFile.mkdirs()
-        kotlinDir.file("cn/studev/design/CourseNames.kt").get().asFile.writeText(buildString {
-            appendLine("package cn.studev.design")
-            appendLine("internal val shortCourses = mapOf(")
-            fun quote(value: Any?) = groovy.json.JsonOutput.toJson(value).replace("$", "\$")
-            for ((name, label) in copy["shortCourses"] as Map<*, *>) {
-                appendLine(quote(name) + " to " + quote(label) + ",")
-            }
-            appendLine(")")
-        })
         kotlinDir.file("cn/studev/design/Copy.kt").get().asFile.writeText(buildString {
             appendLine("package cn.studev.design")
+            appendLine("internal const val bundledGuide = ${groovy.json.JsonOutput.toJson(guideFile.get().asFile.readText()).replace("$", "\\$")}")
             for (section in listOf("world", "assistant", "schedule", "importRows", "examReminders", "layers", "ordering", "planning", "sync")) {
                 appendLine("internal object ${section.replaceFirstChar { it.uppercase() }}Copy {")
                 for ((name, value) in copy[section] as Map<*, *>) if (value is String) {
@@ -297,6 +290,7 @@ abstract class VerifyNativeInputsTask : DefaultTask() {
 val linen = rootProject.file("../node_modules/@hicancan/linen-ui")
 val generateDesignTokens = tasks.register<DesignTokensTask>("generateDesignTokens") {
     navigationFile.set(rootProject.layout.projectDirectory.file("../design/navigation.json"))
+    guideFile.set(rootProject.layout.projectDirectory.file("../campus/guide.json"))
     stringsFile.set(rootProject.layout.projectDirectory.file("../design/strings.json"))
     linenFile.set(linen.resolve("tokens/values.json"))
     tokensFile.set(rootProject.layout.projectDirectory.file("../design/tokens.json"))

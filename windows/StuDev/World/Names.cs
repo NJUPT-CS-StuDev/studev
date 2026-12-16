@@ -7,7 +7,6 @@ public static partial class Names
     [GeneratedRegex("[（(].*?[)）]")] private static partial Regex Brackets();
     [GeneratedRegex("^[^/:]*[/:]")] private static partial Regex Campus();
     public static string Course(string name) { var plain = Brackets().Replace(name, "").Trim(); return plain.Length > 0 ? plain : name.Trim(); }
-    public static string CourseShort(string name) => Copy.CourseShort(Course(name));
     public static string Room(string? room) => Campus().Replace(room ?? "", "", 1).Replace('/', ' ');
     /** A room said short on a tight tile: 教4 101 becomes 4 101. */
     public static string RoomShort(string? room) { var label = Room(room); return label.StartsWith('教') ? label[1..] : label; }

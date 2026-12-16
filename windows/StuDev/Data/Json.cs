@@ -10,6 +10,7 @@ namespace StuDev.Data;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(DataRelease))]
+[JsonSerializable(typeof(CampusGuide))]
 [JsonSerializable(typeof(TeachingTerm))]
 [JsonSerializable(typeof(Projection))]
 [JsonSerializable(typeof(Related))]

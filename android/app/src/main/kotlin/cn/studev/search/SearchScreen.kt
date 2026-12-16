@@ -211,13 +211,13 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
         val categories = channel.categories.filterKeys { it in facets?.categories.orEmpty() }.toList()
         if (sources.isNotEmpty() || categories.isNotEmpty() || (channel.dated && !browsing))
             Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (sources.isNotEmpty()) Pick(sources.firstOrNull { it.first == source }?.second ?: "全部来源", listOf<Pair<String?, String>>(null to "全部来源") + sources) {
+                if (sources.isNotEmpty()) SelectionField(null, source, listOf<Pair<String?, String>>(null to "全部来源") + sources) {
                     route.searchSource = it; route.searchPage = 1
                 }
-                if (categories.isNotEmpty()) Pick(channel.categories[category] ?: "全部类型", listOf<Pair<String?, String>>(null to "全部类型") + categories) {
+                if (categories.isNotEmpty()) SelectionField(null, category, listOf<Pair<String?, String>>(null to "全部类型") + categories) {
                     route.searchType = it; route.searchPage = 1
                 }
-                if (channel.dated && !browsing) Pick(if (byDate) "按时间" else "按相关性", listOf(false to "按相关性", true to "按时间")) {
+                if (channel.dated && !browsing) SelectionField(null, byDate, listOf(false to "按相关性", true to "按时间")) {
                     route.searchByDate = it; route.searchPage = 1
                 }
             }
@@ -233,16 +233,6 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
         }
     }
     courseSheet?.let { hit -> CourseSheet(hit, state, route) { courseSheet = null } }
-}
-
-@Composable private fun <T> Pick(label: String, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Chip("$label ▾", { open = true })
-        DropdownMenu(open, { open = false }, containerColor = Ink.paper) {
-            options.forEach { (value, text) -> DropdownMenuItem({ Plain(text, 14.sp) }, { open = false; onPick(value) }) }
-        }
-    }
 }
 
 @Composable private fun EntityRow(hit: Hit, onClick: () -> Unit) {

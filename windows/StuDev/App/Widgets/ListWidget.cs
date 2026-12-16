@@ -80,7 +80,7 @@ public sealed partial class ListWidget(string id) : DeskWidget(id)
             int? minute = task.Date == at.Date && task.Start is { } start ? start : at.Time < 1440 ? at.Time : null;
             when = Words($"{Clock.DayWord(date, now.Date)}{(minute is { } m ? $" {Clock.Hm(m)}" : "")}", late ? "danger" : "brand");
         }
-        var aside = task.Course is { } course && campus.LiveLine is { } line && Timetable.TaskSheet.CourseNames(line).GetValueOrDefault(course) is { } name ? Names.CourseShort(name) : null;
+        var aside = task.Course is { } course && campus.LiveLine is { } line && Timetable.TaskSheet.CourseNames(line).GetValueOrDefault(course) is { } name ? line.Short(name) : null;
         Row(box, task.Title, aside, when, () => TaskDetail(campus, task, now));
     }
 

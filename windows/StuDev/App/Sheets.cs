@@ -118,20 +118,12 @@ public sealed partial class Shell
         {
             if (!ReferenceEquals(scroll.Content, content)) return;
             scroll.ChangeView(null, menu?.Offset ?? 0, null, true);
-            var target = menu is { Focus.Length: > 0 } ? Find(content, c => AutomationProperties.GetName(c) == menu.Focus) : null;
-            (target ?? Find(content, c => c is TextBox { Text.Length: 0 }) ?? scroll).Focus(FocusState.Programmatic);
+            var target = menu is { Focus.Length: > 0 } ? Pages.Find(content, c => AutomationProperties.GetName(c) == menu.Focus) : null;
+            (target ?? Pages.Find(content, c => c is TextBox { Text.Length: 0 }) ?? scroll).Focus(FocusState.Programmatic);
         };
         scroll.Content = content;
         layer.Visibility = Visibility.Visible;
         PlaceCard();
-    }
-
-    private static Control? Find(DependencyObject at, Predicate<Control> matches)
-    {
-        if (at is Control control && matches(control)) return control;
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++)
-            if (Find(VisualTreeHelper.GetChild(at, i), matches) is { } found) return found;
-        return null;
     }
 
     internal void Back()

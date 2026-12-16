@@ -19,7 +19,7 @@ internal static class RelatedExams
             catch (InvalidDataException e) { PersonalSheet.Error(e); }
         });
 
-    internal static async Task Show(StackPanel parent, Selection selected, string term)
+    internal static async Task Show(StackPanel parent, Selection selected, CampusGuide guide, string term)
     {
         var campus = Campus.Shared;
         if (selected.Uncut.Count == 0 || campus.Repository is not { } repo || repo.ExamTerm != term) return;
@@ -34,7 +34,7 @@ internal static class RelatedExams
         result.Children.Add(Kit.Disclosure($"{Copy.Schedule("relatedTitle")} · {groups.Count} 门", false, open =>
             body.Visibility = open ? Visibility.Visible : Visibility.Collapsed));
         result.Children.Add(body);
-        body.Children.Add(Kit.Text(Copy.Schedule("relatedInfo"), Role.Label, "muted", wrap: true));
+        body.Children.Add(Kit.Text(guide.Related, Role.Label, "muted", wrap: true));
         foreach (var group in groups)
         {
             var detail = group.Sessions > 1 ? $"{group.Sessions} 个时间" : $"{group.Options.Count} 个考场";

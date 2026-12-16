@@ -1,9 +1,11 @@
-import { shortCourses } from '../../../design/strings.json';
+import { guide } from './edition';
 import { roomInfo } from './rooms';
 // How names are shortened for display. Rooms the map has are "仙林/教4-309", others "三牌楼:教学主楼301"; floors are "仙林/教4/3".
-const short = new Map(Object.entries(shortCourses));
 export const courseName = (name: string) => name.replace(/[（(].*?[)）]/g, '').trim() || name.trim();
-export const courseShort = (name: string) => short.get(courseName(name)) ?? courseName(name);
+export const courseShort = (name: string) => {
+    const key = courseName(name);
+    return Object.hasOwn(guide.short_courses, key) ? guide.short_courses[key]! : key;
+};
 /** A slash means the map has it. */
 export const unplaced = (room: string | null | undefined) => !room || !roomInfo(room).placed;
 /** A room in the teaching office's list, on the map or not; anything else is only a written place. */

@@ -5,7 +5,6 @@ import androidx.compose.material3.Icon
 import cn.studev.design.LayersCopy
 import cn.studev.design.ScheduleCopy
 import dev.linen.ui.ActionButton
-import dev.linen.ui.Choice
 import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
@@ -104,13 +103,13 @@ import java.time.LocalDate
             "room" -> runCatching { repo.allLabs().filter { it.room == route.whoId } }.getOrDefault(emptyList())
             else -> emptyList()
         }
-        others = CampusLine(term, state.periods, meetings, labs, exams, state.holidays, null)
+        others = CampusLine(term, state.periods, meetings, labs, exams, state.holidays, null, guide = repo.guide)
     }
     val tasks by model.tasks.all.collectAsStateWithLifecycle()
     val line = remember(isMe, reference, others, state, settings, tasks) { when {
         !isMe -> others
         reference && state.selected.reference.isNotEmpty() -> CampusLine(term, state.periods, emptyList(), emptyList(),
-            state.selected.reference, state.holidays, null, reference = true)
+            state.selected.reference, state.holidays, null, reference = true, guide = state.repository?.guide ?: return@remember null)
         else -> model.myLine(state, settings, cn.studev.me.TaskStore.live(tasks))
     } }
     if (line == null) { Box(Modifier.fillMaxSize()); return }
@@ -143,7 +142,11 @@ import java.time.LocalDate
     val sub = when (scale) {
         "list" -> if (pending > 0) "$pending 项待办" else "暂无待办"
         // Two lines, so the narrow header never breaks inside a date.
-        "exam" -> if (isMe) "${term.year}–${term.year + 1} 学年" + if (terms.size > 1) "" else " · ${termName(term.number)}" else "公开考表 · 显示 ${Exams.agenda(line.exams, now).upcoming.size} 场"
+        "exam" -> when {
+            isMe -> "${term.year}–${term.year + 1} 学年" + if (terms.size > 1) "" else " · ${termName(term.number)}"
+            state.repository?.examTerm == null -> ScheduleCopy.examUnpublished
+            else -> "公开考表 · 显示 ${Exams.agenda(line.exams, now).upcoming.size} 场"
+        }
         "term" -> (line.weekOf(now.date)?.takeIf { it <= duration }?.let { "第 $it / $duration 周" } ?: "$duration 周") + (lastDay?.let { " · 课上到 ${dateLabel(it)}" } ?: "")
         "week" -> (if (ahead == 1) "下周 · " else if (ahead > 1) "$ahead 周后 · " else "") + "${dateLabel(monday)} – ${dateLabel(monday.plusDays(6))}"
         else -> if (week != null) "第 $week 周" else "假期"
@@ -162,7 +165,7 @@ import java.time.LocalDate
             }
         }
     }.statusBarsPadding().padding(horizontal = 16.dp)) {
-        TimetableHeader(title, sub, scale, isMe, termName(term.number), terms, ::choose,
+        TimetableHeader(title, sub, scale, isMe, selected?.start.orEmpty(), terms, ::choose,
             onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" },
             onSelect = { route.scale = it; route.termMode = "course" },
             onShift = { route.day = day.plusDays(it) }, onToday = { route.day = now.date; route.preview = null })
@@ -193,7 +196,7 @@ import java.time.LocalDate
                     }
                 }
             }
-            if (route.preview != null && previewRows.isNotEmpty()) PreviewDock(previewRows, line.meetings, week, settings.timetableEdits(term.term).added.contains(route.preview), Modifier.align(Alignment.CenterHorizontally),
+            if (route.preview != null && previewRows.isNotEmpty()) PreviewDock(previewRows, line, week, settings.timetableEdits(term.term).added.contains(route.preview), Modifier.align(Alignment.CenterHorizontally),
                 onCancel = { route.preview = null },
                 onAdd = { model.addTeachingClass(previewRows); route.preview = null })
         }
@@ -451,22 +454,21 @@ private fun goneSummary(events: List<LineEvent>): String {
     val present = states.values.flatMap { it.marks + it.kind + if (it.available) "ropen" else "" }.toSet() + if (now.date in states) setOf("today") else emptySet()
     // The pages sit above the list, so the list never starts scrolled past them while they appear.
     Column(Modifier.fillMaxSize()) {
-    if (!examPage) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (yearTabs.size > 1 && selected != null) Choice(yearTabs, selected.start) { choose(it) }
-        Spacer(Modifier.weight(1f))
+    if (!examPage) FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (yearTabs.size > 1 && selected != null) SemesterChoice(yearTabs, selected.start, choose)
         if (plan != null) ActionButton(if (mode == "run") "完成" else "排早锻炼", go = mode == "run") { route.termMode = if (mode == "run") "course" else "run" }
     }
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
         if (examPage) {
             item {
                 if (isMe) ExamNotice(state, model, record, line.reference, settings.klass, agenda.upcoming, skipped.size, onSwitch) { onManage("exams") }
-                else cn.studev.timetable.personal.Announcement(line.term.term, false)
+                else cn.studev.timetable.personal.Announcement(line.guide, line.term.term, false)
             }
             if (ahead.isNotEmpty()) item {
                 Column(Modifier.padding(top = 4.dp, bottom = 14.dp)) {
                     val first = ahead.first()
                     Plain("${lead(first.second)}考试", 22.sp, weight = FontWeight.SemiBold)
-                    Plain(first.third.joinToString("、") { Names.courseShort(it.course.name) }, 14.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
+                    Plain(first.third.joinToString("、") { line.short(it.course.name) }, 14.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
                 }
             }
             ahead.forEachIndexed { at, (date, _, exams) ->
@@ -498,7 +500,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                     }
                 }
             }
-            item { Plain(ScheduleCopy.official, 13.sp, Ink.muted, modifier = Modifier.padding(vertical = 12.dp)) }
+            item { Plain(line.guide.official, 13.sp, Ink.muted, modifier = Modifier.padding(vertical = 12.dp)) }
             if (taken.isNotEmpty()) item {
                 Disclosure(takenOpen, Modifier.topHairline(hairline), onChange = { takenOpen = it }) { Plain("${ScheduleCopy.examEnded} ${taken.size} 场", 13.5.sp, Ink.muted) }
                 if (takenOpen) taken.forEach { examRow(it, dateLabel(LocalDate.parse(it.date))) }
@@ -631,7 +633,8 @@ private fun goneSummary(events: List<LineEvent>): String {
         Column { Plain(name, 14.5.sp, weight = FontWeight.Medium); Plain(note, 12.5.sp, Ink.muted) }
     }
 }
-@Composable private fun PreviewDock(rows: List<TeachingMeeting>, mine: List<TeachingMeeting>, week: Int?, added: Boolean, modifier: Modifier, onCancel: () -> Unit, onAdd: () -> Unit) {
+@Composable private fun PreviewDock(rows: List<TeachingMeeting>, line: CampusLine, week: Int?, added: Boolean, modifier: Modifier, onCancel: () -> Unit, onAdd: () -> Unit) {
+    val mine = line.meetings
     fun overlaps(a: TeachingMeeting, b: TeachingMeeting) = a.weekday == b.weekday && a.teaching_class.id != b.teaching_class.id && a.periods.first() <= b.periods.last() && b.periods.first() <= a.periods.last()
     val clashes = rows.flatMap { row -> mine.filter { overlaps(row, it) && it.weeks.any(row.weeks::contains) } }
     val first = clashes.firstOrNull { week != null && week in it.weeks } ?: clashes.firstOrNull()
@@ -640,7 +643,7 @@ private fun goneSummary(events: List<LineEvent>): String {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
                 Plain(Names.course(rows.first().course.name), 13.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
-                if (first != null) Plain("与${Names.courseShort(first.course.name)}时间冲突", 12.sp, marks().danger, maxLines = 1)
+                if (first != null) Plain("与${line.short(first.course.name)}时间冲突", 12.sp, marks().danger, maxLines = 1)
                 else Plain("${rows.first().teachers.joinToString(" ") { it.name }} · $slots", 12.sp, Ink.muted, maxLines = 1)
             }
             TextAction("取消", onCancel)

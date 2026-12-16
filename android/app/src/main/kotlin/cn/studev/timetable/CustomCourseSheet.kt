@@ -1,7 +1,6 @@
 package cn.studev.timetable
 
 import dev.linen.ui.ActionButton
-import dev.linen.ui.Chip
 import dev.linen.ui.Ink
 import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
@@ -16,8 +15,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import cn.studev.app.*
 import cn.studev.world.*
 
@@ -47,8 +44,8 @@ import cn.studev.world.*
             Field(name, "课名，如：金工实习", Modifier.padding(bottom = 8.dp).semantics { contentDescription = "课程名称" }) { name = it.take(60) }
             Picks((1..7).map { it to WEEKDAYS[it] }, { it in days }) { day -> days = if (day in days) days - day else days + day }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PeriodChoice("开始节次", from, 1..periods, Modifier.weight(1f)) { from = it; if (to < it) to = it }
-                PeriodChoice("结束节次", to, from..periods, Modifier.weight(1f)) { to = it }
+                SelectionField("开始节次", from, (1..periods).map { it to "第 $it 节" }, Modifier.weight(1f)) { from = it; if (to < it) to = it }
+                SelectionField("结束节次", to, (from..periods).map { it to "第 $it 节" }, Modifier.weight(1f)) { to = it }
             }
             Plain("周次（如 1-16、单1-15、3,5,7）", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 4.dp))
             Field(weekText, "1-$weeks", Modifier.padding(bottom = 8.dp).semantics { contentDescription = "教学周" }) { weekText = it.take(120) }
@@ -60,19 +57,6 @@ import cn.studev.world.*
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.End), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 TextAction("取消", onClose, muted = true)
                 ActionButton(if (course == null) "添加课程" else "保存修改", go = true, enabled = ready) { add() }
-            }
-        }
-    }
-}
-
-@Composable private fun PeriodChoice(label: String, selected: Int, choices: IntRange, modifier: Modifier, onSelect: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Column(modifier) {
-        Plain(label, 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 4.dp))
-        Box {
-            Chip("第 $selected 节 ▾", { open = true }, Modifier.fillMaxWidth().semantics { contentDescription = label })
-            DropdownMenu(open, { open = false }, containerColor = Ink.paper) {
-                choices.forEach { value -> DropdownMenuItem(text = { Plain("第 $value 节", 14.sp) }, onClick = { onSelect(value); open = false }) }
             }
         }
     }

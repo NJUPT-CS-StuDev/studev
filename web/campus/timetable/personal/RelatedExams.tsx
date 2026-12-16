@@ -1,3 +1,4 @@
+import { guide } from '@/world/edition';
 import { useCallback, useState } from 'react';
 import { schedule as words } from '../../../../design/strings.json';
 import { academicData } from '@/world/data';
@@ -51,7 +52,7 @@ export function RelatedExams({ courses, exams, term, personal }: {
     const groups = result.value.suggestions;
     return <details className="related-exams">
         <summary>{words.relatedTitle} · {groups.length} 门</summary>
-        <p className="fine">{words.relatedInfo}</p>
+        <p className="fine">{guide.related}</p>
         {groups.map(({ name, code, campus, basis: method, sessions, options }) =>
             <details key={[code, campus, name].join('/')}>
                 <summary>{name} · {sessions > 1 ? sessions + ' 个时间' : options.length + ' 个考场'}</summary>

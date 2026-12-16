@@ -46,7 +46,7 @@ private fun basis(method: String) = when (method) {
     var active by remember(selected) { mutableStateOf<Suggestion?>(null) }
     Disclosure(ScheduleCopy.relatedTitle + " · " + groups.size + " 门", expanded) { expanded = it }
     if (!expanded) return
-    Plain(ScheduleCopy.relatedInfo, 14.sp, Ink.muted)
+    Plain(repo.guide.related, 14.sp, Ink.muted)
     groups.forEach { group ->
         val n = group.options.size
         val detail = if (group.sessions > 1) group.sessions.toString() + " 个时间" else "$n 个考场"

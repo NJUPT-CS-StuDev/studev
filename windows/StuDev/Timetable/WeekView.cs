@@ -151,7 +151,7 @@ public static class WeekView
                     var tone = around is null ? null : CourseTones.ToneOf(around, tones, line.CourseMeetings);
                     var look = new Tiles.Look(tone is { } t ? CampusStyle.ToneFaded(t, "bg", .4) : Paint.Faded("surfaceSunken", .5), tone is { } t2 ? CampusStyle.ToneFaded(t2, "border", .6) : Paint.Brush("line"),
                         tone is { } t3 ? CampusStyle.ToneFaded(t3, "fg", .55) : Paint.Brush("faint"), Dashed: true);
-                    var label = wide ? Names.Course(hint.Course.Name) : Names.CourseShort(hint.Course.Name);
+                    var label = wide ? Names.Course(hint.Course.Name) : line.Short(hint.Course.Name);
                     var tile = Tiles.Make(look, around is not null && around.Name != Names.Course(hint.Course.Name) ? around.Name : label, Lessons.WeeksText(hint.Weeks), wide ? 12.5 : 11, wide ? 11 : 10, () => { if (around is not null) open(around); });
                     lane.Put(tile, Y(a.Start), Y(b.End) - Y(a.Start));
                 }
@@ -174,7 +174,7 @@ public static class WeekView
                 var end = clock[meeting.Periods[^1]].End;
                 var busy = (line == attending ? today : attending.On(date)).Any(e => e.Meeting?.Id != meeting.Id && e.Start < end && start < e.End);
                 var color = busy ? "danger" : "free";
-                var label = Names.CourseShort(meeting.Course.Name);
+                var label = line.Short(meeting.Course.Name);
                 var note = busy ? "时间冲突" : meeting.Room is { } room ? Names.RoomShort(room) : "预览";
                 var overlay = new Border {
                     Background = Paint.Faded(color, .12), BorderBrush = Paint.Brush(color), BorderThickness = new Thickness(1),

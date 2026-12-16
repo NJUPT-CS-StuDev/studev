@@ -3,9 +3,9 @@ package cn.studev.timetable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import dev.linen.ui.Chevron
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import dev.linen.ui.Choice
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -24,6 +24,13 @@ import cn.studev.app.CampusHeader
 import cn.studev.design.ScheduleCopy
 
 @Composable
+internal fun SemesterChoice(terms: List<Pair<String, String>>, term: String, onTerm: (String) -> Unit) {
+    Box(Modifier.horizontalScroll(rememberScrollState()).semantics { contentDescription = "切换学期" }) {
+        Choice(terms, term, onTerm)
+    }
+}
+
+@Composable
 internal fun TimetableHeader(
     title: String, subtitle: String, scale: String, mine: Boolean,
     term: String, terms: List<Pair<String, String>>, onTerm: (String) -> Unit,
@@ -34,23 +41,8 @@ internal fun TimetableHeader(
         if (mine) listOf("list" to ScheduleCopy.todo) else emptyList()
     val fontScale = LocalDensity.current.fontScale
     val week = scale == "week"
-    @Composable fun RowScope.Actions() {
-        if (terms.size > 1 && scale != "term" && scale != "list") Box {
-            var open by remember { mutableStateOf(false) }
-            Row(Modifier.clickable(role = Role.Button, onClickLabel = "切换学期") { open = true }
-                .heightIn(min = 40.dp).semantics { contentDescription = "切换学期，$term" },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Plain(term, 13.5.sp, Ink.muted)
-                Chevron(expanded = true)
-            }
-            DropdownMenu(open, { open = false }, containerColor = Ink.paper) {
-                for ((id, label) in terms) DropdownMenuItem(text = { Plain(label, 14.sp) },
-                    onClick = { open = false; onTerm(id) })
-            }
-        }
-        Plain(subtitle, 13.5.sp, Ink.muted, modifier = Modifier.weight(1f))
-        if (mine) TextAction(ScheduleCopy.management, onSchedule)
-    }
+    val switch = terms.size > 1 && scale != "term" && scale != "list"
+    @Composable fun Summary() = Plain(subtitle, 13.5.sp, Ink.muted)
     @Composable fun Dates() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WeekStep("上一周", "‹") { onShift(-7) }
@@ -59,18 +51,36 @@ internal fun TimetableHeader(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        val inline = mine && week && maxWidth >= maxOf(660.dp, 250.dp + 310.dp * fontScale)
+        val inline = mine && week && switch && maxWidth >= maxOf(680.dp, 290.dp + 360.dp * fontScale)
+        val besideTitle = mine && switch && maxWidth >= 260.dp * fontScale
         val room = maxWidth >= 340.dp * fontScale
         val gap = if (maxWidth >= 448.dp) 20.dp else 10.dp
         Column {
             if (mine) CampusHeader {
                 Plain(title, 22.sp, weight = FontWeight.SemiBold, maxLines = 1)
-                if (inline) Actions()
+                if (besideTitle) Summary()
+                if (inline) {
+                    Spacer(Modifier.weight(1f))
+                    SemesterChoice(terms, term, onTerm)
+                    TextAction(ScheduleCopy.management, onSchedule)
+                }
             } else {
                 CampusHeader { Plain("‹ 我的课表", 13.sp, Ink.muted, modifier = Modifier.clickable(onClick = onMyTimetable).padding(vertical = 10.dp)) }
                 Plain(title, 22.sp, weight = FontWeight.SemiBold, maxLines = 2)
             }
-            if (!inline) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Actions() }
+            if (!inline) {
+                if (switch) {
+                    if (!besideTitle) Summary()
+                    FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        SemesterChoice(terms, term, onTerm)
+                        if (mine) TextAction(ScheduleCopy.management, onSchedule)
+                    }
+                } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f)) { Summary() }
+                    if (mine) TextAction(ScheduleCopy.management, onSchedule)
+                }
+            }
             Row(Modifier.fillMaxWidth().bottomHairline(Ink.line), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { TextTabs(tabs, scale, gap = gap, onSelect = onSelect) }
                 if (week && room) Dates()

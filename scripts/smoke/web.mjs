@@ -17,7 +17,8 @@ const dataOrigin = new URL(product.campusOrigin);
 const { schedule: scheduleCopy } = JSON.parse(await readFile(join(root, 'design/strings.json'), 'utf8'));
 const knowledge = JSON.parse(await readFile(join(root, `public${release.base}/knowledge/knowledge.json`), 'utf8'));
 const teaching = JSON.parse(await readFile(join(root, `public${release.base}/teaching/${release.teaching}/classes.json`), 'utf8'));
-const { terms: schoolTerms } = JSON.parse(await readFile(join(root, 'public' + release.base + '/calendar.json'), 'utf8'));
+const { terms: schoolTerms, guide: publishedGuide } = JSON.parse(await readFile(join(root, 'public' + release.base + '/calendar.json'), 'utf8'));
+const guide = publishedGuide ?? JSON.parse(await readFile(join(root, 'campus/guide.json'), 'utf8'));
 const person = teaching.find(item => item.id === 'B240402');
 assert(person, 'The released class is available for the actual UI test');
 const examIndex = JSON.parse(await readFile(join(root, `public/data/${release.version}/exams/${release.exams}/index.json`), 'utf8'));
@@ -160,6 +161,62 @@ async function openingSemester() {
     }
 }
 
+async function guideEditions() {
+    const context = await webContext({ locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    active = page;
+    const calendar = JSON.parse(await readFile(join(root, 'public', release.base, 'calendar.json'), 'utf8'));
+    const start = schoolTerms.find(t => t.schedule?.teaching === release.teaching).start;
+    const url = new URL('/?scale=exam&t=' + start, origin).href;
+    const first = { ...guide, notices: { [release.teaching]: ['第一次说明'] }, exams: ['选择学期', '核对后导入'] };
+    let edition = first, number = 0;
+    const advice = page.locator('.exam-advice');
+    const notice = advice.getByRole('button');
+    try {
+        await page.addInitScript(() => { localStorage.studev_prefs = JSON.stringify({ class: 'B240402' }); });
+        await context.route(dataOrigin.origin + '/**', async route => {
+            const pathname = new URL(route.request().url()).pathname;
+            const headers = { 'access-control-allow-origin': '*' };
+            const version = release.version + '-guide' + number;
+            const base = '/data/' + version;
+            if (pathname === CAMPUS_POINTER_V5_PATH) return route.fulfill({ headers, json: { ...campusPointer(release), version, base } });
+            if (pathname === base + '/calendar.json') return route.fulfill({ headers, json: { ...calendar, guide: edition } });
+            if (!pathname.startsWith(base + '/')) return route.fallback();
+            return route.fulfill({ headers, path: join(root, 'public', release.base, pathname.slice(base.length)) });
+        });
+        async function publish(value) {
+            edition = value;
+            number++;
+            await page.goto(url, { waitUntil: 'domcontentloaded' });
+            await advice.waitFor();
+        }
+        await publish(first);
+        await advice.getByText('第一次说明').waitFor();
+        await notice.click();
+        await publish({ ...first, check: '核对提醒已更新' });
+        await advice.getByText('核对提醒已更新').waitFor();
+        assert.equal(await notice.getAttribute('aria-expanded'), 'false');
+        await publish({ ...first, notices: { [release.teaching]: ['新版说明'] } });
+        await advice.getByText('新版说明').waitFor();
+        await page.getByRole('button', { name: '导入个人考表' }).click();
+        assert.deepEqual(await page.locator('.import-guide li').allTextContents(), first.exams);
+        await closeSheet(page);
+        await publish({ ...first, registrar: { ...first.registrar, url: 'file:///untrusted' } });
+        await advice.getByText('新版说明').waitFor();
+        await publish({ ...first, notices: {} });
+        await advice.getByText(first.check).waitFor();
+        assert.equal(await notice.count(), 0);
+        assert.equal(await advice.getByRole('heading').count(), 0);
+        assert.equal(await advice.getAttribute('data-notice'), 'false');
+        assert.equal(await advice.getByRole('link').count(), 2);
+        assert.equal((await advice.innerText()).includes('新版说明'), false);
+        log('Guide edits, fold state, new text, import steps, invalid edition and withdrawal with one application build');
+    } finally {
+        await closeWebContext(context);
+        active = null;
+    }
+}
+
 async function firstOfflineSemester() {
     const context = await webContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
     const page = await context.newPage();
@@ -182,7 +239,7 @@ async function firstOfflineSemester() {
         assert(ready && !ready.all, 'the first download saved the essential catalogues');
         await context.unrouteAll({ behavior: 'wait' });
         await context.setOffline(true);
-        await page.getByLabel('切换学期').selectOption(schoolTerms[1].start);
+        await page.getByRole('radio', { name: /第二学期/ }).click();
         await page.getByText('第 1 周', { exact: true }).first().waitFor();
         await page.getByText(/编译原理/).first().waitFor();
         await page.reload({ waitUntil: 'domcontentloaded' });
@@ -397,7 +454,7 @@ async function timetableNavigation(page, name) {
     await dates.first().waitFor();
     await goto(page, '/?scale=term&mode=exam');
     const views = page.getByRole('tablist', { name: '日程视图' }).getByRole('tab');
-    const terms = page.locator('.termmode').getByRole('tab');
+    const terms = page.locator('.termbar .termmode').getByRole('radio');
     await terms.nth(1).waitFor({ state: 'visible' });
     assert.deepEqual(await views.allTextContents(), ['天', '周', '学期', '考试', '待办']);
     assert.deepEqual((await terms.allTextContents()).map(text => text.replace('本学期', '')), ['第一学期', '第二学期']);
@@ -418,7 +475,7 @@ async function timetableNavigation(page, name) {
     for (const term of ['第一学期', '第二学期']) {
         const tab = terms.filter({ hasText: term });
         await tab.click();
-        assert.equal(await tab.getAttribute('aria-selected'), 'true');
+        assert.equal(await tab.getAttribute('aria-checked'), 'true');
         const selected = schoolTerms.find(t => t.number === (term === '第一学期' ? 1 : 2));
         const grid = page.locator('.term');
         await grid.locator('[data-date="' + selected.start + '"]').waitFor();
@@ -455,19 +512,26 @@ async function timetableNavigation(page, name) {
         await screenshot(page, name + '-' + term);
     }
     const weekTab = views.getByText('周', { exact: true });
-    const semester = header.getByLabel('切换学期');
+    const semester = header.getByRole('radiogroup', { name: '切换学期' });
     await weekTab.click();
     await page.getByText('第 1 周', { exact: true }).first().waitFor();
     await page.getByText(/编译原理/).first().waitFor();
-    assert.equal(await semester.inputValue(), schoolTerms[1].start);
+    assert.equal(await semester.getByRole('radio', { name: /第二学期/ }).getAttribute('aria-checked'), 'true');
     await screenshot(page, name + '-spring-week');
     await page.getByRole('button', { name: '今天', exact: true }).first().click();
-    await semester.locator('option:checked').filter({ hasText: '第一学期' }).waitFor({ state: 'attached' });
-    await semester.selectOption(schoolTerms[1].start);
+    await semester.getByRole('radio', { checked: true }).filter({ hasText: '第一学期' }).waitFor({ state: 'attached' });
+    await semester.getByRole('radio', { checked: true }).press('ArrowRight');
     await page.getByText('第 1 周', { exact: true }).first().waitFor();
     assert.equal(new URL(page.url()).searchParams.get('t'), schoolTerms[1].start);
+    const selected = semester.getByRole('radio', { checked: true });
+    assert(await selected.evaluate(el => el.matches(':focus-visible')));
+    await page.keyboard.press('ArrowLeft');
+    await selected.filter({ hasText: '第一学期' }).waitFor();
+    assert(await selected.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('ArrowRight');
+    await selected.filter({ hasText: '第二学期' }).waitFor();
     await views.getByText('学期', { exact: true }).click();
-    assert.equal(await terms.nth(1).getAttribute('aria-selected'), 'true');
+    assert.equal(await terms.nth(1).getAttribute('aria-checked'), 'true');
     await terms.filter({ hasText: '第一学期' }).click();
     await page.getByRole('button', { name: /算法与数据结构设计/ }).click();
     const practice = page.getByRole('dialog');
@@ -482,9 +546,9 @@ async function timetableNavigation(page, name) {
     await practice.waitFor({ state: 'hidden' });
     await page.locator('.term button.opening').first().click();
     await page.getByText(/编译原理/).first().waitFor();
-    assert.equal(await semester.inputValue(), schoolTerms[1].start, 'the first day after the break opens the next semester');
+    assert.equal(await semester.getByRole('radio', { name: /第二学期/ }).getAttribute('aria-checked'), 'true', 'the first day after the break opens the next semester');
     await page.getByRole('button', { name: '今天', exact: true }).first().click();
-    await semester.locator('option:checked').filter({ hasText: '第一学期' }).waitFor({ state: 'attached' });
+    await semester.getByRole('radio', { checked: true }).filter({ hasText: '第一学期' }).waitFor({ state: 'attached' });
     await views.getByText('考试', { exact: true }).click();
     await page.locator('.xlist').waitFor({ state: 'visible' });
     assert.equal(await terms.count(), 0, 'the exam page keeps the compact semester selector');
@@ -496,26 +560,28 @@ async function examsHistory(page, name) {
     try {
         await goto(page, '/?scale=exam');
         const advice = page.locator('.exam-advice');
-        const registrar = advice.getByRole('link', { name: /本科教务系统/ });
-        const bulletin = advice.getByRole('link', { name: /教务处通知/ });
-        assert.equal(await registrar.getAttribute('href'), scheduleCopy.registrarUrl);
-        assert.equal(await bulletin.getAttribute('href'), 'https://jwc.njupt.edu.cn/1594/list.htm');
+        const registrar = advice.getByRole('link', { name: guide.registrar.label });
+        const bulletin = advice.getByRole('link', { name: guide.bulletin.label });
+        assert.equal(await registrar.getAttribute('href'), guide.registrar.url);
+        assert.equal(await bulletin.getAttribute('href'), guide.bulletin.url);
         assert.equal(await advice.getByRole('link').count(), 2);
         assert.equal(await page.getByRole('button', { name: scheduleCopy.addExam }).count(), 0);
         assert.equal(await advice.getByRole('button', { name: /核对.*[？?]/ }).count(), 0);
-        if (release.exams === scheduleCopy.noticeTerm) {
-            assert.match(await advice.innerText(), /未注明班级.*可能漏列/);
-            const disclosure = advice.getByRole('button', { name: scheduleCopy.noticeTitle });
+        const notice = guide.notices[release.exams];
+        if (notice) {
+            for (const line of notice) assert.ok((await advice.innerText()).includes(line));
+            const disclosure = advice.getByRole('button', { name: guide.title });
             assert.equal(await disclosure.getAttribute('aria-expanded'), 'true');
             assert.equal(await disclosure.evaluate(el => getComputedStyle(el).borderStyle), 'none');
             await disclosure.click();
             assert.equal(await disclosure.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
-            assert.equal((await advice.innerText()).includes(scheduleCopy.notice), false);
+            for (const line of notice) assert.equal((await advice.innerText()).includes(line), false);
+            assert.ok((await advice.innerText()).includes(guide.check));
             assert.equal(await bulletin.isVisible(), true);
             assert.equal(await disclosure.getAttribute('aria-expanded'), 'false');
             await disclosure.press('Enter');
             assert.equal(await disclosure.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none'), true);
-            assert.ok((await advice.innerText()).includes(scheduleCopy.notice));
+            for (const line of notice) assert.ok((await advice.innerText()).includes(line));
         }
         const current = page.locator('.xversion.current');
         await current.locator('.xversion-head small').filter({ hasText: examImpact }).waitFor({ state: 'visible' });
@@ -575,6 +641,12 @@ async function searchNavigation(page, name) {
         await goto(page, '/search/?' + new URLSearchParams({ q: query, scope: 'academic', source }));
         await page.locator(`a.hit.entity[href*="who=${kind}:"]`).first().click();
         await page.waitForURL(url => url.searchParams.get('who') === `${kind}:${expected}`);
+        if (kind === 'class' && schoolTerms[1]?.schedule?.exams === false) {
+            await page.getByRole('tab', { name: '考试', exact: true }).click();
+            await page.getByRole('radio', { name: /第二学期/ }).click();
+            await page.getByText(scheduleCopy.examUnpublished, { exact: true }).waitFor();
+            assert.equal(await page.locator('.xtrust').count(), 0);
+        }
         await page.locator('.sd.timetable-page').waitFor({ state: 'visible' });
     }
     await goto(page, '/search/?' + new URLSearchParams({ q: navigationMeeting.course.code, scope: 'academic', source: 'courses' }));
@@ -832,9 +904,10 @@ async function coldAvatar(viewport, name) {
         await menu.locator('[data-action=calendar]').waitFor();
         assert(await exams.isVisible(), 'the same schedule menu owns display, calendar and imports');
         await exams.click();
-        await menu.getByText(/考试信息查询/).first().waitFor();
+        await menu.locator('.import-guide li').first().waitFor();
+        assert.deepEqual(await menu.locator('.import-guide li').allTextContents(), guide.exams);
         const accepts = await menu.locator('input[type=file]').getAttribute('accept');
-        assert.deepEqual(accepts.split(',').sort(), ['.dbf', '.txt', '.xlsx']);
+        assert.deepEqual(accepts.split(',').sort(), ['.dbf', '.txt', '.xls', '.xlsx']);
         await closeSheet(page);
         await page.getByRole('dialog').waitFor({ state: 'detached' });
         await page.waitForFunction(() => !history.state?.sheet);
@@ -1013,6 +1086,7 @@ try {
     log('One schedule switch, device receipt, conflict resolution, lost reply and cloud clear');
     await localTimetable();
     await openingSemester();
+    await guideEditions();
     await firstOfflineSemester();
     await manualExamWithUpdate();
     await reviewedSitting();
@@ -1066,10 +1140,10 @@ try {
         await heading(page, '课程');
         assert.equal((await prefs(page)).timetable[release.teaching].hidden.length, 1);
         assert.deepEqual((await prefs(page)).labs || {}, originalLabs, 'hiding a lecture does not cancel its lab');
-        await page.getByRole('button', { name: '已隐藏', exact: true }).click();
+        await page.getByRole('radio', { name: '已隐藏', exact: true }).click();
         await page.getByRole('button', { name: `查看课程详情：${courseName}`, exact: true }).click();
         await page.getByRole('button', { name: '恢复到课表', exact: true }).click();
-        await page.getByRole('button', { name: '已显示', exact: true }).click();
+        await page.getByRole('radio', { name: '已显示', exact: true }).click();
         await page.getByRole('button', { name: `查看课程详情：${courseName}`, exact: true }).waitFor({ state: 'visible' });
         log(`${name}: public course details, rename, restore, hide and restore preserve labs`);
 
@@ -1109,6 +1183,22 @@ try {
         await heading(page, '实验安排');
         const labSwitch = page.getByRole('dialog').locator('button.kv').filter({ has: page.locator('.toggle') }).first();
         await labSwitch.waitFor({ state: 'visible' });
+        const labCourses = page.getByRole('dialog').locator('details.lab-course');
+        await labCourses.first().waitFor();
+        // Measure in one frame while the sheet slides into place.
+        const labRows = await labCourses.evaluateAll(courses => courses.map(course => {
+            const summary = course.querySelector('summary');
+            const row = summary.getBoundingClientRect();
+            const name = summary.querySelector('.v').getBoundingClientRect();
+            const count = summary.querySelector('small');
+            const total = count.getBoundingClientRect();
+            return { label: count.innerText, sessions: course.querySelectorAll('div.kv').length,
+                gap: total.left - name.right, offset: (total.top + total.bottom - row.top - row.bottom) / 2 };
+        }));
+        for (const row of labRows) {
+            assert.equal(row.label, `${row.sessions} 次`);
+            assert(row.gap > 0 && Math.abs(row.offset) < 1, 'lab count stays on the right and vertically centered');
+        }
         const beforeLabs = (await prefs(page)).labs || {};
         const beforeTimetable = (await prefs(page)).timetable || {};
         await labSwitch.click();

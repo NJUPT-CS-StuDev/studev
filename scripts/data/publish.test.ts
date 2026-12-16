@@ -3,6 +3,7 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
+import guide from '../../campus/guide.json' with { type: 'json' };
 import { checkProductionWorkflow } from './production-context';
 import { deploymentResult, publishFullV5 } from './publish';
 import { v5Fixture } from './test-v5-fixture';
@@ -51,6 +52,7 @@ async function startSite() {
 }
 
 const pending: (() => Promise<void>)[] = [];
+const calendar = (title: string) => JSON.stringify({ terms: [], guide: { ...guide, title } });
 afterEach(async () => { while (pending.length) await pending.pop()!(); });
 async function work() {
     const base = await mkdtemp(join(tmpdir(), 'studev-publish-'));
@@ -59,7 +61,10 @@ async function work() {
     pending.push(network.close);
     const root = join(base, 'source');
     const { files, snapshot } = v5Fixture('publish');
-    const input = { ...files, [`${snapshot.search_base}/manifest.json`]: '{}', [`${snapshot.knowledge_base}/knowledge.json`]: '{}' };
+    const calendarPath = `${snapshot.base}/calendar.json`;
+    snapshot.core.push(calendarPath);
+    const input = { ...files, [calendarPath]: calendar('新通知'),
+        [`${snapshot.search_base}/manifest.json`]: '{}', [`${snapshot.knowledge_base}/knowledge.json`]: '{}' };
     snapshot.all = Object.keys(input);
     for (const [path, value] of Object.entries(input)) {
         const spot = join(root, 'public', path);
@@ -98,6 +103,7 @@ it('publishes one snapshot and checks both locators and two actual HTTP ranges',
     expect(options.fence).toHaveBeenCalledOnce();
     expect(requests.every(row => row.live)).toBe(true);
     expect(requests.slice(0, 2).map(row => row.path).sort()).toEqual(['/campus-pointer-v5.json', '/campus-release-v5.json']);
+    expect(requests.some(row => row.path === options.snapshot.base + '/calendar.json')).toBe(true);
     expect(await readdir(join(options.root, '.data'))).toEqual([]);
     expect(requests.filter(row => row.path === options.snapshot.twin.pack.url && row.range)).toHaveLength(2);
     expect(requests.some(row => row.path === '/app-release.json')).toBe(false);
@@ -131,12 +137,17 @@ it.each(['locked checkout', 'missing source', 'v5 source alias', 'main moved'] a
         expect(deploy).not.toHaveBeenCalled();
     });
 
-it.each(['maker failure', 'public asset drift', 'missing pointer', 'redirect', 'wrong inventory', 'bad pack status', 'compressed pack range'] as const)(
+it.each(['maker failure', 'public asset drift', 'same-size stale guide', 'missing pointer', 'redirect', 'wrong inventory', 'bad pack status', 'compressed pack range'] as const)(
     'never retries deploy or records a verified publication after %s',
     async scenario => {
         const { options, deploy, change, requests } = await work();
         if (scenario === 'maker failure') deploy.mockRejectedValue(new Error('mock maker returned error'));
         if (scenario === 'public asset drift') change(path => path === options.snapshot.search_base + '/manifest.json' ? { value: 'corrupt' } : undefined);
+        if (scenario === 'same-size stale guide') {
+            const stale = calendar('旧通知');
+            expect(Buffer.byteLength(stale)).toBe(Buffer.byteLength(calendar('新通知')));
+            change(path => path === options.snapshot.base + '/calendar.json' ? { value: stale } : undefined);
+        }
         if (scenario === 'missing pointer') change(path => path === '/campus-pointer-v5.json' ? { status: 404 } : undefined);
         if (scenario === 'redirect') change(path => path === '/campus-release-v5.json' ? { status: 302, headers: { location: '/' } } : undefined);
         if (scenario === 'wrong inventory') change(path => path === '/campus-release-v5.json'

@@ -254,7 +254,7 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             KeyRow("考试", "全部考试 · ${line.exams.map { it.course.code ?: it.course.name }.distinct().size} 门", chevron = true, onClick = { onClose(); route.tab = "timetable"; route.scale = "exam" })
             record?.sources?.firstOrNull { it.file == exam.source }?.let { sheet ->
                 val links = LocalUriHandler.current
-                KeyRow("来源", ScheduleCopy.noticeLink, sheet.published?.let { Exams.time(it.take(10)) },
+                KeyRow("来源", line.guide.bulletin.label, sheet.published?.let { Exams.time(it.take(10)) },
                     color = Ink.brand, onClick = { links.openUri(sheet.notice) }, trailing = {
                         if (sheet.url.isNotBlank() && sheet.url != sheet.notice) TextAction(ScheduleCopy.fileLink, { links.openUri(sheet.url) })
                     })
@@ -399,15 +399,8 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             }
             if (section == "widgets") {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Plain("课表显示范围", 14.sp, Ink.muted)
                 val views = listOf("auto" to "自适应", "next" to "下一项安排", "day" to "当天", "week" to "本周", "term" to "本学期")
-                var choosing by remember { mutableStateOf(false) }
-                Box {
-                    Chip("${views.find { it.first == settings.widgetView }?.second ?: views.first().second} ▾", { choosing = true }, Modifier.fillMaxWidth().semantics { contentDescription = "课表显示范围" })
-                    androidx.compose.material3.DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }, containerColor = Ink.paper) {
-                        views.forEach { (value, label) -> androidx.compose.material3.DropdownMenuItem(text = { Plain(label, 14.sp) }, onClick = { model.settings.update { it.copy(widgetView = value) }; choosing = false }) }
-                    }
-                }
+                SelectionField("课表显示范围", settings.widgetView, views) { value -> model.settings.update { it.copy(widgetView = value) } }
             }
             KeyRow(null, "添加课表小组件", "查看课程、实验和考试", chevron = true, onClick = {
                 if (!cn.studev.widget.CampusWidget.pin(context, settings.widgetView)) model.tell("这台手机要从桌面添加：长按空白处，打开窗口小工具，找到 StuDev")

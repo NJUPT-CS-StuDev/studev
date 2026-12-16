@@ -1,3 +1,4 @@
+import { guide } from '@/world/edition';
 import { ScheduleSync } from './ScheduleSync';
 import { ManualExam } from './ManualExam';
 import { BookOpen, CalendarDays, Cloud, FileSpreadsheet, LockKeyhole, Users, FlaskConical, Footprints, CalendarArrowDown, Layers } from 'lucide-react';
@@ -78,13 +79,10 @@ export function ScheduleFromMenu({ onClose, onBack, prefs }: { prefs: Preference
 }
 
 function Guide({ kind }: { kind: Kind }) {
-    const exam = kind === 'exams';
     return <>
         <Registrar />
         <ol className="import-guide">
-            <li>{exam ? words.examStart : words.courseStart}</li>
-            <li>{words[kind]}</li>
-            <li>{exam ? words.examFile : words.courseFile}</li>
+            {guide[kind].map((step, index) => <li key={index}>{step}</li>)}
         </ol>
         <p className="local-tip"><LockKeyhole size={16} aria-hidden />{words.local}</p>
     </>;
@@ -176,7 +174,7 @@ export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule
             <Guide kind={page} />
             <div className="personal-actions">
                 <label className="ib primary">{imported?.at ? '重新导入' : '选择'}{title[page]}
-                    <input type="file" disabled={busy} accept={page === 'exams' ? '.xlsx,.txt,.dbf' : '.pdf'} onChange={e => {
+                    <input type="file" disabled={busy} accept={page === 'exams' ? '.xlsx,.xls,.txt,.dbf' : '.pdf'} onChange={e => {
                         const file = e.target.files?.[0]; e.target.value = ''; if (file) void choose(page, file);
                     }} /></label>
                 {imported?.at && <button className="text-action danger" disabled={busy} onClick={() => {

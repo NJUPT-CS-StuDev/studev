@@ -354,11 +354,12 @@ function ExamHistory {
     Press $window '完成' 'finish editing the spring calendar'
     Press $window '周' 'keep the selected semester in week view'
     Find $window (Is $A::NameProperty '第 1 周') $null 'spring opens at the first week' | Out-Null
-    Find $window (Is $A::NameProperty '切换学期，第二学期') $null 'week view has a semester selector' | Out-Null
+    $chosenSemester = { param($e) $e.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On }
+    Find $window (Is $A::NameProperty '第二学期') $chosenSemester 'spring is selected in week view' | Out-Null
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)) { param($e) $e.Current.Name.Contains('编译原理') } 'the first week displays the actual class courses' | Out-Null
     Capture 'timetable-spring-week'
     Press $window '今天' 'return to the current semester'
-    Find $window (Is $A::NameProperty '切换学期，第一学期') $null 'the actual semester is selected' | Out-Null
+    Find $window (Is $A::NameProperty '第一学期 · 本学期') $chosenSemester 'the actual semester is selected' | Out-Null
     [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     Press $window '考试' 'open the personal exam arrangements'
     $latest = $examIndex.history[-1]

@@ -1,5 +1,6 @@
 package cn.studev.timetable.personal
 
+import cn.studev.data.CampusGuide
 import cn.studev.data.Exam
 import cn.studev.data.ExamRecord
 import cn.studev.design.ScheduleCopy
@@ -20,37 +21,40 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import cn.studev.app.*
 
-@Composable internal fun Registrar() {
+@Composable internal fun Registrar(guide: CampusGuide) {
     val uri = LocalUriHandler.current
-    TextAction(ScheduleCopy.registrar + " ↗", { uri.openUri(ScheduleCopy.registrarUrl) })
+    TextAction(guide.registrar.label + " ↗", { uri.openUri(guide.registrar.url) })
 }
 
-@Composable internal fun Announcement(term: String, individual: Boolean) {
-    val updated = term == ScheduleCopy.noticeTerm
-    val prefs = LocalContext.current.getSharedPreferences("notices", 0)
-    var closed by remember(term) { mutableStateOf(prefs.getBoolean("exams-$term", false)) }
+@Composable internal fun Announcement(guide: CampusGuide, term: String, individual: Boolean) {
     val uri = LocalUriHandler.current
-    val full = !closed && updated && !individual
-    Column(Modifier.fillMaxWidth().background(if (individual) Ink.sunken else marks().exam.copy(alpha = .1f),
+    val body = if (individual) null else guide.notices[term]
+    Column(Modifier.fillMaxWidth().background(if (body == null) Ink.sunken else marks().exam.copy(alpha = .1f),
         RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (updated && !individual) {
-            Disclosure(full, onChange = { open ->
-                closed = !open
-                prefs.edit().putBoolean("exams-$term", closed).apply()
-            }) { Plain(ScheduleCopy.noticeTitle, 15.sp, weight = FontWeight.SemiBold) }
-        } else if (!individual) Plain(ScheduleCopy.noticeTitle, 15.sp, weight = FontWeight.SemiBold)
-        if (full) Plain(ScheduleCopy.notice, 14.sp, lineHeight = 22.sp)
-        Plain(if (individual) ScheduleCopy.personal else ScheduleCopy.check, 14.sp, lineHeight = 22.sp)
+        if (body != null) {
+            val prefs = LocalContext.current.getSharedPreferences("notices", 0)
+            val key = "exams-$term"
+            val edition = (listOf(guide.title) + body).joinToString("\n")
+            var expanded by remember(key, edition) { mutableStateOf(prefs.all[key] != edition) }
+            Disclosure(expanded, onChange = { open ->
+                expanded = open
+                prefs.edit { putString(key, if (open) null else edition) }
+            }) { Plain(guide.title, 15.sp, weight = FontWeight.SemiBold) }
+            if (expanded) body.forEach { Plain(it, 14.sp, lineHeight = 22.sp) }
+        }
+        Plain(if (individual) guide.personal else guide.check, 14.sp, lineHeight = 22.sp)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextAction(ScheduleCopy.noticeLink + " ↗", { uri.openUri(ScheduleCopy.noticeUrl) })
-            TextAction(ScheduleCopy.registrar + " ↗", { uri.openUri(ScheduleCopy.registrarUrl) })
+            TextAction(guide.bulletin.label + " ↗", { uri.openUri(guide.bulletin.url) })
+            Registrar(guide)
         }
     }
 }
 
 @Composable fun ExamNotice(state: AcademicState, model: CampusModel, record: ExamRecord?, showClass: Boolean, klass: String?, upcoming: List<Exam>, hidden: Int, onSwitch: () -> Unit, onManage: () -> Unit) {
+    val guide = state.repository?.guide ?: return
     val selection = state.selected
     val plan = selection.plan
     val imported = plan.exams
@@ -75,10 +79,10 @@ import cn.studev.app.*
         val mixed = mine && imported.at == null && rows.retained.isNotEmpty()
         val prompt = when {
             mine || selection.reference.isNotEmpty() -> null
-            state.repository?.examTerm == null -> ScheduleCopy.examNoPublic
+            state.repository.examTerm == null -> ScheduleCopy.examNoPublic
             klass == null -> ScheduleCopy.examStartLocal
             record == null -> ScheduleCopy.examCheckClass
-            else -> ScheduleCopy.examNoReference
+            else -> guide.missing
         }
         val count = upcoming.size
         val manual = if (mixed) upcoming.count { e -> rows.exams.any { it.id == e.id } } else 0
@@ -109,7 +113,7 @@ import cn.studev.app.*
             TextAction(if (imported == null) "导入个人考表" else "管理个人考表", onManage)
         }
         if (mine) state.term?.let { term ->
-            ExamReviews(term.term, plan, rows) { apply ->
+            ExamReviews(guide, term.term, plan, rows) { apply ->
                 scope.launch {
                     try { model.savePersonal(apply(), selection.local) }
                     catch (e: CancellationException) { throw e }
@@ -117,7 +121,7 @@ import cn.studev.app.*
                 }
             }
         }
-        Announcement(state.term?.term ?: return@Column, mine && imported.at != null)
+        Announcement(guide, state.term?.term ?: return@Column, mine && imported.at != null)
         if (!showClass) RelatedExams(state, ::add)
         if (imported?.at != null && extra.isNotEmpty()) {
             Disclosure("班级考表里还有 ${extra.size} 场", expanded) { expanded = it }

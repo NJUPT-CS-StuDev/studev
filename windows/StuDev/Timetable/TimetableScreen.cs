@@ -20,6 +20,8 @@ public sealed partial class TimetableScreen : Screen
     private int calendarBoundary = 1440;
     private readonly HashSet<(string, string?)> openPractices = [];
     private bool wide = true;
+    private bool dateBesideTabs = true;
+    private string? keyboardGroup;
     /** Room for a task open beside the list. */
     private bool roomy = true;
     private readonly Dictionary<(Who? Who, string Term, string Scale), double> scroll = new();
@@ -59,7 +61,14 @@ public sealed partial class TimetableScreen : Screen
             if (redraw) Draw();
         };
         clock.Start();
-        SizeChanged += (_, e) => { var next = e.NewSize.Width >= 900; var room = e.NewSize.Width >= 1100; if (next != wide || room != roomy) { wide = next; roomy = room; Draw(); } };
+        SizeChanged += (_, e) =>
+        {
+            var width = e.NewSize.Width;
+            var layout = (width >= 600, width >= 900, width >= 1100);
+            if (layout == (dateBesideTabs, wide, roomy)) return;
+            (dateBesideTabs, wide, roomy) = layout;
+            Draw();
+        };
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Key(Windows.System.VirtualKey.Left, () => Shift(-1));
         Key(Windows.System.VirtualKey.Right, () => Shift(1));
@@ -83,7 +92,14 @@ public sealed partial class TimetableScreen : Screen
     private void Key(Windows.System.VirtualKey key, Action act, Windows.System.VirtualKeyModifiers modifiers = Windows.System.VirtualKeyModifiers.None)
     {
         var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
-        accelerator.Invoked += (_, e) => { if (App.Window?.SheetOpen == true || FocusManager.GetFocusedElement(XamlRoot) is TextBox) return; act(); e.Handled = true; };
+        accelerator.Invoked += (_, e) =>
+        {
+            var focused = FocusManager.GetFocusedElement(XamlRoot);
+            if (App.Window?.SheetOpen == true || focused is TextBox) return;
+            if (focused is SelectionButton && key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right) return;
+            act();
+            e.Handled = true;
+        };
         KeyboardAccelerators.Add(accelerator);
     }
 
@@ -216,7 +232,7 @@ public sealed partial class TimetableScreen : Screen
         if ((who is null ? campus.Line : others) is not { } line || campus.Term is not { } term) return;
         var mine = who is null;
         reference &= mine && scale == "exam" && campus.Selected is { Plan.Exams: not null, Reference.Count: > 0 };
-        if (reference) line = new CampusLine(line.Term, line.Periods, [], [], campus.Selected!.Reference, line.Holidays);
+        if (reference) line = new CampusLine(line.Term, line.Periods, [], [], campus.Selected!.Reference, line.Holidays, line.Guide);
         var display = line.Visible();
         var recordClass = mine ? campus.Preferences.Class : who!.Type == "class" ? who.Id : null;
         var withRecord = scale == "exam" || scale == "term" && recordClass is not null;
@@ -244,19 +260,25 @@ public sealed partial class TimetableScreen : Screen
         var selected = CampusDay.SemesterOn(terms, picked ?? now.Date);
         var duration = selected?.Weeks ?? term.Weeks.Count;
         var label = TermView.TermName(term.Number);
-        var canSwitch = terms.Count > 1 && scale is "day" or "week" or "exam";
         void Choose(string start)
         {
             var target = terms.First(t => t.Start == start);
             if (selected == target) return;
             preview = null; previewRows = null; reference = false;
+            RememberKeyboard("semester");
             picked = CampusDay.LandOn(target, active, now.Date);
             Draw();
         }
+        void RememberKeyboard(string group)
+        {
+            keyboardGroup = FocusManager.GetFocusedElement(XamlRoot) is SelectionButton { FocusState: FocusState.Keyboard } ? group : null;
+        }
+        var semester = scale == "list" ? null : TermView.SemesterChoice(terms, selected, active, Choose);
         var subtitle = scale switch
         {
             "list" => pending > 0 ? $"{pending} 项待办" : "暂无待办",
-            "exam" => mine ? (canSwitch ? yearName : $"{yearName} · {label}") : $"公开考表 · 显示 {examsAhead} 场",
+            "exam" when mine => semester != null ? yearName : $"{yearName} · {label}",
+            "exam" => campus.Repository.ExamTerm is null ? Copy.Schedule("examUnpublished") : $"公开考表 · 显示 {examsAhead} 场",
             "term" => $"{(nowWeek is { } n && n <= duration ? $"第 {n} / {duration} 周" : $"{duration} 周")}{(last is { } l ? $" · 课上到 {Clock.DateLabel(l)}" : "")}",
             "week" => $"{(ahead == 1 ? "下周 · " : ahead > 1 ? $"{ahead} 周后 · " : "")}{Clock.DateLabel(monday)} – {Clock.DateLabel(monday.AddDays(6))}",
             _ => week is { } dw ? $"第 {dw} 周" : "假期",
@@ -294,49 +316,26 @@ public sealed partial class TimetableScreen : Screen
         }
 
         var page = new StackPanel();
-        var header = Pages.Header(title, canSwitch ? "" : subtitle, actions.ToArray());
-        if (canSwitch && header.Children[0] is StackPanel heading)
-        {
-            var arrow = Kit.Icon(Icons.Chevron, 13, "muted");
-            arrow.RenderTransformOrigin = new Windows.Foundation.Point(.5, .5);
-            arrow.RenderTransform = new Microsoft.UI.Xaml.Media.RotateTransform { Angle = 90 };
-            var button = new Tap(Paint.Clear, Paint.Brush("surfaceSunken"))
-            {
-                Content = Kit.Line(4, Kit.Text(label, Role.Label, "muted"), arrow),
-                MinHeight = 32, Padding = new Thickness(2, 0, 2, 0), CornerRadius = new CornerRadius(6)
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "切换学期，" + label);
-            var menu = new MenuFlyout();
-            foreach (var semester in terms)
-            {
-                var item = new RadioMenuFlyoutItem {
-                    Text = TermView.TermName(semester.Number) + (semester == active ? " · 本学期" : ""),
-                    IsChecked = semester == selected, GroupName = "semester"
-                };
-                item.Click += (_, _) => Choose(semester.Start);
-                menu.Items.Add(item);
-            }
-            button.Flyout = menu;
-            heading.Children.Add(Kit.Line(10, button, Kit.Text(subtitle, Role.Label, "muted")));
-        }
-        if (scale == "week")
-        {
-            header.Margin = new Thickness(0, 0, 0, 6);
-            if (wide && header.Children[0] is StackPanel words)
-            {
-                words.Orientation = Orientation.Horizontal;
-                words.Spacing = 16;
-                foreach (FrameworkElement word in words.Children) word.VerticalAlignment = VerticalAlignment.Center;
-            }
-        }
+        var header = Pages.Header(title, subtitle, scale == "term" ? null : semester, wide, actions.ToArray());
+        if (scale == "week") header.Margin = new Thickness(0, 0, 0, 6);
         page.Children.Add(header);
-        var tabs = Kit.Tabs(ScalesShown, scale, Show, separateBefore: "list");
-        if (dateNav is not null && (wide || ActualWidth >= 600))
+        var tabs = Kit.Tabs(ScalesShown, scale, next => { RememberKeyboard("scale"); Show(next); }, separateBefore: "list");
+        if (keyboardGroup != null)
+        {
+            var group = keyboardGroup == "semester" ? semester : tabs;
+            keyboardGroup = null;
+            if (group != null) group.Loaded += (_, _) =>
+            {
+                if (group.IsLoaded && App.Window?.SheetOpen != true)
+                    Pages.Find(group, c => c is SelectionButton { IsChecked: true })?.Focus(FocusState.Keyboard);
+            };
+        }
+        if (dateNav is not null && dateBesideTabs)
         {
             var tabBar = new Grid { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 0, 0, scale == "week" ? 10 : 16) };
             tabBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             tabBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            if (tabs is Border tabBorder) tabBorder.BorderThickness = new Thickness(0);
+            if (tabs is Grid tabStrip) tabStrip.BorderThickness = new Thickness(0);
             tabBar.Children.Add(tabs);
             dateNav.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(dateNav, 1); tabBar.Children.Add(dateNav);
@@ -407,7 +406,7 @@ public sealed partial class TimetableScreen : Screen
         if (!empty) page.Children.Add(scale switch
         {
             "day" => DayView.Make(display, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
-            "term" or "exam" => TermView.Make(line, display, recordClass, openPractices, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, Choose, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
+            "term" or "exam" => TermView.Make(line, display, recordClass, openPractices, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, scale == "term" ? semester : null, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
             _ => ListView.Make(campus, line, now, OpenTask, Open, roomy),
         });
         if (scale == "exam" && recordError is { } recordMessage) page.Children.Add(Kit.TextAction($"{recordMessage} · 重试", () => { recordError = null; _ = GatherRecord(campus.Repository, recordClass); Draw(); }));

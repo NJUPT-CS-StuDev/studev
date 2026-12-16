@@ -48,6 +48,7 @@ test('download links name immutable packages without depending on a weekly site 
   assert.ok(prompt.includes(prefix) && prompt.includes('studev --version'));
   assert.ok(prompt.includes('["mcp","stdio"]'));
   assert.ok(prompt.includes('STUDEV_MCP_TOOLS=campus_courses,campus_exams,campus_rooms'));
+  assert.ok(prompt.includes('campus_guide'));
   for (const file of files) assert.ok(hrefs.includes(prefix + file) && prompt.includes(file), file);
   assert.deepEqual(hrefs.filter(href => href?.startsWith(`${product.downloadOrigin}/windows/`)),
     [`${product.downloadOrigin}/windows/studev-${product.version}-windows.zip`]);

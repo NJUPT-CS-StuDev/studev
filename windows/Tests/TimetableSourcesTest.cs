@@ -7,6 +7,54 @@ using StuDev.World;
 
 internal static class TimetableSourcesTest
 {
+    private static async Task Guide(Repository installed, string facts, Action<string, object?, JsonNode?> equal)
+    {
+        var calendar = JsonNode.Parse(await File.ReadAllBytesAsync(Path.Combine(facts, "calendar.json")))!.AsObject();
+        var release = installed.Release;
+        var term = release.Teaching;
+        var seed = CampusGuide.Bundled;
+        Repository Save(string version) => new(release with { Version = version, Base = "/data/" + version },
+            _ => Task.FromResult(System.Text.Encoding.UTF8.GetBytes(calendar.ToJsonString())));
+        void Publish(CampusGuide guide) => calendar["guide"] = JsonSerializer.SerializeToNode(guide, FactsJson.Default.CampusGuide);
+        var installedYear = await installed.Stored.Calendar();
+        equal("bundled calendar is available offline", installedYear.Terms.Count, JsonValue.Create(calendar["terms"]!.AsArray().Count));
+        calendar.Remove("guide");
+        equal("missing guide reads packaged content", (await Save("no-guide").Calendar()).Guide == seed, JsonValue.Create(true));
+        var guide = seed with { Notices = new() { [term] = ["第一段", "第二段"] }, ShortCourses = new() { ["测试课程"] = "测试" } };
+        Publish(guide);
+        var first = Save("first-guide");
+        var seen = (await first.Calendar()).Guide.Edition(term);
+        equal("collapse remembers heading and paragraphs", seen, JsonValue.Create(guide.Title + "\n第一段\n第二段"));
+        var restored = await first.Stored.Calendar();
+        equal("offline calendar keeps the same notice", restored.Guide.Edition(term), JsonValue.Create(seen));
+        equal("personal timetable omits class warning", restored.Guide.Edition(term, personal: true) == null, JsonValue.Create(true));
+        foreach (var other in restored.Terms.Where(t => t.Schedule != null && t.Schedule.Teaching != term))
+            equal("other semester has no warning", restored.Guide.Edition(other.Schedule!.Teaching) == null, JsonValue.Create(true));
+        var course = new CampusLine(await installed.Stored.Term(), await installed.Stored.Periods(), [], [], [], [], restored.Guide) { HiddenLayers = ["lab"] };
+        equal("filtered timetable reads updated names", course.Visible().Short("测试课程"), JsonValue.Create("测试"));
+        Publish(guide with { Review = "请重新核对" });
+        equal("unrelated edits preserve collapsed state", (await Save("review-guide").Calendar()).Guide.Edition(term), JsonValue.Create(seen));
+        Publish(guide with { Notices = new() { [term] = ["第一段", "更新"] } });
+        equal("text change reopens the announcement", (await Save("updated-guide").Calendar()).Guide.Edition(term) != seen, JsonValue.Create(true));
+        Publish(guide with { Notices = [] });
+        var withdrawn = Save("withdrawn-guide");
+        await withdrawn.Calendar();
+        var quiet = (await withdrawn.Stored.Calendar()).Guide;
+        equal("withdrawal survives restart without restoring the seed", quiet.Edition(term) == null, JsonValue.Create(true));
+        equal("withdrawal keeps ordinary advice and links", quiet.Check == guide.Check && quiet.Registrar == guide.Registrar && quiet.Bulletin == guide.Bulletin, JsonValue.Create(true));
+        var invalid = Save("bad-guide");
+        foreach (var bad in new CampusGuide?[] { null, guide with { Registrar = new("教务处", "https://njupt.edu.cn.example.org/") },
+            guide with { Notices = new() { [term] = [] } }, guide with { Notices = new() { ["2026-2028-1"] = ["正文"] } } })
+        {
+            if (bad == null) calendar["guide"] = null;
+            else Publish(bad);
+            var reads = new ScheduleReads();
+            equal("invalid guide rejected", await reads.Read(ScheduleSource.Calendar, invalid.Calendar) == null, JsonValue.Create(true));
+        }
+        Publish(guide);
+        equal("malformed guide not kept in cache", (await invalid.Calendar()).Guide.Edition(term), JsonValue.Create(seen));
+    }
+
     internal static async Task Check(string root, Repository installed, Action<string, object?, JsonNode?> equal)
     {
         var release = installed.Release;
@@ -14,6 +62,7 @@ internal static class TimetableSourcesTest
         var periods = await installed.Stored.Periods();
         var key = term.Term;
         var facts = Path.Combine(root, "public", release.Base.TrimStart('/'));
+        await Guide(installed, facts, equal);
         var coursePath = $"teaching/{key}/classes/B240402.json";
         var examPath = $"exams/{key}/classes/B240402.json";
         var schedule = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(facts, coursePath)), FactsJson.Default.ClassSchedule)!;
@@ -74,7 +123,7 @@ internal static class TimetableSourcesTest
         Choices.Add(prefs, key, chosen);
         var absent = new Repository(release with { Version = "v5-absent", Base = "/data/v5-absent" }, null);
         var retainedReads = new ScheduleReads();
-        var retained = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, [], retainedReads);
+        var retained = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, new([]), retainedReads);
         equal("selected group without catalogue", retained.Line.Meetings.Count, JsonValue.Create(chosen.Count + 1));
         equal("selected group visibly outdated", retainedReads.Missing.Contains(ScheduleSource.Saved), JsonValue.Create(true));
         equal("isolated by person", SelectedCourses.Read("other", key, [groupId], []).Count, JsonValue.Create(0));
@@ -141,7 +190,7 @@ internal static class TimetableSourcesTest
         equal("effective date after review", effective.Date, JsonValue.Create(fresh.Date));
         equal("confirmed row needs no comparison", effective.Review == null, JsonValue.Create(true));
         equal("effective date while offline", Reader.Project(restoredChoice, null, null).Exams.Single().Date, JsonValue.Create(fresh.Date));
-        var readings = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, [], new());
+        var readings = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, new([]), new());
         var export = Calendar.File("考试", Calendar.Entries(readings.Line, new HashSet<string> { "exams" }), DateTimeOffset.UnixEpoch);
         equal("only the selected exam is exported", export.Contains(effective.Id) && !export.Contains(pending.Id) &&
             export.Contains(fresh.Date.Replace("-", "") + "T" + fresh.Start.Replace(":", "") + "00"), JsonValue.Create(true));
@@ -173,7 +222,7 @@ internal static class TimetableSourcesTest
             var repo = offline ? online.Stored : online;
             async Task<CampusLine> Read(Repository source, string? klass, ScheduleReads reads)
             {
-                var calendar = await reads.Read(ScheduleSource.Calendar, source.Calendar) ?? [];
+                var calendar = await reads.Read(ScheduleSource.Calendar, source.Calendar) ?? new CalendarFile([]);
                 return (await PersonalLine.Read(source, Preferences.Load(), store.Read(), klass, term, periods, calendar, reads)).Line;
             }
             for (var personal = 0; personal < 4; ++personal)

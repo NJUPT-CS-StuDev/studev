@@ -45,7 +45,7 @@ internal static class SearchTest
             using (var manifestEntry = new StreamWriter(zip.CreateEntry("release.json").Open())) manifestEntry.Write(releaseText);
             var factRoot = release.Base.TrimStart('/');
             var teaching = $"{factRoot}/teaching/{release.Teaching}";
-            foreach (var fact in new[] { $"{teaching}/term.json", $"{teaching}/periods.json" })
+            foreach (var fact in new[] { $"{factRoot}/calendar.json", $"{teaching}/term.json", $"{teaching}/periods.json" })
                 zip.CreateEntryFromFile(Path.Combine(root, "public", fact), fact);
         }
         Repository repository;

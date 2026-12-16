@@ -1,3 +1,5 @@
+import guide from '../../campus/guide.json' with { type: 'json' };
+import { validGuide } from '../../web/campus/world/guide.ts';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TeachingTerm, TeachingPeriod, TeachingClass, TeachingMeeting, Exam, ExamChange, ExamSource, ExamVersion, Lab, Room, Building, Campus } from '../../web/campus/world/facts.ts';
@@ -9,6 +11,7 @@ interface MapPlace { id: string; kind: string; parent?: string; name?: string; n
 
 /** Package facts while deriving academic room indexes from canonical map ids. */
 export async function packageFacts(dir: string, out: string, index: FactTerms, mapPlaces: MapPlace[]) {
+    if (!validGuide(guide)) throw new Error('Invalid campus/guide.json');
     const clocks = (await readdir(join(dir, 'teaching'), { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name);
     if (!clocks.length || index.teaching.some(id => !clocks.includes(id))) throw new Error('missing semester clock');
     const semesters = [];
@@ -21,7 +24,7 @@ export async function packageFacts(dir: string, out: string, index: FactTerms, m
     const calendar = await read<{ terms: { number: number; start: string }[] }>(join(dir, 'calendar.json'));
     const byStart = new Map(semesters.map(item => [item.start, item]));
     if (byStart.size !== semesters.length) throw new Error('two semesters start on the same day');
-    await write(join(out, 'calendar.json'), { ...calendar, terms: calendar.terms.map(entry => {
+    await write(join(out, 'calendar.json'), { ...calendar, guide, terms: calendar.terms.map(entry => {
         const item = byStart.get(entry.start);
         return item ? { ...entry, schedule: { teaching: item.teaching, exams: !!item.exams, labs: !!item.labs } } : entry;
     }) });

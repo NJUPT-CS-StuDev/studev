@@ -48,7 +48,14 @@ public sealed record LabIndex(List<string> Classes);
 public sealed record DaySpan(string Name, string Start, string End);
 public sealed record ScheduleRef(string Teaching, bool Exams, bool Labs);
 public sealed record CalendarTerm(int Number, string Start, string End, int Weeks, [property: JsonPropertyName("break")] DaySpan? Pause, List<DaySpan>? Holidays, List<DaySpan>? Events, ScheduleRef? Schedule = null);
-public sealed record CalendarFile(List<CalendarTerm> Terms);
+public sealed record CalendarFile(List<CalendarTerm> Terms)
+{
+    [JsonInclude] public CampusGuide Guide
+    {
+        get => field ?? CampusGuide.Bundled;
+        internal set => field = value != null && value.Valid() ? value : throw new InvalidDataException("校园指引无法读取");
+    }
+}
 public sealed record RunMakeup(string Source);
 public sealed record MorningRun(int Required, string Start, string End, List<string> Time, List<List<int>> Bonus, int? FailScore, string Source, RunMakeup? Makeup = null);
 public sealed record Room(string Id, string Building, string Floor, string Number, string Campus, List<string> Kinds, List<string> Names, bool? Listed, int? Seats);

@@ -1,6 +1,9 @@
 name: Publish campus data
 
 on:
+  push:
+    branches: [main]
+    paths: [campus/guide.json]
   workflow_dispatch:
   repository_dispatch:
     types: [upstream-release]

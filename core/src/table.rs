@@ -69,6 +69,9 @@ pub fn exam_export(bytes: &[u8], columns: &[&str]) -> Result<Vec<Vec<String>>> {
     let mut rows = Rows::new(columns);
     if bytes.starts_with(b"PK") {
         xlsx::read(bytes, &mut rows)?;
+    } else if bytes.starts_with(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") {
+        // Legacy XLS and encrypted Office workbooks both use a compound file.
+        return Err("无法读取旧版或加密的 Excel 文件。请另存为未加密的 .xlsx，或从教务系统重新导出 TXT 考表。".into());
     } else if bytes.first() == Some(&3) {
         dbf::read(bytes, &mut rows)?;
     } else {
@@ -99,6 +102,12 @@ pub fn exam_export(bytes: &[u8], columns: &[&str]) -> Result<Vec<Vec<String>>> {
 mod tests {
     use crate::exams;
     const TERM: &str = "2026-2027-1";
+
+    #[test]
+    fn compound_workbooks_offer_a_supported_export() {
+        let error = exams::parse(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", TERM).unwrap_err();
+        assert!(error.contains(".xlsx") && error.contains("TXT"));
+    }
 
     #[test]
     fn reordered_columns_match_without_retaining_other_fields() {

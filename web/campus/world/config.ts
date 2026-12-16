@@ -2,6 +2,7 @@ import {
     version, base, built_at, teaching, exams, labs, rooms, map_version, data_version, knowledge_version,
     map_base, knowledge_base, search_base, texts_base, formats,
 } from '../../../.data/campus-release.json';
+import { bindGuide } from './edition';
 import * as bundle from '../../../.data/campus-release.json';
 import product from '../../../product.json';
 import { readYear, validYear, semesterAt, type AcademicYear } from './semester';
@@ -74,6 +75,7 @@ const opensCampus = browser && !import.meta.env.DEV && navigator.onLine && docum
 const discovery = opensCampus ? latestCampusRelease() : undefined;
 const ready = discovery && await Promise.race([discovery.pointer, new Promise<undefined>(resolve => setTimeout(resolve, 320))]);
 const selected = (discovery && ready && await discovery.snapshot) ?? installed;
+bindGuide(selected.year.guide);
 export const SCHOOL_YEAR = selected.year.semesters;
 export const SCHOOL_CALENDAR = selected.year.calendar;
 export const semesterOn = (date: string) => semesterAt(SCHOOL_YEAR, date);

@@ -35,7 +35,8 @@ public sealed class Campus
     public List<TeachingClass> Classes => Current?.Classes ?? [];
     public TeachingTerm? Term => Line?.Term;
     public List<TeachingPeriod> Periods => Line?.Periods ?? [];
-    public List<CalendarTerm> Calendar { get; private set; } = [];
+    private CalendarFile dates = new([]);
+    public List<CalendarTerm> Calendar => dates.Terms;
     public List<Lab> ClassLabs => Current?.Personal.ClassLabs ?? [];
     public List<Lab> PersonalLabs => Current?.Personal.PersonalLabs ?? [];
     public List<TeachingMeeting> BaseMeetings => Current?.Personal.BaseMeetings ?? [];
@@ -87,7 +88,7 @@ public sealed class Campus
     {
         if (Selected is { Plan.Empty: true }) return Line;
         if (Repository is not { } repo || Term is not { } term) return null;
-        var shared = await PersonalLine.Read(repo.Stored, Preferences, new(new(), ""), Preferences.Class, term, Periods, Calendar, new ScheduleReads());
+        var shared = await PersonalLine.Read(repo.Stored, Preferences, new(new(), ""), Preferences.Class, term, Periods, dates, new ScheduleReads());
         shared.Line.Tasks = Tasks.Live.ToList();
         return shared.Line;
     }
@@ -96,6 +97,7 @@ public sealed class Campus
     public async Task<CampusLine?> LineOf(Who who)
     {
         if (Repository is not { } repo || Term is not { } term) return null;
+        var calendar = dates;
         var meetings = who.Type switch
         {
             "class" => (await repo.Schedule(who.Id)).Meetings,
@@ -117,7 +119,7 @@ public sealed class Campus
             "course" => (await repo.AllExams()).Where(x => Names.Course(x.Course.Name) == who.Id).ToList(),
             _ => [],
         };
-        return new CampusLine(term, Periods, meetings, labs, exams, CampusLine.HolidaysOf(Calendar)) { Order = Line?.Order ?? CampusLine.LayerOrder, HiddenLayers = Line?.HiddenLayers ?? [] };
+        return new CampusLine(term, Periods, meetings, labs, exams, CampusLine.HolidaysOf(calendar.Terms), calendar.Guide) { Order = Line?.Order ?? CampusLine.LayerOrder, HiddenLayers = Line?.HiddenLayers ?? [] };
     }
     /** After a failure: start again from the release kept on disk, or the site's latest. */
     /** Asks every page to draw again, as after a change only the page itself knows of. */
@@ -154,9 +156,10 @@ public sealed class Campus
             var release = source ?? root ?? await Data.Repository.Open();
             var reads = new ScheduleReads();
             var files = source == null ? release.Stored : release;
-            var calendar = (await reads.Read(ScheduleSource.Calendar, files.Calendar) ?? [])
-                .OrderBy(t => t.Start, StringComparer.Ordinal).ToList();
-            var entries = calendar.Where(t => t.Schedule != null).Cast<CalendarTerm?>().DefaultIfEmpty().ToList();
+            // A new snapshot is only activated after reading its complete academic year.
+            var calendar = source != null ? await files.Calendar()
+                : await reads.Read(ScheduleSource.Calendar, files.Calendar) ?? new CalendarFile([]);
+            var entries = calendar.Terms.Where(t => t.Schedule != null).Cast<CalendarTerm?>().DefaultIfEmpty().ToList();
             if (entries[0] != null && !entries.Any(t => t?.Schedule?.Teaching == release.Release.Teaching))
                 throw new InvalidDataException("学期不在校历内");
             async Task<Semester> Read(CalendarTerm? entry)
@@ -180,7 +183,7 @@ public sealed class Campus
             foreach (var item in terms) item.Personal.Line.Tasks = Tasks.Live.ToList();
             release.Activate();
             root = release;
-            Calendar = calendar;
+            dates = calendar;
             year = next;
             if (sync) App.Syncing?.Soon();
             Error = null;

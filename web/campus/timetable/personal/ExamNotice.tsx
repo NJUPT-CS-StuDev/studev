@@ -1,3 +1,4 @@
+import { guide } from '@/world/edition';
 import './personal.css';
 import { Info } from 'lucide-react';
 import { schedule as words } from '../../../../design/strings.json';
@@ -11,31 +12,32 @@ import { ExamReviews } from './ExamReviews';
 import { seatOf, when } from '@/world/plan';
 import type { Personal } from './usePersonal';
 
-const announcement = `studev:exam-notice:${words.noticeTerm}`;
 const label = (e: Exam) => `${e.course.name} · ${e.date} ${e.start}–${e.end} · ${writtenPlace(e)}`;
 
 export function Registrar() {
-    return <a className="text-action" href={words.registrarUrl} target="_blank" rel="noreferrer">{words.registrar} ↗</a>;
+    return <a className="text-action" href={guide.registrar.url} target="_blank" rel="noreferrer">{guide.registrar.label} ↗</a>;
 }
 
 export function ExamAnnouncement({ term, individual = false }: { term: string; individual?: boolean }) {
-    const updated = term === words.noticeTerm;
-    const [closed, setClosed] = useState(() => { try { return Boolean(localStorage.getItem(announcement)); } catch { return false; } });
-    const full = !closed && updated && !individual;
+    const body = individual ? undefined : guide.notices[term];
+    const key = 'studev:exam-notice:' + term;
+    const edition = [guide.title, ...body ?? []].join('\n');
+    const [seen, setSeen] = useState(() => {
+        try { return localStorage.getItem(key); } catch { return null; }
+    });
+    const full = seen !== edition && Boolean(body);
     function fold() {
-        setClosed(!closed);
-        try { if (closed) localStorage.removeItem(announcement); else localStorage.setItem(announcement, '1'); } catch {}
+        setSeen(full ? edition : null);
+        try { if (full) localStorage.setItem(key, edition); else localStorage.removeItem(key); } catch {}
     }
-    return <aside className={`exam-advice${individual ? ' personal' : ''}`}>
+    return <aside className="exam-advice" data-notice={Boolean(body)}>
         <Info size={18} aria-hidden />
         <div>
-            {!individual && <h3>{updated
-                ? <button className="linen-disclosure" aria-expanded={full} onClick={fold}>{words.noticeTitle}</button>
-                : words.noticeTitle}</h3>}
-            {full && <p>{words.notice}</p>}
-            <p>{individual ? words.personal : words.check}</p>
+            {body && <h3><button className="linen-disclosure" aria-expanded={full} onClick={fold}>{guide.title}</button></h3>}
+            {full && body?.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+            <p>{individual ? guide.personal : guide.check}</p>
             <div className="personal-actions">
-                <a className="text-action" href={words.noticeUrl} target="_blank" rel="noreferrer">{words.noticeLink} ↗</a>
+                <a className="text-action" href={guide.bulletin.url} target="_blank" rel="noreferrer">{guide.bulletin.label} ↗</a>
                 <Registrar />
             </div>
         </div>
@@ -53,7 +55,7 @@ export function ExamNotice({ courses, known, personal, term, record, reference, 
     const mixed = mine && !imported.at && rows.retained.length > 0;
     const prompt = mine || reference.length ? null
         : !academicData(term).examsPublished ? words.examNoPublic : !classId ? words.examStartLocal
-        : record ? words.examNoReference : words.examCheckClass;
+        : record ? guide.missing : words.examCheckClass;
     const count = upcoming.length;
     const manual = mixed ? upcoming.filter(e => rows.exams.some(x => x.id === e.id)).length : 0;
     const recorded = useMemo(() => [...known.exams, ...known.skippedExams ?? []], [known]);
@@ -73,7 +75,7 @@ export function ExamNotice({ courses, known, personal, term, record, reference, 
             </div>
         </div>
         {mine && <ExamReviews rows={rows} plan={plan} term={term} onChange={personal.save} />}
-        <ExamAnnouncement term={term} individual={Boolean(mine && imported.at)} />
+        <ExamAnnouncement key={term} term={term} individual={Boolean(mine && imported.at)} />
         {!showClass && <RelatedExams courses={courses} exams={recorded} term={term} personal={personal} />}
         {imported?.at && extra.length > 0 && <details>
             <summary>班级考表里还有 {extra.length} 场</summary>

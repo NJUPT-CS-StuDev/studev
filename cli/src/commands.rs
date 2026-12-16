@@ -49,6 +49,13 @@ macro_rules! op {
     };
 }
 pub const TABLE: &[Spec] = &[
+    op!(
+        "campus",
+        "guide",
+        Public,
+        Campus,
+        "查看学校入口、各学期的考表通知、课表和考表导入步骤及课程简称。"
+    ),
     op!("campus","rooms",Public,Campus,"按日期和时间或节次查空教室，时间为北京时间。","date":Text,"time":Optional,"period":Optional,"campus":Optional,"building":Optional,"minutes":Optional),
     op!("campus","courses",Public,Campus,"查班级在指定日期的课程和实验。","class":Text,"date":Text),
     op!("campus","exams",Public,Campus,"查班级参考考表。默认本学期，可指定日期或学期。","class":Text,"date":Optional,"term":Optional),

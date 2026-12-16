@@ -1,5 +1,6 @@
 import { selectGroup } from './personal/selected';
-import { SCHOOL_YEAR, semesterOn } from '@/world/config';
+import { SemesterChoice } from './SemesterChoice';
+import { semesterOn } from '@/world/config';
 import { validDay } from '@/world/semester';
 import { PersonalSheet, type SchedulePage } from './personal/PersonalSheet';
 import { ExamNotice, ExamAnnouncement } from './personal/ExamNotice';
@@ -7,7 +8,7 @@ import { attend } from './personal/reader';
 import { usePersonal } from './personal/usePersonal';
 import { endOf, affected } from '@/world/plan';
 // The timetable: pick who, unfold along time. Everything on screen is in the address.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { updateExamAttendance, updateRun, updateTimetableEdits, writePreferences } from '@/world/preferences';
 import { courseIdentity } from '@/world/courses';
 import { usePreferences } from '@/app/usePreferences';
@@ -51,21 +52,24 @@ export default function TimetableApp() {
     const date = route.params.get('t') ?? '';
     const picked = validDay(date) ? date : null;
     const semester = semesterOn(picked ?? now.date).term.term;
-    return <Timetable key={semester} semester={semester} route={route} now={now} picked={picked} />;
+    const focusTerm = useRef<string | null>(null);
+    return <Timetable focusTerm={focusTerm} key={semester} semester={semester} route={route} now={now} picked={picked} />;
 }
 
 /** Remount the term's readers and editors together. Late results cannot spill into the next term. */
-function Timetable({ semester, route, now, picked }: {
+function Timetable({ semester, route, now, picked, focusTerm }: {
+    focusTerm: RefObject<string | null>;
     semester: string; route: ReturnType<typeof useUrl>; now: Moment; picked: string | null;
 }) {
     const { params, set } = route;
     const { prefs, ready } = usePreferences();
     const wide = useWide();
-    const { loadExamRecord } = academicData(semester);
+    const { loadExamRecord, examsPublished } = academicData(semester);
     const active = semesterOn(now.date).term.term;
     const selectSemester = (start: string) => {
         const target = semesterOn(start).term.term;
         if (target === semester) return;
+        focusTerm.current = page.current?.querySelector('.termmode :focus-visible') ? target : null;
         set({ t: target === active ? now.date : start, preview: null }, { push: true });
     };
     const who = useMemo(() => parseWho(params.get('who')), [params]);
@@ -99,6 +103,14 @@ function Timetable({ semester, route, now, picked }: {
     }, [classId, withRecord, recordAttempt]);
 
     const page = useRef<HTMLDivElement>(null);
+    // A semester owns its readers, so a switch unmounts even the focused radio.
+    // Only resume a keyboard selection, and only if focus did not move while loading.
+    useLayoutEffect(() => {
+        if (!focusTerm.current || (!loaded && !error && !personal.fault)) return;
+        if (focusTerm.current === semester && document.activeElement === document.body)
+            page.current?.querySelector<HTMLElement>('.termmode [aria-checked=true]')?.focus({ preventScroll: true });
+        focusTerm.current = null;
+    }, [semester, loaded, error, personal.fault, focusTerm]);
     // Pinching, or ctrl with the wheel, moves between day, week and term.
     const stepScale = useCallback((direction: number) => {
         if (scale === 'list' || scale === 'exam') return;
@@ -168,7 +180,6 @@ function Timetable({ semester, route, now, picked }: {
     const week = inTerm(day) ? weekOfDate(term, day) : null;
     const nowWeek = inTerm(now.date) ? weekOfDate(term, now.date) : null;
     const duration = dates?.weeks ?? term.weeks.length;
-    const termLabel = term.number === 1 ? '第一学期' : '第二学期';
     const last = scale === 'term' ? lastLesson(line) : null;
     const hidden = isMe && LAYER_ORDER.every(kind => prefs.hiddenLayers?.includes(kind));
     const empty = hidden && (scale === 'day' || scale === 'week') && !previewRows.length;
@@ -180,7 +191,7 @@ function Timetable({ semester, route, now, picked }: {
     const examsAhead = upcoming.length;
     // The list's subtitle counts what is on it: things to do, and exams still ahead.
     const subtitle = scale === 'list' ? [pending ? `${pending} 项待办` : '暂无待办', examsAhead ? `${examsAhead} 场考试待考` : ''].filter(Boolean).join(' · ')
-        : scale === 'exam' ? (isMe ? yearName : `公开考表 · 显示 ${examsAhead} 场`) : scale === 'term'
+        : scale === 'exam' ? (isMe ? yearName : examsPublished ? `公开考表 · 显示 ${examsAhead} 场` : words.examUnpublished) : scale === 'term'
         ? `${nowWeek ? `第 ${nowWeek} / ${duration} 周` : `${duration} 周`}${last ? ` · 课上到 ${dateLabel(last)}` : ''}`
         : scale === 'week' ? `${ahead === 1 ? '下周 · ' : ahead > 1 ? `${ahead} 周后 · ` : ''}${dateLabel(monday)} – ${dateLabel(addDays(monday, 6))}` : week ? `第 ${week} 周` : '假期';
     const showShift = (scale === 'day' || scale === 'week') && !(scale === 'day' && !wide);
@@ -241,18 +252,11 @@ function Timetable({ semester, route, now, picked }: {
                         {!isMe && <CampusHeader><button className="back" onClick={() => set({ who: null, scale: null, preview: null }, { push: true })}><Back />我的课表</button></CampusHeader>}
                         {isMe ? <CampusHeader><h1>{title}</h1></CampusHeader> : <h1>{title}</h1>}
                         <div className="ph-sub">
-                            <p className="date-caption">
-                                {SCHOOL_YEAR.length > 1 && scale !== 'term' && scale !== 'list' &&
-                                    <label className="term-pick">
-                                        <span aria-hidden="true">{termLabel}<Chevron /></span>
-                                        <select aria-label="切换学期" value={term.weeks[0]!.start} onChange={e => selectSemester(e.target.value)}>
-                                            {SCHOOL_YEAR.map(({ term: item }) => <option key={item.term} value={item.weeks[0]!.start}>
-                                                {item.number === 1 ? '第一学期' : '第二学期'}{item.term === active ? '（本学期）' : ''}
-                                            </option>)}
-                                        </select>
-                                    </label>}
+                            <div className="date-caption">
+                                {scale !== 'term' && scale !== 'list' &&
+                                    <SemesterChoice selected={term.weeks[0]!.start} active={active} onSelect={selectSemester} />}
                                 <span>{subtitle}{isMe && wide && scale !== 'exam' && prefs.class ? ` · ${prefs.class}` : ''}</span>
-                            </p>
+                            </div>
                             {isMe && !wide && <button className="text-action ph-manage" onClick={() => setManage('schedule')}>{words.management}</button>}
                         </div>
                     </div>

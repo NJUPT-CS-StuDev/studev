@@ -105,7 +105,7 @@ public sealed class Repository
     {
         var root = release.Base.TrimStart('/');
         var teaching = $"{root}/teaching/{release.Teaching}";
-        return [$"{teaching}/term.json", $"{teaching}/periods.json"];
+        return [$"{root}/calendar.json", $"{teaching}/term.json", $"{teaching}/periods.json"];
     }
 
     private static bool HasFact(string path)
@@ -397,7 +397,7 @@ public sealed class Repository
     {
         try
         {
-            var term = ForSemester(World.CampusDay.SemesterOn(await Calendar(), World.Clock.Parse(date))).Release.Rooms;
+            var term = ForSemester(World.CampusDay.SemesterOn((await Calendar()).Terms, World.Clock.Parse(date))).Release.Rooms;
             return await Read($"rooms/{term}/{date}.json", FactsJson.Default.RoomDay);
         }
         catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.NotFound) { return null; }
@@ -405,9 +405,13 @@ public sealed class Repository
     public Task<List<World.CourseMaterials>> Materials() => Read("materials.json", FactsJson.Default.ListCourseMaterials);
     public Task<Dictionary<string, MorningRun>> Runs() => Read("morning-run.json", FactsJson.Default.DictionaryStringMorningRun);
     public Task<List<Lab>> AllLabs() => LabTerm is null ? Task.FromResult(new List<Lab>()) : Read($"labs/{LabTerm}/labs.json", FactsJson.Default.ListLab, ScheduleReads.Valid);
-    private List<CalendarTerm>? calendar;
-    public async Task<List<CalendarTerm>> Calendar() => calendar ??=
-        (await Read("calendar.json", FactsJson.Default.CalendarFile, c => c.Terms != null)).Terms.OrderBy(t => t.Start, StringComparer.Ordinal).ToList();
+    private CalendarFile? calendar;
+    public async Task<CalendarFile> Calendar()
+    {
+        if (calendar != null) return calendar;
+        var file = await Read("calendar.json", FactsJson.Default.CalendarFile, c => c.Terms != null);
+        return calendar = file with { Terms = file.Terms.OrderBy(t => t.Start, StringComparer.Ordinal).ToList() };
+    }
     public Task<List<Exam>> AllExams() => ExamTerm is null ? Task.FromResult(new List<Exam>()) : Read($"exams/{ExamTerm}/exams.json", FactsJson.Default.ListExam, ScheduleReads.Valid);
     private async Task<ExamIndex> ExamIndex()
     {

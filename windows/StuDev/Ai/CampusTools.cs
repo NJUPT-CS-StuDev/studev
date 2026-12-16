@@ -194,7 +194,11 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
                     if (string.CompareOrdinal(x.Date, Clock.Text(now.Date)) < 0) o["done"] = true;
                     return (JsonNode)o;
                 }).ToList();
-                return new JsonObject { ["exams"] = new JsonArray([.. exams]), ["note"] = Copy.Schedule("assistantExams") };
+                return new JsonObject
+                {
+                    ["exams"] = new JsonArray([.. exams]), ["note"] = line.Guide.Assistant, ["verify"] = line.Guide.Registrar.Url,
+                    ["notice"] = new JsonArray([.. line.Guide.Notices.GetValueOrDefault(line.Term.Term, []).Select(s => (JsonNode)s)])
+                };
             }
             case "list_tasks": return JsonSerializer.SerializeToNode(campus.Tasks.Live.ToList(), StorageJson.Default.ListPersonalTask);
             case "suggest_slots":
