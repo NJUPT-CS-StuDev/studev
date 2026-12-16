@@ -242,7 +242,7 @@ pub async fn query(name: &str, a: &Args) -> Result<Value> {
                 let fields = conflicts
                     .iter()
                     .filter_map(Value::as_str)
-                    .filter(|s| matches!(*s, "courses" | "exams" | "last"))
+                    .filter(|s| matches!(*s, "courses" | "exams" | "labs" | "last"))
                     .collect::<Vec<_>>();
                 anyhow::bail!(
                     "SCHEDULE_CONFLICT 未写入 {}，当前版本 {}。请运行 studev schedule show --term {term} 并重新核对。",

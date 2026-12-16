@@ -114,12 +114,12 @@ export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule
     const home = () => setPage('schedule');
     const rule = loaded?.run;
     const runOn = !!loaded?.line.run;
-    if (page === 'labs') return <LabSettings loaded={loaded} prefs={prefs} onBack={home} onClose={onClose} />;
+    if (page === 'labs') return <LabSettings personal={personal} loaded={loaded} prefs={prefs} onBack={home} onClose={onClose} />;
     if (page === 'layers') return <LayerSheet prefs={prefs} onBack={home} onClose={onClose} />;
     if (page === 'calendar') {
         if (!loaded || personal.fault) return <Sheet title="导出到日历" onClose={home}>
             <p role="status">{personal.fault || '正在读取本机日程…'}</p></Sheet>;
-        return <CalendarSheet line={loaded.line} className={plan.courses || plan.exams ? '我的日程' : classId ?? '我的日程'}
+        return <CalendarSheet line={loaded.line} className={plan.courses || plan.exams || plan.labs ? '我的日程' : classId ?? '我的日程'}
             calendar={loaded.calendar} unavailable={loaded.unavailable} loading={loaded.loading} prefs={prefs} onClose={home} />;
     }
     const status = personal.account ? personal.status : '未登录';
@@ -154,7 +154,7 @@ export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule
             <Menu page="schedule" actions={{
                 class: { open: () => setPage('class'), detail: classId || '未选择' },
                 lessons: { open: () => setPage('lessons'), note: words.courseActions },
-                labs: classId ? { open: () => setPage('labs') } : undefined,
+                labs: { open: () => setPage('labs') },
                 run: rule ? { checked: !!runOn, open: () => updateRun(term, rule, { on: !runOn }),
                     detail: runOn ? `${rule.required} 次` : undefined } : undefined,
                 layers: { open: () => setPage('layers') },

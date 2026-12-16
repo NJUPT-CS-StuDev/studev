@@ -183,11 +183,15 @@ impl Calendar {
     }
 }
 impl Semester {
-    pub fn calendar(&self, calendar: &Calendar) -> Option<Term> {
+    pub(crate) fn dates(&self) -> Option<Term> {
         let mut term = Term::default();
         for w in &self.weeks {
             term.week(w.week, day(&w.start)?, day(&w.end)?)?;
         }
+        Some(term)
+    }
+    pub fn calendar(&self, calendar: &Calendar) -> Option<Term> {
+        let mut term = self.dates()?;
         for item in calendar
             .terms
             .iter()

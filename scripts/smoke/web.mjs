@@ -153,6 +153,32 @@ async function openingSemester() {
 }
 
 /** Only an explicit save creates a personal task. The recommendation date describes its source. */
+async function importLab(page, lab, open = true) {
+    if (open) {
+        await page.locator('[data-me]:visible').first().click();
+        await page.getByRole('dialog').getByRole('button', { name: /^日程管理/ }).click();
+        await heading(page, '日程管理');
+        await page.getByRole('button', { name: '导入实验表', exact: true }).click();
+        await heading(page, '实验安排');
+    }
+    const sheet = page.getByRole('dialog');
+    await sheet.getByText('复制提示词', { exact: true }).waitFor();
+    assert.equal(await sheet.locator('.lab-course').count(), 0);
+    const { course, project, date, periods, location, teachers } = lab;
+    const rows = [{ course: course.name, project, date, periods, location, teachers }];
+    const read = () => page.evaluate(term => JSON.parse(localStorage.getItem('studev_personal:guest:' + term) ?? '{}').plan?.labs, release.labs);
+    await sheet.getByRole('textbox', { name: '实验表 JSON' }).fill(JSON.stringify({ term: release.labs, rows, issues: [] }));
+    await sheet.getByText('预览实验表', { exact: true }).click();
+    await sheet.getByText('核对实验安排', { exact: true }).waitFor();
+    assert.equal(await read(), undefined);
+    await sheet.getByText('确认导入', { exact: true }).click();
+    await sheet.locator('.lab-course').first().waitFor();
+    const imported = await read();
+    assert.equal(imported.rows.length, 1);
+    if (open) await closeSheet(page);
+    return imported.rows[0];
+}
+
 async function taskSuggestions() {
     const context = await webContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
     const page = await context.newPage();
@@ -169,6 +195,7 @@ async function taskSuggestions() {
             localStorage.studev_tasks ??= JSON.stringify([prior]);
         }, { klass: person.id, prior });
         await page.goto(new URL('/?scale=list', origin).href);
+        const acceptedLab = await importLab(page, lab);
         const ideas = page.locator('.task-ideas');
         const outline = ideas.locator('summary');
         const rows = ideas.locator('.linen-row');
@@ -224,7 +251,7 @@ async function taskSuggestions() {
         const entry = records.find(item => item.id !== prior.id);
         assert.equal(entry.title, title);
         assert(entry.course);
-        assert((await prefs(page)).hints.setAside.includes('lab:' + lab.id));
+        assert((await prefs(page)).hints.setAside.includes('lab:' + acceptedLab.id));
         for (const field of ['due', 'date', 'eventDate', 'start', 'end', 'remind']) assert(!Object.hasOwn(entry, field), field);
         if (!(await ideas.evaluate(node => node.open))) await outline.click();
         await exam.waitFor();
@@ -290,6 +317,9 @@ async function taskRows() {
         assert.deepEqual(records.find(t => t.id === step.id), step);
         await page.goto(new URL('/?scale=day&t=2026-12-16', origin).href);
         const lecture = page.locator('.tl .t').filter({ hasText: '计算机组成原理' }).locator('.day-label');
+        await lecture.waitFor();
+        assert.equal(await page.locator('.tl .t.lab').count(), 0);
+        await importLab(page, labs.find(l => l.date === '2026-12-16' && l.start === '08:50'));
         const lab = page.locator('.tl .t.lab').filter({ hasText: '08:50' });
         await lab.waitFor();
         assert.match(await lecture.innerText(), /08:00–09:35/);
@@ -1398,10 +1428,9 @@ try {
         await page.locator('[data-me]:visible').first().click();
         await page.getByRole('dialog').getByRole('button', { name: /^日程管理/ }).click();
         await heading(page, '日程管理');
-        await page.getByRole('button', { name: '实验安排', exact: true }).click();
+        await page.getByRole('button', { name: '导入实验表', exact: true }).click();
         await heading(page, '实验安排');
-        const labSwitch = page.getByRole('dialog').getByRole('switch').first();
-        await labSwitch.waitFor({ state: 'visible' });
+        await importLab(page, lastLab, false);
         const labCourses = page.getByRole('dialog').locator('.lab-course');
         await labCourses.first().waitFor();
         // Measure in one frame while the sheet slides into place.
@@ -1435,12 +1464,11 @@ try {
         assert.equal(await firstCourse.getByRole('button', { name: '不参加' }).first().isEnabled(), true);
         await disclose.click();
         assert.deepEqual((await prefs(page)).labs || {}, beforeLabs);
-        await labSwitch.click();
-        await page.waitForFunction(() => JSON.parse(localStorage.getItem('studev_prefs')).labs?.off?.length > 0);
         assert.deepEqual((await prefs(page)).timetable || {}, beforeTimetable);
-        await labSwitch.click();
-        assert.deepEqual((await prefs(page)).labs || {}, beforeLabs);
         await screenshot(page, `${name}-labs`);
+        await page.getByText('移除实验表', { exact: true }).click();
+        await page.getByText('确认移除', { exact: true }).click();
+        await labCourses.first().waitFor({ state: 'hidden' });
         await closeSheet(page);
         log(`${name}: custom course add/edit/same id/delete and independent lab settings`);
 

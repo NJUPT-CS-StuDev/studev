@@ -59,7 +59,7 @@ import cn.studev.world.*
         var name by remember(chosen.id, display) { mutableStateOf(display) }
         var naming by remember(chosen.id) { mutableStateOf(false) }
         val custom = edits.custom.find { "custom:${it.id}" == chosen.id }
-        val labs = state.labs.filter { Courses.sameCourse(it, first) }
+        val labs = state.selected.plan.labs?.rows.orEmpty().filter { Courses.sameCourse(it, first) }
         val back = { selected = null }
         PlainSheet(display, back, back = back, backLabel = "返回") {
             Column(Modifier.verticalScroll(rememberScrollState())) {

@@ -23,7 +23,7 @@ export async function scheduleSync(browser, origin, term, output, terms) {
     }
     const edit = (revision, changes, id = term) => exchange({ account, client: 'android', tasks: [], schedules: [{ term: id, revision, changes }] });
     const other = terms.find(id => id !== term);
-    const remove = '移除第' + (term.endsWith('-1') ? '一' : '二') + '学期的云端课表和考表';
+    const remove = '移除第' + (term.endsWith('-1') ? '一' : '二') + '学期的云端导入记录';
     const end = (period) => ({ last: { course: { name: '课程甲', date: term.slice(0, 4) + '-12-02', period } } });
     const sent = [];
     let lose = false;

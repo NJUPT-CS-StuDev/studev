@@ -61,6 +61,17 @@ enum Request {
         entries: Vec<ical::Entry>,
         stamp: String,
     },
+    LabPrompt {
+        term: String,
+        class: Option<String>,
+    },
+    Labs {
+        term: String,
+        at: String,
+        previous: Value,
+        semester: public::Semester,
+        periods: Vec<public::Period>,
+    },
     Exams {
         term: String,
         at: String,
@@ -124,6 +135,16 @@ pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
             entries,
             stamp,
         } => Ok(serde_json::json!({"text":ical::file(&name, &entries, &stamp)?})),
+        Request::LabPrompt { term, class } => {
+            Ok(serde_json::json!({"text":import::labs::prompt(&term,class.as_deref())}))
+        }
+        Request::Labs {
+            term,
+            at,
+            previous,
+            semester,
+            periods,
+        } => import::labs::parse(&term, at, previous, &semester, &periods, file),
         Request::Exams { term, at, previous } => {
             import::exams(previous, at, exams::parse(file, &term)?)
         }

@@ -294,7 +294,7 @@ test('personal schedules are explicit, scoped to account and term, and stay clea
   const cleared = (await call(a.client)).body;
   assert.deepEqual(cleared, { revision: 4, plan: null, activity: { at: cleared.activity.at, client: 'web', actions: ['clear'] } });
   assert.deepEqual([...f.store.values].filter(([key]) => key.startsWith(prefix)),
-    [[prefix + '00000004.json', { ...cleared, versions: { courses: 4, exams: 4, last: 4 } }]]);
+    [[prefix + '00000004.json', { ...cleared, versions: { courses: 4, exams: 4, labs: 4, last: 4 } }]]);
   assert.equal((await call(a.client, { term: '2026-2034-1' })).status, 400);
 });
 

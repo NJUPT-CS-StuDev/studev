@@ -16,7 +16,7 @@ public sealed record Remote(int Revision, Plan? Plan, List<string>? Conflicts = 
 
 public sealed class PlanStore(string term)
 {
-    private static readonly string[] Fields = ["courses", "exams", "last"];
+    private static readonly string[] Fields = ["courses", "exams", "labs", "last"];
     private static string Owner => Account.Shared.User?.Id ?? "";
     private string Name => Path.Combine("personal", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Owner}:{term}"))) + ".bin");
     private static string Encode(LocalPlan local) => JsonSerializer.Serialize(local, StorageJson.Default.LocalPlan);
@@ -48,6 +48,7 @@ public sealed class PlanStore(string term)
         var pending = (before.Pending ?? []).ToHashSet();
         if (before.Plan.Courses != next.Courses) pending.Add("courses");
         if (before.Plan.Exams != next.Exams) pending.Add("exams");
+        if (before.Plan.Labs != next.Labs) pending.Add("labs");
         if (before.Plan.Last != next.Last) pending.Add("last");
         return Replace(before, before with { Plan = next, Pending = [.. pending] });
     }

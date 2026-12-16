@@ -32,8 +32,8 @@ const lesson = x => exact(x, ['name', 'teacher', 'campus', 'location', 'weekday'
 const identifier = s => text(s, 160) && /^[a-zA-Z0-9:/_.-]+$/.test(s) && !['__proto__', 'constructor', 'prototype'].includes(s);
 
 function validatePlan(plan, term) {
-  valid(exact(plan, ['courses', 'exams', 'last']));
-  const { courses, exams, last } = plan;
+  valid(exact(plan, ['courses', 'exams', 'labs', 'last']));
+  const { courses, exams, labs, last } = plan;
   if (exams !== undefined) {
     valid(exact(exams, ['at', 'rows', 'added', 'skip', 'dismissed']) && list(exams.rows, 100));
     if (exams.added !== undefined) valid(list(exams.added, 100) && exams.added.every(x => seat(x, true)));
@@ -56,6 +56,27 @@ function validatePlan(plan, term) {
     if (exams.dismissed !== undefined) valid(record(exams.dismissed) &&
       Object.entries(exams.dismissed).every(([id, value]) => exams.skip?.includes(id) && revision(value)));
   }
+  if (labs !== undefined) {
+    valid(exact(labs, ['at', 'rows']) && stamped(labs.at) && list(labs.rows, 160) && labs.rows.length);
+    const seen = new Set();
+    let end = '';
+    for (const row of labs.rows) {
+      valid(exact(row, ['kind', 'subtype', 'id', 'classes', 'group', 'course', 'project', 'teachers', 'location',
+        'place', 'short', 'room', 'week', 'weekday', 'periods', 'date', 'start', 'end', 'students', 'source']) &&
+        row.kind === 'event' && row.subtype === 'lab' && row.source === '个人实验表 · ' + term &&
+        identifier(row.id) && /^personal\/lab\/[a-f0-9]{1,32}$/.test(row.id) && !seen.has(row.id) &&
+        list(row.classes, 0) && row.group == null && row.room == null && row.students == null &&
+        exact(row.course, ['code', 'name']) && row.course.code == null && text(row.course.name) && text(row.project) &&
+        list(row.teachers, 16) && row.teachers.every(t => text(t)) && text(row.location) &&
+        row.place === row.location && row.short === row.location && positive(row.week, 30) && positive(row.weekday, 7) &&
+        list(row.periods, 2) && row.periods.length === 2 && row.periods.every(p => positive(p, 20)) && row.periods[0] <= row.periods[1] &&
+        date(row.date) && term.split('-').slice(0, 2).includes(row.date.slice(0, 4)) &&
+        (new Date(row.date).getUTCDay() || 7) === row.weekday &&
+        time(row.start) && time(row.end) && row.start < row.end && end <= row.date + row.start);
+      seen.add(row.id);
+      end = row.date + row.end;
+    }
+  }
   if (courses !== undefined) valid(exact(courses, ['at', 'rows']) && stamped(courses.at) && list(courses.rows, 240) &&
     courses.rows.length && courses.rows.every(lesson));
   if (last !== undefined) valid(record(last) && Object.keys(last).length <= 240 && Object.entries(last).every(([id, end]) =>
@@ -75,7 +96,7 @@ export async function mergeSchedules(repo, account, inputs, writing, source) {
 }
 
 async function prepare(repo, account, input, writing, source) {
-  const fields = ['courses', 'exams', 'last'];
+  const fields = ['courses', 'exams', 'labs', 'last'];
   valid(exact(input, ['term', 'changes', 'revision']) && JSON.stringify(input).length <= 128 * 1024 &&
     text(input.term, 11) && /^20\d\d-20\d\d-[123]$/.test(input.term));
   const [year, nextYear] = input.term.split('-').map(Number);
@@ -121,7 +142,7 @@ async function prepare(repo, account, input, writing, source) {
   if (conflicts.length) return commit(() => view(current, conflicts));
   for (const field of clear ? fields : changed) versions[field] = current.revision + 1;
   const actions = clear ? ['clear'] : changed.map(key => plan[key] ? key :
-    ({ courses: 'removeCourses', exams: 'removeExams', last: 'resetLast' })[key]);
+    ({ courses: 'removeCourses', exams: 'removeExams', labs: 'removeLabs', last: 'resetLast' })[key]);
   return commit(async () => {
     await writing();
     const activity = { ...source, actions };

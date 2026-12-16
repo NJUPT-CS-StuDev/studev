@@ -347,7 +347,8 @@ async fn project(name: &str, a: &Args, snapshot: Option<Value>) -> Result<Value>
         today: public::day(&today).context(INVALID)?,
         minute: (now.hour() * 60 + now.minute()) as i32,
     };
-    let src = Sources::read(&pointer, selection, class, &who).await?;
+    let public_class = name == "schedule_view" && who.revision.is_none() && !a.contains_key("data");
+    let src = Sources::read(&pointer, selection, class, &who, public_class).await?;
     let mut result = src.agenda(&year, &calendar, selection, class, &who, &clock)?;
     if name == "task_suggestions" {
         return suggestions::read(&result, &today, &who, &year.guide);
@@ -492,9 +493,9 @@ impl Sources {
         selection: &Schedule,
         class: Option<&str>,
         who: &Personal,
+        public_class: bool,
     ) -> Result<Self> {
         let id = &selection.teaching;
-        let extra = &who.settings["labs"]["classes"];
         let edits = &who.settings["timetable"][id];
         let base = format!("teaching/{id}");
         let teaching = format!("{base}/term");
@@ -511,7 +512,7 @@ impl Sources {
             s.read(&periods),
             s.class_file("teaching", id, class),
             s.optional("morning-run"),
-            s.class_file("labs", id, class.filter(|_| selection.labs)),
+            s.class_file("labs", id, class.filter(|_| public_class && selection.labs)),
             s.class_file("exams", id, class.filter(|_| selection.exams))
         )?;
         ensure!(
@@ -519,14 +520,12 @@ impl Sources {
                 && (class_rows.is_null() || class_rows["class"]["id"].as_str() == class),
             "{INVALID}"
         );
-        let mut sessions = rows(&labs["labs"]).to_vec();
-        if selection.labs {
-            for group in rows(extra).iter().filter_map(Value::as_str) {
-                ensure!(segment(group), "实验来源班号无效");
-                let added = s.class_file("labs", id, Some(group)).await?;
-                sessions.extend_from_slice(rows(&added["labs"]));
-            }
+        let sessions = if public_class {
+            rows(&labs["labs"])
+        } else {
+            rows(&who.plan["labs"]["rows"])
         }
+        .to_vec();
         let meetings = if who.plan["courses"].is_object() || !rows(&edits["added"]).is_empty() {
             s.optional(&format!("{base}/meetings")).await?
         } else {
@@ -738,7 +737,7 @@ impl Sources {
         };
         let coverage = json!({"courses":if plan["courses"].is_object() {"personal"}else if self.class.is_object(){"published"}else{UNKNOWN},
             "exams":exam_coverage, "tasks": if who.tasks.is_array(){"personal"}else{UNKNOWN},
-            "labs":if !self.labs.is_empty(){"published"}else{UNKNOWN}});
+            "labs":if plan["labs"].is_object(){"personal"}else if !self.labs.is_empty(){"published"}else{UNKNOWN}});
         Ok(Agenda {
             teaching_through,
             events,

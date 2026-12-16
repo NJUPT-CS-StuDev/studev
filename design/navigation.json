@@ -11,8 +11,8 @@
     [["share", "分享 StuDev", "Share"], ["download", "下载客户端", "Download"], ["updates", "检查更新", "Refresh"], ["about", "关于 StuDev", "Info"]]
   ],
   "schedule": [
-    [["class", "班级", "Users"], ["lessons", "课程", "BookOpen"], ["labs", "实验安排", "Flask"], ["run", "早锻炼", "Footprints"]],
-    [["courses", "导入课表", "CalendarDays"], ["exams", "导入考表", "FileSpreadsheet"]],
+    [["class", "班级", "Users"], ["lessons", "课程", "BookOpen"], ["run", "早锻炼", "Footprints"]],
+    [["courses", "导入课表", "CalendarDays"], ["exams", "导入考表", "FileSpreadsheet"], ["labs", "导入实验表", "Flask"]],
     [["layers", "日程图层", "Layers"], ["calendar", "导出到日历", "CalendarArrowDown"], ["sync", "日程同步", "Cloud"]]
   ],
   "add": [

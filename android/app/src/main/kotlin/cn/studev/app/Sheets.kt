@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Surface
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import cn.studev.BuildConfig
 import cn.studev.me.ProfileMenu
 import cn.studev.me.About
 import cn.studev.data.Practice
@@ -252,7 +251,8 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             Together("合班", meeting.classes, meeting.teaching_class.size)
         }
         TeacherRow(event.teachers) { teacher -> onClose(); route.timetable("teacher", teacher) }
-        if (lab != null) KeyRow("来源", Exams.sheetName(lab.source),
+        if (lab?.id?.startsWith("personal/lab/") == true) KeyRow("来源", lab.source)
+        else if (lab != null) KeyRow("来源", Exams.sheetName(lab.source),
             "${dateLabel(java.time.LocalDate.parse(Exams.publishedOn(lab.source)))} 的版本" +
                 state.repository?.help?.get("labSource")?.let { "。$it" }.orEmpty())
         if (Names.isRoom(event.room)) KeyRow(if (exam != null) "考场" else "教室", "$roomName 的课表", chevron = true, onClick = { onClose(); route.timetable("room", event.room!!) })
@@ -332,32 +332,57 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
  * Lab sheets come from a college's laboratory centre, not the teaching office: each is the person's to take or leave
  * whole, and what they took off one lab or one sitting at a time comes back from here.
  */
-@Composable fun LabSheet(state: AcademicState, settings: PersonalSettings, model: CampusModel, onClose: () -> Unit) {
-    val browser = LocalUriHandler.current
-    var extraClass by remember { mutableStateOf("") }
-    val choices = settings.labs
-    val sheets = state.labs.distinctBy(Labs::sheet)
-    fun update(change: (LabChoices) -> LabChoices) = model.setLabs(change)
-    PlainSheet("实验安排", onClose, back = onClose, backLabel = "返回") {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Plain("实验单独选。增删理论课，这里的实验安排照旧。", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
-            settings.labs.classes.forEach { name -> KeyRow("其他班", name, trailing = { Chip("移除", { update { it.copy(classes = it.classes - name) } }) }) }
-            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(extraClass, "添加其他班实验", { extraClass = it.uppercase() }, Modifier.weight(1f), hint = "如 B240402")
-                Chip("添加", { val name = extraClass.trim(); if (Regex("^[A-Z]\\d{6}(\\([A-Z]{2}\\))?$").matches(name)) { update { it.copy(classes = (it.classes + name).distinct()) }; extraClass = "" } else model.tell("请填写完整班级号") })
-            }
-            sheets.forEach { lab ->
-                val name = Labs.sheet(lab)
-                val on = name !in choices.off
-                ToggleRow(name, on, note = "${dateLabel(java.time.LocalDate.parse(Exams.publishedOn(lab.source)))} 的版本 · 你的班有 ${state.labs.count { Labs.sheet(it) == name }} 次") {
-                    next -> update { if (next) it.copy(off = it.off - name) else it.copy(off = (it.off + name).distinct()) }
+@Composable fun LabSheet(state: AcademicState, settings: PersonalSettings, model: CampusModel, onClose: () -> Unit,
+    busy: Boolean, error: String?, run: (suspend () -> Unit) -> Unit, save: (Plan) -> Unit) {
+    val term = state.term ?: return
+    val context = LocalContext.current
+    val local = state.selected.local
+    val plan = local.plan
+    var input by remember(term.term, local.owner) { mutableStateOf("") }
+    var preview by remember(term.term, local) { mutableStateOf<ImportDraft?>(null) }
+    var decision by remember(local) { mutableStateOf<Decision?>(null) }
+    Confirm(decision) { decision = null }
+    val draft = preview
+    fun describe(row: cn.studev.data.Lab) = with(row) {
+        (listOf(date, "$start–$end", course.name, project, location) + teachers).joinToString(" · ")
+    }
+    val back: () -> Unit = { if (draft != null) preview = null else onClose() }
+    PlainSheet("实验安排", onClose, back = back, backLabel = "返回") {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            error?.let { Plain(it, 14.sp) }
+            if (draft != null) {
+                Plain("核对实验安排", 16.sp, Ink.muted, FontWeight.SemiBold)
+                draft.changes.filter { it.kind != "kept" }.forEach { change ->
+                    val old = change.before?.let { describe(requireNotNull(plan.labs).rows[it]) }
+                    val next = change.after?.let { describe(requireNotNull(draft.next.labs).rows[it]) }
+                    KeyRow(when (change.kind) { "removed" -> "移除"; "changed" -> "调整"; else -> "新增" },
+                        next ?: old.orEmpty(), if (next != null && old != null) "原安排 · $old" else null)
                 }
-            }
-            if (sheets.isEmpty()) Plain("暂时没在实验表里找到你的班级。", 13.sp, Ink.faint)
-            KeyRow(null, "有新版实验表，或你的班不在里面", "在浏览器提交，审核后更新课表", chevron = true, onClick = { browser.openUri(collectionLink(BuildConfig.FORM_DATA)) })
-            if (state.labs.isNotEmpty()) {
-                Plain("全部实验", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-                LabCourses(state.labs, choices, update = model::setLabs)
+                ActionButton("确认导入", go = true, enabled = !busy) { save(draft.next) }
+                TextAction("返回修改", back)
+            } else {
+                Plain("实验默认不加入日程。把提示词和班级最新的实验表或截图一起发给 AI，再把结果粘贴到这里。", 14.sp, Ink.muted)
+                TextAction("复制提示词", { run {
+                    val text = labPrompt(term.term, settings.klass)
+                    requireNotNull(context.getSystemService(android.content.ClipboardManager::class.java))
+                        .setPrimaryClip(android.content.ClipData.newPlainText("实验表提示词", text))
+                    model.tell("提示词已复制")
+                } })
+                Field(input, "实验表 JSON", { input = it }, Modifier.fillMaxWidth(), hint = "粘贴 AI 返回的 JSON",
+                    enabled = !busy, minLines = 3, maxLines = 6)
+                Plain("请提供每门课的完整安排。导入会替换同名课程，其他课程保留。", 13.sp, Ink.muted)
+                ActionButton("预览实验表", go = true, enabled = !busy && input.isNotBlank()) { run {
+                    val result = parseLabs(input, term, state.periods, plan)
+                    if (result.changes.all { it.kind == "kept" }) model.tell("实验安排没有变化") else preview = result
+                } }
+                plan.labs?.let { file ->
+                    KeyRow(null, "${file.rows.size} 次实验", importedAt(file.at) + " 导入", trailing = {
+                        TextAction("移除实验表", {
+                            decision = Decision("移除实验表？", "本学期导入的 ${file.rows.size} 次实验将从日程中移除。") { save(plan.copy(labs = null)) }
+                        })
+                    })
+                    LabCourses(file.rows, settings.labs, update = model::setLabs)
+                }
             }
         }
     }

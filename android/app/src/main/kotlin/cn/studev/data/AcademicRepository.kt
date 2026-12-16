@@ -441,14 +441,11 @@ class AcademicRepository internal constructor(
                     require(entry == null || semester.weeks.first().start == entry.start)
                     launch { reads.read(ScheduleSource.Classes) { source.classes() } }
                     launch { reads.read(ScheduleSource.ExamLinks) { source.examIndex() } }
-                    launch { reads.read(ScheduleSource.Labs) { source.labIndex() } }
                     val personal = cn.studev.timetable.personal.PlanStore(context, semester.term).read().plan
                     if (klass != null) {
                         launch { reads.read(ScheduleSource.Courses) { source.schedule(klass) } }
                         launch { reads.read(ScheduleSource.Exams) { source.exams(klass) } }
-                        launch { reads.read(ScheduleSource.Labs) { source.labs(klass) } }
                     }
-                    if (user.labs.classes.isNotEmpty()) launch { reads.read(ScheduleSource.Labs) { source.allLabs() } }
                     if (personal.courses != null || user.timetableEdits(semester.term).added.isNotEmpty())
                         launch { reads.read(ScheduleSource.CourseLinks) { source.meetings() } }
                     if (personal.exams != null) launch { reads.read(ScheduleSource.ExamLinks) { source.allExams() } }

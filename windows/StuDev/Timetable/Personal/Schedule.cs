@@ -20,6 +20,7 @@ public sealed record Seat(string Code, string Name, string Campus, string Locati
 public sealed record ExamConfirmation(string At, string Revision, ExamPlaceTime Slot);
 public sealed record CourseBinding(string Id, string Group, string? Code = null);
 public sealed record Lesson(string Name, string Campus, string Location, string Teacher, int Weekday, List<int> Periods, List<int> Weeks, CourseBinding? Binding = null);
+public sealed record LabsFile(string At, List<Lab> Rows);
 public sealed record CoursesFile(string At, List<Lesson> Rows);
 public sealed record ExamPlan(string? At, List<Seat> Rows, List<Seat>? Added = null, List<string>? Skip = null, Dictionary<string, string>? Dismissed = null)
 {
@@ -49,9 +50,9 @@ public sealed record End(string Date, int Period, string Name)
     }
 }
 
-public sealed record Plan(CoursesFile? Courses = null, ExamPlan? Exams = null, Dictionary<string, End>? Last = null)
+public sealed record Plan(CoursesFile? Courses = null, ExamPlan? Exams = null, Dictionary<string, End>? Last = null, LabsFile? Labs = null)
 {
-    [JsonIgnore] public bool Imported => Courses != null || Exams != null;
+    [JsonIgnore] public bool Imported => Courses != null || Exams != null || Labs != null;
     [JsonIgnore] public bool Empty => !Imported && Last is not { Count: > 0 };
 
     public Plan Until(string id, End? end)

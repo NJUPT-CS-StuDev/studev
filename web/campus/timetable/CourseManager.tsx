@@ -52,7 +52,7 @@ function Courses({ schedule, personal, prefs, onBack, onClose }: Props & { sched
     const leaveDetail = () => { setSelected(null); setNaming(null); };
     const list = () => show(undefined);
     if (view === 'add') return <AddCourse semester={term.term} onBack={list} onClose={onClose} onAdded={() => { search(''); setHidden(false); list(); }} />;
-    if (view === 'labs') return <LabSettings loaded={schedule} prefs={prefs} onBack={list} onClose={onClose} />;
+    if (view === 'labs') return <LabSettings personal={personal} loaded={schedule} prefs={prefs} onBack={list} onClose={onClose} />;
     if (view === 'last') return <Sheet menu="last" title="提前结课" onBack={list} onClose={onClose}>
         <p className="fine lead">{words.last}</p>
         {error && <p className="danger" role="alert">{error}</p>}

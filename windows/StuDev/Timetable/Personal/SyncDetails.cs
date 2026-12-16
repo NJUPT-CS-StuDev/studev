@@ -88,8 +88,9 @@ internal static class SyncDetails
         body.Children.Add(Kit.Text(title, Role.Body, bold: true));
         foreach (var field in fields)
         {
-            body.Children.Add(Kit.Text(field switch { "last" => "提前结课", "exams" => "考试安排", _ => "个人课表" }, Role.Label));
+            body.Children.Add(Kit.Text(field switch { "last" => "提前结课", "exams" => "考试安排", "labs" => "实验安排", _ => "个人课表" }, Role.Label));
             var items = field == "last" ? (plan.Last ?? []).Values.Select(x => $"{x.Name} · {x.Date} 第 {x.Period} 节")
+                : field == "labs" ? (plan.Labs?.Rows ?? []).Select(x => $"{x.Date} · {x.Start} · {x.Course.Name} · {x.Project} · {x.Location}")
                 : PersonalSheet.Labels(plan, field == "exams");
             foreach (var value in items.DefaultIfEmpty(Sync("empty"))) body.Children.Add(Note(value));
             if (field == "exams" && plan.Exams?.Skip is { Count: > 0 } skip) body.Children.Add(Note($"不参加 {skip.Count} 场"));

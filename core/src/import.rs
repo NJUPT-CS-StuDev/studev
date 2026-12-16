@@ -1,6 +1,7 @@
 //! Preview an import against a complete local plan. No store is mutated until
 //! the person accepts this exact result. Row indices address the original and
 //! proposed documents respectively, with manual sittings after the file rows.
+pub(crate) mod labs;
 use crate::{courses::Lesson, exams::Seat, normalize, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

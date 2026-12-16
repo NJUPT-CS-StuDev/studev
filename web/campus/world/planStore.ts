@@ -1,6 +1,6 @@
 import type { Plan } from './plan';
 
-const parts = ['courses', 'exams', 'last'] as const;
+const parts = ['courses', 'exams', 'labs', 'last'] as const;
 type Part = typeof parts[number];
 export interface LocalPlan { plan: Plan; revision?: number; pending?: Part[] }
 export interface TermReply { revision: number; plan: Plan | null; conflicts?: Part[] }
@@ -16,7 +16,7 @@ export const unchanged = (key: string, snapshot: LocalPlan) => JSON.stringify(re
 
 function write(key: string, data: LocalPlan, adopted: boolean) {
     const plan = data.plan;
-    if (!plan.courses && !plan.exams && !Object.keys(plan.last ?? {}).length && data.revision === undefined)
+    if (!plan.labs && !plan.courses && !plan.exams && !Object.keys(plan.last ?? {}).length && data.revision === undefined)
         localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(data));
     window.dispatchEvent(new CustomEvent(edited, { detail: { adopted } }));

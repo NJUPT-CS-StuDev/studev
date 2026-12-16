@@ -38,6 +38,24 @@ suspend fun parse(resolver: ContentResolver, uri: Uri, exams: Boolean, term: Str
     runSchedule<ImportDraft>(request, file.toByteArray())
 }
 
+fun labPrompt(term: String, klass: String?): String = runSchedule<JsonObject>(buildJsonObject {
+    put("kind", "labprompt")
+    put("term", term)
+    klass?.let { put("class", it) }
+}.toString()).getValue("text").jsonPrimitive.content
+
+suspend fun parseLabs(text: String, term: cn.studev.data.TeachingTerm, periods: List<cn.studev.data.TeachingPeriod>, before: Plan): ImportDraft =
+    withContext(Dispatchers.Default) {
+        runSchedule<ImportDraft>(buildJsonObject {
+            put("kind", "labs")
+            put("term", term.term)
+            put("semester", dataJson.encodeToJsonElement(term))
+            put("periods", dataJson.encodeToJsonElement(periods))
+            put("at", Instant.now().toString())
+            put("previous", dataJson.encodeToJsonElement(before))
+        }.toString(), text.encodeToByteArray())
+    }
+
 fun attend(previous: Plan, exams: List<Exam>, changes: Map<String, Boolean>): Plan =
     runSchedule(buildJsonObject {
         put("kind", "attend")
@@ -92,7 +110,7 @@ suspend fun related(meetings: List<TeachingMeeting>, exams: List<Exam>, catalog:
     }
 
 suspend fun AcademicRepository.project(plan: Plan, reads: ScheduleReads = ScheduleReads(), reference: List<Exam> = emptyList()): Projection = withContext(Dispatchers.Default) {
-    if (!plan.imported) return@withContext Projection()
+    if (plan.exams == null && plan.courses == null) return@withContext Projection()
     suspend fun records(path: String) = decode(path) { body ->
         require(body.trimStart().startsWith('['))
         body
