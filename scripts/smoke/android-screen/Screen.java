@@ -3,16 +3,17 @@ import android.graphics.Point;
 import android.view.Display;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
+import java.util.Base64;
 import java.util.concurrent.TimeoutException;
+import java.util.zip.GZIPOutputStream;
 
-// `uiautomator dump`, connected once: each request line (the quiet window in ms) gets the same idle wait and
-// window XML, followed by a line holding only <<end>> (or ERROR: ... and <<end>>). A fresh dump process has an empty
-// node cache and starts its quiet window at connection, so every request clears the cache and restarts the window:
-// what is read is the app's current tree, after the same full second of quiet.
+// Keep one accessibility connection. Each request restarts the quiet window,
+// clears the cache and returns the full XML as one gzip/base64 line.
 public class Screen {
     public static void main(String[] args) throws Exception {
         Class<?> wrapperClass = Class.forName("com.android.uiautomator.core.UiAutomationShellWrapper");
@@ -29,31 +30,30 @@ public class Screen {
         lastEvent.setAccessible(true);
         File file = new File(args.length > 0 ? args[0] : "/data/local/tmp/screen.xml");
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
-        System.out.println("<<ready>>");
-        System.out.flush();
         for (String line; (line = in.readLine()) != null; ) {
+            String reply = "";
             try {
                 lastEvent.setLong(automation, 0L);
                 automation.waitForIdle(Long.parseLong(line.trim()), 10000L);
                 automation.clearCache();
-                String xml = window(automation, dump, realDisplay, global, file);
-                System.out.println(xml == null ? "ERROR: null root node" : xml);
+                AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+                if (root != null) {
+                    Display display = (Display) realDisplay.invoke(global, 0);
+                    Point size = new Point();
+                    display.getRealSize(size);
+                    dump.invoke(null, root, file, display.getRotation(), size.x, size.y);
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    try (GZIPOutputStream packed = new GZIPOutputStream(bytes)) {
+                        Files.copy(file.toPath(), packed);
+                    }
+                    reply = Base64.getEncoder().encodeToString(bytes.toByteArray());
+                }
             } catch (TimeoutException e) {
-                System.out.println("ERROR: could not get idle state");
+                // A busy or absent window has no current snapshot.
             }
-            System.out.println("<<end>>");
+            System.out.println("xml:" + reply + ".");
             System.out.flush();
         }
         wrapperClass.getMethod("disconnect").invoke(wrapper);
-    }
-
-    private static String window(UiAutomation automation, Method dump, Method realDisplay, Object global, File file) throws Exception {
-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-        if (root == null) return null;
-        Display display = (Display) realDisplay.invoke(global, 0);
-        Point size = new Point();
-        display.getRealSize(size);
-        dump.invoke(null, root, file, display.getRotation(), size.x, size.y);
-        return new String(Files.readAllBytes(file.toPath()), "UTF-8").replace("\n", " ");
     }
 }

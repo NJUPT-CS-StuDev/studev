@@ -1,7 +1,9 @@
 // Exercise the APK itself over the released campus data: an upgrade preserving its cache,
 // then a fresh start, search, knowledge links, the map and a route.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { gunzipSync } from 'node:zlib';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +18,8 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const sdk = process.env.ANDROID_HOME ?? 'D:\\Dev\\Android\\Sdk';
 const adbPath = join(sdk, 'platform-tools', 'adb.exe');
 const avd = process.env.STUDEV_SMOKE_AVD ?? 'studev-2';
-const badging = execFileSync(join(sdk, 'build-tools', '36.1.0', 'aapt.exe'), ['dump', 'badging', apk], { encoding: 'utf8' });
+const buildTools = join(sdk, 'build-tools', '36.1.0');
+const badging = execFileSync(join(buildTools, 'aapt.exe'), ['dump', 'badging', apk], { encoding: 'utf8' });
 const app = /package: name='([^']+)'/.exec(badging)?.[1] ?? (() => { throw new Error(`no package in ${apk}`); })();
 if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(app)) throw new Error(`invalid package identity: ${app}`);
 const product = JSON.parse(readFileSync(join(root, 'product.json'), 'utf8'));
@@ -137,42 +140,53 @@ const decode = text => text.replace(/&quot;/g, '"').replace(/&apos;/g, "'").repl
 // One connected uiautomator for the whole run (android-screen/Screen.java): the same one-second idle wait and window
 // XML as `uiautomator dump`, without its process start and accessibility connection (about 2 s) on every look.
 let screenServer;
-function startScreen() {
+function installScreenReader() {
     const java = process.env.JAVA_HOME ?? 'D:\\Dev\\java\\jdk-21.0.13+9', build = join(evidence, 'android-screen');
     const source = fileURLToPath(new URL('./android-screen/Screen.java', import.meta.url));
     execFileSync(join(java, 'bin', 'javac.exe'), ['--release', '11', '-nowarn', '-cp', join(sdk, 'platforms', 'android-36', 'android.jar'), '-d', build, source], { stdio: 'ignore' });
-    execFileSync(join(sdk, 'build-tools', '36.1.0', 'd8.bat'), ['--min-api', '26', '--output', build, join(build, 'Screen.class')], { stdio: 'ignore', shell: true, env: { ...process.env, JAVA_HOME: java } });
+    execFileSync(join(java, 'bin', 'java.exe'), ['-cp', join(buildTools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--min-api', '26', '--output', build, join(build, 'Screen.class')]);
     adb('push', join(build, 'classes.dex'), '/data/local/tmp/screen.dex');
+}
+function startScreen() {
     // `adb shell` carries stdout and stderr over one socket, and the adb server's single event thread
     // stalls flushing to a client that stops reading: then every adb call times out. Node cannot read
     // a pipe while a synchronous adb call blocks it, so stderr goes straight to a file instead.
-    const errors = openSync(join(evidence, 'screen-stderr.log'), 'w');
+    const errors = openSync(join(evidence, 'screen-stderr.log'), 'a');
     const server = spawn(adbPath, ['-s', serial, 'shell', 'CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen /data/local/tmp/screen.xml'], { stdio: ['pipe', 'pipe', errors] });
-    const replies = [];
-    let pending = '', ready;
-    server.stdout.setEncoding('utf8');
-    server.stdout.on('data', chunk => {
-        pending += chunk.replace(/\r/g, '');
-        for (let end; (end = pending.indexOf('\n')) >= 0; ) {
-            const line = pending.slice(0, end); pending = pending.slice(end + 1);
-            if (line === '<<ready>>') ready();
-            else if (line === '<<end>>') replies.shift().resolve(replies.reply ?? '');
-            else replies.reply = line;
-        }
-    });
-    const gone = new Promise(resolve => server.on('exit', resolve));
-    gone.then(() => { for (const reply of replies.splice(0)) reply.resolve(''); });
-    return screenServer = {
-        server, gone, ready: new Promise(resolve => { ready = resolve; }),
-        ask: () => new Promise(resolve => { replies.reply = undefined; replies.push({ resolve }); server.stdin.write('1000\n'); }),
+    closeSync(errors);
+    // One request outstanding, one checksummed line in reply. EOF is not an empty view.
+    const frames = createInterface({ input: server.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    server.stdin.on('error', () => server.kill());
+    return {
+        server,
+        async ask() {
+            server.stdin.write('1000\n');
+            for (;;) {
+                const { value, done } = await frames.next();
+                if (done) return null;
+                if (!value.startsWith('xml:') || !value.endsWith('.')) continue;
+                if (value === 'xml:.') return '';
+                return gunzipSync(Buffer.from(value.slice(4, -1), 'base64'), { maxOutputLength: ADB_BUFFER }).toString('utf8').replaceAll('\n', ' ');
+            }
+        },
     };
 }
 async function screenXml() {
-    if (!screenServer || screenServer.server.exitCode !== null) { startScreen(); await screenServer.ready; }
     const t = Date.now();
     try {
+        if (!screenServer) { installScreenReader(); screenServer = startScreen(); }
         const xml = await screenServer.ask();
-        return xml.startsWith('ERROR:') ? '' : xml;
+        if (xml !== null) return xml;
+        // A transport can close while a snapshot is in flight. Reobserve only
+        // on the same emulator with the app still alive. Never replay input.
+        adb('wait-for-device');
+        if (adb('emu', 'avd', 'name').split(/\r?\n/)[0].trim() !== avd) throw new Error('the selected emulator changed');
+        alive('UI reader disconnected', true);
+        console.warn('Reconnecting the UI reader for ' + serial);
+        screenServer = startScreen();
+        const observed = await screenServer.ask();
+        if (observed === null) throw new Error('the UI reader exited without a snapshot');
+        return observed;
     } finally { spent.dump[0]++; spent.dump[1] += Date.now() - t; }
 }
 async function screen() {
