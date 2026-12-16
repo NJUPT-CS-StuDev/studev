@@ -22,7 +22,7 @@ import cn.studev.data.roomDisplayName
 import cn.studev.location.CampusLocation
 
 data class PlannerState(
-    val open: Boolean = false, val origin: Place? = null, val destination: Place? = null,
+    val open: Boolean = false, val starting: Boolean = false, val origin: Place? = null, val destination: Place? = null,
     val destinationIsMyPosition: Boolean = false,
     val positionOnly: Routing.PositionOnly? = null,
     val missingOrigin: Boolean = false,
@@ -36,6 +36,7 @@ data class PlannerState(
     val originName get() = originLabel ?: origin?.displayName(emptyMap()) ?: "我的位置"
     val destinationName get() = if (destinationIsMyPosition) "我的位置" else visibleRouteText(destinationLabel ?: destination?.displayName(emptyMap()) ?: "目的地")
     val active get() = trip.phase == TripPhase.Navigating
+    val guiding get() = starting || active
     fun swapped() = copy(origin = if (destinationIsMyPosition) null else destination,
         destination = origin, destinationIsMyPosition = origin == null,
         originLabel = if (destinationIsMyPosition) null else destinationLabel, destinationLabel = originLabel)
@@ -163,8 +164,16 @@ class NavigationRuntime private constructor(private val context: Context) {
         val access = Routing.access(target, placeIndex)
         router.route(RouteRequest(from, router.endpoint(target, "walk", placeIndex), "walk", false, 100.0, 1)).firstOrNull()?.let { WalkEstimate(it.duration_s, Routing.name(access, placeIndex) + if (access.kind == "building") "入口" else "") }
     }
+    /** Replacing a preview must neither stop the foreground service nor clear a saved trip. */
+    fun dismissPreview() {
+        if (!state.value.open || state.value.guiding) return
+        ++generation
+        planning?.cancel()
+        goal = null
+        _state.value = PlannerState()
+    }
     fun open(destination: Place, origin: Place? = null, missingOrigin: Boolean = false, mode: String = "walk") {
-        if (state.value.active) return
+        if (state.value.guiding) return
         planning?.cancel(); ++generation
         _state.value = PlannerState(open = true, destination = destination, origin = origin, missingOrigin = missingOrigin, mode = mode,
             destinationLabel = placeLabel(destination), originLabel = origin?.let(::placeLabel),
@@ -237,7 +246,7 @@ class NavigationRuntime private constructor(private val context: Context) {
         }
     }
     fun start(simulated: Boolean = false, speed: Double = 1.0) {
-        if (state.value.route == null || state.value.busy || state.value.active) return
+        if (state.value.route == null || state.value.busy || state.value.guiding) return
         if (simulated && !BuildConfig.DEBUG) return
         try {
             notice(null)
@@ -248,15 +257,18 @@ class NavigationRuntime private constructor(private val context: Context) {
             if (firstNavigation) settings.edit().putBoolean("navigation-guidance-started", true)
                 .putBoolean("navigation-guidance-pending", true).apply()
             if (firstNavigation) notice("息屏继续导航需要后台权限，可以在“我 → 后台导航”打开。")
+            _state.update { it.copy(starting = true) }
             ContextCompat.startForegroundService(context, Intent(context, NavigationService::class.java)
                 .putExtra("simulate", simulated).putExtra("speed", speed))
         } catch (_: RuntimeException) {
+            _state.update { it.copy(starting = false) }
             persisted.clear()
             notice("现在还不能导航。请打开系统定位，并允许 StuDev 获取位置。")
         }
     }
     suspend fun begin(simulated: Boolean) {
         var route = state.value.route ?: return
+        _state.update { it.copy(starting = true) }
         if (restored) {
             val previous = state.value
             route = native {
@@ -272,7 +284,7 @@ class NavigationRuntime private constructor(private val context: Context) {
         native { session?.close(); session = checkNotNull(engine).navigate(route) }
         lastTimestamp = 0; lastFixTimestamp = -1; lastReroute = Long.MIN_VALUE / 2
         simulationPaused = false; simulationCommand = null
-        _state.update { it.copy(open = true, trip = TripState(TripPhase.Navigating), simulating = simulated) }
+        _state.update { it.copy(open = true, starting = false, trip = TripState(TripPhase.Navigating), simulating = simulated) }
     }
     suspend fun feed(fix: NavFix): List<VoicePrompt> {
         if (!state.value.active) return emptyList()
@@ -313,10 +325,11 @@ class NavigationRuntime private constructor(private val context: Context) {
         ++generation; planning?.cancel()
         persisted.clear()
         context.stopService(Intent(context, NavigationService::class.java))
-        _state.update { if (close) PlannerState() else it.copy(trip = TripState(), fix = null, simulating = false, notice = null) }
+        _state.update { if (close) PlannerState() else it.copy(starting = false, trip = TripState(), fix = null, simulating = false, notice = null) }
         scope.launch { finishSession() }
     }
     fun serviceStopped() {
+        _state.update { it.copy(starting = false) }
         if (state.value.active) {
             _state.update { it.copy(notice = "后台导航暂时停止，系统将尝试恢复") }
         } else {

@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import cn.studev.map.CampusEvent
+import cn.studev.map.CampusEvents
 import java.time.LocalDate
 
 /** Uri.parse reads anything before the first colon as a scheme, so a site path must gain its origin first. */
@@ -42,11 +44,17 @@ class Route {
     var preview by mutableStateOf<String?>(null)
     var place by mutableStateOf<String?>(null)
     var floor by mutableStateOf<Int?>(null)
-    var nav by mutableStateOf<String?>(null)
-    var from by mutableStateOf<String?>(null)
-    var navMode by mutableStateOf("walk")
+    /** A map address is applied once. The live planner then owns endpoints, mode and visibility. */
+    internal class MapRequest(val nav: String?, val from: String?, val mode: String)
+    internal var mapRequest by mutableStateOf<MapRequest?>(null)
+        private set
+    internal fun takeMapRequest(request: MapRequest): Boolean {
+        if (request !== mapRequest) return false
+        mapRequest = null
+        return true
+    }
     /** A campus activity a shared map link carries, shown until it is kept or dismissed. */
-    var event by mutableStateOf<cn.studev.map.CampusEvent?>(null)
+    var event by mutableStateOf<CampusEvent?>(null)
     var moment by mutableStateOf<Pair<LocalDate, Int>?>(null)
     var query by mutableStateOf("")
     var scope by mutableStateOf("all")
@@ -91,13 +99,14 @@ class Route {
                 tab = "timetable"
             }
             "/world" -> tab = "world"
-            "/map" -> {
-                place = param("place"); nav = param("nav"); from = param("from"); floor = param("f")?.toIntOrNull()
-                navMode = param("mode")?.takeIf { it == "bike" } ?: "walk"
-                event = cn.studev.map.CampusEvents.parse(param("event"), param("ll"), param("near"), param("at"), param("note"))
-                moment = param("t")?.let { text -> runCatching { LocalDate.parse(text.take(10)) to (text.drop(11).take(2).toInt() * 60 + text.drop(14).take(2).toInt()) }.getOrNull() }
-                tab = "map"
-            }
+            "/map" -> map(
+                place = param("place"), floor = param("f")?.toIntOrNull(),
+                nav = param("nav"), from = param("from"), mode = param("mode") ?: "walk",
+                event = CampusEvents.parse(param("event"), param("ll"), param("near"), param("at"), param("note")),
+                at = param("t")?.let { text -> runCatching {
+                    LocalDate.parse(text.take(10)) to (text.drop(11).take(2).toInt() * 60 + text.drop(14).take(2).toInt())
+                }.getOrNull() },
+            )
             "/knowledge" -> {
                 knowledgeCourse = param("course")
                 knowledgeTopic = param("topic")
@@ -139,7 +148,17 @@ class Route {
         previousTerm = minePrevious
         termMode = previous.termMode
     }
-    fun map(place: String? = null, at: Pair<LocalDate, Int>? = null, nav: String? = null, from: String? = null, mode: String = "walk") { this.place = place; this.moment = at; this.nav = nav; this.from = from; navMode = mode.takeIf { it == "bike" } ?: "walk"; floor = null; tab = "map" }
+    fun map(place: String? = null, at: Pair<LocalDate, Int>? = null, nav: String? = null, from: String? = null,
+            mode: String = "walk", floor: Int? = null, event: CampusEvent? = null) {
+        this.place = place
+        this.floor = floor
+        moment = at
+        this.event = event
+        mapRequest = MapRequest(nav, from, if (mode == "bike") "bike" else "walk")
+        tab = "map"
+    }
+    /** From a place card, keep the displayed place and time for when the preview is closed. */
+    fun directions(to: String) = map(place, moment, nav = to, floor = floor)
     fun search(scope: String = "all", query: String = "", within: String? = null, source: String? = null, focus: Boolean = false) {
         this.scope = scope; this.query = query; this.within = within; searchFocus = focus
         searchSource = source; searchType = null; searchSince = ""; searchByDate = false; searchPage = 1

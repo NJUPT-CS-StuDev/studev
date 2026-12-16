@@ -677,9 +677,5 @@ private fun TaskProposal.details() = buildList {
 
 /** A link inside the site, opened where it points in the app: a place or a route on the map, or the timetable. */
 private fun openInApp(href: String, route: Route) {
-    val uri = android.net.Uri.parse("https://studev$href")
-    when {
-        uri.path?.startsWith("/map") == true -> uri.getQueryParameter("nav")?.let { route.map(nav = it, from = uri.getQueryParameter("from"), mode = uri.getQueryParameter("mode") ?: "walk") } ?: route.map(place = uri.getQueryParameter("place"))
-        else -> route.tab = "timetable"
-    }
+    route.open(href, cn.studev.BuildConfig.SITE_ORIGIN)
 }

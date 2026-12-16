@@ -85,7 +85,7 @@ export class CampusScene {
     private labels: (SceneLabel & { el: HTMLElement; w: number; h: number })[] = [];
     private roomLabels: { el: HTMLElement; at: Position; box: [number, number, number, number]; picked: boolean; min: number }[] = [];
     private rooms: RoomPaint[] = [];
-    private tick = false;
+    private labelFrame?: number;
     private walking = false;
     private stick: WalkView['stick'] = null;
     private walkFloor = '';
@@ -131,17 +131,23 @@ export class CampusScene {
             this.queued.splice(0).forEach(run => run());
             this.viewChanged();
         }, error => { if (!this.destroyed) handlers.onFail(error); });
-        labelHost.addEventListener('click', event => {
-            const target = (event.target as HTMLElement).closest<HTMLElement>('.lb');
-            if (target?.dataset.id) (target.dataset.kind === 'building' ? handlers.onBuilding : handlers.onPlace)(target.dataset.id);
-        });
+        labelHost.addEventListener('click', this.onLabelClick);
     }
 
+    private readonly onLabelClick = (event: MouseEvent) => {
+        const target = (event.target as HTMLElement).closest<HTMLElement>('.lb');
+        if (target?.dataset.id) (target.dataset.kind === 'building' ? this.handlers.onBuilding : this.handlers.onPlace)(target.dataset.id);
+    };
+
     private viewChanged() {
-        if (this.ready && this.walkSource && !this.walkLoading && this.map.getZoom() > 19.5) void this.ensureWalking().catch(() => {});
-        if (this.tick) return;
-        this.tick = true;
-        requestAnimationFrame(() => { this.tick = false; this.placeLabels(); this.handlers.onView(); });
+        if (!this.ready || this.destroyed) return;
+        if (this.walkSource && !this.walkLoading && this.map.getZoom() > 19.5) void this.ensureWalking().catch(() => {});
+        if (this.labelFrame !== undefined) return;
+        this.labelFrame = requestAnimationFrame(() => {
+            this.labelFrame = undefined;
+            this.placeLabels();
+            this.handlers.onView();
+        });
     }
     whenReady(run: () => void) { if (this.ready) run(); else this.queued.push(run); }
     /** Once the view the page opened on has its full detail; later downloads wait for this. */
@@ -230,6 +236,8 @@ export class CampusScene {
     resize() { if (this.ready && !this.destroyed) this.map.resize(); }
     destroy() {
         this.destroyed = true;
+        this.labelHost.removeEventListener('click', this.onLabelClick);
+        if (this.labelFrame !== undefined) cancelAnimationFrame(this.labelFrame);
         cancelAnimationFrame(this.animation);
         if (this.ready) this.map.dispose();
         this.canvas.remove();
@@ -423,15 +431,18 @@ export class CampusScene {
         const ask = ++this.asking;
         // Asked a little above the anchor: a point on the roof itself is a tie with the roof's own depth.
         void this.map.visible(asked.map(({ at }) => [at[0], at[1], at[2] + LIFT] as [number, number, number])).then(seen => {
-            if (ask !== this.asking) return;
+            if (this.destroyed || ask !== this.asking) return;
             const hidden = new Set(asked.filter((_, i) => !seen[i]).map(item => item.el));
             if (hidden.size === this.occluded.size && [...hidden].every(id => this.occluded.has(id))) return;
             this.occluded = hidden;
             this.viewChanged();
+        }, error => {
+            // Disposing the scene rejects outstanding depth queries, even on a normal Back.
+            if (!this.destroyed && ask === this.asking) this.handlers.onFail(error);
         });
     }
     private placeLabels() {
-        if (!this.ready) return;
+        if (!this.ready || this.destroyed) return;
         const zoom = this.map.getZoom();
         // Read every size the layout needs in one pass before any word moves: a read after a write forces the
         // browser to lay the page out again, once per word.

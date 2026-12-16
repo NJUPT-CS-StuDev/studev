@@ -323,12 +323,18 @@ export default function MapApp() {
     }, [scene]);
     useEffect(() => { if (navId && !me && !origin) locate(); }, [locate, me, navId, origin]);
 
+    // A place and a route are separate destinations. Time and camera settings belong to both.
+    const showPlace = (place: string | null, f: string | number | null = null, push = true) =>
+        set({ place, f, nav: null, from: null, mode: null }, { push });
+    const planTo = (nav: string) => set({ nav, from: null, mode: null, place: null, f: null }, { push: true });
+    const pick = (id: string) => { showPlace(id); setSnap(0); };
+
     /* Handlers read current state through a ref so the scene never needs rebuilding. */
     handlers.current = {
-        onBuilding: id => { set({ place: id, f: null, nav: null }, { push: true }); setSnap(0); },
-        onRoom: id => { set({ place: id, f: null, nav: null }, { push: true }); setSnap(1); },
-        onPlace: id => { set({ place: id, f: null, nav: null }, { push: true }); setSnap(0); },
-        onEmpty: () => { if (placeId || navId) set({ place: null, f: null, nav: null }, { push: true }); setSnap(0); },
+        onBuilding: pick,
+        onRoom: id => { showPlace(id); setSnap(1); },
+        onPlace: pick,
+        onEmpty: () => { if (placeId || navId) showPlace(null); setSnap(0); },
         onView: () => { if (scene) setNeedle(scene.map.getBearing() * 1e3 + scene.map.getPitch()); },
         onWalk: next => { if (next && !walk) setClosed(true); setWalk(next); }, // at eye height the whole screen is the view
     };
@@ -371,7 +377,6 @@ export default function MapApp() {
     };
 
     /* Panels. */
-    const close = () => set({ place: null, f: null, nav: null }, { push: true });
     let body = null;
     if (world && destination && routeInfo) {
         const route = routes[chosen] ?? routes[0];
@@ -397,7 +402,7 @@ export default function MapApp() {
             {routeInfo.needsRoute && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {item.via}</small></span></button>)}
             {routeInfo.needsRoute && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && (entry || routeInfo.access.kind === 'building') ? `到达${arrival}` : step.instruction}</li>)}{entry && <li>{routeInfo.continuation}</li>}</ol>}
             {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <div className="btns">
-                <button className="btn" onClick={() => set({ nav: null, from: null, place: destination.id, f: routeInfo.floor ?? null }, { push: true })}>查看楼层</button>
+                <button className="btn" onClick={() => showPlace(destination.id, routeInfo.floor)}>查看楼层</button>
             </div>}
             {routeInfo.needsRoute && !route && !notice && <p className="msum">{origin || me ? '正在规划路线…' : '正在找你的位置…'}</p>}
         </>;
@@ -409,11 +414,11 @@ export default function MapApp() {
         body = <>
             <div className="card-h top"><h2>{roomName}</h2></div>
             <div className="meta">{openBuilding?.names[0]} {floor} 层{room?.seats ? ` · ${room.seats} 座` : ''}{room?.kinds[0] ? ` · ${room.kinds[0].replace(/^(仙林|三牌楼|锁金)/, '')}` : ''}</div>
-            {state && (!day ? <div className="msum">查不到这一天的排课</div> : state.busy ? <div className="state busy"><b>{state.current ? '上课中' : '有人用'}</b>，到 {hm(state.until)}</div> : <div className="state"><b>空闲</b>{state.minutes ? `到 ${hm(state.until)}，还有 ${durationText(state.minutes)}` : '，今天没课了'}</div>)}
+            {state && (!day ? <div className="msum">{view.roomDayUnknown}</div> : state.busy ? <div className="state busy"><b>{state.current ? '上课中' : '有人用'}</b>，到 {hm(state.until)}</div> : <div className="state"><b>空闲</b>{state.minutes ? `到 ${hm(state.until)}，还有 ${durationText(state.minutes)}` : '，今天没课了'}</div>)}
             {state && day && <PeriodStrip periods={world.periods} state={state} min={moment.min} />}
             <div className="btns">
                 {state && <a className="btn" href={`/?who=room:${encodeURI(pickedRoom.id)}&scale=week&t=${moment.date}`}>这间的课表</a>}
-                <button className="btn go" onClick={() => set({ nav: pickedRoom.id, place: null }, { push: true })}>去这里</button>
+                <button className="btn go" onClick={() => planTo(pickedRoom.id)}>去这里</button>
             </div>
             <a className="kv" href={photoLink(pickedRoom, roomName, openBuilding)}><span className="v">给这里拍张照<small>门牌、入口拍清楚，大家更好找</small></span><Chevron /></a>
             {state?.occupants.map(occupant => <a key={occupant.id} className={`occ ${occupant === state.current ? 'cur' : ''}`} href={`/?who=course:${encodeURI(courseName(occupant.course))}&scale=week`}><span className="tm">{hm(occupant.start)}–{hm(occupant.end)}</span><span className="nm">{courseName(occupant.course)}{occupant.kind === 'exam' ? ' · 考试' : ''}<small>{occupant.teachers.join(' ')}{occupant.classes.length ? ` · ${occupant.classes.slice(0, 2).join(' ')}${occupant.classes.length > 2 ? ' 等' : ''}` : ''}</small></span></a>)}
@@ -426,7 +431,7 @@ export default function MapApp() {
         body = <>
             <div className="card-h top"><h2>{openBuilding.names[0]}{floor !== null ? ` ${floor} 层` : ''}</h2></div>
             <a className="kv" href={`/search/?within=${encodeURIComponent(openBuilding.id)}`}><span className="v">整栋楼的安排</span><Chevron /></a>
-            <div className="msum">{inFloor.length ? day ? <><b>{free.length}</b> / {inFloor.length} 间空闲{floor !== null ? ` · 全楼 ${freeBy.get(openBuilding.id)?.free ?? 0} 间` : ''}</> : '查不到这一天的排课' : '楼层布局'}</div>
+            <div className="msum">{inFloor.length ? day ? <><b>{free.length}</b> / {inFloor.length} 间空闲{floor !== null ? ` · 全楼 ${freeBy.get(openBuilding.id)?.free ?? 0} 间` : ''}</> : view.roomDayUnknown : '楼层布局'}</div>
             {inFloor.length > 0 ? roomRows(free) : named.map(place => <button key={place.id} className="rrow" onClick={() => handlers.current.onRoom(place.id)}><span className="m"><span className="a">{(place as Place & { title?: string }).title ?? place.names[0]}</span><span className="b">{place.names[0]}</span></span></button>)}
             {day && inFloor.length > 0 && !free.length && <div className="empty">这一层此刻没有空教室</div>}
         </>;
@@ -436,7 +441,7 @@ export default function MapApp() {
             <div className="card-h top"><h2>{displayName(selected, world.space.byId)}</h2></div>
             <div className="meta">{selected.category ?? ''}</div>
             {status && status.state !== 'unknown' && <div className="state"><b className={status.state === 'closed' ? 'off' : ''}>{openingLabel[status.state]}</b> · 今日 {status.today}</div>}
-            <div className="btns"><button className="btn go" onClick={() => set({ nav: selected.id, place: null }, { push: true })}>去这里</button></div>
+            <div className="btns"><button className="btn go" onClick={() => planTo(selected.id)}>去这里</button></div>
             <a className="kv" href={`/search/?within=${encodeURIComponent(selected.id)}`}><span className="v">这里的一切</span><Chevron /></a>
             <a className="kv" href={photoLink(selected, displayName(selected, world.space.byId))}><span className="v">给这里拍张照<small>楼门、入口、店面，大家更好找</small></span><Chevron /></a>
             {selected.hours && <div className="hours">{Array.from({ length: 7 }, (_, index) => <div key={index}><span>{WEEKDAYS[index + 1]}</span><span>{selected.hours!.week[String(index + 1)]?.map(range => range.join('–')).join('、') || '不开放'}</span></div>)}</div>}
@@ -447,13 +452,13 @@ export default function MapApp() {
         body = <>
             <div className="msum">此刻可以去</div>
             {recommendations(world.space.places, at, (me as [number, number] | null) ?? world.space.byId.get(PRODUCT_CONFIG.CAMPUS.id)!.centre!).map(({ place, distance, status }) => (
-                <button key={place.id} className="rrow" onClick={() => set({ place: place.id }, { push: true })}>
+                <button key={place.id} className="rrow" onClick={() => showPlace(place.id)}>
                     <i className="rrow-icon" aria-hidden="true">{placeIcon(place.category)}</i>
                     <span className="m"><span className="a">{displayName(place, world.space.byId)}</span><span className="b">{status.state !== 'unknown' && <span className={`open-dot ${status.state}`}>{openingLabel[status.state]}</span>}{[place.category, me ? metres(distance) : null].filter(Boolean).join(' · ')}</span></span>
                     <Chevron />
                 </button>
             ))}
-            {day ? <a className="kv" href={`/search/?scope=room${isNow ? '' : `&t=${momentText(moment)}`}`}><span className="v">{freeRooms.length} 间空教室</span><Chevron /></a> : <div className="msum">查不到这一天的排课</div>}
+            {day ? <a className="kv" href={`/search/?scope=room${isNow ? '' : `&t=${momentText(moment)}`}`}><span className="v">{freeRooms.length} 间空教室</span><Chevron /></a> : <div className="msum">{view.roomDayUnknown}</div>}
         </>;
     }
     const holiday = world?.holidays.get(moment.date);
@@ -526,7 +531,7 @@ export default function MapApp() {
                     </div> : <button className="tilt" aria-label="走进去" title={scene ? '降到人眼高度，用 WASD 或摇杆走' : '校园地图正在加载'} disabled={!scene || walkStarting} aria-busy={walkStarting} onClick={startWalking}><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 7.5v6M8.5 10.5l3.5-2 3.5 2M12 13.5l-3 6M12 13.5l3 6" /></svg></button>}
                     {!walk && floors.length > 0 && <div className="floors">{[...floors].reverse().map(level => {
                         const free = roomsInBuilding.some(room => Number(room.floor) === level && day && !stateOf(room.id)?.busy);
-                        return <button key={level} className={level === floor ? 'on' : ''} onClick={() => set({ place: bId, f: level })}>{level}{free && <i />}</button>;
+                        return <button key={level} className={level === floor ? 'on' : ''} onClick={() => showPlace(bId, level, false)}>{level}{free && <i />}</button>;
                     })}</div>}
                     <button className="tilt" aria-label={view.modeLabel} title={view.modeLabel} onClick={() => setViewsOpen(true)}>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" /></svg>
@@ -544,7 +549,7 @@ export default function MapApp() {
                         <span className="rtime">{hm(moment.min)}</span>
                         <div className="rdate"><button aria-label="前一天" onClick={() => shiftDay(-1)}><Back /></button><span>{moment.date === now.date ? '今天' : WEEKDAYS[weekdayOf(moment.date)]} {dateLabel(moment.date)}{holiday ? ` · ${holiday}` : ''}</span><button aria-label="后一天" onClick={() => shiftDay(1)}><Chevron /></button></div>
                         <button className={`rnow ${isNow ? '' : 'back'}`} onClick={() => set({ t: null })}>{isNow ? '现在' : '回到现在'}</button>
-                        <button className="rclose" aria-label="关闭" onClick={() => { set({ place: null, f: null, nav: null }, { push: true }); setSnap(0); setClosed(true); }}><Cross /></button>
+                        <button className="rclose" aria-label="关闭" onClick={() => { showPlace(null); setSnap(0); setClosed(true); }}><Cross /></button>
                     </div>
                     {world && <Ruler periods={world.periods} date={moment.date} min={moment.min} now={now} onChange={min => setMoment(moment.date, min)} />}
                 </div>

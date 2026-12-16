@@ -161,6 +161,7 @@
     "pageTitle": "世界 — StuDev",
     "description": "在三维校园地图里找教室、看路线，也可以切换到实验性的方块世界。",
     "modeLabel": "切换视图",
+    "roomDayUnknown": "这一天没有排课数据",
     "enterFullscreen": "全屏",
     "exitFullscreen": "退出全屏",
     "game": "方块世界",

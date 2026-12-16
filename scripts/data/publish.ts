@@ -90,13 +90,13 @@ export function publicationError(error: unknown, stage: Stage) {
 export function readReceipt(projectId: string, exit: number | null, output: string, errors: string) {
     let result;
     try { result = JSON.parse(output.trim().split(/\r?\n/).at(-1) || 'null'); } catch { /* npm or transport failure */ }
+    if (result?.status === 'success' && (result.projectId !== projectId || typeof result.deploymentId !== 'string'
+        || !/^[A-Za-z0-9_-]+$/.test(result.deploymentId))) throw new ValidationError('invalid receipt');
     if (exit !== 0 || result?.status !== 'success') {
         if (/(?:http(?: status)?|code|error|status)\D{0,12}522\b/i.test(output + '\n' + errors))
             throw new MakersError('gateway timeout', { httpStatus: 522 });
         throw new UploadError('unconfirmed deployment');
     }
-    if (result.projectId !== projectId || typeof result.deploymentId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(result.deploymentId))
-        throw new ValidationError('invalid receipt');
     return result.deploymentId as string;
 }
 
@@ -120,8 +120,9 @@ async function publishDirectory(directory: string, project: Project, token: stri
     return readReceipt(project.id, code, output, errors);
 }
 
-/** A timeout may occur after the archive reached COS. Reconcile production records
- * before retrying, then verify the immutable snapshot on the public origin. */
+/** Without a receipt, resolve at most one new production deployment. Only a
+ * confirmed 522 and unchanged history permit resubmission. Every successful
+ * deployment must still pass the public snapshot check in publishFullV5. */
 export async function deployDirectory(
     deployments: Pick<Deployments, 'listAll' | 'wait'>, submit: () => Promise<string>, projectId: string,
     fence: () => void, delay: (ms: number) => Promise<void> = pause,
@@ -147,8 +148,9 @@ export async function deployDirectory(
                 receipt = await submit();
                 if (!receipt) throw new ValidationError('missing receipt');
             } catch (error) {
-                if (!(error instanceof MakersError) || error.httpStatus !== 522) throw error;
-                console.log('Makers returned 522. Checking production before another request.');
+                const timeout = error instanceof MakersError && error.httpStatus === 522;
+                if (!timeout && !(error instanceof UploadError && error.httpStatus == null)) throw error;
+                console.log('No confirmed receipt. Checking the production deployment history.');
                 for (const ms of [15_000, attempt * 60_000 - 15_000]) {
                     await delay(ms);
                     const after = await inventory();
@@ -162,7 +164,7 @@ export async function deployDirectory(
                         throw new ConflictError('production target changed');
                 }
                 if (receipt) break;
-                if (attempt >= 4) throw error;
+                if (!timeout || attempt >= 4) throw error;
                 fence();
             }
         }

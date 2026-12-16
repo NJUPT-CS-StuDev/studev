@@ -495,7 +495,7 @@ public sealed partial class SearchScreen : Screen
         buildings.Margin = new Thickness(0, 10, 0, 10);
         body.Children.Add(buildings);
         body.Children.Add(Kit.ListRow("只看空教室", trailing: Kit.Switch(!roomsAll, on => { roomsAll = !on; Draw(); }, "只看空教室")));
-        if (day is null) { body.Children.Add(Pages.Empty("暂无这一天的排课数据")); return; }
+        if (day is null) { body.Children.Add(Pages.Empty(Copy.World("roomDayUnknown"))); return; }
         foreach (var group in groups.Where(g => roomsBuilding is null || g.Key == roomsBuilding))
         {
             var states = group.Select(r => (Room: r, State: reader.At(day, r.Id, at.Min))).ToList();

@@ -103,7 +103,7 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
     val roomArrival = state.route?.maneuvers?.lastOrNull()?.room == true
     val indoor = state.destination?.takeIf { !roomArrival && Routing.inBuilding(it, places) }
     val entrance = indoor?.let { Routing.name(Routing.building(it, places), places) + "入口" }
-    var steps by rememberSaveable { mutableStateOf(false) }
+    var steps by rememberSaveable(state.origin?.id, state.destination?.id, state.mode) { mutableStateOf(false) }
     var exit by remember { mutableStateOf(false) }
     var pendingSimulation by remember { mutableStateOf(false) }
     var pendingSpeed by remember { mutableDoubleStateOf(1.0) }

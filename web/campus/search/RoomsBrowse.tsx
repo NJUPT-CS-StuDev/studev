@@ -1,6 +1,7 @@
 // Every classroom at a moment: with no words, the rooms dimension of search lists them all,
 // and being complete it falls into buildings and floors by itself.
 import { useMemo } from 'react';
+import { world } from '../../../design/strings.json';
 import { useSource } from '@/app/useSource';
 import type { Room } from '@/world/facts';
 import { loadRoomDay, loadRoomIndex } from '@/world/data';
@@ -70,7 +71,7 @@ export function RoomsBrowse() {
                 {groups.map(group => <button key={group.name} className={building === group.name ? 'on' : ''} onClick={() => go({ in: group.name })}>{group.name}</button>)}
                 <button className={`rooms-all ${everything ? 'on' : ''}`} onClick={() => go({ all: everything ? null : '1' })}>{everything ? '显示全部' : '只看空的'}</button>
             </div>
-            {!file ? <div className="empty">这一天没有排课数据</div> : shown.map(group => (
+            {!file ? <div className="empty">{world.roomDayUnknown}</div> : shown.map(group => (
                 <section key={group.name}>
                     <h3 className="rooms-b">{group.name}<span><b>{group.free}</b> / {group.total} 间空闲</span></h3>
                     {group.floors.map(({ floor, rows }) => {
