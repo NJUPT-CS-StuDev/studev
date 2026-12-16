@@ -154,7 +154,8 @@ public static class ListView
             var source = $"{Clock.Parse(offer.EventDate):M月d日} {kind}";
             async void Add()
             {
-                if (!await Kit.Confirm(page.XamlRoot, "添加到待办", offer.Title, "保存", "取消")) return;
+                var detail = offer.Title + "\n\n" + Copy.Schedule("taskIdeaTiming");
+                if (!await Kit.Confirm(page.XamlRoot, Copy.Schedule("addTaskIdea"), detail, "保存", "取消")) return;
                 offer.Save(campus.Tasks, campus.Preferences, owner);
             }
             void Ignore()
@@ -165,10 +166,10 @@ public static class ListView
             }
             items.Children.Add(Kit.Column(4, Kit.Text(offer.Title, Role.Body, wrap: true),
                 Kit.Text(source, Role.Caption, "muted"),
-                Kit.Picks(Kit.Button("添加到待办", Add), Kit.TextAction("忽略", Ignore))));
+                Kit.Picks(Kit.Button(Copy.Schedule("addTaskIdea"), Add), Kit.TextAction("忽略", Ignore))));
         }
         page.Children.Add(Kit.Hairline());
-        page.Children.Add(Kit.Disclosure("待办建议", false,
+        page.Children.Add(Kit.Disclosure(Copy.Schedule("taskIdeas"), false,
             expanded => items.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed));
         page.Children.Add(items);
     }

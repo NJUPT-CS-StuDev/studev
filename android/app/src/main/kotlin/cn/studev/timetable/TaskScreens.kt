@@ -281,19 +281,20 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
     if (offers.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
     var confirmation by remember(offers) { mutableStateOf<TaskSuggestion?>(null) }
-    Disclosure("待办建议", expanded, Modifier.padding(top = 12.dp)) { expanded = it }
+    Disclosure(ScheduleCopy.taskIdeas, expanded, Modifier.padding(top = 12.dp)) { expanded = it }
     if (expanded) for (offer in offers) key(offer.key) {
         val source = if (offer.key.startsWith("exam:")) "考试" else "实验"
         KeyRow(null, offer.title, "${dateLabel(LocalDate.parse(offer.eventDate))} $source",
             trailing = {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextAction("忽略", { setAside(offer.key) }, muted = true)
-                    TextAction("添加到待办", { confirmation = offer })
+                    TextAction(ScheduleCopy.addTaskIdea, { confirmation = offer })
                 }
             })
     }
     confirmation?.let { candidate ->
-        ConfirmDialog("添加到待办", candidate.title, "保存", "取消", onCancel = { confirmation = null }) {
+        ConfirmDialog(ScheduleCopy.addTaskIdea, "${candidate.title}\n\n${ScheduleCopy.taskIdeaTiming}",
+            "保存", "取消", onCancel = { confirmation = null }) {
             confirmation = null
             if (add(candidate)) setAside(candidate.key)
         }
@@ -430,7 +431,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = dragId == null).then(hold)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Field(draft, "添加待办", { draft = it }, Modifier.weight(1f), hint = ScheduleCopy.todoHint,
+            Field(draft, ScheduleCopy.addTodo, { draft = it }, Modifier.weight(1f), hint = ScheduleCopy.todoHint,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }))
             if (draft.isNotBlank()) Chip("添加", ::add, Modifier.padding(start = 8.dp))
         }

@@ -39,6 +39,7 @@ class TaskSuggestionTest {
         app.onNodeWithText("12月24日 实验").assertIsDisplayed()
         app.onAllNodesWithText("截止", substring = true).assertCountEquals(0)
         app.onAllNodesWithText("添加到待办")[0].performClick()
+        app.onNodeWithText("暂不设置截止日期", substring = true).assertIsDisplayed()
         app.onNodeWithText("取消").performClick()
         app.runOnIdle { assertTrue(saved.isEmpty()); assertTrue(consumed.isEmpty()) }
         app.onAllNodesWithText("忽略")[1].performClick()

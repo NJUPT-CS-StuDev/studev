@@ -768,6 +768,7 @@ try {
                 Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '^\d+月\d+日 (实验|考试)$' } 'the original event date, not a deadline' | Out-Null
                 Capture 'compact-task-offers'
                 Press $window '添加到待办' 'preview a suggested task'
+                Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -like '*暂不设置截止日期*' } 'confirmation explains when the task is due' | Out-Null
                 Press $window '取消' 'cancel adding the suggested task'
                 if ((Test-Path $taskFile) -and (Get-Content $taskFile -Raw | ConvertFrom-Json)) { throw 'Cancelled suggestion created a task.' }
                 Press $window '添加到待办' 'preview the suggestion again'
