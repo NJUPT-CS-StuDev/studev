@@ -3,6 +3,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using StuDev.World;
 
 namespace StuDev.Ui;
 
@@ -45,6 +46,17 @@ public static class Pages
     public static PageHeader Header(string title, string subtitle, params UIElement[] actions) =>
         new(title, subtitle, actions: actions.Length == 0 ? null : Kit.Picks(actions))
         { Margin = new Thickness(0, 0, 0, Paint.Number("space", "l")) };
+
+    public static PageHeader MomentHeader(Moment at, Action<Moment> change, string resetLabel, Action? reset, string? holiday = null)
+    {
+        var day = at.Date == Moment.Now().Date ? "今天" : Clock.Weekdays[Clock.Weekday(at.Date)];
+        var label = $"{day} {Clock.DateLabel(at.Date)}{(holiday is not null ? $" · {holiday}" : "")}";
+        var date = Kit.Text(label, Role.Label, "muted", wrap: true);
+        date.TextAlignment = TextAlignment.Center;
+        var stepper = Kit.Stepper("前一天", () => change(at with { Date = at.Date.AddDays(-1) }), date,
+            "后一天", () => change(at with { Date = at.Date.AddDays(1) }));
+        return new PageHeader(Clock.Hm(at.Min), scope: stepper, actions: reset == null ? null : Kit.ToolAction(resetLabel, reset));
+    }
 
     public static StatusView Feedback(string message, Action? retry = null)
     {

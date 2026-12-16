@@ -563,7 +563,7 @@ public sealed partial class KnowledgeScreen : Screen
                         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, label);
                     }
                 }
-                if (ids.Count > 5) { toggle = Kit.Button($"展开全部 {ids.Count} 个", () => { expanded = !expanded; DrawLinks(); }); toggle.HorizontalAlignment = HorizontalAlignment.Left; section.Children.Add(toggle); }
+                if (ids.Count > 5) { toggle = Kit.ToolAction($"展开全部 {ids.Count} 个", () => { expanded = !expanded; DrawLinks(); }); toggle.HorizontalAlignment = HorizontalAlignment.Left; section.Children.Add(toggle); }
                 DrawLinks(); rightStack.Children.Add(section);
             }
             Related("先修知识点", topic.Requires);
@@ -741,7 +741,7 @@ public sealed partial class KnowledgeScreen : Screen
     private async Task LoadDocument(StackPanel container, KnowledgeIndex idx, KnowledgeCourse course, KnowledgeTopic? topic, KnowledgeMaterial? material, string relPath, int toneIdx)
     {
         var documentTitle = topic?.Title ?? material?.Title ?? course.Name;
-        container.Children.Add(Kit.Text(documentTitle, Role.Title, bold: true));
+        container.Children.Add(Kit.Text(documentTitle, Role.Title, wrap: true));
         container.Children.Add(Pages.Feedback("正在打开…"));
         var repo = repository;
         var generation = renderGeneration;
@@ -755,7 +755,7 @@ public sealed partial class KnowledgeScreen : Screen
             if (Current())
             {
                 container.Children.Clear();
-                container.Children.Add(Kit.Text(documentTitle, Role.Title, bold: true));
+                container.Children.Add(Kit.Text(documentTitle, Role.Title, wrap: true));
                 container.Children.Add(Pages.Feedback("内容暂时无法加载", () =>
                 {
                     container.Children.Clear();

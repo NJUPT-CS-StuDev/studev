@@ -103,10 +103,11 @@ public static class DayView
             var look = Tiles.LookOf(e, CourseTones.ToneOf(e, tones, line.CourseMeetings), false);
             var time = $"{Clock.Hm(e.Start)}–{Clock.Hm(e.End)}";
             var note = $"{time}{(e.Lab is { } lab ? $" · {lab.Project}" : "")}{(e.Room is not null ? $" · {Names.Room(e.Room)}" : "")}";
-            var height = Math.Max(40, Y(e.End) - Y(e.Start) - 2);
-            var top = labelStart == e.Start ? 0 : (Y(labelStart) - Y(e.Start) - 1) / height;
-            var bottom = labelEnd <= labelStart ? top : labelEnd == e.End ? 1 : (Y(labelEnd) - Y(e.Start) - 1) / height;
-            var tile = Tiles.Make(look, e.Name, note, 14.5, 12.5, () => open(e), time, top, bottom);
+            var height = Math.Max(1, Y(e.End) - Y(e.Start) - 2);
+            double Within(int minute) => Math.Clamp((Y(minute) - Y(e.Start) - 1) / height, 0, 1);
+            var top = Within(labelStart);
+            var bottom = Within(labelEnd);
+            var tile = Tiles.Make(look, e.Name, note, 14.5, 12.5, () => open(e), agenda: true, top, bottom);
             AutomationProperties.SetHelpText(tile, note);
             ToolTipService.SetToolTip(tile, $"{e.Name} · {note}");
             lane.Put(tile, Y(e.Start) + 1, height, 0, under * 8);

@@ -1,5 +1,7 @@
 package cn.studev.search
 
+import dev.linen.ui.PageControls
+import dev.linen.ui.StepAction
 import dev.linen.ui.Chip
 import dev.linen.ui.Chevron
 import dev.linen.ui.TextFilter
@@ -191,7 +193,7 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
         if (!route.open(link, PLATFORM_ORIGIN)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(cn.studev.app.absolute(link, PLATFORM_ORIGIN)))) }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        CampusControls {
+        PageControls {
             CampusHeader {
                 SearchField(route.query, "搜索课程、老师、地点、通知、资料", Modifier.focusRequester(searchFocus)) { route.query = it; route.searchPage = 1 }
             }
@@ -202,7 +204,7 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
                 route.scope = next; route.searchSource = null; route.searchType = null; route.searchByDate = false; route.searchPage = 1
                 if (next != "all" && channels.first { it.id == next }.dated != true) route.searchSince = ""
             }
-            if (live) return@CampusControls
+            if (live) return@PageControls
             if (channel.dated || channel.id == "all") {
                 TextFilter("时间范围", SINCE, since) {
                     route.searchSince = it

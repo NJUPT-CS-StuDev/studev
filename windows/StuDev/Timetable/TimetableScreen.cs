@@ -12,16 +12,6 @@ namespace StuDev.Timetable;
 
 public sealed partial class TimetableScreen : Screen
 {
-    // At compact widths the semester and date share a dedicated line, independent of title length.
-    private sealed partial class SemesterRow : WrapRow
-    {
-        protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
-        {
-            var measured = base.MeasureOverride(available);
-            return double.IsFinite(available.Width) ? new(available.Width, measured.Height) : measured;
-        }
-    }
-
     private static readonly (string Key, string Label)[] Scales = [("day", "天"), ("week", "周"), ("term", "学期"), ("exam", "考试"), ("list", Copy.Schedule("todo"))];
     private readonly Campus campus = Campus.Shared;
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -244,7 +234,7 @@ public sealed partial class TimetableScreen : Screen
         if (who is { } other)
         {
             if (othersError is { } message) { Children.Add(Pages.Frame(Pages.Empty(message, Kit.TextAction("重试", () => { othersError = null; Gather(other); Draw(); }, Icons.Again)))); return; }
-            if (others is null) { Children.Add(Pages.Frame(Pages.Header(other.Title, "正在加载课表…", Kit.Button("我的课表", Mine)))); return; }
+            if (others is null) { Children.Add(Pages.Frame(Pages.Header(other.Title, "正在加载课表…", Kit.ToolAction("我的课表", Mine)))); return; }
             if (scale == "list") scale = "week";
         }
         if ((who is null ? campus.Line : others) is not { } line || campus.Term is not { } term) return;
@@ -309,36 +299,27 @@ public sealed partial class TimetableScreen : Screen
         var actions = new List<UIElement>();
         if (mine)
         {
-            actions.Add(Kit.Button(Copy.Schedule("management"), Personal.PersonalSheet.Open));
+            actions.Add(Kit.ToolAction(Copy.Schedule("management"), Personal.PersonalSheet.Open, Kit.LineIcon("Sliders", 16)));
             if (scale == "list") actions.Add(Kit.Button(Copy.Schedule("newTodo"), () => TaskSheet.New(campus, now), Icons.Plus, 20));
         }
-        else actions.Add(Kit.Button("我的课表", Mine));
+        else actions.Add(Kit.ToolAction("我的课表", Mine));
 
         void EditRuns(string mode) { termMode = mode; Draw(); }
         UIElement? toolbar = null;
         if (scale is "day" or "week")
-            toolbar = Kit.Line(0,
-                Kit.Button("上一个", () => Shift(-1), Icons.Back, iconOnly: true),
-                Kit.Button("今天", () => { picked = now.Date; preview = null; previewRows = null; Draw(); }),
-                Kit.Button("下一个", () => Shift(1), Kit.Chevron, iconOnly: true));
+            toolbar = Kit.Stepper("上一个", () => Shift(-1),
+                Kit.ToolAction("今天", () => { picked = now.Date; preview = null; previewRows = null; Draw(); }),
+                "下一个", () => Shift(1));
         else if (scale == "term" && mine && campus.Run != null)
         {
             bool editing = termMode == "run";
-            toolbar = Kit.Action(editing ? "完成" : "排早锻炼", () => EditRuns(editing ? "course" : "run"), go: editing);
+            toolbar = editing ? Kit.Action("完成", () => EditRuns("course"), go: true)
+                : Kit.ToolAction("排早锻炼", () => EditRuns("run"));
         }
 
         var tabs = Kit.Tabs(ScalesShown, scale, next => { RememberKeyboard("scale"); Show(next); },
             separateBefore: "list", label: "日程视图");
-        UIElement? scope = semester;
-        if (!wide && semester != null)
-        {
-            scope = new SemesterRow
-            {
-                Gap = Paint.Number("space", "m"),
-                Children = { semester, Kit.Text(subtitle, Role.Label, "muted", wrap: true) }
-            };
-        }
-        var header = new PageHeader(title, scope is SemesterRow ? null : subtitle, scope, Kit.Picks(actions.ToArray()), tabs, toolbar)
+        var header = new PageHeader(title, subtitle, semester, Kit.Picks(actions.ToArray()), tabs, toolbar)
         {
             Margin = new Thickness(0, 0, 0, Paint.Number("space", scale == "week" ? "m" : "l"))
         };

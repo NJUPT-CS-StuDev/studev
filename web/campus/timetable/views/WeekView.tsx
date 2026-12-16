@@ -1,4 +1,5 @@
 import './WeekView.css';
+import { BriefLabel, fitBands, useBlockSize } from '@hicancan/linen-ui';
 import { LayerButton } from '../LayerSheet';
 import { layers as words } from '../../../../design/strings.json';
 import { useMemo } from 'react';
@@ -36,6 +37,8 @@ export function WeekView({ line, attending, unconfigured, day, now, wide, record
     const { columns, bounds: [from, until] } = weekFrame(events.flat(), used, wide);
     const clock = new Map(line.periods.map(period => [period.period, { start: minutesOf(period.start), end: minutesOf(period.end) }]));
     const y = useMemo(() => weekAxis(line.periods), [line.periods]);
+    const [axis, height] = useBlockSize<HTMLDivElement>();
+    const px = (minutes: number) => height * y(minutes);
     const percent = (fraction: number) => (fraction * 100).toFixed(4) + '%';
     const span = (start: number, end: number) => ({ top: percent(y(start)), height: percent(y(end) - y(start)) });
     const inThisWeek = days.includes(now.date) && now.min >= from && now.min <= until;
@@ -67,7 +70,7 @@ export function WeekView({ line, attending, unconfigured, day, now, wide, record
                     </div>}
                 </div>;
             })}
-            <div className="ax">
+            <div className="ax" ref={axis}>
                 {line.periods.map(p => <span key={p.period} title={p.start + ' – ' + p.end} style={span(minutesOf(p.start), minutesOf(p.end))}>
                     {p.period}<small>{p.start}<span className="end-time"><br />{p.end}</span></small>
                 </span>)}
@@ -81,6 +84,16 @@ export function WeekView({ line, attending, unconfigured, day, now, wide, record
                     const [start, end] = [clock.get(hint.periods[0])?.start, clock.get(hint.periods[1])?.end];
                     return start !== undefined && end !== undefined && !today.some(event => event.start < end && start < event.end);
                 });
+                const previews = ghosts.filter(meeting => meeting.weekday === index + 1);
+                const layered = layers(today, order);
+                const fitted = fitBands([
+                    ...layered.map(({ event, labelStart, labelEnd }) => ({
+                        start: px(event.start), end: px(event.end), labelStart: px(labelStart), labelEnd: px(labelEnd),
+                    })),
+                    ...[...quiet, ...previews].map(({ periods }) => ({
+                        start: px(clock.get(periods[0])!.start), end: px(clock.get(periods[1])!.end),
+                    })),
+                ], height, wide ? 16 : 14, wide ? 28 : 32);
                 return (
                     <div key={date} className={`col ${line.holidays.has(date) ? 'off' : index >= 5 ? 'weekend' : ''}`}>
                         {lines}
@@ -89,32 +102,33 @@ export function WeekView({ line, attending, unconfigured, day, now, wide, record
                             const end = clock.get(hint.periods[1])!.end;
                             const event = meetingAround(line, hint.id, monday);
                             return <button key={hint.id} className="t quiet" style={span(start, end)} onClick={() => event && onOpen(event)}>
-                                {event && event.name !== courseName(hint.course) ? event.name : wide ? courseName(hint.course) : courseShort(hint.course)}<small>{hint.label}</small>
+                                <span className="tile-label"><strong>{event && event.name !== courseName(hint.course) ? event.name : wide ? courseName(hint.course) : courseShort(hint.course)}</strong><small>{hint.label}</small></span>
                             </button>;
                         })}
                         {/* Everything on, at its own time, back to front: what is behind shows beside what is in front. */}
-                        {(() => {
-                            const layered = layers(today, order);
-                            return layered.map(({ event, under, labelStart, labelEnd }) => {
-                                const tone = eventTone(tones, event, line.courseMeetings ?? line.meetings);
-                                const note = tileNote(event, wide);
-                                const duration = y(event.end) - y(event.start);
-                                const title = [event.name, hm(event.start) + ' – ' + hm(event.end), tileNote(event, true)].filter(Boolean).join(' · ');
-                                return <button key={event.id} title={title} aria-label={date + " " + title + (under ? '，下方还有 ' + under + ' 项' : '')}
-                                    className={['t', event.kind, !event.exam && past(event.end) && 'past', event.exam && wasChanged(record, event.exam) && 'changed', event.task?.done && 'done'].filter(Boolean).join(' ')}
-                                    style={{ ...span(event.start, event.end), right: 'min(40%,' + (2 + under * EDGE) + 'px)', ...(tone !== undefined ? courseToneStyle(tone) : {}) }} onClick={() => onOpen(event)}>
-                                    {labelStart < labelEnd && <span className="tile-label" style={{
-                                        top: percent((y(labelStart) - y(event.start)) / duration),
-                                        height: percent((y(labelEnd) - y(labelStart)) / duration),
-                                    }}><strong>{wide && event.name.length <= 10 ? event.name : event.short}</strong>{note && <small>{note}</small>}</span>}
-                                </button>;
-                            });
-                        })()}
-                        {ghosts.filter(meeting => meeting.weekday === index + 1).map(meeting => {
+                        {layered.map(({ event, under, labelStart, labelEnd }, i) => {
+                            const band = fitted[i]!;
+                            const compact = band.mode === 'compact' || band.mode === 'marker';
+                            const tone = eventTone(tones, event, line.courseMeetings ?? line.meetings);
+                            const note = tileNote(event, wide);
+                            const duration = y(event.end) - y(event.start);
+                            const title = [event.name, hm(event.start) + ' – ' + hm(event.end), tileNote(event, true)].filter(Boolean).join(' · ');
+                            return <button key={event.id} title={title} aria-label={date + " " + title + (under ? '，下方还有 ' + under + ' 项' : '')}
+                                className={['t', event.kind, !event.exam && past(event.end) && 'past', event.exam && wasChanged(record, event.exam) && 'changed', event.task?.done && 'done'].filter(Boolean).join(' ')}
+                                data-band={compact ? band.mode : undefined}
+                                style={{ ...(compact ? { top: band.start, height: band.end - band.start } : span(event.start, event.end)), right: 'min(40%,' + (2 + under * EDGE) + 'px)', ...(tone !== undefined ? courseToneStyle(tone) : {}) }} onClick={() => onOpen(event)}>
+                                {compact ? <BriefLabel>{band.mode === 'compact' && (wide ? event.name : event.short)}</BriefLabel>
+                                    : labelStart < labelEnd && <span className="tile-label" style={{
+                                    top: percent((y(labelStart) - y(event.start)) / duration),
+                                    height: percent((y(labelEnd) - y(labelStart)) / duration),
+                                }}><strong>{wide && event.name.length <= 10 ? event.name : event.short}</strong>{note && <small>{note}</small>}</span>}
+                            </button>;
+                        })}
+                        {previews.map(meeting => {
                             const start = clock.get(meeting.periods[0])!.start;
                             const end = clock.get(meeting.periods[1])!.end;
                             const clash = (line === attending ? today : eventsOn(attending, date)).some(event => event.meeting?.id !== meeting.id && event.start < end && start < event.end);
-                            return <div key={meeting.id} className={`t ${clash ? 'clash' : 'ghost'}`} style={span(start, end)}>{courseShort(meeting.course.name)}<small>{roomShort(meeting.room)}</small></div>;
+                            return <div key={meeting.id} className={`t ${clash ? 'clash' : 'ghost'}`} style={span(start, end)}><span className="tile-label"><strong>{courseShort(meeting.course.name)}</strong><small>{roomShort(meeting.room)}</small></span></div>;
                         })}
                         {inThisWeek && date === now.date && <div className="wnow" data-busy={today.some(e => e.start <= now.min && now.min < e.end) || undefined} style={{ top: percent(y(now.min)) }} />}
                     </div>

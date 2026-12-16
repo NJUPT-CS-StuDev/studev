@@ -325,7 +325,7 @@ function ModelPicker({ settings, choice, disabled, answering, select, manage }: 
     function close(focus: boolean) { setOpen(false); if (focus) trigger.current?.focus({ preventScroll: true }); }
     function chooseModel(model: ModelSelection) { select(model); close(true); }
     return <div ref={anchor} className="ai-model" onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close(false); }}>
-        <button ref={trigger} type="button" aria-label="选择模型" aria-haspopup="listbox" title={title} aria-expanded={showing} className={`ai-model-b ${showing ? 'on' : ''}`} disabled={disabled}
+        <button ref={trigger} type="button" aria-label="选择模型" aria-haspopup="listbox" title={title} aria-expanded={showing} className="ai-model-b" disabled={disabled}
             onClick={() => { if (showing) close(false); else { setQuery(''); setActive(-1); setOpen(true); } }}>
             <span>{title}</span><Chevron />
         </button>
@@ -1195,13 +1195,13 @@ export default function AiApp() {
             save={saveProjectNote} bind={bindProject} attach={addReference} detach={removeReference} useSkill={(name, text) => setSkill(name ? { name, text } : undefined)} onClose={() => setProjectSettings(false)} />}
         {pendingProject && <Sheet title="打开项目目录" onClose={() => setPendingProject(undefined)}>
             <p className="fine">{pendingProject.project.name} · {pendingProject.folder.name}</p>
-            <div className="ai-project-actions"><button className="btn" onClick={() => { enter(pendingProject.project); setPendingProject(undefined); }}>重新定位</button>
-                <button className="btn go" disabled={locked} onClick={() => void projectAction(async () => {
+            <div className="ai-project-actions"><Button variant="quiet" onClick={() => { enter(pendingProject.project); setPendingProject(undefined); }}>重新定位</Button>
+                <Button variant="primary" disabled={locked} onClick={() => void projectAction(async () => {
                     const { folder, project: target, view } = pendingProject;
                     if (await folder.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('需要允许访问主目录才能打开这个项目。');
                     await openBound(target, folder, view);
                     setPendingProject(undefined);
-                })}>打开</button></div>
+                })}>打开</Button></div>
         </Sheet>}
         {newProject !== null && <Sheet title="新建项目" onClose={() => setNewProject(null)}>
             <form className="ai-project-settings" onSubmit={event => {
@@ -1211,18 +1211,18 @@ export default function AiApp() {
                 keepProject(next); setNewProject(null);
                 if (moving.length) void projectAction(() => moveChats(next)); else enter(next);
             }}><label>项目名称<Input autoFocus required maxLength={60} value={newProject} onChange={event => setNewProject(event.target.value)} /></label>
-                <div className="ai-project-actions"><button className="btn go" disabled={!newProject.trim() || locked}>创建</button></div></form>
+                <div className="ai-project-actions"><Button variant="primary" type="submit" disabled={!newProject.trim() || locked}>创建</Button></div></form>
             {!moving.length && courseProjects.length > 0 && <section className="ai-project-starts"><h3>从本学期课程开始</h3><div className="ai-project-chips">
-                {courseProjects.map(item => <button key={item.course} type="button" className="ai-chip" disabled={locked} onClick={() => {
+                {courseProjects.map(item => <Button key={item.course} variant="chip" disabled={locked} onClick={() => {
                     const next = { ...item, id: newId(), instructions: `以《${item.name}》为当前课程。优先查阅本课程的讲解和资料，给出相关出处。` };
                     keepProject(next); setNewProject(null); enter(next);
-                }}>{item.name}</button>)}
+                }}>{item.name}</Button>)}
             </div></section>}
             {!moving.length && folderAvailable() && <button type="button" className="ai-link ai-project-folder" disabled={locked} onClick={() => { setNewProject(null); void projectAction(selectLocal); }}>打开本地文件夹作为项目…</button>}
         </Sheet>}
         {moving.length > 0 && newProject === null && <Sheet title="移入项目" onClose={() => setMoving([])}>
             {projects.filter(item => item.id !== projectId).map(item => <button type="button" className="kv" key={item.id} disabled={locked} onClick={() => void projectAction(() => moveChats(item))}><span className="v">{item.name}</span><Chevron /></button>)}
-            <div className="ai-project-actions"><button className="btn go" disabled={locked} onClick={() => setNewProject('')}>新建项目</button></div>
+            <div className="ai-project-actions"><Button variant="primary" disabled={locked} onClick={() => setNewProject('')}>新建项目</Button></div>
         </Sheet>}
         {utility && <Sheet title={utility === 'tools' ? '工具' : '模型'} onClose={() => setUtility(undefined)}>
             {utility === 'tools' ? <ToolSettings free={free} preferences={toolPreferences} runtime={runtimeStatus} refresh={() => retryRuntime(count => count + 1)} /> : <ModelSettingsPanel />}
@@ -1273,7 +1273,7 @@ export default function AiApp() {
                 {turn.last && reply?.live && <div className="ai-a"><Doc blocks={reply.live.blocks} live /></div>}
                 {answering && reply?.approval && <div className="ai-approval">
                     <p><b>允许{reply.approval.label}？</b></p><p className="fine">{reply.approval.detail}</p>
-                    <div className="ai-tool-actions"><button type="button" className="btn" onClick={() => reply.approval?.finish(false)}>跳过</button><button type="button" className="btn primary" onClick={() => reply.approval?.finish(true)}>允许本次</button></div>
+                    <div className="ai-tool-actions"><Button variant="quiet" onClick={() => reply.approval?.finish(false)}>跳过</Button><Button variant="plain" onClick={() => reply.approval?.finish(true)}>允许本次</Button></div>
                 </div>}
                 {answering && !reply?.live && !reply?.approval && !doing && <p className="ai-think">正在想</p>}
                 {turn.last && error && <p role="alert" className="ai-error">{error}<TextAction refresh onClick={retry}>重试</TextAction></p>}

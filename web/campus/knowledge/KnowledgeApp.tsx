@@ -1,7 +1,7 @@
 // The knowledge: a course's outline as a tree to stand in, one topic or one source document read in the middle, and
 // beside it what the topic builds on, what builds on it and every question that tested it. A question opens the
 // document where it is and leads back. Everything shown is a link someone can send (?course, ?topic, ?material#题).
-import { Picker, Select, Tabs } from '@hicancan/linen-ui';
+import { Button, Heading, LineIcon, Picker, Select, Tabs } from '@hicancan/linen-ui';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { read as readDoc, Stream as DocStream } from 'docstream';
 import { docReady } from '@/world/doc';
@@ -272,13 +272,17 @@ function Home({ catalog: { courses: catalog, curriculum }, current, failed, retr
     }, [relations.nodes, relations.edges, compiledByCode, wide]);
 
     return <div className="sd page campus-entry knowledge"><div className="wrap">
-        <CampusHeader className="ph"><div><h1>知识</h1></div></CampusHeader>
+        <CampusHeader className="ph"><Heading title="知识" /></CampusHeader>
         {failed ? <div className="content-failure" role="alert"><p>课程目录暂时无法更新，可以继续浏览已加载的内容。</p><TextAction refresh onClick={retry}>重试</TextAction></div> : null}
         <div className="kn-tools">
             <input className="kn-search" type="search" value={query} onChange={e => set({ q: e.target.value })} placeholder={view === 'graph' ? '搜索课程或代码' : '搜索课程、代码或章节'} aria-label="筛选课程" />
             <div className="kn-view-row"><Tabs label="视图切换"
                 items={[{ key: 'list', label: '课程目录' }, { key: 'graph', label: '课程关系' }]} selected={view}
-                onSelect={next => set({ view: next === 'list' ? null : next })} /><TextAction muted onClick={() => setDraft({ cohort: planYear, major, grade, category, nature, inheritCohort: !params.has('cohort'), inheritMajor: !params.has('major') })}>筛选</TextAction></div>
+                onSelect={next => set({ view: next === 'list' ? null : next })} />
+                <Button variant="quiet" onClick={() => setDraft({ cohort: planYear, major, grade, category, nature, inheritCohort: !params.has('cohort'), inheritMajor: !params.has('major') })}>
+                    <LineIcon name="Sliders" />筛选
+                </Button>
+            </div>
         </div>
         <p className="kn-scope"><span>{planYear}级 · {major}</span>{advanced ? <small>{advanced} 项筛选</small> : null}</p>
         {view === 'graph' ? <div className="kn-focus">
@@ -312,12 +316,12 @@ function Home({ catalog: { courses: catalog, curriculum }, current, failed, retr
                                 primaryCodeLabel(course.codes),
                                 meta?.categories[0],
                                 meta?.natures.join('/'),
-                                meta?.credits.length ? `${meta.credits.join("/")} 学分` : null,
+                                meta?.credits.length ? `${meta.credits.join("/")}\u00a0学分` : null,
                             ].filter(Boolean);
                             return <button key={course.id} className="kn-course" style={tone(course.id)} onClick={() => onOpen(course.id)}>
                                 <b>{course.name}</b>
-                                <small>{badges.join(' · ')}</small>
-                                <span>{course.chapters.length} 章 · {course.topics} 个知识点 · {course.materials} 份资料</span>
+                                <small>{badges.map(badge => <span key={badge}>{badge}</span>)}</small>
+                                <span>{course.chapters.length}&nbsp;章 · {course.topics}&nbsp;个知识点 · {course.materials}&nbsp;份资料</span>
                                 <Chevron />
                             </button>;
                         })}</div>
@@ -335,13 +339,13 @@ function Home({ catalog: { courses: catalog, curriculum }, current, failed, retr
                 <label>课程类别<Select value={draft.category} onChange={e => setDraft({ ...draft, category: e.target.value })}>{categories.map(item => <option key={item}>{item}</option>)}</Select></label>
                 <label>修读要求<Select value={draft.nature} onChange={e => setDraft({ ...draft, nature: e.target.value })}>{['全部', '必修', '限选'].map(item => <option key={item}>{item}</option>)}</Select></label>
             </div>
-            <div className="kn-filter-actions"><TextAction muted onClick={() => {
+            <div className="linen-actions kn-filter-actions"><Button variant="quiet" onClick={() => {
                 const defaults = catalogScope(curriculum, person, {});
                 setDraft({ ...defaults, grade: '全部', category: '全部', nature: '全部', inheritCohort: true, inheritMajor: true });
-            }}>重置</TextAction><span /><TextAction muted onClick={() => setDraft(null)}>取消</TextAction><button className="btn go" onClick={() => {
+            }}>重置</Button><Button variant="quiet" onClick={() => setDraft(null)}>取消</Button><Button variant="primary" onClick={() => {
                 set({ cohort: draft.inheritCohort ? null : draft.cohort, major: draft.inheritMajor ? null : draft.major, grade: draft.grade === '全部' ? null : draft.grade, category: draft.category === '全部' ? null : draft.category, nature: draft.nature === '全部' ? null : draft.nature, focus: null }, { push: true });
                 setDraft(null);
-            }}>应用筛选</button></div>
+            }}>应用筛选</Button></div>
         </Sheet> : null}
     </div></div>;
 }

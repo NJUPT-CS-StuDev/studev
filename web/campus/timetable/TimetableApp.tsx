@@ -25,7 +25,7 @@ import { Back, Chevron } from '@/ui/Icons';
 import { CampusUtilities } from '@/app/CampusHeader';
 import { parseWho, useTimeline, type Who } from './useTimeline';
 import { schedule as words } from '../../../design/strings.json';
-import { Button, Notice, Page, PageHeader, StatusView, Tabs, requestConfirmation } from '@hicancan/linen-ui';
+import { Button, LineIcon, Notice, Page, PageHeader, StatusView, Tabs, requestConfirmation } from '@hicancan/linen-ui';
 import { layers as layerWords } from '../../../design/strings.json';
 import { LayerSheet } from './LayerSheet';
 import { DayView } from './views/DayView';
@@ -165,9 +165,12 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
     }, [sheetOpen, set, who.type]);
 
     const display = useMemo(() => loaded ? visibleLine(loaded.line, who.type === 'me' ? prefs.hiddenLayers : []) : null, [loaded, who.type, prefs.hiddenLayers]);
+    const manageSchedule = <Button variant={wide ? 'quiet' : 'text'} onClick={() => setManage('schedule')}>
+        {wide && <LineIcon name="Sliders" size={16} />}{words.management}
+    </Button>;
     if (who.type === 'me' && personal.fault) return <div className="sd page campus-entry timetable-page">
-        <Page><PageHeader title={words.title} utilities={<CampusUtilities />}
-            actions={<Button onClick={() => setManage('schedule')}>{words.management}</Button>} />
+        <Page><PageHeader title={words.title} utilities={!wide && <CampusUtilities />}
+            actions={manageSchedule} />
             <StatusView state="error" title={personal.fault} action={<Button onClick={() => location.reload()}>{words.retry}</Button>} />
         </Page>{manager}
     </div>;
@@ -248,9 +251,9 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
     } : undefined;
     const dateNav = showShift ? (
         <div className="time-nav" role="group" aria-label="日期切换">
-            <button aria-label="上一个" onClick={() => shift(-1)}><Back /></button>
-            <button onClick={() => set({ t: now.date, preview: null })}>今天</button>
-            <button aria-label="下一个" onClick={() => shift(1)}><Chevron /></button>
+            <Button variant="quiet" aria-label="上一个" onClick={() => shift(-1)}><Back /></Button>
+            <Button variant="quiet" onClick={() => set({ t: now.date, preview: null })}>今天</Button>
+            <Button variant="quiet" aria-label="下一个" onClick={() => shift(1)}><Chevron /></Button>
         </div>
     ) : null;
 
@@ -258,18 +261,18 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
         <div className="sd page campus-entry timetable-page" data-scale={scale} ref={page}>
             <Page>
                 <PageHeader compact={!wide || scale === 'week'} title={title} detail={subtitle + (isMe && wide && scale !== 'exam' && prefs.class ? ' · ' + prefs.class : '')}
-                    utilities={<CampusUtilities />}
+                    utilities={!wide && <CampusUtilities />}
                     leading={!isMe && <Button variant="text" onClick={() => set({ who: null, scale: null, preview: null }, { push: true })}><Back />我的课表</Button>}
                     scope={scale !== 'list' && <SemesterChoice selected={term.weeks[0]!.start} active={active} onSelect={selectSemester} />}
-                    actions={isMe && <Button variant={wide ? 'plain' : 'text'} onClick={() => setManage('schedule')}>{words.management}</Button>}
+                    actions={isMe && manageSchedule}
                     navigation={<Tabs label={words.views} selected={scale}
                         items={SCALES.filter(([key]) => key !== 'list' || isMe).map(([key, label]) => ({
                             key, label: <span title={label + ' · 按 ' + ({ day: 'D', week: 'W', term: 'S', exam: 'E', list: 'L' })[key]}>{label}</span>,
                         }))}
                         onSelect={key => set({ scale: key, mode: null })} />}
                     toolbar={scale === 'term' && isMe
-                        ? <Button variant={termMode === 'run' ? 'primary' : wide ? 'plain' : 'text'} aria-pressed={termMode === 'run'}
-                            onClick={() => set({ mode: termMode === 'run' ? null : 'run' })}>{termMode === 'run' ? '完成' : '排早锻炼'}</Button>
+                        ? <Button variant={termMode === 'run' ? 'primary' : wide ? 'quiet' : 'text'} aria-pressed={termMode === 'run'}
+                            onClick={() => set({ mode: termMode === 'run' ? null : 'run' })}>{termMode === 'run' ? '完成' : <>{wide && <LineIcon name="Footprints" size={16} />}排早锻炼</>}</Button>
                         : dateNav} />
                 {isMe && attendanceError && <p role="alert">{attendanceError}</p>}
                 {selectionFailed && preview && <p role="alert">没能保存这门课，请检查浏览器可用空间后再试。</p>}

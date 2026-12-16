@@ -24,6 +24,7 @@ import dev.linen.ui.Plain
 import cn.studev.app.marks
 import cn.studev.app.Navigation
 import dev.linen.ui.LineIcon
+import dev.linen.ui.TrackSpan
 import cn.studev.world.*
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.drawBehind
@@ -57,6 +58,7 @@ import java.time.LocalDate
     val density = LocalDensity.current
     val digitLine = with(density) { 12.sp.toDp() }
     val stampUnit = with(density) { 11.sp.toDp() }
+    val compactHeight = maxOf(26.dp, with(density) { 18.sp.toDp() })
     val hasDue = dues.any { it.isNotEmpty() }
     val axisWidth = maxOf(36.dp, with(density) { 10.sp.toDp() } * 2)
     val clockFits = axisWidth >= stampUnit * 2.8f
@@ -100,7 +102,7 @@ import java.time.LocalDate
                     val today = date == now.date
                     val tasks = dues[index]
                     val color = if (today) Ink.brand else Ink.text
-                    val weekday = WEEKDAYS[index + 1].let { if (width < stampUnit * 2.3f) it.takeLast(1) else it }
+                    val weekday = WEEKDAYS[index + 1].let { if (width < stampUnit * 2.8f) it.takeLast(1) else it }
                     val holiday = line.holidays[date]
                     val stamp = when {
                         holiday != null && width >= stampUnit * (holiday.length + if (inline) 3 else 0) -> holiday
@@ -163,29 +165,40 @@ import java.time.LocalDate
                             drawRect(soft, Offset(0f, y(start).roundToPx().toFloat()), rule)
                         }
                     }) {
-                        // A lesson off this week keeps its place in grey, not its course's colour, only where nothing is on that week.
-                        hints.filter { hint -> hint.day == index + 1 && !off }.forEach { hint ->
-                            val start = period[hint.periods.first()]?.first ?: return@forEach
-                            val end = period[hint.periods.last()]?.second ?: return@forEach
-                            if (events[index].any { it.start < end && start < it.end }) return@forEach
+                        // Only empty intervals are available for labels, including around previews and off-week lessons.
+                        val layered = remember(events[index], order) { CampusLine.layers(events[index], order) }
+                        val spans = layered.map { TrackSpan(y(it.event.start), y(it.event.end)) }
+                        fun projected(periods: List<Int>) = TrackSpan(y(period.getValue(periods.first()).first), y(period.getValue(periods.last()).second))
+                        val previews = shownGhosts.filter { it.weekday == index + 1 }
+                        val availableHints = hints.filter { hint ->
+                            if (hint.day != index + 1 || off) return@filter false
+                            val start = period[hint.periods.first()]?.first ?: return@filter false
+                            val end = period[hint.periods.last()]?.second ?: return@filter false
+                            events[index].none { it.start < end && start < it.end }
+                        }
+                        val occupied = spans + previews.map { projected(it.periods) } + availableHints.map { projected(it.periods) }
+                        availableHints.forEach { hint ->
+                            val span = projected(hint.periods)
                             val event = line.meetingAround(hint.id, monday)
-                            val space = y(end) - y(start) - 2.dp
+                            val space = span.length - 2.dp
                             TileBox(event?.takeIf { it.name != Names.course(hint.course) }?.name ?: line.short(hint.course), hint.label, Ink.sunken, Ink.line, Ink.faint,
-                                Modifier.padding(horizontal = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(space)
+                                Modifier.padding(horizontal = 2.dp).fillMaxWidth().offset(y = span.start + 1.dp).height(space)
                                     .semantics { contentDescription = "${hint.course}，${hint.label}" },
                                 false, event?.let { found -> { onOpen(found) } }, labelHeight = space)
                         }
                         // Everything on, at its own time, back to front: what is behind shows beside what is in front.
-                        val layered = remember(events[index], order) { CampusLine.layers(events[index], order) }
-                        for ((event, under, labelStart, labelEnd) in layered) {
+                        layered.forEachIndexed { i, (event, under, labelStart, labelEnd) ->
                             val past = event.kind != "exam" && (date < now.date || date == now.date && event.end <= now.min)
                             val edge = minOf(width * .4f, (2 + under * 5).dp)
+                            val span = spans[i]
+                            val compact = span.length < compactHeight && labelStart == event.start && labelEnd == event.end
+                            val box = if (compact) span.label(compactHeight, height, occupied) else span
                             EventTile(event, CourseTones.toneOf(event, lineTones, line.courseMeetings), past,
-                                Modifier.padding(start = 2.dp, end = edge).fillMaxWidth().offset(y = y(event.start)).height(maxOf(1.dp, y(event.end) - y(event.start))),
+                                Modifier.padding(start = 2.dp, end = edge).fillMaxWidth().offset(y = box.start).height(maxOf(1.dp, box.length)),
                                 false, event.exam?.let { Exams.wasChanged(record, it) } == true,
-                                y(labelStart) - y(event.start), y(labelEnd) - y(labelStart)) { onOpen(event) }
+                                y(labelStart) - span.start, y(labelEnd) - y(labelStart), compact) { onOpen(event) }
                         }
-                        shownGhosts.filter { it.weekday == index + 1 }.forEach { meeting ->
+                        previews.forEach { meeting ->
                             val start = period.getValue(meeting.periods.first()).first
                             val end = period.getValue(meeting.periods.last()).second
                             val busy = (if (line === attending) events[index] else attending.on(date)).any { it.meeting?.id != meeting.id && it.start < end && start < it.end }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BriefLabel, fitBands } from '@hicancan/linen-ui';
 import { clusters, dueOn, eventsOn, examDays, layers, nextEvent, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
 import { TASK_NOT_SAVED, type Task } from '@/world/tasks';
 import { TaskRow } from './TaskRow';
@@ -107,37 +108,53 @@ export function DayView({ line, attending, day, now, isMe, record, order, onPick
     const from = (awake ? Math.min(now.min, live[0]!.start) : live[0]!.start) - 14;
     const to = Math.max(Math.max(...live.map(event => event.end)) + 24, awake ? now.min + 20 : 0);
     const y = (minutes: number) => Math.round(minutes - from);
+    const layered = layers(live, order);
+    // The free-room links reserve space on the same track as the events.
+    const gaps = clusters(live, order).flatMap((run, index, runs) => {
+        const next = runs[index + 1];
+        const start = Math.max(today ? Math.max(run.end, now.min) : run.end, opens);
+        return next && next.start - start >= 30 && next.start - run.end >= 45
+            ? [{ start, end: next.start, leadNow: false }] : [];
+    });
+    if (awake && live[0]!.start - free >= 45) gaps.unshift({ start: free, end: live[0]!.start, leadNow: free === now.min });
+    const links = gaps.map(gap => ({ ...gap, center: y((gap.start + gap.end) / 2) }));
+    const fitted = fitBands([
+        ...layered.map(({ event, labelStart, labelEnd }) => ({
+            start: y(event.start), end: y(event.end), labelStart: y(labelStart), labelEnd: y(labelEnd),
+        })),
+        ...links.map(({ center }) => ({ start: center - 10, end: center + 10 })),
+    ], y(to), 18, 32);
     const hours: number[] = [];
     for (let time = Math.ceil(from / 60) * 60; time <= to; time += 60) hours.push(time);
-    const gap = (start: number, end: number, key: string, leadNow = false) => <a key={key} className="gapbtn" style={{ top: y((start + end) / 2) }} href={roomsAt(day, start)}>{leadNow ? '现在有空' : `空 ${durationText(end - start)}`} · 看这时的空教室<Chevron /></a>;
     return (
         <>
             {head}{strip}{dues}
             {ended}
             <div className="tl" style={{ height: y(to) }}>
                 {hours.map(time => <div key={time}><div className="hl" style={{ top: y(time) }} />{!(awake && Math.abs(time - now.min) < 16) && <div className="hn" style={{ top: y(time) }}>{time / 60}:00</div>}</div>)}
-                {awake && live[0]!.start - free >= 45 && gap(free, live[0]!.start, 'first', free === now.min)}
+                {links.map(({ start, end, center, leadNow }) =>
+                    <a key={start} className="gapbtn" style={{ top: center }} href={roomsAt(day, start)}>
+                        {leadNow ? '现在有空' : `空 ${durationText(end - start)}`} · 看这时的空教室<Chevron />
+                    </a>)}
                 {/* Everything on, at its own time, back to front: what is behind shows beside what is in front. */}
-                {layers(live, order).map(({ event, under, labelStart, labelEnd }) => {
+                {layered.map(({ event, under, labelStart, labelEnd }, i) => {
+                    const band = fitted[i]!;
+                    const compact = band.mode === 'compact' || band.mode === 'marker';
                     const time = hm(event.start) + '–' + hm(event.end);
                     const detail = [event.lab?.project, event.room && roomLabel(event.room)].filter(Boolean).join(' · ');
                     const title = [event.name, time, detail].filter(Boolean).join(' · ');
                     return (
                         <button key={event.id} title={title} aria-label={title}
                             className={`t ${tileClass(event, record)} ${event.task?.done ? 'done' : ''}`}
-                            style={{ top: y(event.start) + 1, height: Math.max(40, y(event.end) - y(event.start) - 2), right: under * 8, ...tileStyle(event, tones, line) }} onClick={() => onOpen(event)}>
-                            {labelStart < labelEnd && <span className="day-label" style={{ top: labelStart - event.start, bottom: event.end - labelEnd }}>
+                            data-band={compact ? band.mode : undefined}
+                            style={{ top: band.start, height: band.end - band.start, right: under * 8, ...tileStyle(event, tones, line) }} onClick={() => onOpen(event)}>
+                            {compact ? <BriefLabel>{band.mode === 'compact' && `${event.name} · ${time}`}</BriefLabel>
+                                : labelStart < labelEnd && <span className="day-label" style={{ top: labelStart - event.start, bottom: event.end - labelEnd }}>
                                 <strong>{event.name}</strong>
                                 <small><span className="time-range">{time}</span>{detail && ' · ' + detail}</small>
                             </span>}
                         </button>
                     );
-                })}
-                {/* Free time is between runs of things that overlap, not between any two of them. */}
-                {clusters(live, order).map((run, index, runs) => {
-                    const next = runs[index + 1];
-                    const start = Math.max(today ? Math.max(run.end, now.min) : run.end, opens);
-                    return next && next.start - start >= 30 && next.start - run.end >= 45 ? gap(start, next.start, `gap${index}`) : null;
                 })}
                 {awake && <div className="nowl" style={{ top: y(now.min) }}><b>{hm(now.min)}</b></div>}
             </div>

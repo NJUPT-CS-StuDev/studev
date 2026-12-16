@@ -8,9 +8,9 @@ import type { Room } from '@/world/facts';
 import { loadRoomDay, loadRoomIndex } from '@/world/data';
 import { unplaced } from '@/world/names';
 import { isClassroom, makeRoomReader } from '@/world/rooms';
-import { addDays, dateLabel, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
+import { hm, minutesOf, momentNow, momentText, parseMoment } from '@/world/time';
 import { useUrl } from '@/app/useUrl';
-import { Back, Chevron } from '@/ui/Icons';
+import { RoomTime } from '@/app/RoomTime';
 
 const byNumber = new Intl.Collator('zh-CN', { numeric: true });
 const CAMPUSES = ['仙林', '三牌楼', '锁金'];
@@ -57,12 +57,7 @@ export function RoomsBrowse() {
     const shown = groups.filter(group => !building || group.name === building);
     return (
         <div className="rooms">
-            <div className="rooms-when">
-                <button className="ib" aria-label="前一天" onClick={() => at(addDays(moment.date, -1), moment.min)}><Back /></button>
-                <b>{hm(moment.min)}</b><span>{moment.date === now.date ? '今天' : WEEKDAYS[weekdayOf(moment.date)]} {dateLabel(moment.date)}</span>
-                <button className="ib" aria-label="后一天" onClick={() => at(addDays(moment.date, 1), moment.min)}><Chevron /></button>
-                {(moment.date !== now.date || moment.min !== now.min) && <button className="ib" onClick={() => go({ t: null })}>现在</button>}
-            </div>
+            <RoomTime moment={moment} now={now} onChange={at} />
             <div className="refine">
                 <TextPicker label="节次" placeholder="选择节次" selected={running?.start ?? ''}
                     items={periods.map(({ start, end, period }) => ({ key: start, label: `第 ${period} 节`, note: `${start}–${end}` }))}

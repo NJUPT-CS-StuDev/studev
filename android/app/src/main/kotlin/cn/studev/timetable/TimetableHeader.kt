@@ -6,9 +6,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cn.studev.app.AccountAction
-import cn.studev.app.StepAction
 import cn.studev.app.LocalMeAction
 import cn.studev.design.ScheduleCopy
+import dev.linen.ui.StepAction
+import dev.linen.ui.ToolAction
 import dev.linen.ui.TextPicker
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.Linen
@@ -30,11 +31,11 @@ internal fun TimetableHeader(
             TextPicker("切换学期", term, terms, onChange = onTerm)
         }),
         actions = {
-            if (mine) TextAction(ScheduleCopy.management, onSchedule)
-            else TextAction("我的课表", onMyTimetable)
+            if (mine) ToolAction(ScheduleCopy.management, "Sliders", onClick = onSchedule)
+            else ToolAction("我的课表", "CalendarDays", onClick = onMyTimetable)
         },
         utilities = if (LocalMeAction.current == null) null else ({ AccountAction() }),
-        navigation = {
+        navigationItems = tabs.size, navigation = {
             BoxWithConstraints {
                 // PageHeader reserves one touch target per tab before wrapping the week controls.
                 TextTabs(tabs, scale, gap = if (maxWidth < Linen.Layout.compact.dp) 0.dp else Linen.Space.m.dp, onSelect = onSelect)

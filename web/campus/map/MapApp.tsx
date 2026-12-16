@@ -11,9 +11,10 @@ import { semesterOn, SCHOOL_CALENDAR } from '@/world/config';
 import { loadRoomDay, loadRoomIndex } from '@/world/data';
 import { courseName, roomLabel, unplaced } from '@/world/names';
 import { isClassroom, makeRoomReader, type RoomState } from '@/world/rooms';
-import { addDays, campusTime, dateLabel, durationText, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
+import { campusTime, durationText, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
 import { useUrl, useWide } from '@/app/useUrl';
-import { Back, Chevron, Cross, Magnifier } from '@/ui/Icons';
+import { Chevron, Cross, Magnifier } from '@/ui/Icons';
+import { RoomTime } from '@/app/RoomTime';
 import { Sheet } from '@/ui/Sheet';
 import { recommendations } from '@/world/recommendations';
 import { openingLabel, openingStatus } from '@/world/hours';
@@ -464,7 +465,6 @@ export default function MapApp() {
         </>;
     }
     const holiday = world?.holidays.get(moment.date);
-    const shiftDay = (by: number) => setMoment(addDays(moment.date, by), moment.min);
 
     const ballDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -547,12 +547,8 @@ export default function MapApp() {
             <section className={`msheet ${peek !== null ? 'drag' : ''}`} hidden={closed}>
                 <div className="grip" onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} />
                 <div className="rulerbox">
-                    <div className="rhead">
-                        <span className="rtime">{hm(moment.min)}</span>
-                        <div className="rdate"><button aria-label="前一天" onClick={() => shiftDay(-1)}><Back /></button><span>{moment.date === now.date ? '今天' : WEEKDAYS[weekdayOf(moment.date)]} {dateLabel(moment.date)}{holiday ? ` · ${holiday}` : ''}</span><button aria-label="后一天" onClick={() => shiftDay(1)}><Chevron /></button></div>
-                        <button className={`rnow ${isNow ? '' : 'back'}`} onClick={() => set({ t: null })}>{isNow ? '现在' : '回到现在'}</button>
-                        <button className="rclose" aria-label="关闭" onClick={() => { showPlace(null); setSnap(0); setClosed(true); }}><Cross /></button>
-                    </div>
+                    <RoomTime moment={moment} now={now} holiday={holiday} onChange={setMoment}
+                        onClose={() => { showPlace(null); setSnap(0); setClosed(true); }} />
                     {world && <Ruler periods={world.periods} date={moment.date} min={moment.min} now={now} onChange={min => setMoment(moment.date, min)} />}
                 </div>
                 <div className="mbody" style={{ paddingBottom: wide ? undefined : `${Math.max(0, viewport - 130 - sheetPeek) + 20}px` }}>

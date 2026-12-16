@@ -1,6 +1,8 @@
 package cn.studev.map
 
 import cn.studev.design.WorldCopy
+import dev.linen.ui.StepAction
+import dev.linen.ui.RowWithEnd
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Choice
 import dev.linen.ui.Field
@@ -472,17 +474,22 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                         Box(Modifier.size(32.dp, 3.dp).clip(RoundedCornerShape(2.dp)).background(Ink.line))
                     }
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-                            Plain(hm(moment.min), 19.sp, weight = FontWeight.SemiBold)
-                            StepAction("前一天", previous = true) { route.moment = moment.date.minusDays(1) to moment.min }
-                            Plain((if (moment.date == now.date) "今天" else WEEKDAYS[moment.date.dayOfWeek.value]) +
-                                " " + dateLabel(moment.date) + (state.holidays[moment.date]?.let { " · $it" } ?: ""),
-                                13.sp, Ink.muted, modifier = Modifier.weight(1f), maxLines = 2)
-                            StepAction("后一天", previous = false) { route.moment = moment.date.plusDays(1) to moment.min }
-                            TextAction("现在", { route.moment = null }, muted = isNow)
-                            IconButton({ route.place = null; route.floor = null; snap = 0; closed = true },
-                                Modifier.size(Linen.Size.target.dp).testTag("close-sheet")) {
-                                Icon(Icons.Outlined.Close, "关闭面板", Modifier.size(18.dp), tint = Ink.muted)
+                        RowWithEnd(Modifier.padding(bottom = 4.dp), end = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                StepAction("前一天", previous = true) { route.moment = moment.date.minusDays(1) to moment.min }
+                                TextAction("现在", { route.moment = null }, muted = isNow)
+                                StepAction("后一天", previous = false) { route.moment = moment.date.plusDays(1) to moment.min }
+                                IconButton({ route.place = null; route.floor = null; snap = 0; closed = true },
+                                    Modifier.size(Linen.Size.target.dp).testTag("close-sheet")) {
+                                    Icon(Icons.Outlined.Close, "关闭面板", Modifier.size(18.dp), tint = Ink.muted)
+                                }
+                            }
+                        }) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
+                                Plain(hm(moment.min), 19.sp, weight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+                                Plain((if (moment.date == now.date) "今天" else WEEKDAYS[moment.date.dayOfWeek.value]) +
+                                    " " + dateLabel(moment.date) + (state.holidays[moment.date]?.let { " · $it" } ?: ""),
+                                    13.sp, Ink.muted, modifier = Modifier.alignByBaseline(), maxLines = 2)
                             }
                         }
                         Ruler(state.periods, moment, now) { route.moment = moment.date to it }

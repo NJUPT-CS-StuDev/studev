@@ -45,8 +45,7 @@ body:has(.timetable-page .wk) {
   @media (max-height: 680px) {
     grid-template-rows: 54px minmax(0, 1fr);
     &[data-due] :is(.corner, .dh) { grid-template-rows: 1fr 22px; }
-    &[data-due] .week-date { flex-flow: row nowrap; min-height: 0; }
-    &[data-due] .week-date small { margin-left: 2px; }
+    &[data-due] .week-date { min-height: 0; }
     &[data-due] .due { padding-block: 0 2px; }
   }
   .corner, .ax { border-right: 1px solid var(--line); }
@@ -55,7 +54,7 @@ body:has(.timetable-page .wk) {
   &[data-due] .week-date { min-height: 32px; }
   .week-date {
     display: flex; justify-content: center; align-items: baseline;
-    flex-wrap: wrap; align-content: center; gap: 0 7px; min-height: 40px;
+    flex-wrap: wrap; align-content: center; gap: 0 7px; min-height: 40px; white-space: nowrap;
     font-size: 13px; font-weight: 600; line-height: 1.35; min-width: 0;
   }
   .week-date small { font-size: 12px; font-weight: 400; color: var(--muted); }
@@ -90,7 +89,12 @@ body:has(.timetable-page .wk) {
     }
     small { margin: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; flex: none; }
   }
-  @container (height < 60px) { .tile-label strong { -webkit-line-clamp: 2; } }
+  .tile-label:not([style]) { inset-block: 0; }
+  @container (height < 17px) {
+    .tile-label strong { display: none; }
+    .tile-label::before { content: ''; width: 5px; height: 5px; margin: auto; border-radius: 50%; background: currentColor; }
+  }
+  @container (height < 64px) { .tile-label strong { -webkit-line-clamp: 2; } }
   @container (height < 48px) { .tile-label strong { -webkit-line-clamp: 1; } }
   @container (height < 32px) { .tile-label small { display: none; } }
   @container (height < 26px) { .end-time { display: none; } }
@@ -104,11 +108,13 @@ body:has(.timetable-page .wk) {
     .tile-label strong { text-wrap: balance; }
     @container (height < 36px) { .end-time { display: none; } }
     @container (height < 24px) { .ax small { display: none; } }
-    @container (height >= 60px) {
+    @container (height >= 72px) {
       .tile-label small { overflow-wrap: anywhere; white-space: normal; max-height: 2.6em; text-wrap: balance; }
     }
+    @container (height < 56px) { .tile-label strong { -webkit-line-clamp: 2; } }
     @container (height < 48px) { .tile-label strong { -webkit-line-clamp: 2; } .tile-label small { display: none; } }
-    @container (height < 28px) { .tile-label strong { -webkit-line-clamp: 1; } }
+    @container (height < 29px) { .tile-label strong { -webkit-line-clamp: 1; } }
+    @container (15px <= height < 17px) { .tile-label strong { display: -webkit-box; } .tile-label::before { display: none; } }
   }
 }
 

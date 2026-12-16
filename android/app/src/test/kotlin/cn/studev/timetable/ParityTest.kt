@@ -1,5 +1,7 @@
 package cn.studev.timetable
 
+import androidx.compose.ui.unit.dp
+import dev.linen.ui.TrackSpan
 import java.io.File
 import java.time.LocalDate
 import kotlinx.serialization.json.*
@@ -25,6 +27,23 @@ class ParityTest {
     private val holidays = CampusLine.holidays(json.decodeFromJsonElement<List<CalendarTerm>>(golden.getValue("calendar")))
     private val run = RunPlan(json.decodeFromJsonElement<MorningRun>(golden.getValue("run")), json.decodeFromJsonElement<List<String>>(golden.getValue("runDays")), 5)
     private val line = CampusLine(term, periods, json.decodeFromJsonElement(golden.getValue("schedules").jsonArray[0].jsonObject.getValue("meetings")), emptyList(), emptyList(), holidays, run, guide = guide)
+    @Test fun shortLabelsShareOnlyTheFreeSpaceOnTheProjectedWeekAxis() {
+        val axis = WeekAxis(periods)
+        val extent = 540.dp
+        fun y(time: String) = extent * axis[clock(time)]
+        val morning = TrackSpan(y(run.rule.time.first()), y(run.rule.time.last()))
+        val first = TrackSpan(y(periods.first().start), y(periods.first().end))
+        val column = listOf(morning, first)
+        val label = morning.label(22.dp, extent, column)
+        assertTrue(morning.length < 14.dp)
+        assertTrue(label.length >= 14.dp)
+        assertTrue(label.start >= 0.dp && label.end <= (morning.end + first.start) / 2)
+        assertTrue(label.end <= first.label(40.dp, extent, column).start)
+        val adjacent = TrackSpan(morning.end, first.start)
+        assertEquals(morning.end, morning.label(22.dp, extent, column + adjacent).end)
+        val overlap = TrackSpan(morning.start, first.end)
+        assertEquals(morning, morning.label(22.dp, extent, column + overlap))
+    }
     @Test fun aCustomCourseKeepsItsOwnNameWhenAPublicCourseWithTheSameNameHasAnAlias() {
         val source = line.meetings.first()
         val custom = CustomCourse("independent-name", source.course.name, listOf(source.weekday), source.periods, source.weeks)

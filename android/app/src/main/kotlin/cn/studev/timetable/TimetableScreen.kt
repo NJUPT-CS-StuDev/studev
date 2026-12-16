@@ -2,6 +2,9 @@ package cn.studev.timetable
 
 import cn.studev.design.LayersCopy
 import cn.studev.design.ScheduleCopy
+import dev.linen.ui.PageControls
+import dev.linen.ui.ToolAction
+import dev.linen.ui.TrackSpan
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.ErrorNotice
 import dev.linen.ui.ProgressLine
@@ -164,7 +167,7 @@ import java.time.LocalDate
             }
         }
     }.statusBarsPadding().padding(horizontal = 16.dp)) {
-        CampusControls {
+        PageControls {
             TimetableHeader(title, sub, scale, isMe, selected?.start.orEmpty(), terms, ::choose,
                 onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" },
                 onSelect = { route.scale = it; route.termMode = "course" },
@@ -289,24 +292,39 @@ private fun goneSummary(events: List<LineEvent>): String {
                 Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(1.dp).offset(y = y(at)).background(hairline))
                 hour += 60
             }
-            @Composable fun gap(start: Int, end: Int, leadNow: Boolean = false) = Plain("${if (leadNow) "现在有空" else "空 ${durationText(end - start)}"} · 看这时的空教室 ›", 12.5.sp, Ink.muted, modifier = Modifier.padding(start = 54.dp).offset(y = y((start + end) / 2) - 9.dp).clickable { route.rooms(day to start) })
-            if (awake && live.first().start - free >= 45) gap(free, live.first().start, leadNow = free == now.min)
-            // Everything on, at its own time, back to front: what is behind shows beside what is in front.
-            CampusLine.layers(live, order).forEach { (event, under, labelStart, labelEnd) ->
-                // Inset each visible interval by the same pixel-independent gap as the card. Uncovered short
-                // events keep the whole minimum-height card, while a covered event keeps only its hit target.
-                val labelHeight = if (labelStart == event.start && labelEnd == event.end) null
-                    else (y(labelEnd) - y(labelStart) - 2.dp).coerceAtLeast(0.dp)
-                EventTile(event, CourseTones.toneOf(event, tones, line.courseMeetings), false, Modifier.padding(start = 44.dp, end = (under * 8).dp).fillMaxWidth().offset(y = y(event.start) + 1.dp).height(maxOf(40.dp, y(event.end) - y(event.start) - 2.dp)), true,
-                    event.exam?.let { Exams.wasChanged(record, it) } == true,
-                    labelTop = y(labelStart) - y(event.start), labelHeight = labelHeight) { onOpen(event) }
+            val layout = remember(live, order) { DayLayout(live, order) }
+            val layers = layout.layers
+            val spans = layers.map { TrackSpan(y(it.event.start), y(it.event.end)) }
+            val nameHeight = with(LocalDensity.current) { 19.sp.toDp() }
+            val lineHeight = with(LocalDensity.current) { 18.sp.toDp() }
+            // Free time labels also occupy space in the track.
+            val gaps = buildList {
+                if (awake && live.first().start - free >= 45) add(free to live.first().start)
+                layout.clusters.zipWithNext { run, next ->
+                    val start = maxOf(if (today) maxOf(run.end, now.min) else run.end, opens)
+                    if (next.start - start >= 30 && next.start - run.end >= 45) add(start to next.start)
+                }
             }
-            // Free time is between runs of things that overlap, not between any two of them.
-            val runs = CampusLine.clusters(live, order)
-            runs.forEachIndexed { index, run ->
-                val next = runs.getOrNull(index + 1)
-                val start = maxOf(if (today) maxOf(run.end, now.min) else run.end, opens)
-                if (next != null && next.start - start >= 30 && next.start - run.end >= 45) gap(start, next.start)
+            val labels = gaps.map { (start, end) ->
+                val top = y((start + end) / 2) - lineHeight / 2
+                TrackSpan(top, top + lineHeight)
+            }
+            val occupied = spans + labels
+            gaps.forEachIndexed { i, (start, end) ->
+                val leadNow = awake && start == now.min && end == live.first().start
+                Plain("${if (leadNow) "现在有空" else "空 ${durationText(end - start)}"} · 看这时的空教室 ›",
+                    12.5.sp, Ink.muted, maxLines = 1, lineHeight = 18.sp,
+                    modifier = Modifier.padding(start = 54.dp).offset(y = labels[i].start).clickable { route.rooms(day to start) })
+            }
+            layers.forEachIndexed { index, (event, under, labelStart, labelEnd) ->
+                val full = labelStart == event.start && labelEnd == event.end
+                val box = if (full) spans[index].label(42.dp, y(to), occupied) else spans[index]
+                val size = maxOf(1.dp, box.length - 2.dp)
+                val labelHeight = if (full) null else (y(labelEnd) - y(labelStart) - 2.dp).coerceAtLeast(0.dp)
+                EventTile(event, CourseTones.toneOf(event, tones, line.courseMeetings), false,
+                    Modifier.padding(start = 44.dp, end = (under * 8).dp).fillMaxWidth().offset(y = box.start + 1.dp).height(size),
+                    true, event.exam?.let { Exams.wasChanged(record, it) } == true,
+                    labelTop = y(labelStart) - spans[index].start, labelHeight = labelHeight, compact = full && size < nameHeight) { onOpen(event) }
             }
             if (awake) {
                 Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(1.5.dp).offset(y = y(now.min)).background(mark.now))
@@ -454,7 +472,8 @@ private fun goneSummary(events: List<LineEvent>): String {
     // The pages sit above the list, so the list never starts scrolled past them while they appear.
     Column(Modifier.fillMaxSize()) {
     if (plan != null) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-        ActionButton(if (mode == "run") "完成" else "排早锻炼", go = mode == "run") { route.termMode = if (mode == "run") "course" else "run" }
+        if (mode == "run") ActionButton("完成", go = true) { route.termMode = "course" }
+        else ToolAction("排早锻炼", "Footprints") { route.termMode = "run" }
     }
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
         if (examPage) {
@@ -507,7 +526,7 @@ private fun goneSummary(events: List<LineEvent>): String {
             if (skipped.isNotEmpty()) item {
                 Disclosure(skippedOpen, Modifier.topHairline(hairline), onChange = { skippedOpen = it }) { Plain("已隐藏 ${skipped.size} 场 · 不提醒", 13.5.sp, Ink.muted) }
                 if (skippedOpen) {
-                    Box(Modifier.padding(bottom = 6.dp)) { ActionButton("全部恢复") { model.examChoices(skipped.associate { it.id to true }) } }
+                    TextAction("全部恢复", { model.examChoices(skipped.associate { it.id to true }) })
                     skipped.forEach { exam ->
                         Row(Modifier.fillMaxWidth().topHairline(hairline).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Plain(dateLabel(LocalDate.parse(exam.date)), 13.sp, Ink.faint, modifier = Modifier.width(52.dp))

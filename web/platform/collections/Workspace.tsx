@@ -1,4 +1,4 @@
-import { Input } from '@hicancan/linen-ui';
+import { Button, Input } from '@hicancan/linen-ui';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ClipboardList, Plus, Search, UsersRound } from 'lucide-react';
 import { collectionAuthorized, read, errorText, PlatformError, session } from '../api';
@@ -219,10 +219,10 @@ export default function Workspace() {
     const item = activeDetail?.item;
     const round = item && chooseRound(item, roundId);
     return <div className="cw-workspace" ref={root}>
-        {!id && !mine && <div className="cw-workspace-toolbar">
+        {!id && !mine && <header className="linen-heading cw-workspace-toolbar">
             <h1 tabIndex={-1}>收集</h1>
-            {activeCatalog?.viewer?.canPublish && <button type="button" className="cw-button cw-primary" onFocus={preloadEditor} onPointerEnter={preloadEditor} onClick={() => setEditor('create')}><Plus size={18} />新建收集</button>}
-        </div>}
+            {activeCatalog?.viewer?.canPublish && <Button variant="primary" onFocus={preloadEditor} onPointerEnter={preloadEditor} onClick={() => setEditor('create')}><Plus size={18} />新建收集</Button>}
+        </header>}
         {notice && <p role="status" className="cw-notice">{notice}</p>}
         {id && activeDetail ? <Details key={id} detail={activeDetail} round={round} now={now} receiptId={query.get('receipt') || ''} navigate={navigate} version={version} edit={setEditor} authorize={authorize} onChanged={created => {
             if (created) navigate(toCollectionUrl(created));
