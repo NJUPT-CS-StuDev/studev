@@ -11,6 +11,7 @@
     <Compile Include="../StuDev/Timetable/Personal/Schedule.cs;../StuDev/Timetable/Personal/Reader.cs;../StuDev/Timetable/Personal/PlanStore.cs" Link="Timetable/Personal/%(Filename)%(Extension)" />
     <Compile Include="../StuDev/Design/Copy.cs" Link="Design/Copy.cs" />
     <Content Include="../../design/strings.json" Link="design/strings.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../campus/guide.json" Link="campus/guide.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../StuDev/Data/*.cs" Link="Data/%(Filename)%(Extension)" />
     <Compile Include="../StuDev/Me/Preferences.cs;../StuDev/Me/Choices.cs;../StuDev/Me/Courses.cs;../StuDev/Me/Account.cs;../StuDev/Me/AvatarCache.cs" Link="Me/%(Filename)%(Extension)" />
     <Compile Include="../StuDev/Map/MapData.cs;../StuDev/Map/Find.cs;../StuDev/Map/Labels.cs;../StuDev/Map/Hours.cs;../StuDev/Map/Places.cs;../StuDev/Map/Routing.cs;../StuDev/Map/TwinAssets.cs" Link="Map/%(Filename)%(Extension)" />

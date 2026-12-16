@@ -10,8 +10,15 @@ public sealed record LineEvent(string Kind, string Id, DateOnly Date, string Nam
 public sealed record Layered(LineEvent Event, int Under, int LabelStart, int LabelEnd);
 public sealed record EventCluster(LineEvent Front, List<LineEvent> Events, int Start, int End);
 
-public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, List<TeachingMeeting> meetings, List<Lab> labs, List<Exam> exams, Dictionary<DateOnly, string> holidays)
+public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, List<TeachingMeeting> meetings, List<Lab> labs, List<Exam> exams, Dictionary<DateOnly, string> holidays, CampusGuide? guide = null)
 {
+    public CampusGuide Guide { get; } = guide ?? CampusGuide.Bundled;
+    public string Short(string name)
+    {
+        var key = Names.Course(name);
+        return Guide.ShortCourses.GetValueOrDefault(key, key);
+    }
+
     public TeachingTerm Term { get; } = term;
     public List<TeachingMeeting> Meetings { get; } = meetings;
     public List<Lab> Labs { get; } = labs;
@@ -35,7 +42,7 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
     public CampusLine Full => Source ?? this;
     public CampusLine Visible() => HiddenLayers.Count == 0 ? this : new(Term, Periods,
         HiddenLayers.Contains("class") ? [] : Meetings, HiddenLayers.Contains("lab") ? [] : Labs,
-        HiddenLayers.Contains("exam") ? [] : Exams, Holidays)
+        HiddenLayers.Contains("exam") ? [] : Exams, Holidays, Guide)
     {
         Source = Full, CourseMeetings = CourseMeetings, CourseNames = CourseNames, Order = Order, Preferences = Preferences,
         Tasks = HiddenLayers.Contains("task") ? [] : Tasks,
@@ -59,14 +66,14 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
         foreach (var lesson in classes.Value[date])
         {
             var meeting = lesson.Meeting;
-            events.Add(new("class", $"{meeting.Id}@{text}", date, Names.Course(meeting.Course.Name), Names.CourseShort(meeting.Course.Name),
+            events.Add(new("class", $"{meeting.Id}@{text}", date, Names.Course(meeting.Course.Name), Short(meeting.Course.Name),
                 lesson.Start, lesson.End, meeting.Room ?? meeting.Location, meeting.Teachers.Select(t => t.Name).ToList(), Meeting: meeting));
         }
         // A lab is set for its date, so it stands even on a day the calendar stops lessons.
         foreach (var lab in Labs.Where(lab => lab.Date == text))
-            events.Add(new("lab", lab.Id, date, Names.Course(lab.Course.Name), Names.CourseShort(lab.Course.Name), Clock.Minutes(lab.Start), Clock.Minutes(lab.End), lab.Room ?? lab.Place, lab.Teachers, Lab: lab));
+            events.Add(new("lab", lab.Id, date, Names.Course(lab.Course.Name), Short(lab.Course.Name), Clock.Minutes(lab.Start), Clock.Minutes(lab.End), lab.Room ?? lab.Place, lab.Teachers, Lab: lab));
         foreach (var exam in Exams.Where(exam => exam.Date == text))
-            events.Add(new("exam", exam.Id, date, Names.Course(exam.Course.Name), Names.CourseShort(exam.Course.Name), Clock.Minutes(exam.Start), Clock.Minutes(exam.End), exam.Room ?? exam.Location,
+            events.Add(new("exam", exam.Id, date, Names.Course(exam.Course.Name), Short(exam.Course.Name), Clock.Minutes(exam.Start), Clock.Minutes(exam.End), exam.Room ?? exam.Location,
                 exam.Teacher is null ? [] : [exam.Teacher], Exam: exam));
         foreach (var task in Tasks.Where(t => t.Parent is null && t.Deleted != true && t.Date == text && t.Start is not null))
             events.Add(new("task", task.Id, date, task.Title, task.Title, task.Start!.Value, task.End ?? Math.Min(1440, task.Start.Value + 30), null, [], Task: task));

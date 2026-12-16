@@ -171,7 +171,7 @@ public static class Events
             if (campus.Repository is { } repository)
             {
                 var details = new StackPanel(); body.Children.Add(details);
-                _ = ExamDetails(details, repository, mine ? campus.Preferences.Class : null, x);
+                _ = ExamDetails(details, repository, line.Guide, mine ? campus.Preferences.Class : null, x);
             }
             Together("同考场", x.Classes, x.Students);
             if (x.Note is { Length: > 0 } note) Row("备注", Value(note));
@@ -384,7 +384,7 @@ public static class Events
         return v;
     }
 
-    private static async Task ExamDetails(StackPanel target, Data.Repository repository, string? klass, Data.Exam exam)
+    private static async Task ExamDetails(StackPanel target, Data.Repository repository, Data.CampusGuide guide, string? klass, Data.Exam exam)
     {
         try
         {
@@ -399,7 +399,7 @@ public static class Events
             }
             if (record.Sources.FirstOrDefault(source => source.File == exam.Source) is { } source)
             {
-                var link = Copy.Schedule("noticeLink");
+                var link = guide.Bulletin.Label;
                 var urls = Kit.Line(14, Kit.TextAction(link, () => ExamHistory.Browse(source.Notice)));
                 if (!string.IsNullOrWhiteSpace(source.Url) && source.Url != source.Notice)
                     urls.Children.Add(Kit.TextAction(Copy.Schedule("fileLink"), () => ExamHistory.Browse(source.Url)));
@@ -411,7 +411,7 @@ public static class Events
         catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException)
         {
             target.Children.Clear();
-            target.Children.Add(Kit.TextAction("官方来源暂时无法加载 · 重试", () => { target.Children.Clear(); _ = ExamDetails(target, repository, klass, exam); }));
+            target.Children.Add(Kit.TextAction("官方来源暂时无法加载 · 重试", () => { target.Children.Clear(); _ = ExamDetails(target, repository, guide, klass, exam); }));
         }
     }
 }

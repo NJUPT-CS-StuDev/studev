@@ -25,7 +25,7 @@ public static partial class Suggestions
     {
         var titles = line.Tasks.Where(t => t.Deleted != true).Select(t => t.Title).ToHashSet();
         var exams = Exams.Agenda(line.Exams, new Moment(now.Date.AddDays(1), 0)).Upcoming
-            .Select(x => new Suggestion($"exam:{x.Id}", new PersonalTask { Id = "", Title = $"复习{Names.CourseShort(x.Course.Name)}", Modified = "",
+            .Select(x => new Suggestion($"exam:{x.Id}", new PersonalTask { Id = "", Title = $"复习{line.Short(x.Course.Name)}", Modified = "",
                 Course = CourseIdentity.Linked(x.Course.Code, x.Course.Name, line.Meetings), Due = new Deadline(Clock.Text(Clock.Parse(x.Date).AddDays(-1))) }));
         var seen = new HashSet<string>();
         var today = Clock.Text(now.Date);

@@ -1,3 +1,4 @@
+import { guide } from '@/world/edition';
 import { CourseExams } from './personal/RelatedExams';
 import { useEffect, useRef, useState } from 'react';
 import { schedule as copy } from '../../../design/strings.json';
@@ -205,7 +206,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
                 <button className="kv" onClick={onExams}><span className="k">考试</span><span className="v">全部考试 · {new Set(line.exams.map(item => item.course.code ?? item.course.name)).size} 门</span><Chevron /></button>
                 {sheet && <div className="kv"><span className="k">来源</span>
                     <span className="v exam-links">
-                        <a href={sheet.notice} target="_blank" rel="noreferrer">{sheet.published && examTime(sheet.published.slice(0, 10))} {copy.noticeLink} ↗</a>
+                        <a href={sheet.notice} target="_blank" rel="noreferrer">{sheet.published && examTime(sheet.published.slice(0, 10))} {guide.bulletin.label} ↗</a>
                         {sheet.url && sheet.url !== sheet.notice && <a href={sheet.url} target="_blank" rel="noreferrer" title={examFileName(sheet.file)}>{copy.fileLink} ↗</a>}
                     </span>
                 </div>}

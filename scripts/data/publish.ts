@@ -32,6 +32,7 @@ export async function verifyV5Published(entry: string, publicRoot: string, snaps
         throw new Error('the v5 publication does not carry the complete staged inventory');
     }
     const expected = [
+        `${snapshot.base}/calendar.json`,
         ...CAMPUS_MAP_FILES.map(name => `${snapshot.map_base}/${CAMPUS_MAP_ID}/${name}`),
         `${snapshot.search_base}/manifest.json`, `${snapshot.knowledge_base}/knowledge.json`,
     ];

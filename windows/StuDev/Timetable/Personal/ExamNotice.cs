@@ -11,39 +11,33 @@ internal static class ExamNotice
     private static TextBlock Note(string value, string colour = "muted") => Kit.Text(value, Role.Label, colour, wrap: true);
     private static string Label(Exam e) => $"{e.Course.Name} · {e.Date} {e.Start}–{e.End} · {Exams.WrittenPlace(e.Campus, e.Location)}";
 
-    internal static UIElement Registrar() => Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl")));
+    internal static UIElement Link(SchoolLink link) => Kit.TextAction(link.Label + " ↗", () => App.OpenLink(link.Url));
 
-    public static Border Announcement(string term, bool mine)
+    public static Border Announcement(CampusGuide guide, string term, bool mine)
     {
-        var updated = term == Copy.Schedule("noticeTerm");
-        var key = $"exams-{term}.seen";
-        var expanded = updated && !mine && Storage.Read(key) != "1";
         var body = Kit.Column(6);
-        if (!mine)
+        var edition = guide.Edition(term, mine);
+        if (edition != null)
         {
-            var title = Kit.Text(Copy.Schedule("noticeTitle"), Role.Body, bold: true, wrap: true);
-            if (updated)
+            var key = $"exams-{term}.seen";
+            var expanded = Storage.Read(key) != edition;
+            var note = Kit.Column(6);
+            foreach (var paragraph in guide.Notices[term]) note.Children.Add(Note(paragraph, "ink"));
+            note.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            body.Children.Add(Kit.Disclosure(guide.Title, expanded, open =>
             {
-                var note = Note(Copy.Schedule("notice"), "ink");
-                note.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-                body.Children.Add(Kit.Disclosure(title.Text, expanded, open =>
-                {
-                    note.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-                    Storage.Write(Storage.PathFor(key), open ? "0" : "1");
-                }, title));
-                body.Children.Add(note);
-            }
-            else body.Children.Add(title);
+                note.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                Storage.Write(Storage.PathFor(key), open ? "" : edition);
+            }, Kit.Text(guide.Title, Role.Body, bold: true, wrap: true)));
+            body.Children.Add(note);
         }
-        body.Children.Add(Note(Copy.Schedule(mine ? "personal" : "check"), "ink"));
-        body.Children.Add(Kit.Line(12,
-            Kit.TextAction(Copy.Schedule("noticeLink") + " ↗", () => App.OpenLink(Copy.Schedule("noticeUrl"))),
-            Registrar()));
-        return new Border { Background = mine ? Paint.Brush("surfaceSunken") : Paint.Faded("exam", .1),
+        body.Children.Add(Note(mine ? guide.Personal : guide.Check, "ink"));
+        body.Children.Add(new WrapRow { Gap = 12, Children = { Link(guide.Bulletin), Link(guide.Registrar) } });
+        return new Border { Background = edition == null ? Paint.Brush("surfaceSunken") : Paint.Faded("exam", .1),
             CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 8), Child = body };
     }
 
-    public static StackPanel Make(Selection selected, string term, ExamRecord? record, bool published, bool showClass, string? klass, List<Exam> upcoming, int hidden, Action change)
+    public static StackPanel Make(Selection selected, CampusGuide guide, string term, ExamRecord? record, bool published, bool showClass, string? klass, List<Exam> upcoming, int hidden, Action change)
     {
         var body = Kit.Column(7);
         body.Margin = new Thickness(0, 0, 0, 16);
@@ -53,7 +47,7 @@ internal static class ExamNotice
         var mixed = mine && imported!.At == null && rows.Retained is { Count: > 0 };
         var prompt = mine || selected.Reference.Count > 0 ? null : !published ? Copy.Schedule("examNoPublic")
             : klass == null ? Copy.Schedule("examStartLocal")
-            : record == null ? Copy.Schedule("examCheckClass") : Copy.Schedule("examNoReference");
+            : record == null ? Copy.Schedule("examCheckClass") : guide.Missing;
         var count = upcoming.Count;
         var manual = mixed ? upcoming.Count(e => rows.Exams.Any(x => x.Id == e.Id)) : 0;
         var title = Copy.Schedule(mixed ? "examMixed" : mine || prompt != null ? "examMine" : "examClass");
@@ -69,9 +63,9 @@ internal static class ExamNotice
             actions.Children.Add(Kit.TextAction(showClass ? "回到我的考试" : "查看班级参考", change));
         actions.Children.Add(Kit.Button(imported == null ? "导入个人考表" : "管理个人考表", PersonalSheet.OpenExams));
         body.Children.Add(actions);
-        if (mine) ExamReviews.Append(body, term, selected.Plan, rows, next => PersonalSheet.Save(selected, next));
-        body.Children.Add(Announcement(term, mine && imported?.At != null));
-        if (!showClass) _ = RelatedExams.Show(body, selected, term);
+        if (mine) ExamReviews.Append(body, guide, term, selected.Plan, rows, next => PersonalSheet.Save(selected, next));
+        body.Children.Add(Announcement(guide, term, mine && imported?.At != null));
+        if (!showClass) _ = RelatedExams.Show(body, selected, guide, term);
         var extra = selected.Reference.Where(e => !rows.Matched.Contains(e.Id)).ToList();
         if (imported?.At != null && extra.Count > 0)
         {

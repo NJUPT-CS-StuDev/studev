@@ -1,3 +1,4 @@
+import { guide } from './edition';
 import { describe, expect, it } from 'vitest';
 import golden from '../../../scripts/parity/golden.json';
 import { eventsOn, holidayMap, type Timeline } from './events';
@@ -10,9 +11,9 @@ describe('tools over released facts and local choices', () => {
     it('never infers personal absence from an empty class reference', () => {
         const result = readExams(line);
         expect(result.exams).toHaveLength(0);
-        expect(result.note).toContain('班级考表');
-        expect(result.note).toContain('个人考表');
-        expect(result.note).toContain('考试信息查询');
+        expect(result.note).toBe(guide.assistant);
+        expect(result.verify).toBe(guide.registrar.url);
+        expect(result.notice).toEqual(guide.notices[line.term.term] ?? []);
     });
     it('keeps coincident labs and separates a planned task from its deadline', () => {
         const days = readTimeline(line, '2026-11-09', '2026-11-13');

@@ -1,3 +1,4 @@
+import { guide } from '@/world/edition';
 import { useState } from 'react';
 import { schedule as words } from '../../../../design/strings.json';
 import { examTime, writtenPlace } from '@/world/exams';
@@ -43,8 +44,8 @@ export function ExamReviews({ term, plan, rows, onChange, onBusy }: {
                     <dt>{words.reviewCurrent}</dt><dd>{label(current)}</dd>
                     {sameRoom && <><dt>{words.reviewProposed}</dt><dd><strong>{label(sameRoom)}</strong></dd></>}
                 </dl>
-                <p className="fine">{sessions.length > 1 ? words.reviewMany : words.reviewVerify}</p>
-                <a className="text-action" href={words.registrarUrl} target="_blank" rel="noreferrer">{words.registrar} ↗</a>
+                <p className="fine">{sessions.length > 1 ? words.reviewMany : guide.review}</p>
+                <a className="text-action" href={guide.registrar.url} target="_blank" rel="noreferrer">{guide.registrar.label} ↗</a>
                 <div className="personal-actions">
                     {exam.skipped ? <>
                         <button className="ib" disabled={busy} onClick={() => answer(true)}>{words.reviewRestore}</button>

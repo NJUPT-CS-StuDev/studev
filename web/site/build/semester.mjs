@@ -14,5 +14,5 @@ export function semester() {
         if (start && term.weeks[0].start !== start) throw new Error('term does not start on the calendar date');
         return { term, periods: read(folder + '/periods.json'), exams, labs };
     });
-    return { __ACADEMIC_YEAR__: JSON.stringify({ calendar: calendar.terms, semesters }) };
+    return { __ACADEMIC_YEAR__: JSON.stringify({ calendar: calendar.terms, semesters, guide: calendar.guide }) };
 }

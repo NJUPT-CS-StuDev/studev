@@ -1,4 +1,5 @@
-import { planning, schedule as words } from '../../../design/strings.json';
+import { guide } from './edition';
+import { planning } from '../../../design/strings.json';
 import definitions from '../../../server/contract/tools.json';
 import { dueOn, eventsOn, type Timeline } from './events';
 import { availableSlots } from './planning';
@@ -63,5 +64,5 @@ export function schedulingTool(line: Timeline, args: Record<string, unknown>, no
 export function readExams(line: Timeline, today = momentNow().date) {
     const exams = [...line.exams].sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
         .map(exam => ({ course: exam.course.name, day: toolDay(exam.date), time: `${exam.start}–${exam.end}`, room: exam.location, ...(exam.date < today ? { done: true } : {}) }));
-    return { exams, note: words.assistantExams };
+    return { exams, note: guide.assistant, verify: guide.registrar.url, notice: guide.notices[line.term.term] ?? [] };
 }

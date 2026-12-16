@@ -1,4 +1,6 @@
 //! One immutable public release per command. No account, custom URL or local schedule is read.
+mod guide;
+
 use crate::http;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -26,6 +28,15 @@ struct Release {
     formats: Value,
     all: HashSet<String>,
 }
+
+#[derive(Deserialize)]
+struct CampusCalendar {
+    #[serde(flatten)]
+    calendar: Calendar,
+    #[serde(default = "guide::bundled")]
+    guide: guide::Guide,
+}
+
 fn segment(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 96
@@ -85,7 +96,11 @@ impl Snapshot {
         .await
     }
     async fn lookup(&self, name: &str, q: &Input<'_>) -> Result<Value> {
-        let calendar: Calendar = self.read("calendar").await?;
+        let CampusCalendar { calendar, guide } = self.read("calendar").await?;
+        ensure!(guide.valid(), "{INVALID}");
+        if name == "campus_guide" {
+            return Ok(json!({"guide":guide}));
+        }
         let today = (chrono::Utc::now() + chrono::Duration::hours(8))
             .date_naive()
             .to_string();
@@ -109,7 +124,7 @@ impl Snapshot {
         match name {
             "campus_rooms" => self.rooms(q, &schedule.teaching).await,
             "campus_courses" => self.courses(q, schedule, &calendar).await,
-            "campus_exams" => self.exams(q, schedule).await,
+            "campus_exams" => self.exams(q, schedule, &guide).await,
             _ => anyhow::bail!("{ARGUMENT}"),
         }
     }
@@ -192,11 +207,15 @@ impl Snapshot {
         Ok(result)
     }
 
-    async fn exams(&self, q: &Input<'_>, schedule: &Schedule) -> Result<Value> {
+    async fn exams(
+        &self,
+        q: &Input<'_>,
+        schedule: &Schedule,
+        guide: &guide::Guide,
+    ) -> Result<Value> {
         let class = q.class.context(ARGUMENT)?;
         let term = &schedule.teaching;
-        let mut result = json!({"class":class,"term":term,"coverage":UNKNOWN,"items":[],
-            "scope":"class-reference","verify":"http://jwglxt.njupt.edu.cn/"});
+        let mut result = guide.reference(term, class);
         if !schedule.exams {
             return Ok(result);
         }
@@ -286,6 +305,42 @@ pub async fn query(name: &str, args: &Map<String, Value>) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn campus_guide_and_exam_reference_use_one_complete_edition() {
+        let mut calendar = json!({"terms":[]});
+        let seed: CampusCalendar = serde_json::from_value(calendar.clone()).unwrap();
+        assert!(seed.guide.valid());
+        let mut edition: Value =
+            serde_json::from_str(include_str!("../../campus/guide.json")).unwrap();
+        assert_eq!(json!(seed.guide), edition);
+        edition["assistant"] = json!("请核对个人考场。");
+        edition["registrar"]["url"] = json!("https://jwglxt.njupt.edu.cn/query");
+        edition["courses"] = json!(["打开个人课表", "导出"]);
+        edition["short_courses"] = json!({});
+        for notices in [json!({"2026-2027-2":["调整时间","核对考场"]}), json!({})] {
+            edition["notices"] = notices;
+            calendar["guide"] = edition.clone();
+            let next: CampusCalendar = serde_json::from_value(calendar.clone()).unwrap();
+            assert!(next.guide.valid());
+            assert_eq!(json!(next.guide), edition);
+            for id in ["2026-2027-1", "2026-2027-2"] {
+                let reply = next.guide.reference(id, "B240402");
+                assert_eq!(reply["coverage"], UNKNOWN);
+                assert_eq!(reply["note"], edition["assistant"]);
+                assert_eq!(reply["verify"], edition["registrar"]["url"]);
+                assert_eq!(reply["bulletin"], edition["bulletin"]);
+                assert_eq!(
+                    reply["notice"],
+                    edition["notices"].get(id).cloned().unwrap_or(json!([]))
+                );
+            }
+        }
+        for bad in [Value::Null, json!({"notices":{}})] {
+            calendar["guide"] = bad;
+            assert!(serde_json::from_value::<CampusCalendar>(calendar.clone()).is_err());
+        }
+    }
+
     #[test]
     fn public_input_is_scoped() {
         let accepts = |v: Value| Input::parse("campus_rooms", v.as_object().unwrap()).is_ok();

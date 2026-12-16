@@ -27,6 +27,11 @@ afterAll(async () => {
 });
 
 describe('the production map and data package contract', () => {
+    it('includes one complete guidance edition without changing the published school calendar', async () => {
+        const { guide, terms: clocks, ...facts } = await read<{ guide: unknown; terms: { schedule?: unknown }[] }>(join(output, 'calendar.json'));
+        expect(guide).toEqual(await read('campus/guide.json'));
+        expect({ ...facts, terms: clocks.map(({ schedule: _, ...entry }) => entry) }).toEqual(await read(join(input, 'calendar.json')));
+    });
     it('copies real teaching facts and room days byte for byte', async () => {
         for (const id of await readdir(join(input, 'teaching'))) {
             const files = ['term', 'periods', ...(terms.teaching.includes(id) ? ['classes', 'meetings'] : [])].map(name => `teaching/${id}/${name}.json`);

@@ -86,6 +86,6 @@ internal suspend fun AcademicRepository.timetable(settings: PersonalSettings, ta
     val own = today.enrollment(settings, term)
     val notice = reads.read(ScheduleSource.Runs) { runs() }?.get(term.term)
     val rule = cn.studev.world.runRule(term, calendar, notice, settings.runs[term.term]?.window)
-    val line = own.selected.line(settings, term, periods, own.labs, CampusLine.holidays(calendar), rule, grade, tasks)
+    val line = own.selected.line(settings, term, periods, own.labs, CampusLine.holidays(calendar), rule, grade, tasks, today.guide)
     return DeviceTimetable(line, own.selected.plan, calendar, rule, reads.missing + own.missing)
 }

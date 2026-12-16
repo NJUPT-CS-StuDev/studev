@@ -1,6 +1,7 @@
 package cn.studev.data
 
 import cn.studev.widget.WidgetRefreshWorker
+import cn.studev.world.CalendarFile
 import cn.studev.world.CalendarTerm
 import cn.studev.world.semesterOn
 import android.content.Context
@@ -19,6 +20,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.net.HttpURLConnection
 import java.net.URI
+import java.util.concurrent.atomic.AtomicReference
 import java.net.URLEncoder
 import cn.studev.BuildConfig
 import cn.studev.navigation.Wayfind
@@ -37,16 +39,19 @@ class AcademicRepository internal constructor(
     internal val context: Context,
     val release: DataRelease,
     private val bundled: DataRelease,
+    private val year: AtomicReference<CalendarFile?> = AtomicReference(),
     private val fetchBytes: (String) -> ByteArray = Companion::download,
 ) {
+    /** All semester and offline views of this release share one calendar and its complete editorial edition. */
+    val guide get() = year.get()?.guide ?: CampusGuide.bundled
     /** First draw and local edits only open installed files. Network reads run separately. */
-    internal val stored by lazy { AcademicRepository(context, release, bundled) { throw IOException("未保存此项校园数据") } }
+    internal val stored by lazy { AcademicRepository(context, release, bundled, year) { throw IOException("未保存此项校园数据") } }
     internal fun forSemester(semester: CalendarTerm?): AcademicRepository {
         val ref = semester?.schedule ?: return this
         val id = ref.teaching
         require(id == release.teaching.substringBeforeLast('-') + "-" + semester.number && semester.number in 1..2)
         val scoped = release.copy(teaching = id, exams = id.takeIf { ref.exams }, labs = id.takeIf { ref.labs }, rooms = id)
-        return if (scoped == release) this else AcademicRepository(context, scoped, bundled, fetchBytes)
+        return if (scoped == release) this else AcademicRepository(context, scoped, bundled, year, fetchBytes)
     }
     val examTerm get() = release.exams?.takeIf { it == release.teaching }
     val labTerm get() = release.labs?.takeIf { it == release.teaching }
@@ -288,7 +293,11 @@ class AcademicRepository internal constructor(
             ?: read<ClassExams>("exams/${release.exams}/classes/$id.json").changes
         return ExamRecord(changes, index.sources, index.checked, index.history)
     }
-    suspend fun calendar() = read<cn.studev.world.CalendarFile>("calendar.json").terms.sortedBy { it.start }
+    suspend fun calendar(): List<CalendarTerm> {
+        year.get()?.let { return it.terms }
+        val file = read<CalendarFile>("calendar.json")
+        return file.copy(terms = file.terms.sortedBy { it.start }).also { year.set(it) }.terms
+    }
     suspend fun materials() = read<List<cn.studev.world.CourseMaterials>>("materials.json")
     suspend fun runs() = read<Map<String, cn.studev.world.MorningRun>>("morning-run.json")
     suspend fun rooms() = read<RoomIndex>("rooms/index.json")
@@ -381,7 +390,7 @@ class AcademicRepository internal constructor(
             && (release.search_stable_base?.let { it != release.search_base && componentBase(it, "search") } ?: true) && componentBase(release.texts_base, "texts")
         private suspend fun activate(context: Context, bundled: DataRelease, release: DataRelease, klass: String?, get: (String) -> ByteArray): AcademicRepository {
             require(validRelease(release))
-            val repository = AcademicRepository(context.applicationContext, release, bundled, get)
+            val repository = AcademicRepository(context.applicationContext, release, bundled, fetchBytes = get)
             val reads = ScheduleReads()
             coroutineScope {
                 val map = async {
@@ -395,7 +404,7 @@ class AcademicRepository internal constructor(
                     catch (e: IOException) { throw e }
                     catch (e: Exception) { throw IllegalArgumentException("校园线路数据无效",e) }
                 }
-                val calendar = async { reads.read(ScheduleSource.Calendar) { repository.calendar() }.orEmpty() }
+                val calendar = async { repository.calendar() }
                 launch { reads.read(ScheduleSource.Rooms) { repository.rooms() } }
                 launch { reads.read(ScheduleSource.Runs) { repository.runs() } }
                 val user = cn.studev.me.CampusSettings(context).state.value

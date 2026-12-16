@@ -97,7 +97,7 @@ foreach (var item in golden["edgeCases"]!["names"]!.AsArray())
 {
     var text = item!["value"]!.GetValue<string>();
     Equal("course " + text, Names.Course(text), item["course"]);
-    Equal("short " + text, Names.CourseShort(text), item["short"]);
+    Equal("short " + text, basic.Short(text), item["short"]);
     Equal("room " + text, Names.Room(text), item["room"]);
 }
 foreach (var item in golden["edgeCases"]!["colours"]!.AsArray())

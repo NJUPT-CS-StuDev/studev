@@ -7,7 +7,7 @@ namespace StuDev.World;
 /** The selected class and personal course changes form the same line in the app and for local queries. */
 public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMeetings, List<Lab> ClassLabs, List<Lab> PersonalLabs, MorningRun Run, Selection Selected, MorningRun? Notice, string? RunLink)
 {
-    public static async Task<PersonalLine> Read(Repository repo, Preferences preferences, LocalPlan local, string? klass, TeachingTerm term, List<TeachingPeriod> periods, List<CalendarTerm> calendar, ScheduleReads reads)
+    public static async Task<PersonalLine> Read(Repository repo, Preferences preferences, LocalPlan local, string? klass, TeachingTerm term, List<TeachingPeriod> periods, CalendarFile calendar, ScheduleReads reads)
     {
         var owner = preferences.Owner;
         var schedule = klass == null ? Task.FromResult<ClassSchedule?>(null) : reads.Read(ScheduleSource.Courses, () => repo.Schedule(klass));
@@ -35,10 +35,10 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
         var (attendingExams, skippedExams) = ExamAttendance.Partition(candidates, examChoices);
         var notice = runs.Result?.GetValueOrDefault(term.Term);
         var saved = RunSettings.Plans(preferences).GetValueOrDefault(term.Term) ?? new([]);
-        var runRule = Mornings.Rule(term, calendar, notice, saved.Window);
+        var runRule = Mornings.Rule(term, calendar.Terms, notice, saved.Window);
         var run = saved.Scope(runRule);
         var grade = int.TryParse(schedule.Result?.Klass?.Grade, out var year) ? term.Year - year + 1 : 0;
-        var line = new CampusLine(term, periods, End.Finish(term, uncut, local.Plan.Last), Choices.Labs(personalLabs, labChoices), attendingExams, CampusLine.HolidaysOf(calendar))
+        var line = new CampusLine(term, periods, End.Finish(term, uncut, local.Plan.Last), Choices.Labs(personalLabs, labChoices), attendingExams, CampusLine.HolidaysOf(calendar.Terms), calendar.Guide)
         {
             CourseMeetings = chosen.Concat(uncut).DistinctBy(m => m.Id).ToList(),
             SkippedExams = skippedExams,

@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
+import cn.studev.data.CampusGuide
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,10 +41,9 @@ private fun ExamPlaceTime.describe() = time(date, start, end) + " · " + Exams.w
     }
 }
 
-@Composable internal fun ExamReviews(term: String, plan: Plan, rows: Projection, change: (suspend () -> Plan) -> Unit) {
+@Composable internal fun ExamReviews(guide: CampusGuide, term: String, plan: Plan, rows: Projection, change: (suspend () -> Plan) -> Unit) {
     if (rows.unavailable) Plain(ScheduleCopy.unavailable, 14.sp, Ink.muted)
     val seats = plan.exams?.seats ?: return
-    val uri = LocalUriHandler.current
     var decision by remember(plan, rows) { mutableStateOf<Decision?>(null) }
     fun choose(exam: Exam, slot: ExamPlaceTime, undo: Boolean = false) {
         decision = Decision(if (undo) ScheduleCopy.reviewUndoAsk else ScheduleCopy.reviewApply,
@@ -73,8 +72,8 @@ private fun ExamPlaceTime.describe() = time(date, start, end) + " · " + Exams.w
                     Plain(ScheduleCopy.reviewProposed, 13.sp, Ink.muted)
                     Plain(it.describe(), 14.sp, Ink.brand, weight = FontWeight.SemiBold)
                 }
-                Plain(if (check.sessions.size > 1) ScheduleCopy.reviewMany else ScheduleCopy.reviewVerify, 14.sp, Ink.muted)
-                TextAction(ScheduleCopy.registrar + " ↗", { uri.openUri(ScheduleCopy.registrarUrl) })
+                Plain(if (check.sessions.size > 1) ScheduleCopy.reviewMany else guide.review, 14.sp, Ink.muted)
+                Registrar(guide)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (exam.skipped) {
                         fun answer(yes: Boolean) = change { attend(plan, listOf(exam), mapOf(exam.id to yes)) }

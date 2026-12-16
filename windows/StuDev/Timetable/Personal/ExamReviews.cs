@@ -46,7 +46,7 @@ internal static class ExamReviews
         });
     }
 
-    internal static void Append(StackPanel body, string term, Plan plan, Projection rows, Action<Plan> save)
+    internal static void Append(StackPanel body, CampusGuide guide, string term, Plan plan, Projection rows, Action<Plan> save)
     {
         if (rows.Unavailable) body.Children.Add(Note(Copy.Schedule("unavailable")));
         if (plan.Exams == null) return;
@@ -85,8 +85,8 @@ internal static class ExamReviews
                 view.Children.Add(Note(Copy.Schedule("reviewProposed")));
                 view.Children.Add(Kit.Text(Label(same), Role.Body, "brand", bold: true, wrap: true));
             }
-            view.Children.Add(Note(Copy.Schedule(check.Sessions.Count > 1 ? "reviewMany" : "reviewVerify")));
-            view.Children.Add(Kit.TextAction(Copy.Schedule("registrar") + " ↗", () => App.OpenLink(Copy.Schedule("registrarUrl"))));
+            view.Children.Add(Note(check.Sessions.Count > 1 ? Copy.Schedule("reviewMany") : guide.Review));
+            view.Children.Add(ExamNotice.Link(guide.Registrar));
             var actions = new WrapRow();
             if (exam.Skipped)
             {

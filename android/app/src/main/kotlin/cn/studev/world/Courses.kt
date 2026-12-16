@@ -61,7 +61,7 @@ object Courses {
 
     /** A timeline as its person names things: every lesson, lab and exam under the name they gave its course. */
     fun named(line: CampusLine, names: Map<String, String>, preferences: Map<String, EventPreference> = line.preferences): CampusLine = CampusLine(
-        line.term, line.periods, line.meetings, line.labs, line.exams, line.holidays, line.run, line.tasks, preferences, names, line.courseMeetings,
+        line.term, line.periods, line.meetings, line.labs, line.exams, line.holidays, line.run, line.tasks, preferences, names, line.courseMeetings, line.reference, line.guide,
     )
 
     /** "1-16", "1-8,10,12-14", "单1-15", "双 2-16": the weeks written; null when the text is not weeks. */

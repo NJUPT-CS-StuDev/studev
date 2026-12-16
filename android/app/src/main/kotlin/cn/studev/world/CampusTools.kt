@@ -1,6 +1,5 @@
 package cn.studev.world
 
-import cn.studev.design.ScheduleCopy
 import kotlinx.serialization.json.*
 import java.time.LocalDate
 import cn.studev.data.AcademicRepository
@@ -186,7 +185,12 @@ class CampusTools(private val context: android.content.Context, private val repo
                 put("course", exam.course.name); put("day", toolDay(LocalDate.parse(exam.date))); put("time", "${exam.start}–${exam.end}"); put("room", exam.location)
                 if (exam.date < today.toString()) put("done", true)
             } }
-            return buildJsonObject { put("exams", JsonArray(exams)); put("note", ScheduleCopy.assistantExams) }
+            return buildJsonObject {
+                put("exams", JsonArray(exams))
+                put("note", line.guide.assistant)
+                put("verify", line.guide.registrar.url)
+                put("notice", JsonArray(line.guide.notices[line.term.term].orEmpty().map { JsonPrimitive(it) }))
+            }
         }
         fun slots(line: CampusLine, args: JsonObject, now: Moment): JsonArray {
             val from = date(args.getValue("from").jsonPrimitive.content); val to = date(args.getValue("to").jsonPrimitive.content)

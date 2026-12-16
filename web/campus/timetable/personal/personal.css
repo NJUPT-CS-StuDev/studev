@@ -38,8 +38,8 @@
   .exam-advice { display:flex; gap:10px; margin:12px 0; border-radius:12px; padding:14px 16px 10px; background:color-mix(in srgb,var(--exam) 9%,var(--paper)); }
   .exam-advice>svg { flex:none; margin-top:2px; color:color-mix(in srgb,var(--exam) 55%,var(--ink)); }
   .exam-advice>div { flex:1; min-width:0; }
-  .exam-advice.personal { background:var(--surface-sunken); }
-  .exam-advice.personal>svg { color:var(--brand); }
+  .exam-advice[data-notice=false] { background:var(--surface-sunken); }
+  .exam-advice[data-notice=false]>svg { color:var(--brand); }
   .exam-advice h3 { margin:0; font-size:15px; font-weight:600; }
   .exam-advice p { margin:4px 0; }
   .exam-advice .personal-actions { gap:0 16px; margin-top:4px; }

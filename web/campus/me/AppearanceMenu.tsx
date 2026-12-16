@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@hicancan/linen-ui';
+import { Button, Choice } from '@hicancan/linen-ui';
 import { primary } from '../../../design/navigation.json';
 import { ordering as words } from '../../../design/strings.json';
 import { appearanceName, APPEARANCES, readAppearance, setAppearance } from '@/world/appearance';
@@ -23,9 +23,9 @@ export function AppearanceMenu({ onBack, onClose }: { onBack: () => void; onClos
     }
     const changed = nav.order.some((k, i) => k !== defaults.order[i] || nav.hidden.includes(k) !== defaults.hidden.includes(k));
     return <Sheet menu="appearance" title="外观" className="appearance-menu" onBack={onBack} onClose={onClose}>
-        <div className="choice" role="group" aria-label="主题">{APPEARANCES.map(([value]) =>
-            <button key={value} aria-pressed={value === theme} className={value === theme ? 'on' : ''}
-                onClick={() => { setTheme(value); setAppearance(value); }}>{appearanceName[value]}</button>)}</div>
+        <Choice label="主题" selected={theme}
+            items={APPEARANCES.map(([key]) => ({ key, label: appearanceName[key] }))}
+            onSelect={value => { setTheme(value); setAppearance(value); }} />
         <div className="order-heading"><strong>{words.title}</strong><span className="menu-detail">{words.pinned}</span></div>
         <OrderEditor {...nav} labels={labels} onOrder={order => save({ ...nav, order })} onHidden={hidden => save({ ...nav, hidden })} />
         {changed && <Button className="wide" onClick={() => save(defaults)}>{words.reset}</Button>}

@@ -58,6 +58,7 @@ import cn.studev.world.Names
 
 /** The selected class's public history never disappears when a lesson is hidden. */
 @Composable fun ExamRecordView(record: ExamRecord) {
+    if (record.history.isEmpty()) return
     val versions = remember(record) { Exams.history(record) }
     val groups = remember(versions) { Exams.historyGroups(versions) }
     var chosen by remember(record) { mutableStateOf<String?>(null) }

@@ -19,19 +19,19 @@ public static class TaskSheet
 
     public static List<QuickCourse> QuickCourses(CampusLine line) => line.Meetings
         .GroupBy(m => CourseIdentity.Key(m.Course.Code, m.Course.Name))
-        .Select(g => new QuickCourse(g.Key, [Names.Course(g.First().Course.Name), Names.CourseShort(g.First().Course.Name)])).ToList();
+        .Select(g => new QuickCourse(g.Key, [Names.Course(g.First().Course.Name), line.Short(g.First().Course.Name)])).ToList();
     public static Dictionary<string, string> CourseNames(CampusLine line) => line.Meetings
         .GroupBy(m => CourseIdentity.Key(m.Course.Code, m.Course.Name))
         .ToDictionary(g => g.Key, g => line.CourseNames?.GetValueOrDefault(g.Key) ?? Names.Course(g.First().Course.Name));
 
     /** What one typed line was read as, said back before it is added. */
-    public static List<string> ReadBack(QuickTask quick, Moment now, Dictionary<string, string> courses)
+    private static List<string> ReadBack(CampusLine line, QuickTask quick, Moment now, Dictionary<string, string> courses)
     {
         var said = new List<string>();
         if (quick.Date is { } date) said.Add($"{Clock.DayWord(date, now.Date)} {Clock.Hm(quick.Start!.Value)}{(quick.End is { } end ? $"–{Clock.Hm(end)}" : "")}");
         if (quick.Due is { } due) said.Add($"{Clock.DayWord(due.Date, now.Date)}{(due.Time is { } t ? $" {Clock.Hm(t)}" : "")} 截止");
         if (quick.Priority is int p and > 0) said.Add(new[] { "", "低优先级", "中优先级", "高优先级" }[p]);
-        if (quick.Course is { } course) said.Add(Names.CourseShort(courses.GetValueOrDefault(course) ?? course));
+        if (quick.Course is { } course) said.Add(line.Short(courses.GetValueOrDefault(course) ?? course));
         return said;
     }
 
@@ -73,7 +73,7 @@ public static class TaskSheet
                 return;
             }
             var parsed = QuickTasks.Parse(text, now, quick);
-            var said = ReadBack(parsed, now, courses);
+            var said = ReadBack(line, parsed, now, courses);
             if (said.Count == 0) { read.Children.Add(Kit.Text("未识别到日期，将放入「未安排」", Role.Caption, "faint")); return; }
             foreach (var item in said) read.Children.Add(Chip(item, "brand", null));
             var title = Kit.Text(parsed.Title, Role.Label, bold: true); title.VerticalAlignment = VerticalAlignment.Center; title.Margin = new Thickness(2, 0, 0, 0);
@@ -180,7 +180,7 @@ public static class TaskSheet
         Chip("plan", plan, task.Date is not null);
         Chip("due", due, task.Due is not null, late ? "danger" : null);
         Chip("priority", task.Priority is > 0 ? $"{Priorities[task.Priority.Value].Name}优先级" : "优先级", task.Priority is > 0, task.Priority switch { 1 => null, 2 => "warning", 3 => "danger", _ => null });
-        if (courses.Count > 0) Chip("course", course is not null ? Names.CourseShort(course) : "课程", course is not null);
+        if (courses.Count > 0) Chip("course", course is not null ? line.Short(course) : "课程", course is not null);
         body.Children.Add(chips);
 
         var quickDays = QuickDays(now.Date);
@@ -258,7 +258,7 @@ public static class TaskSheet
             Panel().Children.Add(Kit.Picks([.. Priorities.Select(pr => (UIElement)Kit.Pick(pr.Name, (task.Priority ?? 0) == pr.Value, () => Save(task with { Priority = pr.Value == 0 ? null : pr.Value }, null)))]));
         if (panel == "course")
             Panel().Children.Add(Kit.Picks([Kit.Pick("不关联课程", task.Course is null, () => Save(task with { Course = null }, null)),
-                .. courses.Select(kv => (UIElement)Kit.Pick(Names.CourseShort(kv.Value), task.Course == kv.Key, () => Save(task with { Course = kv.Key }, null)))]));
+                .. courses.Select(kv => (UIElement)Kit.Pick(line.Short(kv.Value), task.Course == kv.Key, () => Save(task with { Course = kv.Key }, null)))]));
 
         // Its steps, each with its box; a new one typed at the end.
         foreach (var step in campus.Tasks.Live.Where(t => t.Parent == id))

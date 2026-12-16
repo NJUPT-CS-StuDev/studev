@@ -171,7 +171,7 @@ import java.time.LocalDate
                             if (events[index].any { it.start < end && start < it.end }) return@forEach
                             val event = line.meetingAround(hint.id, monday)
                             val space = y(end) - y(start) - 2.dp
-                            TileBox(event?.takeIf { it.name != Names.course(hint.course) }?.name ?: Names.courseShort(hint.course), hint.label, Ink.sunken, Ink.line, Ink.faint,
+                            TileBox(event?.takeIf { it.name != Names.course(hint.course) }?.name ?: line.short(hint.course), hint.label, Ink.sunken, Ink.line, Ink.faint,
                                 Modifier.padding(horizontal = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(space)
                                     .semantics { contentDescription = "${hint.course}，${hint.label}" },
                                 false, event?.let { found -> { onOpen(found) } }, labelHeight = space)
@@ -192,7 +192,7 @@ import java.time.LocalDate
                             val busy = (if (line === attending) events[index] else attending.on(date)).any { it.meeting?.id != meeting.id && it.start < end && start < it.end }
                             val color = if (busy) mark.danger else mark.free
                             val space = y(end) - y(start) - 2.dp
-                            TileBox(Names.courseShort(meeting.course.name), if (busy) "" else Names.roomShort(meeting.room), color.copy(alpha = .09f), color, color,
+                            TileBox(line.short(meeting.course.name), if (busy) "" else Names.roomShort(meeting.room), color.copy(alpha = .09f), color, color,
                                 Modifier.padding(start = if (busy) width * .46f else 2.dp, end = 2.dp).fillMaxWidth().offset(y = y(start) + 1.dp).height(space)
                                     .semantics { contentDescription = meeting.course.name + if (busy) "，时间冲突" else "，课程预览" },
                                 false, null, labelHeight = space)

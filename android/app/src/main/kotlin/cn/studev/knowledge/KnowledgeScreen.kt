@@ -26,8 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -452,7 +450,7 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
             Plain("${planYear}级 · $major", 12.sp, Ink.muted, modifier = Modifier.weight(1f), maxLines = 1)
             if (advanced > 0) Plain("$advanced 项筛选", 12.sp, Ink.muted)
         }
-        if (view == "graph") KnowledgeSelect("查看课程", graphFocus, listOf("all" to "全部关系") + overview.choices.map { it.code to it.name }) { choose("focus", it) }
+        if (view == "graph") SelectionField("查看课程", graphFocus, listOf("all" to "全部关系") + overview.choices.map { it.code to it.name }) { choose("focus", it) }
 
         if (view == "graph") {
             val doc = buildString {
@@ -530,19 +528,19 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
         PlainSheet("筛选课程", { filterDraft = null }) {
             Column(Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    KnowledgeSelect("入学年份", draft.cohort, cohorts.map { it to "$it 级" }, Modifier.weight(1f)) { cohort ->
+                    SelectionField("入学年份", draft.cohort, cohorts.map { it to "$it 级" }, Modifier.weight(1f)) { cohort ->
                         val validMajors = courseMajors(curriculum, cohort)
                         val nextMajor = if (draft.inheritMajor) catalogScope(curriculum, person?.grade, person?.major, cohort, null).second else draft.major.takeIf { it in validMajors } ?: "全部专业"
                         filterDraft = draft.copy(cohort = cohort, major = nextMajor, inheritCohort = false)
                     }
-                    KnowledgeSelect("专业", draft.major, courseMajors(curriculum, draft.cohort).map { it to it }, Modifier.weight(1f)) { filterDraft = draft.copy(major = it, inheritMajor = false) }
+                    SelectionField("专业", draft.major, courseMajors(curriculum, draft.cohort).map { it to it }, Modifier.weight(1f)) { filterDraft = draft.copy(major = it, inheritMajor = false) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    KnowledgeSelect("学年", draft.grade, GRADE_OPTIONS.map { it.first to if (it.first == "全部") "全部学年" else it.first }, Modifier.weight(1f)) { filterDraft = draft.copy(grade = it) }
-                    KnowledgeSelect("课程类别", draft.category, listOf("全部", "专业基础课", "专业课", "通识教育课").map { it to it }, Modifier.weight(1f)) { filterDraft = draft.copy(category = it) }
+                    SelectionField("学年", draft.grade, GRADE_OPTIONS.map { it.first to if (it.first == "全部") "全部学年" else it.first }, Modifier.weight(1f)) { filterDraft = draft.copy(grade = it) }
+                    SelectionField("课程类别", draft.category, listOf("全部", "专业基础课", "专业课", "通识教育课").map { it to it }, Modifier.weight(1f)) { filterDraft = draft.copy(category = it) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    KnowledgeSelect("修读要求", draft.nature, listOf("全部", "必修", "限选").map { it to it }, Modifier.weight(1f)) { filterDraft = draft.copy(nature = it) }
+                    SelectionField("修读要求", draft.nature, listOf("全部", "必修", "限选").map { it to it }, Modifier.weight(1f)) { filterDraft = draft.copy(nature = it) }
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -560,25 +558,6 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
                     route.knowledgeFilters = next + scopeValues + advancedValues
                     filterDraft = null
                 }
-            }
-        }
-    }
-}
-
-@Composable private fun KnowledgeSelect(label: String, value: String, options: List<Pair<String, String>>, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val selectedLabel = options.firstOrNull { it.first == value }?.second ?: value
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Plain(label, 11.sp, Ink.muted)
-        Box {
-            Surface(onClick = { expanded = true }, modifier = Modifier.semantics { contentDescription = "$label：$selectedLabel" }, shape = RoundedCornerShape(Linen.Radius.control.dp), color = Ink.paper, border = BorderStroke(1.dp, Ink.line)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Plain(selectedLabel, 13.sp, Ink.text, modifier = Modifier.weight(1f), maxLines = 1)
-                    Chevron(expanded = true)
-                }
-            }
-            DropdownMenu(expanded, { expanded = false }, containerColor = Ink.paper) {
-                options.forEach { (key, text) -> DropdownMenuItem({ Plain(text, 14.sp) }, { expanded = false; onChange(key) }) }
             }
         }
     }

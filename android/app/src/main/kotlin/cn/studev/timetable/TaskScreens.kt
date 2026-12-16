@@ -217,7 +217,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                 "priority" -> Panel { Picks(listOf(0 to "无", 1 to "低", 2 to "中", 3 to "高"), { (task.priority ?: 0) == it }) { value -> save { it.copy(priority = value.takeIf { it > 0 }) }; panel = null } }
                 "course" -> Panel {
                     val keys = courses.keys.toList()
-                    Picks(listOf(-1 to "不属于哪门课") + keys.mapIndexed { index, key -> index to Names.courseShort(courses.getValue(key)) }, { if (it < 0) task.course == null else task.course == keys[it] }) { index -> save { it.copy(course = if (index < 0) null else keys[index]) }; panel = null }
+                    Picks(listOf(-1 to "不属于哪门课") + keys.mapIndexed { index, key -> index to line.short(courses.getValue(key)) }, { if (it < 0) task.course == null else task.course == keys[it] }) { index -> save { it.copy(course = if (index < 0) null else keys[index]) }; panel = null }
                 }
             }
             if (permissionDenied) Plain("通知权限尚未开启，请在系统设置中允许 StuDev 通知。", 13.sp, marks().danger)
@@ -277,7 +277,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
     val open = top.filter { it.done == null }.sortedWith(Tasks.order)
     val done = top.filter { it.done != null }.sortedByDescending { it.done }
     val exams = if (picked == null) allExams else allExams.filter { Names.course(it.course.name) == picked }
-    val quickCourses = remember(line.meetings) { line.meetings.distinctBy { Courses.identity(it) }.map { Tasks.QuickCourse(Courses.identity(it), listOf(Names.course(it.course.name), Names.courseShort(it.course.name))) } }
+    val quickCourses = remember(line.meetings, line.guide) { line.meetings.distinctBy { Courses.identity(it) }.map { Tasks.QuickCourse(Courses.identity(it), listOf(Names.course(it.course.name), line.short(it.course.name))) } }
     val quick = if (draft.isNotBlank()) Tasks.parse(draft, now, quickCourses) else null
     // What the list was told to stop offering, kept in one's settings and going with one, as readHints in web/campus/world/suggestions.ts.
     val hints = settings.state.collectAsState().value.hints
@@ -375,7 +375,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
             TaskCheck(task, store)
             Row(Modifier.weight(1f).clickable(enabled = dragId == null) { onOpen(taskEvent(task, now.date)) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Title(task, Modifier.weight(1f))
-                task.course?.let { id -> courses[id]?.let { CourseTag(Names.courseShort(it), tones[id]) } }
+                task.course?.let { id -> courses[id]?.let { CourseTag(line.short(it), tones[id]) } }
                 if (parts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Checklist, "步骤", Modifier.size(13.dp), tint = Ink.faint); Plain("${parts.count { it.done != null }}/${parts.size}", 12.sp, Ink.faint) }
                 if (task.note != null) Icon(Icons.AutoMirrored.Outlined.Notes, "有备注", Modifier.size(13.dp), tint = Ink.faint)
                 if (!task.remind.isNullOrEmpty() || !task.due?.remind.isNullOrEmpty()) Icon(Icons.Outlined.NotificationsNone, "有提醒", Modifier.size(13.dp), tint = Ink.faint)
@@ -427,7 +427,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
                     }
                 }
                 FilterChip("全部", null)
-                filters.forEach { FilterChip(Names.courseShort(it), it) }
+                filters.forEach { FilterChip(line.short(it), it) }
             }
         }
         if (suggested.isNotEmpty() && dragId == null && picked == null) {
@@ -438,7 +438,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Plain(task.title, 15.sp, maxLines = 2)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            task.course?.let { id -> courses[id]?.let { CourseTag(Names.courseShort(it), tones[id]) } }
+                            task.course?.let { id -> courses[id]?.let { CourseTag(line.short(it), tones[id]) } }
                             Plain("${dayWord(task.due!!.date)} 截止", 12.sp, Ink.muted, maxLines = 1)
                         }
                     }

@@ -15,18 +15,18 @@
   .ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
   &.timetable-page .ph{align-items:center}
   .ph-lead{flex:1;min-width:0}
-  .ph-sub{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}
+  .ph-sub{display:flex;align-items:center;justify-content:space-between;gap:var(--space-m);margin-top:var(--space-m)}
   .ph h1{margin:0;font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.015em}
   .ph p{margin:4px 0 0;font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .date-caption{display:flex;align-items:center;column-gap:10px;row-gap:0;flex-wrap:wrap}
-  .term-pick{display:inline-flex;position:relative;align-items:center;min-height:26px;border-radius:var(--radius-control);color:var(--ink);font-weight:500}
-  .term-pick>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-  .term-pick svg{height:14px;width:14px;transform:rotate(90deg)}
-  .term-pick:hover{color:var(--brand)}
-  .term-pick:focus-within{outline:2px solid var(--brand);outline-offset:3px}
-  .term-pick select{position:absolute;inset:-4px 0;width:100%;height:calc(100% + 8px);border:0;cursor:pointer;opacity:0;font:inherit}
-  .ph-sub p{margin:0;min-width:0}
-  .ph-manage{flex:none;min-height:28px;padding:2px 0;font-size:13.5px}
+  .date-caption{display:flex;align-items:center;gap:var(--space-s) var(--space-m);flex-wrap:wrap;min-width:0;font-size:var(--type-label-size);color:var(--muted);font-variant-numeric:tabular-nums}
+  .date-caption>span{white-space:normal;text-wrap:pretty}
+  @media (min-width:1000px){
+    .ph-lead:has(.termmode){display:flex;align-items:center;gap:var(--space-m) var(--space-xl);flex-wrap:wrap}
+    .ph-lead:has(.termmode) .ph-sub{margin:0}
+  }
+  .ph-sub .ph-manage{flex:none;min-height:var(--size-control);padding:2px 0;font-size:13.5px}
+  .ph-sub:has(.termmode) .ph-manage{align-self:flex-start}
+  @media (pointer:coarse){.ph-sub .ph-manage{min-height:var(--size-target)}}
   .back{display:inline-flex;align-items:center;gap:2px;font-size:13px;color:var(--muted);margin-bottom:6px}
   .back svg{width:14px;height:14px}
   .acts{display:flex;align-items:center;gap:6px;flex:none}
@@ -136,6 +136,7 @@
   .tf{width:100%;min-height:var(--size-control);padding:8px 12px;border:1px solid var(--line);border-radius:var(--radius-control);font:inherit;font-size:14.5px;background:var(--paper);color:var(--ink)}
   textarea.tf{resize:vertical}
   .trow{display:flex;gap:10px;flex-wrap:wrap}
+  .trow>input.tf{flex:1;min-width:0}
   .trow label{flex:1;min-width:120px;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
   .ttitle{display:flex;align-items:center;gap:10px;min-width:0;flex:1}.ttitle input{flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;font-weight:600;padding:2px 0;outline:none}
   .tchips{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 12px}.tchips button{padding:6px 12px;border-radius:16px;border:1px solid var(--line);background:none;color:var(--muted);font-size:13.5px}
@@ -236,8 +237,10 @@
   .dc.none{opacity:.45}
   .dc.today{box-shadow:0 0 0 2px var(--now);opacity:1}
   .termbar{display:flex;align-items:center;flex-wrap:wrap;white-space:nowrap;gap:12px;margin:0 0 18px;min-height:36px}
-  .choice.termmode{display:inline-flex;margin:0}
-  .termmode button{display:inline-flex;align-items:center;gap:6px}
+  .termmode{flex-shrink:0;white-space:nowrap}
+  .termmode button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding-block:4px}
+  .ph-sub .termnow{display:none}
+  .ph-sub .termmode button{padding-inline:10px}
   .termnow{padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--brand) 16%,transparent);color:var(--brand);font-size:11px;font-weight:600;line-height:17px}
   .runtoggle{margin-left:auto;min-width:calc(4em + 30px);padding:6px 14px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--ink)}
   .runtoggle:hover{border-color:var(--free);color:var(--free)}
@@ -527,6 +530,9 @@
   .together p{margin:6px 0 0;padding-left:0;word-break:break-all}
   .kv{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:14px;width:100%;text-align:left}
   .kv.together{display:block}
+  .kv.lab-course{padding:0}
+  .lab-course>summary{min-height:48px;padding:10px 0}
+  .lab-course>summary small{flex:none;white-space:nowrap}
   .k{width:40px;flex:none;color:var(--faint);font-size:12.5px}
   .v{flex:1;min-width:0;font-variant-numeric:tabular-nums}
   .v small{display:block;color:var(--muted);font-size:12px}
@@ -534,9 +540,6 @@
   .v.people{display:flex;flex-wrap:wrap;gap:6px}
   .v.people a{padding:3px 10px;border-radius:999px;background:var(--surface-sunken);font-size:13.5px}
   .v.people a:hover{background:var(--line)}
-  .choice{display:flex;margin-left:auto;padding:3px;border-radius:var(--radius-control);background:var(--surface-sunken)}
-  .choice button{padding:5px 14px;border-radius:calc(var(--radius-control) - 3px);font-size:13px;color:var(--muted)}
-  .choice button.on{background:var(--paper);color:var(--ink);font-weight:500}
   .kv svg{width:14px;height:14px;color:var(--faint);flex:none}
   .toggle{width:36px;height:22px;border-radius:11px;background:var(--line);position:relative;flex:none;transition:background .15s}
   .toggle:after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#FFF;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .15s}
@@ -593,7 +596,12 @@
     .sheet{left:0;right:0;bottom:0;max-height:84%;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));animation:sd-rise .28s var(--ease)}
   }
   .sd.timetable-page .ph{display:block;padding-right:0;margin-bottom:8px}
-  .sd.timetable-page .ph-sub{margin-top:2px}
+  .sd.timetable-page .ph-sub{margin-top:var(--space-s)}
+  @media(max-width:480px){
+    .sd.timetable-page .ph-sub,.sd.timetable-page .date-caption{gap:var(--space-s)}
+    .sd.timetable-page .ph-sub .termmode button{padding-inline:7px}
+    .sd.timetable-page .date-caption{font-size:13px}
+  }
   .sd.timetable-page .tabs-bar{margin-bottom:12px}
   .sd.campus-entry:not(.page) .campus-header{padding-inline:16px}
   .sd.campus-entry.page{padding-top:0}

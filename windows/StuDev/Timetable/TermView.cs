@@ -18,7 +18,7 @@ public static class TermView
     private static string Lead(int days) => days == 0 ? "今天" : days == 1 ? "明天" : $"{days} 天后";
     private static string DayHead(DateOnly date) => $"{Clock.DateLabel(date)} {Clock.Weekdays[Clock.Weekday(date)]}";
 
-    public static FrameworkElement Make(CampusLine line, CampusLine display, string? klass, HashSet<(string, string?)> openPractices, bool mine, bool reference, Action onSwitch, Moment now, bool examPage, bool wide, string mode, Action<string> onMode, Action<string> onTerm, Action onExams, Action<DateOnly> pick, Action<LineEvent> open, ExamRecord? record = null, string? selectedVersion = null, Action<string?>? selectVersion = null)
+    public static FrameworkElement Make(CampusLine line, CampusLine display, string? klass, HashSet<(string, string?)> openPractices, bool mine, bool reference, Action onSwitch, Moment now, bool examPage, bool wide, string mode, Action<string> onMode, FrameworkElement? semester, Action onExams, Action<DateOnly> pick, Action<LineEvent> open, ExamRecord? record = null, string? selectedVersion = null, Action<string?>? selectVersion = null)
     {
         var campus = Campus.Shared;
         var hasExams = line.Exams.Count > 0 || record?.History.Count > 0;
@@ -49,11 +49,11 @@ public static class TermView
         {
             var list = new StackPanel();
             list.Loaded += Mark;
-            if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Term.Term, record, campus.Repository?.ExamTerm != null, reference, klass, upcoming, line.SkippedExams.Count, onSwitch));
-            else list.Children.Add(Personal.ExamNotice.Announcement(line.Term.Term, false));
+            if (mine && campus.Selected is { } choice) list.Children.Add(Personal.ExamNotice.Make(choice, line.Guide, line.Term.Term, record, campus.Repository?.ExamTerm != null, reference, klass, upcoming, line.SkippedExams.Count, onSwitch));
+            else list.Children.Add(Personal.ExamNotice.Announcement(line.Guide, line.Term.Term, false));
             if (ahead.Count > 0) {
                 var head = Kit.Column(2, Kit.Text($"{Lead(ahead[0].Days)}考试", Role.Heading),
-                    Kit.Text(string.Join("、", ahead[0].Exams.Select(x => Names.CourseShort(x.Course.Name))), Role.Body, "muted", wrap: true));
+                    Kit.Text(string.Join("、", ahead[0].Exams.Select(x => line.Short(x.Course.Name))), Role.Body, "muted", wrap: true));
                 ((TextBlock)head.Children[0]).FontSize = 22;
                 head.Padding = new Thickness(0, 4, 0, 14);
                 list.Children.Add(head);
@@ -83,7 +83,7 @@ public static class TermView
                 group.Children.Add(dateBox); Grid.SetColumn(items, 1); group.Children.Add(items);
                 list.Children.Add(group);
             }
-            list.Children.Add(Kit.Text(Copy.Schedule("official"), Role.Caption, "muted", wrap: true));
+            list.Children.Add(Kit.Text(line.Guide.Official, Role.Caption, "muted", wrap: true));
             var skippedExams = mine ? line.SkippedExams.OrderBy(x => x.Date, StringComparer.Ordinal).ThenBy(x => x.Start, StringComparer.Ordinal).ToList() : [];
             if (taken.Count > 0)
             {
@@ -115,7 +115,7 @@ public static class TermView
                     on => body.Visibility = on ? Visibility.Visible : Visibility.Collapsed));
                 list.Children.Add(body);
             }
-            if (record is null || klass is null) return list;
+            if (record is not { History.Count: > 0 } || klass is null) return list;
             var history = ExamHistory.Make(record, selectedVersion, selectVersion);
             if (!wide)
             {
@@ -135,14 +135,11 @@ public static class TermView
 
         var ordered = campus.Calendar.OrderBy(t => t.Start, StringComparer.Ordinal).ToList();
         var selected = ordered.FirstOrDefault(item => item.Start == line.Term.Weeks[0].Start);
-        var active = CampusDay.SemesterOn(ordered, now.Date);
         var rule = mine ? campus.Run : null;
         bool editing = mode == "run" && rule != null;
         var runs = rule == null ? null : new Mornings(line, rule, now, editing);
         var termBar = new WrapRow { Gap = 12, Margin = new Thickness(0, 0, 0, 18) };
-        var tabs = ordered.Where(t => t.Schedule != null)
-            .Select(t => (t.Start, TermName(t.Number) + (t == active ? " · 本学期" : ""))).ToArray();
-        if (tabs.Length > 1 && selected is not null) termBar.Children.Add(Kit.Choice(tabs, selected.Start, onTerm));
+        if (semester != null) termBar.Children.Add(semester);
         if (rule != null)
         {
             var toggle = Kit.Action(editing ? "完成" : "排早锻炼", () => onMode(editing ? "course" : "run"), go: editing);
@@ -300,6 +297,19 @@ public static class TermView
         return page;
     }
 
+
+    internal static FrameworkElement? SemesterChoice(List<CalendarTerm> terms, CalendarTerm? selected, CalendarTerm? active, Action<string> choose)
+    {
+        var items = terms.Select(t => (t.Start, TermName(t.Number) + (t == active ? " · 本学期" : ""))).ToArray();
+        if (items.Length < 2 || selected == null) return null;
+        var control = Kit.Choice(items, selected.Start, choose);
+        AutomationProperties.SetName(control, "切换学期");
+        return new ScrollViewer {
+            Content = control, HorizontalAlignment = HorizontalAlignment.Left, IsTabStop = false,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled
+        };
+    }
 
     internal static string TermName(int number) => number == 1 ? "第一学期" : "第二学期";
 

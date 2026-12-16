@@ -20,7 +20,7 @@ fun List<CalendarTerm>.semesterOn(date: LocalDate): CalendarTerm? {
 fun CalendarTerm.landOn(today: LocalDate, current: CalendarTerm?) =
     if (this == current) today else LocalDate.parse(start)
 
-@Serializable data class CalendarFile(val terms: List<CalendarTerm>)
+@Serializable data class CalendarFile(val terms: List<CalendarTerm>, val guide: CampusGuide = CampusGuide.bundled)
 @Serializable data class RunPlace(val route: List<String>, val metres: Int, val male_minutes: Int, val female_minutes: Int, val start_scan_end: String? = null, val end_scan_end: String? = null)
 @Serializable data class RunMakeup(val start: String? = null, val end: String? = null, val weeks: List<Int>? = null, val time: List<String>, val source: String)
 @Serializable data class MorningRun(val required: Int, val start: String, val end: String, val time: List<String>, val bonus: List<List<Int>> = emptyList(),
@@ -43,7 +43,7 @@ fun durationText(minutes: Int) = if (minutes >= 60) "${minutes / 60} 小时" + (
 object Names {
     private val brackets = Regex("[（(].*?[)）]")
     fun course(name: String) = brackets.replace(name, "").trim().ifEmpty { name.trim() }
-    fun courseShort(name: String) = cn.studev.design.shortCourses[course(name)] ?: course(name)
+    fun courseShort(name: String, guide: CampusGuide = CampusGuide.bundled) = guide.short_courses[course(name)] ?: course(name)
     fun room(room: String?) = room.orEmpty().replaceFirst(Regex("^[^/:]*[/:]"), "").replace("/", " ")
     fun roomShort(room: String?) = room(room).removePrefix("教")
     fun compactPlace(place: String) = Regex("\\d+(?:/\\d+){2,}").replace(place.replaceFirst(Regex("^([^\\d\\s/-]+)[-\\s]+(?=\\d)"), "$1")) { rooms -> "${rooms.value.substringBefore('/')}等${rooms.value.split('/').size}间" }
@@ -80,11 +80,12 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
                  val holidays: Map<LocalDate, String>, val run: RunPlan?,
                  /** One's own tasks, steps included; only someone's own line has any. */
                  val tasks: List<Task> = emptyList(), val preferences: Map<String, EventPreference> = emptyMap(), val names: Map<String, String> = emptyMap(),
-                 val courseMeetings: List<TeachingMeeting> = meetings, val reference: Boolean = false) {
+                 val courseMeetings: List<TeachingMeeting> = meetings, val reference: Boolean = false, val guide: CampusGuide = CampusGuide.bundled) {
+    fun short(name: String) = Names.courseShort(name, guide)
     fun visible(hidden: List<String>): CampusLine = if (hidden.isEmpty()) this else CampusLine(term, periods,
         if ("class" in hidden) emptyList() else meetings, if ("lab" in hidden) emptyList() else labs,
         if ("exam" in hidden) emptyList() else exams, holidays, if ("run" in hidden) null else run,
-        if ("task" in hidden) emptyList() else tasks, preferences, names, courseMeetings, reference)
+        if ("task" in hidden) emptyList() else tasks, preferences, names, courseMeetings, reference, guide)
 
     private val calendar by lazy { TeachingCalendar(term.weeks) }
     private val classes by lazy {
@@ -100,14 +101,14 @@ class CampusLine(val term: TeachingTerm, val periods: List<TeachingPeriod>, val 
     fun on(date: LocalDate): List<LineEvent> = buildList<LineEvent> {
         for (lesson in classes[date].orEmpty()) {
             val meeting = lesson.meeting
-            add(LineEvent("class", "${meeting.id}@$date", date, Names.course(meeting.course.name), Names.courseShort(meeting.course.name),
+            add(LineEvent("class", "${meeting.id}@$date", date, Names.course(meeting.course.name), short(meeting.course.name),
                 lesson.start, lesson.end, meeting.room ?: meeting.location, meeting.teachers.map { it.name }, meeting = meeting))
         }
         // A lab is set for its date, so it stands even on a day the school calendar stops lessons: the sheet does not
         // say it moved, and the day's name shows beside it for the person to judge.
-        for (lab in labs) if (lab.date == date.toString()) add(LineEvent("lab", lab.id, date, Names.course(lab.course.name), Names.courseShort(lab.course.name),
+        for (lab in labs) if (lab.date == date.toString()) add(LineEvent("lab", lab.id, date, Names.course(lab.course.name), short(lab.course.name),
             clock(lab.start), clock(lab.end), lab.room ?: lab.place, lab.teachers, lab = lab))
-        for (exam in exams) if (exam.date == date.toString()) add(LineEvent("exam", exam.id, date, Names.course(exam.course.name), Names.courseShort(exam.course.name),
+        for (exam in exams) if (exam.date == date.toString()) add(LineEvent("exam", exam.id, date, Names.course(exam.course.name), short(exam.course.name),
             clock(exam.start), clock(exam.end), exam.room ?: exam.location, listOfNotNull(exam.teacher), exam = exam))
         // A task with a time stands at it; its steps go with it, not on the line.
         for (task in tasks) if (task.parent == null && task.date == date.toString() && task.start != null)

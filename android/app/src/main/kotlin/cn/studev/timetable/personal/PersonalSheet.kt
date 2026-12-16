@@ -33,6 +33,13 @@ import cn.studev.me.MenuRows
 import cn.studev.me.MenuItem
 import cn.studev.world.WEEKDAYS
 
+// Some downloads append .xls to an .xlsx workbook. The reader checks the bytes.
+internal fun personalFileTypes(exams: Boolean) = if (exams) arrayOf(
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "text/plain", "application/x-dbf", "application/dbf", "application/octet-stream"
+) else arrayOf("application/pdf")
+
 private val time = DateTimeFormatter.ofPattern("M月d日 HH:mm").withZone(ZoneId.of("Asia/Shanghai"))
 internal fun importedAt(at: String) = time.format(Instant.parse(at))
 private fun ExamPlan.describe() = listOfNotNull(
@@ -179,7 +186,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                     val waiting = draft.rows.pending
                     if (draft.rows.matched.isNotEmpty()) Plain(draft.rows.matched.size.toString() + " " + ScheduleCopy.reviewMatched, 14.sp, Ink.muted)
                     if (waiting > 0) Plain(waiting.toString() + " " + ScheduleCopy.reviewPending + "。" + ScheduleCopy.reviewLater, 14.sp)
-                    ExamReviews(term, draft.next, draft.rows) { apply ->
+                    ExamReviews(repo.guide, term, draft.next, draft.rows) { apply ->
                         run {
                             val nextPlan = apply()
                             val nextRows = repo.stored.project(nextPlan)
@@ -229,9 +236,8 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                         }
                     }
                     if (at != null) Plain("上次导入于 ${importedAt(at)}", 14.sp)
-                    val steps = if (exams) listOf(ScheduleCopy.examStart, ScheduleCopy.exams, ScheduleCopy.examFile)
-                        else listOf(ScheduleCopy.courseStart, ScheduleCopy.courses, ScheduleCopy.courseFile)
-                    Registrar()
+                    val steps = if (exams) repo.guide.exams else repo.guide.courses
+                    Registrar(repo.guide)
                     steps.forEachIndexed { i, step ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Plain("${i+1}", 15.sp, Ink.brand)
@@ -241,10 +247,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                     Plain(ScheduleCopy.local, 13.sp, Ink.muted)
                     ActionButton((if (at == null) "选择" else "重新导入") + kind, go = true, enabled = !busy) {
                         choosingExams = exams
-                        open.launch(if (exams) arrayOf(
-                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            "text/plain", "application/x-dbf", "application/dbf", "application/octet-stream"
-                        ) else arrayOf("application/pdf"))
+                        open.launch(personalFileTypes(exams))
                     }
                     if (exams) TextAction(ScheduleCopy.addExam, { editing = null; page = "manual" })
                     if (at != null) TextAction("清除$kind", {

@@ -1,4 +1,6 @@
-import { SCHOOL_YEAR, semesterOn } from '@/world/config';
+import { guide } from '@/world/edition';
+import { SemesterChoice } from '../SemesterChoice';
+import { semesterOn } from '@/world/config';
 import { schedule as words } from '../../../../design/strings.json';
 import { useEffect, useMemo, useState } from 'react';
 import { layers as layerWords } from '../../../../design/strings.json';
@@ -28,7 +30,6 @@ const dayHead = (date: string) => `${dateLabel(date)} ${WEEKDAYS[weekdayOf(date)
 type Span = { name: string; start: string; end: string };
 
 /** A term of the year by its number, as the school calendar names it. */
-const termLabel = (number: number) => `第${'一二三'[number - 1]}学期`;
 
 /** Small marks for the three kinds of thing ahead, drawn like the site's other line icons. */
 const ICONS = {
@@ -190,12 +191,7 @@ export function TermView({ terms, runRule, notice, runLink, onLayers, examScope,
     // The year's two terms, in the calendar's order, this one marked; 早锻炼 is a switch on this term's grid, not a page.
     const active = semesterOn(now.date).term;
     const tabs = <div className="termbar">
-        {SCHOOL_YEAR.length > 1 && <div className="choice termmode" role="tablist" aria-label="学期">{SCHOOL_YEAR.map(({ term }) => {
-            const on = term.term === line.term.term;
-            return <button key={term.term} role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => onSemester(term.weeks[0]!.start)}>
-                {termLabel(term.number)}{term.term === active.term && <small className="termnow">本学期</small>}
-            </button>;
-        })}</div>}
+        <SemesterChoice selected={line.term.weeks[0]!.start} active={active.term} onSelect={onSemester} />
         {plan && <button className={`runtoggle ${showing === 'run' ? 'on' : ''}`} aria-pressed={showing === 'run'} onClick={() => onMode(showing === 'run' ? 'course' : 'run')}>{showing === 'run' ? '完成' : '排早锻炼'}</button>}
     </div>;
 
@@ -213,7 +209,7 @@ export function TermView({ terms, runRule, notice, runLink, onLayers, examScope,
                         </button>
                     ))}</div>
                 </section>)}
-                <p className="exam-disclaimer">{words.official}</p>
+                <p className="exam-disclaimer">{guide.official}</p>
                 {taken.length > 0 && <details className="xhist"><summary><span>{words.examEnded}</span><span className="xcount">{taken.length} 场</span></summary>{taken.map(exam => examRow(exam, dateLabel(exam.date)))}</details>}
                 {/* Taken away: out of the way, folded at the bottom, each one a tap from coming back. */}
                 {skipped.length > 0 && <details className="xhist xskipped">

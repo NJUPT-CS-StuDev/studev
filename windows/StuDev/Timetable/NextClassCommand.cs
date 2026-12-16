@@ -18,7 +18,7 @@ internal static class NextClassCommand
             var reads = new ScheduleReads();
             var term = await repo.Term();
             var local = new Personal.PlanStore(term.Term).Read();
-            var calendar = await reads.Read(ScheduleSource.Calendar, repo.Calendar) ?? [];
+            var calendar = await reads.Read(ScheduleSource.Calendar, repo.Calendar) ?? new CalendarFile([]);
             var personal = await PersonalLine.Read(repo, preferences, local, preferences.Class, term, await repo.Periods(), calendar, reads);
             if (personal.Line.NextClass(Moment.Now()) is not { } next)
                 return State(reads.Missing.Contains(ScheduleSource.Courses) && local.Plan.Courses == null ||

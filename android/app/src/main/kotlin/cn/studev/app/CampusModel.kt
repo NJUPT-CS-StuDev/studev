@@ -340,7 +340,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         if (!state.readyFor(settings) || settings.owner != presence.value.owner) return null
         val term = state.term ?: return null
         val grade = CampusLine.grade(state.classes.find { it.id == settings.klass }?.grade, term)
-        return state.selected.line(settings, term, state.periods, state.labs, state.holidays, state.rule(settings), grade, tasks)
+        return state.selected.line(settings, term, state.periods, state.labs, state.holidays, state.rule(settings), grade, tasks, state.repository?.guide ?: return null)
     }
     private var allMeetings: Deferred<List<TeachingMeeting>>? = null
     /** Every meeting of the term, for viewing a teacher, a course or a room. */

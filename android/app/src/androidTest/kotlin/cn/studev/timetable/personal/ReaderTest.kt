@@ -1,5 +1,6 @@
 package cn.studev.timetable.personal
 
+import android.webkit.MimeTypeMap
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -9,6 +10,15 @@ import cn.studev.me.PersonalSettings
 
 /** The same native reader used after the document picker, with public rows from the packaged release. */
 class ReaderTest {
+    @Test fun examPickerAcceptsBothExcelDownloadNames() {
+        val types = personalFileTypes(exams = true)
+        for (name in listOf("考试信息.xlsx", "考试信息.xlsx.xls")) {
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.'))
+            assertTrue(name, mime != null && mime in types)
+        }
+        assertArrayEquals(arrayOf("application/pdf"), personalFileTypes(exams = false))
+    }
+
     @Test fun verifiedAndChangedExamsAreDistinct() = runBlocking {
         val repo = AcademicRepository.bundled(InstrumentationRegistry.getInstrumentation().targetContext)
         val exams = repo.allExams().mapNotNull { it.seat() }

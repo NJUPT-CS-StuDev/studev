@@ -46,7 +46,7 @@ const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用
 用 SHA256SUMS 核对所选文件的 SHA-256。没有匹配的包、校验失败或系统阻止安装时，请停下来说明原因。
 解压并把 studev（Windows 下为 studev.exe）放在当前用户的可执行目录中，检查命令是否可用。不要使用管理员权限或覆盖其他同名程序。
 运行 studev --version 和 studev campus --help 验证安装。
-如果当前助手支持 MCP，在其用户配置里添加名为 studev 的 stdio 服务。命令填刚安装的可执行文件的绝对路径，参数为 ["mcp","stdio"]。为该服务单独设置 STUDEV_MCP_TOOLS=campus_courses,campus_exams,campus_rooms。保留其他配置，不重复添加。
+如果当前助手支持 MCP，在其用户配置里添加名为 studev 的 stdio 服务。命令填刚安装的可执行文件的绝对路径，参数为 ["mcp","stdio"]。为该服务单独设置 STUDEV_MCP_TOOLS=campus_courses,campus_exams,campus_rooms。如果 campus --help 里有 guide，再把 campus_guide 加到同一列表。保留其他配置，不重复添加。
 检查工具列表，然后查一下今天第 3 节有哪些空教室。若助手不支持 MCP，直接用 CLI 查询。按北京时间取日期。查询未覆盖时如实说明。无需登录。`;
 ---
 <SiteLayout title="获取 StuDev" description="下载 StuDev 的 Windows 版、Android 版或命令行工具，也可以直接打开网页版。" active="download" noPwa>

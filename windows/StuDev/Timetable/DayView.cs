@@ -43,7 +43,7 @@ public static class DayView
         if (due.Count > 0)
         {
             page.Children.Add(Pages.Section($"{(today ? "今天" : Clock.DateLabel(day))}截止"));
-            foreach (var task in due) page.Children.Add(ListView.TaskRow(task, now, null, null, openTask));
+            foreach (var task in due) page.Children.Add(ListView.TaskRow(line, task, now, null, null, openTask));
             page.Children.Add(new Border { Height = 14 });
         }
         if (events.Count == 0)

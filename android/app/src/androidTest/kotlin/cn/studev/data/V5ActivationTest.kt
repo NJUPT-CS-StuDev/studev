@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import cn.studev.world.CalendarFile
 import java.io.File
 import java.net.URI
 import java.security.MessageDigest
@@ -15,6 +16,58 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class V5ActivationTest {
+    @Test fun calendarAndGuideActivateTogetherAcrossEditsRestartAndWithdrawal() = runBlocking {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val files = kotlin.io.path.createTempDirectory(base.cacheDir.toPath(), "guide-").toFile()
+        val ctx = object : ContextWrapper(base) {
+            override fun getFilesDir(): File = files
+            override fun getApplicationContext(): Context = this
+        }
+        val bundled = AcademicRepository.bundled(ctx)
+        val release = bundled.release
+        val calendar = CalendarFile(bundled.calendar())
+        fun encode(guide: CampusGuide) = dataJson.encodeToString(CalendarFile.serializer(), calendar.copy(guide = guide))
+        suspend fun publish(step: Int, body: String): AcademicRepository {
+            val version = "v5-guide-$step"
+            val next = release.copy(version = version, base = "/data/$version",
+                built_at = java.time.Instant.parse(release.built_at).plusSeconds(step.toLong()).toString())
+            return checkNotNull(AcademicRepository.discover(ctx, null) { address, _ ->
+                val path = URI(address).path
+                when (path) {
+                    "/campus-release-v5.json" -> dataJson.encodeToString(DataRelease.serializer(), next).toByteArray()
+                    "${next.base}/calendar.json" -> body.toByteArray()
+                    else -> {
+                        require(path.startsWith(next.base + "/"))
+                        base.assets.open("data/" + path.removePrefix(next.base + "/")).use { it.readBytes() }
+                    }
+                }
+            })
+        }
+        try {
+            val first = CampusGuide.bundled.copy(notices = mapOf(release.teaching to listOf("第一次公告")))
+            assertEquals(first, publish(1, encode(first)).guide)
+            val edit = first.copy(notices = mapOf(release.teaching to listOf("修订公告", "第二段")),
+                courses = listOf("新导入指引"), short_courses = mapOf("操作系统基础" to "新版简称"))
+            assertEquals(edit, publish(2, encode(edit)).guide)
+            val reopened = AcademicRepository.open(ctx)
+            val terms = reopened.stored.calendar()
+            assertEquals(calendar.terms, terms)
+            assertEquals(edit, reopened.guide)
+            terms.forEach { assertSame(reopened.guide, reopened.forSemester(it).guide) }
+            val invalid = encode(edit).replace(edit.registrar.url, "https://not-njupt.edu.cn/")
+            assertTrue(runCatching { publish(3, invalid) }.isFailure)
+            assertEquals(reopened.release, AcademicRepository.open(ctx).release)
+            val withdrawn = edit.copy(notices = emptyMap())
+            assertEquals(withdrawn, publish(4, encode(withdrawn)).guide)
+            val offline = AcademicRepository.open(ctx).stored
+            offline.calendar()
+            assertEquals(withdrawn, offline.guide)
+            assertEquals(edit, reopened.guide)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
     @Test fun remoteV5ActivationPreservesLegacyReceiptAndAssets() = runBlocking {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         val files = kotlin.io.path.createTempDirectory(base.cacheDir.toPath(),"activation-").toFile()

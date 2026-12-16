@@ -93,7 +93,7 @@ internal static class PersonalSheet
     private static void Fill(StackPanel body, string page, string kind, bool exams, Shell window)
     {
         var campus = Campus.Shared;
-        if (campus.Selected is not { } selection || campus.Term is not { } term || campus.Repository is not { } repo)
+        if (campus.Selected is not { } selection || campus.Line is not { } line || campus.Term is not { } term || campus.Repository is not { } repo)
         {
             body.Children.Add(Note("正在读取本机日程…"));
             return;
@@ -136,9 +136,9 @@ internal static class PersonalSheet
                     body.Children.Add(Kit.Row("编辑", Note(row.Describe(), "ink"), () => ManualExam.Open(term.Term, selection, index)));
             }
             if (stamp != null) body.Children.Add(Note($"上次导入于 {When(stamp)}"));
-            body.Children.Add(ExamNotice.Registrar());
-            string[] steps = exams ? ["examStart", "exams", "examFile"] : ["courseStart", "courses", "courseFile"];
-            for (int i = 0; i < steps.Length; i++) body.Children.Add(Note($"{i + 1}　{Copy.Schedule(steps[i])}", "ink"));
+            body.Children.Add(ExamNotice.Link(line.Guide.Registrar));
+            var steps = exams ? line.Guide.Exams : line.Guide.Courses;
+            for (int i = 0; i < steps.Length; i++) body.Children.Add(Note($"{i + 1}　{steps[i]}", "ink"));
             body.Children.Add(Note(Copy.Schedule("local")));
             body.Children.Add(Kit.Action((stamp == null ? "选择" : "重新导入") + kind, () => Pick(exams), true));
             if (exams) body.Children.Add(Kit.TextAction(Copy.Schedule("addExam"), () => ManualExam.Open(term.Term, selection)));
@@ -156,6 +156,7 @@ internal static class PersonalSheet
                 if (exams)
                 {
                     picker.FileTypeFilter.Add(".xlsx");
+                    picker.FileTypeFilter.Add(".xls");
                     picker.FileTypeFilter.Add(".txt");
                     picker.FileTypeFilter.Add(".dbf");
                 }
@@ -198,7 +199,7 @@ internal static class PersonalSheet
                         if (projection.Matched.Count > 0) content.Children.Add(Note(projection.Matched.Count + " " + Copy.Schedule("reviewMatched")));
                         var pending = projection.Pending;
                         if (pending > 0) content.Children.Add(Note(pending + " " + Copy.Schedule("reviewPending") + "。" + Copy.Schedule("reviewLater"), "ink"));
-                        ExamReviews.Append(content, term.Term, next, projection, Review);
+                        ExamReviews.Append(content, line.Guide, term.Term, next, projection, Review);
                     }
                     else content.Children.Add(Note($"个人课表 {after.Count} 行 · {projection.Local} 条只按个人记录显示。原有课程调整和结课标记保留。"));
                     if (before.Count > 0) content.Children.Add(Note(Copy.Schedule(exams ? "examReplace" : "courseReplace")));

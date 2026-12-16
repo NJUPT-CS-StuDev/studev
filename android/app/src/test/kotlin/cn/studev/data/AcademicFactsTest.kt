@@ -3,13 +3,37 @@ package cn.studev.data
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
+import cn.studev.world.CalendarFile
 import cn.studev.world.CampusLine
+import cn.studev.world.CampusTools
+import cn.studev.world.Courses
 import cn.studev.world.endsAt
 import cn.studev.world.startsAt
 
 class AcademicFactsTest {
     private inline fun <reified T> read(path: String): T = Json.decodeFromString(checkNotNull(javaClass.classLoader?.getResourceAsStream("data/$path")).bufferedReader().use { it.readText() })
     private fun bundledRelease(): DataRelease = dataJson.decodeFromString(checkNotNull(javaClass.classLoader?.getResourceAsStream("data/release.json")).bufferedReader().use { it.readText() })
+    @Test fun guideIsACompleteTermScopedEditionForTilesAndTools() {
+        val term = read<TeachingTerm>("teaching/${bundledRelease().teaching}/term.json")
+        val today = java.time.LocalDate.parse(term.weeks.first().start)
+        val seed = CampusGuide.bundled
+        assertEquals(seed, dataJson.decodeFromString<CalendarFile>("""{"terms":[]}""").guide)
+        val guide = seed.copy(assistant = "核对提示", notices = mapOf(term.term to listOf("第一段", "第二段")),
+            short_courses = mapOf("计算机组成原理" to "自定义简称"))
+        fun line(edition: CampusGuide) = Courses.named(CampusLine(term, emptyList(), emptyList(), emptyList(),
+            emptyList(), emptyMap(), null, guide = edition), emptyMap()).visible(listOf("lab"))
+        val current = line(guide)
+        assertEquals("自定义简称", current.short("计算机组成原理"))
+        assertEquals("操作系统基础", current.short("操作系统基础"))
+        val result = CampusTools.exams(current, today)
+        assertEquals("核对提示", result.getValue("note").jsonPrimitive.content)
+        assertEquals(listOf("第一段", "第二段"), result.getValue("notice").jsonArray.map { it.jsonPrimitive.content })
+        val withdrawn = line(guide.copy(notices = emptyMap()))
+        assertTrue(CampusTools.exams(withdrawn, today).getValue("notice").jsonArray.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { guide.copy(notices = mapOf(term.term to emptyList())) }
+        assertThrows(IllegalArgumentException::class.java) { guide.copy(notices = mapOf("2026-2028-1" to listOf("无效学年"))) }
+        assertThrows(IllegalArgumentException::class.java) { guide.bulletin.copy(label = "说明\n链接") }
+    }
     @Test fun decodeTheActualSharedPackageAndCalendarOccurrences() {
         val release = bundledRelease()
         val term = read<TeachingTerm>("teaching/${release.teaching}/term.json")

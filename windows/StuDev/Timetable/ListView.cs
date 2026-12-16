@@ -46,7 +46,7 @@ public static class ListView
     }
 
     /** One task as a row: its box, its title, and what it says of itself on the right. */
-    public static FrameworkElement TaskRow(PersonalTask task, Moment now, Dictionary<string, string>? courses, Dictionary<string, int>? tones, Action<PersonalTask> open, bool chosen = false)
+    public static FrameworkElement TaskRow(CampusLine line, PersonalTask task, Moment now, Dictionary<string, string>? courses, Dictionary<string, int>? tones, Action<PersonalTask> open, bool chosen = false)
     {
         var campus = Campus.Shared;
         var row = new Grid { ColumnSpacing = 10, MinHeight = 46, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1) };
@@ -61,7 +61,7 @@ public static class ListView
         {
             var tone = tones is not null && tones.TryGetValue(c, out var t) ? t : (int?)null;
             meta.Children.Add(new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Background = tone is { } a ? CampusStyle.Tone(a, "bg") : Paint.Brush("surfaceSunken"),
-                Child = new TextBlock { Text = Names.CourseShort(name), FontSize = 12, Foreground = tone is { } b ? CampusStyle.Tone(b, "fg") : Paint.Brush("muted") } });
+                Child = new TextBlock { Text = line.Short(name), FontSize = 12, Foreground = tone is { } b ? CampusStyle.Tone(b, "fg") : Paint.Brush("muted") } });
         }
         var steps = campus.Tasks.Live.Where(s => s.Parent == task.Id).ToList();
         if (steps.Count > 0) meta.Children.Add(Kit.Line(3, Kit.Icon("M3,4.5 L4.2,5.7 L6.5,3.5 M3,10.5 L4.2,11.7 L6.5,9.5 M9,5 H13 M9,11 H13", 13, "faint"), Kit.Text($"{steps.Count(s => s.Done is not null)}/{steps.Count}", Role.Caption, "faint")));
@@ -122,7 +122,7 @@ public static class ListView
                 chips.Children.Add(chip);
             }
             Chip("全部", null);
-            foreach (var name in filters) Chip(Names.CourseShort(name), name);
+            foreach (var name in filters) Chip(line.Short(name), name);
             page.Children.Add(new ScrollViewer { Content = chips, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled, Margin = new Thickness(0, 0, 0, 6) });
         }
         var suggested = shown is null ? Suggestions.Suggest(line, now, SetAside) : [];
@@ -145,7 +145,7 @@ public static class ListView
                 {
                     var tone = tones.TryGetValue(c, out var t) ? t : (int?)null;
                     meta.Children.Add(new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Background = tone is { } a ? CampusStyle.Tone(a, "bg") : Paint.Brush("surfaceSunken"),
-                        Child = new TextBlock { Text = Names.CourseShort(courseName), FontSize = 12, Foreground = tone is { } b ? CampusStyle.Tone(b, "fg") : Paint.Brush("muted") } });
+                        Child = new TextBlock { Text = line.Short(courseName), FontSize = 12, Foreground = tone is { } b ? CampusStyle.Tone(b, "fg") : Paint.Brush("muted") } });
                 }
                 var due = Kit.Text($"{Clock.DayWord(task.Due!.Date, now.Date)} 截止", Role.Label, "faint"); due.FontSize = 13; meta.Children.Add(due);
                 Grid.SetColumn(meta, 2); row.Children.Add(meta);
@@ -191,7 +191,7 @@ public static class ListView
                 var x = exam; tap.Click += (_, _) => { if (line.On(Clock.Parse(x.Date)).FirstOrDefault(e => e.Exam?.Id == x.Id) is { } e) open(e); };
                 entries.Children.Add(tap);
             }
-            foreach (var task in tasks) entries.Children.Add(TaskRow(task, now, courses, tones, openTask, wide && task.Id == beside));
+            foreach (var task in tasks) entries.Children.Add(TaskRow(line, task, now, courses, tones, openTask, wide && task.Id == beside));
         }
         if (open_.Count == 0 && exams.Count == 0) page.Children.Add(Pages.Empty("暂无待办。在上方输入待办后按 Enter 即可添加。"));
         if (done.Count > 0)
@@ -202,7 +202,7 @@ public static class ListView
                 showDone = on;
                 completed.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
                 if (on && completed.Children.Count == 0)
-                    foreach (var task in done) completed.Children.Add(TaskRow(task, now, courses, tones, openTask, wide && task.Id == beside));
+                    foreach (var task in done) completed.Children.Add(TaskRow(line, task, now, courses, tones, openTask, wide && task.Id == beside));
             }
             page.Children.Add(Kit.Disclosure($"已完成 {done.Count} 项", showDone, ShowCompleted));
             page.Children.Add(completed);
