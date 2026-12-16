@@ -1,7 +1,8 @@
 import { type Deployments, type Deployment, AuthError, ConflictError, Makers, MakersError, NotFoundError, RateLimitError, TimeoutError, UploadError, ValidationError } from '@edgeone/makers-sdk';
 import { setTimeout as pause } from 'node:timers/promises';
 import { lstat, mkdir, mkdtemp, readFile, realpath, rmdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import product from '../../product.json' with { type: 'json' };
@@ -84,11 +85,45 @@ export function publicationError(error: unknown, stage: Stage) {
     return new Error(`Makers did not confirm success (${facts.join(', ')}). Check the project before retrying`);
 }
 
-/** A create can time out after COS has accepted the archive. The SDK deliberately
- * never repeats it. Reconcile the production records first, then verify the exact
- * immutable snapshot on the public origin in publishFullV5, even on a late receipt. */
+/** The upload CLI streams large campus snapshots to COS. Its output can include
+ * signed links. Only a checked receipt or a fixed failure category may escape. */
+export function readReceipt(projectId: string, exit: number | null, output: string, errors: string) {
+    let result;
+    try { result = JSON.parse(output.trim().split(/\r?\n/).at(-1) || 'null'); } catch { /* npm or transport failure */ }
+    if (exit !== 0 || result?.status !== 'success') {
+        if (/(?:http(?: status)?|code|error|status)\D{0,12}522\b/i.test(output + '\n' + errors))
+            throw new MakersError('gateway timeout', { httpStatus: 522 });
+        throw new UploadError('unconfirmed deployment');
+    }
+    if (result.projectId !== projectId || typeof result.deploymentId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(result.deploymentId))
+        throw new ValidationError('invalid receipt');
+    return result.deploymentId as string;
+}
+
+async function publishDirectory(directory: string, project: Project, token: string) {
+    const npm = process.env.npm_execpath;
+    if (!npm) throw new Error('run the production publisher with npm run data:publish');
+    const args = [join(dirname(npm), 'npx-cli.js'), '--yes', 'edgeone@1.6.44', 'makers', 'deploy', directory, '-n', project.name, '--json'];
+    const env: NodeJS.ProcessEnv = {};
+    for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'SystemRoot', 'ComSpec', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'NPM_CONFIG_CACHE']) {
+        if (process.env[name]) env[name] = process.env[name];
+    }
+    env.EDGEONE_PAGES_API_TOKEN = token;
+    env.EDGEONE_PAGES_API_REGION = 'china';
+    env.PAGES_SOURCE = 'skills';
+    const child = spawn(process.execPath, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout!.on('data', chunk => { output = (output + String(chunk)).slice(-16_000); });
+    let errors = '';
+    child.stderr!.on('data', chunk => { errors = (errors + String(chunk)).slice(-16_000); });
+    const code = await new Promise<number | null>((done, fail) => { child.once('error', fail); child.once('close', done); });
+    return readReceipt(project.id, code, output, errors);
+}
+
+/** A timeout may occur after the archive reached COS. Reconcile production records
+ * before retrying, then verify the immutable snapshot on the public origin. */
 export async function deployDirectory(
-    deployments: Pick<Deployments, 'listAll' | 'deploy' | 'wait'>, directory: string, projectId: string,
+    deployments: Pick<Deployments, 'listAll' | 'wait'>, submit: () => Promise<string>, projectId: string,
     fence: () => void, delay: (ms: number) => Promise<void> = pause,
 ) {
     const inventory = async () => {
@@ -105,18 +140,15 @@ export async function deployDirectory(
         const before = await inventory();
         if ([...before.values()].some(row => row.status === 'Pending' || row.status === 'Process'))
             throw new ConflictError('production deployment in progress');
-        let receipt: Deployment | undefined;
+        let receipt: string | undefined;
         for (let attempt = 1; !receipt; attempt++) {
-            stage = 'upload';
-            let uploaded = false;
+            stage = 'create deployment';
             try {
-                receipt = await deployments.deploy({
-                    projectId, env: 'Production', artifact: { directory }, wait: false,
-                    onUploadProgress: () => { uploaded = true; stage = 'create deployment'; },
-                });
+                receipt = await submit();
+                if (!receipt) throw new ValidationError('missing receipt');
             } catch (error) {
-                if (!uploaded || !(error instanceof MakersError) || error.httpStatus !== 522) throw error;
-                console.log('Makers returned 522 after upload. Checking production before another request.');
+                if (!(error instanceof MakersError) || error.httpStatus !== 522) throw error;
+                console.log('Makers returned 522. Checking production before another request.');
                 for (const ms of [15_000, attempt * 60_000 - 15_000]) {
                     await delay(ms);
                     const after = await inventory();
@@ -125,7 +157,7 @@ export async function deployDirectory(
                     }
                     const added = [...after.values()].filter(row => !before.has(row.deploymentId));
                     if (added.length > 1) throw new ConflictError('ambiguous deployment receipt');
-                    if (added.length) { receipt = added[0]; break; }
+                    if (added.length) { receipt = added[0]!.deploymentId; break; }
                     if ([...before].some(([id, row]) => after.get(id)?.usedInProd !== row.usedInProd))
                         throw new ConflictError('production target changed');
                 }
@@ -135,11 +167,10 @@ export async function deployDirectory(
             }
         }
         stage = 'wait for deployment';
-        if (!receipt || receipt.projectId !== projectId || receipt.env !== 'Production' ||
-            before.has(receipt.deploymentId) || !/^[A-Za-z0-9_-]+$/.test(receipt.deploymentId))
+        if (before.has(receipt) || !/^[A-Za-z0-9_-]+$/.test(receipt))
             throw new ValidationError('invalid deployment receipt');
-        const result = await deployments.wait({ projectId, deploymentId: receipt.deploymentId });
-        if (result.projectId !== projectId || result.deploymentId !== receipt.deploymentId ||
+        const result = await deployments.wait({ projectId, deploymentId: receipt });
+        if (result.projectId !== projectId || result.deploymentId !== receipt ||
             result.env !== 'Production' || result.status !== 'Success' || (result.code != null && result.code !== 0))
             throw new ValidationError('unsuccessful deployment');
         return result.deploymentId;
@@ -159,7 +190,7 @@ async function makersDeploy(directory: string, project: Project): ReturnType<Dep
     } catch (error) {
         throw publicationError(error, 'look up project');
     }
-    return deployDirectory(makers.deployments, directory, project.id, requireCurrentMain);
+    return deployDirectory(makers.deployments, () => publishDirectory(directory, project, token), project.id, requireCurrentMain);
 }
 
 interface FullPublication {
@@ -186,10 +217,7 @@ export async function publishFullV5(options: FullPublication) {
     }
     try {
         const parent = await tree(options.tempBase);
-        // Upload projects unpack one content directory. Preserve the CLI archive
-        // layout (site/index.html, site/edgeone.json, …), keeping receipts outside.
-        const archive = join(parent, 'archive');
-        const site = join(archive, 'site');
+        const site = join(parent, 'site');
         await prepareSite(site, snapshot, options.root);
         await json(join(site, 'edgeone.json'), v5SiteHeaders(snapshot));
         await writeFile(join(site, 'index.html'), '<!doctype html><meta charset="utf-8"><title>StuDev data</title>', { flag: 'wx' });
@@ -197,7 +225,7 @@ export async function publishFullV5(options: FullPublication) {
         const entry = new URL(CAMPUS_RELEASE_V5_PATH, origin).href;
         let deploymentId: string | undefined;
         try {
-            deploymentId = await options.deploy(archive, target);
+            deploymentId = await options.deploy(site, target);
             await converged(() => verifyV5Published(entry, site, snapshot), options.visibleWithinMs);
         } catch (error) {
             throw new Error(`production publication could not be verified; check the existing project before any further action: ${(error as Error).message}`, { cause: error });

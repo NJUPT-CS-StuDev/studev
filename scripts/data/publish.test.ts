@@ -5,8 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import guide from '../../campus/guide.json' with { type: 'json' };
 import { checkProductionWorkflow } from './production-context';
-import { AuthError, type Deployment, type DeployOptions, MakersError, UploadError } from '@edgeone/makers-sdk';
-import { deployDirectory, publicationError, publishFullV5 } from './publish';
+import { AuthError, MakersError, UploadError } from '@edgeone/makers-sdk';
+import { deployDirectory, publicationError, publishFullV5, readReceipt } from './publish';
 import { readGuide } from './package-facts';
 import { v5Fixture } from './test-v5-fixture';
 
@@ -33,6 +33,17 @@ it('keeps the failure stage and HTTP status without copying signed URLs or tempo
     expect(publicationError(new AuthError(privateMessage, { httpStatus: 403 }), 'look up project').message).toContain('look up project, AuthError, HTTP 403');
 });
 
+it('accepts only a matching CLI receipt and drops private diagnostics', () => {
+    const secret = 'https://example.test/path?signature=private-stub';
+    const success = JSON.stringify({ projectId: 'existing', deploymentId: 'dp123', status: 'success', url: secret });
+    expect(readReceipt('existing', 0, 'log\n' + success + '\n', '')).toBe('dp123');
+    expect(() => readReceipt('other', 0, success, '')).toThrow('invalid receipt');
+    expect(() => readReceipt('existing', 0, success.replace('dp123', secret), '')).toThrow('invalid receipt');
+    expect(() => readReceipt('existing', 1, success, secret)).toThrow('unconfirmed deployment');
+    expect(() => readReceipt('existing', 1, secret + '522', '')).toThrow('unconfirmed deployment');
+    expect(() => readReceipt('existing', 1, secret, 'Request failed with status code 522')).toThrow('gateway timeout');
+});
+
 it.each(['delayed', 'unchanged', 'unavailable', 'competing', 'moving', 'pending', 'upload', 'wait', 'stale', 'rejected', 'mismatch'] as const)(
     'reconciles the production receipt after a gateway timeout (%s)', async scenario => {
         const projectId = 'existing';
@@ -49,13 +60,12 @@ it.each(['delayed', 'unchanged', 'unavailable', 'competing', 'moving', 'pending'
             if (queries > 1) yield { ...next, env: 'Preview', deploymentId: 'preview' };
         };
         let count = 0;
-        const deploy = vi.fn(async (input: DeployOptions): Promise<Deployment> => {
+        const deploy = vi.fn(async () => {
             count++;
-            if (scenario === 'upload') throw gateway;
-            await input.onUploadProgress?.({ uploadedBytes: 7, totalBytes: 7, completedFiles: 1, totalFiles: 1 });
+            if (scenario === 'upload') throw new UploadError('upload failed');
             if (scenario === 'rejected') throw new AuthError('forbidden', { httpStatus: 403 });
             if (scenario === 'unavailable' || (count === 1 && scenario !== 'wait' && scenario !== 'mismatch')) throw gateway;
-            return next;
+            return next.deploymentId;
         });
         const wait = vi.fn(async () => {
             if (scenario === 'wait') throw gateway;
@@ -63,7 +73,7 @@ it.each(['delayed', 'unchanged', 'unavailable', 'competing', 'moving', 'pending'
         });
         const fence = vi.fn(() => { if (scenario === 'stale') throw new Error('main moved'); });
         const delay = vi.fn(async (_ms: number) => {});
-        const result = deployDirectory({ listAll, deploy, wait }, '.', projectId, fence, delay);
+        const result = deployDirectory({ listAll, wait }, deploy, projectId, fence, delay);
         if (scenario === 'delayed' || scenario === 'unchanged') {
             await expect(result).resolves.toBe('new');
             expect(wait).toHaveBeenCalledExactlyOnceWith({ projectId, deploymentId: 'new' });
@@ -133,9 +143,7 @@ async function work() {
         await writeFile(spot, value);
     }
     network.requests.length = 0;
-    const deploy = vi.fn(async (directory: string, project: { name: string; id: string }) => {
-        expect(await readdir(directory)).toEqual(['site']);
-        const site = join(directory, 'site');
+    const deploy = vi.fn(async (site: string, project: { name: string; id: string }) => {
         expect(await readFile(join(site, 'index.html'), 'utf8')).toContain('<title>StuDev data</title>');
         expect(project).toEqual({ name: 'studev-data', id: 'makers-inwfqx2u0ewy' });
         await expect(access(join(site, '.edgeone'))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -174,7 +182,7 @@ it('publishes one snapshot and checks both locators and two actual HTTP ranges',
     // Node may append another identity for a Range request.
     expect(requests.filter(row => !row.encoding || !row.encoding.split(',').every(value => value.trim() === 'identity')
         || !row.cache?.includes('no-cache'))).toEqual([]);
-    expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['archive', 'published.json']);
+    expect((await readdir(dirname(deploy.mock.calls[0]![0]))).sort()).toEqual(['published.json', 'site']);
 });
 
 it.each(['locked checkout', 'missing source', 'v5 source alias', 'main moved'] as const)(
@@ -220,7 +228,7 @@ it.each(['maker failure', 'public asset drift', 'same-size stale guide', 'missin
         if (scenario === 'compressed pack range') change((path, _, live) => live && path === options.snapshot.twin.pack.url ? { headers: { 'Content-Encoding': 'gzip' } } : undefined);
         await expect(publishFullV5(options)).rejects.toThrow('production publication could not be verified');
         expect(deploy).toHaveBeenCalledTimes(1);
-        expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['archive']);
+        expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['site']);
         if (scenario === 'maker failure') expect(requests.every(row => !row.live)).toBe(true);
     });
 
