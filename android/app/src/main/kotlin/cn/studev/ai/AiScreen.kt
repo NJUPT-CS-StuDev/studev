@@ -53,7 +53,8 @@ import dev.linen.ui.Linen
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import dev.linen.ui.Field
-import dev.linen.ui.SelectionField
+import dev.linen.ui.TextPicker
+import dev.linen.ui.MenuCommand
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.PickerSearch
 import dev.linen.ui.ToggleRow
@@ -452,24 +453,21 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
     }
 }
 
-@Composable private fun ChatModelPicker(catalog: ModelCatalog, selected: ModelSelection, freeService: FreeService, enabled: Boolean,
+@Composable internal fun ChatModelPicker(catalog: ModelCatalog, selected: ModelSelection, freeService: FreeService, enabled: Boolean,
     manage: () -> Unit, choose: (ModelSelection) -> Unit) {
     val options = remember(catalog, freeService) {
         buildList {
             add(ChoiceOption(ModelSelection(), freeService.modelName, freeService.providerName))
-            for (service in catalog.services) if (service.enabled && service.key.isNotBlank()) {
+            for (service in catalog.services) if (service.available) {
                 for (model in service.models) if (model.enabled) {
                     add(ChoiceOption(ModelSelection(service.id, model.id), model.id, service.name))
                 }
             }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        SelectionField("选择模型", selected, options, Modifier.weight(1f, fill = false), enabled = enabled,
-            search = if (options.size > 5) PickerSearch("搜索模型或服务商", "没有匹配的模型") else null,
-            placeholder = "选择模型", onChange = choose)
-        IconButton(manage, enabled = enabled) { Icon(Icons.Outlined.Settings, "添加或管理模型", Modifier.size(18.dp), tint = Ink.muted) }
-    }
+    TextPicker("选择模型", selected, options, enabled = enabled,
+        search = if (options.size > 5) PickerSearch("搜索模型或服务商", "没有匹配的模型") else null,
+        placeholder = "选择模型", action = MenuCommand("添加或管理模型", invoke = manage), onChange = choose)
 }
 
 /** The composer keeps the model choice next to the send control. */

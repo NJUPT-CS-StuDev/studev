@@ -6,10 +6,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cn.studev.app.AccountAction
-import cn.studev.app.DateStep
+import cn.studev.app.StepAction
 import cn.studev.app.LocalMeAction
 import cn.studev.design.ScheduleCopy
-import dev.linen.ui.Choice
+import dev.linen.ui.TextPicker
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.Linen
 import dev.linen.ui.PageHeader
@@ -27,19 +27,24 @@ internal fun TimetableHeader(
         if (mine) listOf("list" to ScheduleCopy.todo) else emptyList()
     PageHeader(title, Modifier.padding(vertical = Linen.Space.s.dp), detail = subtitle,
         scope = if (scale == "list" || terms.size < 2) null else ({
-            Choice("切换学期", terms, term, onSelect = onTerm)
+            TextPicker("切换学期", term, terms, onChange = onTerm)
         }),
         actions = {
             if (mine) TextAction(ScheduleCopy.management, onSchedule)
             else TextAction("我的课表", onMyTimetable)
         },
         utilities = if (LocalMeAction.current == null) null else ({ AccountAction() }),
-        navigation = { TextTabs(tabs, scale, gap = Linen.Space.m.dp, onSelect = onSelect) },
+        navigation = {
+            BoxWithConstraints {
+                // PageHeader reserves one touch target per tab before wrapping the week controls.
+                TextTabs(tabs, scale, gap = if (maxWidth < Linen.Layout.compact.dp) 0.dp else Linen.Space.m.dp, onSelect = onSelect)
+            }
+        },
         toolbar = if (scale != "week") null else ({
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DateStep("上一周", previous = true) { onShift(-7) }
+                StepAction("上一周", previous = true) { onShift(-7) }
                 TextAction("今天", onToday, muted = true)
-                DateStep("下一周", previous = false) { onShift(7) }
+                StepAction("下一周", previous = false) { onShift(7) }
             }
         }),
     )

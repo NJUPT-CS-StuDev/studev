@@ -1,4 +1,4 @@
-import { Input, requestConfirmation } from '@hicancan/linen-ui';
+import { Input, requestConfirmation, Tabs } from '@hicancan/linen-ui';
 import { guide, help } from '@/world/config';
 import { CourseExams } from './personal/RelatedExams';
 import { useEffect, useRef, useState } from 'react';
@@ -123,14 +123,33 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
     const dayExams = together.filter(item => item.kind === 'exam');
     const at = together.findIndex(item => item.id === event.id);
     const swipe = useRef<number | null>(null);
+    const swiped = useRef(false);
+    const peers = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        peers.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, [event.id]);
     const [naming, setNaming] = useState<string | null>(null);
     const strip = together.length > 1 && (
-        <div className="sw" role="tablist" aria-label={dayExams.length > 1 ? '当天的考试' : '同时段'}
-            onPointerDown={pointer => { swipe.current = pointer.clientX; }}
-            onPointerUp={pointer => { const from = swipe.current; swipe.current = null; if (from === null || Math.abs(pointer.clientX - from) < 48) return; const next = together[at + (pointer.clientX < from ? 1 : -1)]; if (next) onOpen(next); }}>
-            {together.map(item => <button key={item.id} role="tab" aria-label={item.name + "，" + KIND[item.kind] + "，" + hm(item.start)} aria-selected={item.id === event.id} className={`sw-i ${item.kind} ${item.id === event.id ? 'on' : ''}`} style={toneOf(item)} onClick={() => onOpen(item)}>
-                <b>{item.short}</b><small>{KIND[item.kind]} · {hm(item.start)}</small>
-            </button>)}
+        <div className="sw" ref={peers}
+            onPointerDown={pointer => { swipe.current = pointer.clientX; swiped.current = false; }}
+            onPointerCancel={() => { swipe.current = null; }}
+            onPointerUp={pointer => {
+                const from = swipe.current;
+                swipe.current = null;
+                if (from === null || Math.abs(pointer.clientX - from) < 48) return;
+                swiped.current = true;
+                const next = together[at + (pointer.clientX < from ? 1 : -1)];
+                if (next) onOpen(next);
+            }}
+            onClickCapture={click => { if (swiped.current && click.detail) click.stopPropagation(); }}>
+            <Tabs label={dayExams.length > 1 ? '当天的考试' : '同时段'} selected={event.id}
+                items={together.map(item => ({
+                    key: item.id, name: `${item.name}，${KIND[item.kind]}，${hm(item.start)}`,
+                    label: <span className={`sw-i ${item.kind}`} style={toneOf(item)}>
+                        <b>{item.short}</b><span>{KIND[item.kind]} · {hm(item.start)}</span>
+                    </span>,
+                }))}
+                onSelect={id => onOpen(together.find(item => item.id === id)!)} />
         </div>
     );
     const choices = isMe ? <EventChoices key={event.id} event={event} line={line} overlaps={layout.overlaps} /> : null;

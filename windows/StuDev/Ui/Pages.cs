@@ -17,35 +17,12 @@ public static class Pages
     }
 
     // Use the same searchable, virtualized chooser for every long list. The parent form stays in place.
-    public static Tap Picker(string label, IEnumerable<(string Key, string Text)> choices, string selected, Action<string> choose)
-    {
-        var options = choices.Select(o => new Option(o.Key, o.Text)).ToList();
-        var current = options.Single(item => item.Key == selected);
-        var words = Kit.Text(current.Label, Role.Label, wrap: true);
-        Tap trigger = null!;
-        trigger = Kit.Button(label, Open);
-        trigger.Content = Kit.Line(8, words, Kit.Icon(Icons.Chevron, 14, "muted"));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(trigger, words.Text);
-        void Open()
+    public static Tap Picker(string label, IEnumerable<(string Key, string Text)> choices, string selected, Action<string> choose) =>
+        Kit.SelectionField(label, choices.Select(o => new Option(o.Key, o.Text)).ToList(), selected, key =>
         {
-            App.Window?.Sheet(label, new OptionList(label, options, current.Key, key =>
-            {
-                current = options.Single(item => item.Key == key);
-                words.Text = current.Label;
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(trigger, words.Text);
-                App.Window?.Back();
-                choose(key);
-            }, $"搜索{label}", $"没有匹配的{label}。"), 440);
-        }
-        return trigger;
-    }
-
-    public static FrameworkElement ChoiceField(string label, IEnumerable<(string Key, string Text)> choices,
-        string selected, Action<string> choose)
-    {
-        var items = choices.ToList();
-        return items.Count <= 5 ? Kit.Choice(items, selected, choose, label) : Picker(label, items, selected, choose);
-    }
+            App.Window?.Back();
+            choose(key);
+        }, list => App.Window?.Sheet(label, list, 440), $"搜索{label}", $"没有匹配的{label}。");
 
     public static ScrollViewer Frame(UIElement content, double width = 1040, double padding = 32)
     {

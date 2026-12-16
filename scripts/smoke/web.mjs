@@ -422,7 +422,8 @@ async function firstOfflineSemester() {
         assert(ready && !ready.all, 'the first download saved the essential catalogues');
         await context.unrouteAll({ behavior: 'wait' });
         await context.setOffline(true);
-        await page.getByRole('radio', { name: /第二学期/ }).click();
+        await page.getByRole('button', { name: /^切换学期/ }).click();
+        await page.getByRole('option', { name: /第二学期/ }).click();
         await page.getByText('第 1 周', { exact: true }).first().waitFor();
         await page.getByText(/编译原理/).first().waitFor();
         await page.reload({ waitUntil: 'domcontentloaded' });
@@ -655,10 +656,14 @@ async function timetableNavigation(page, name) {
     await dates.first().waitFor();
     await goto(page, '/?scale=term&mode=exam');
     const views = page.getByRole('tablist', { name: '日程视图' }).getByRole('tab');
-    const terms = page.locator('.linen-scope .termmode').getByRole('radio');
+    const semester = page.getByRole('button', { name: /^切换学期/ });
+    const terms = page.getByRole('listbox', { name: '切换学期' }).getByRole('option');
+    await semester.click();
     await terms.nth(1).waitFor({ state: 'visible' });
     assert.deepEqual(await views.allTextContents(), ['天', '周', '学期', '考试', '待办']);
     assert.deepEqual((await terms.allTextContents()).map(text => text.replace('本学期', '')), ['第一学期', '第二学期']);
+    await page.keyboard.press('Escape');
+    assert.equal(await semester.getAttribute('aria-expanded'), 'false');
     const header = page.locator('.timetable-page .linen-header');
     assert.equal(await header.getByRole('button', { name: scheduleCopy.management, exact: true }).count(), 1);
     assert.equal(await header.getByText('添加课程').count(), 0);
@@ -674,9 +679,9 @@ async function timetableNavigation(page, name) {
     await closeSheet(page);
     assert.equal(await page.locator('.xlist').count(), 0, 'the old term mode does not open exams');
     for (const term of ['第一学期', '第二学期']) {
-        const tab = terms.filter({ hasText: term });
-        await tab.click();
-        assert.equal(await tab.getAttribute('aria-checked'), 'true');
+        await semester.click();
+        await terms.filter({ hasText: term }).click();
+        await semester.filter({ hasText: term }).waitFor();
         const selected = schoolTerms.find(t => t.number === (term === '第一学期' ? 1 : 2));
         const grid = page.locator('.term');
         await grid.locator('[data-date="' + selected.start + '"]').waitFor();
@@ -713,26 +718,31 @@ async function timetableNavigation(page, name) {
         await screenshot(page, name + '-' + term);
     }
     const weekTab = views.getByText('周', { exact: true });
-    const semester = header.getByRole('radiogroup', { name: '切换学期' });
     await weekTab.click();
     await page.getByText('第 1 周', { exact: true }).first().waitFor();
     await page.getByText(/编译原理/).first().waitFor();
-    assert.equal(await semester.getByRole('radio', { name: /第二学期/ }).getAttribute('aria-checked'), 'true');
+    await semester.filter({ hasText: '第二学期' }).waitFor();
     await screenshot(page, name + '-spring-week');
     await page.getByRole('button', { name: '今天', exact: true }).first().click();
-    await semester.getByRole('radio', { checked: true }).filter({ hasText: '第一学期' }).waitFor({ state: 'attached' });
-    await semester.getByRole('radio', { checked: true }).press('ArrowRight');
+    await semester.filter({ hasText: '第一学期' }).waitFor();
+    await semester.press('ArrowDown');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
     await page.getByText('第 1 周', { exact: true }).first().waitFor();
     assert.equal(new URL(page.url()).searchParams.get('t'), schoolTerms[1].start);
-    const selected = semester.getByRole('radio', { checked: true });
-    assert(await selected.evaluate(el => el.matches(':focus-visible')));
-    await page.keyboard.press('ArrowLeft');
-    await selected.filter({ hasText: '第一学期' }).waitFor();
-    assert(await selected.evaluate(el => el === document.activeElement));
-    await page.keyboard.press('ArrowRight');
-    await selected.filter({ hasText: '第二学期' }).waitFor();
+    assert(await semester.evaluate(el => el.matches(':focus-visible')));
+    await semester.press('ArrowDown');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await semester.filter({ hasText: '第一学期' }).waitFor();
+    assert(await semester.evaluate(el => el === document.activeElement));
+    await semester.press('ArrowDown');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await semester.filter({ hasText: '第二学期' }).waitFor();
     await views.getByText('学期', { exact: true }).click();
-    assert.equal(await terms.nth(1).getAttribute('aria-checked'), 'true');
+    await semester.click();
+    assert.equal(await terms.nth(1).getAttribute('aria-selected'), 'true');
     await terms.filter({ hasText: '第一学期' }).click();
     await page.getByRole('button', { name: /算法与数据结构设计/ }).click();
     const practice = page.getByRole('dialog');
@@ -747,15 +757,17 @@ async function timetableNavigation(page, name) {
     await practice.waitFor({ state: 'hidden' });
     await page.locator('.term button.opening').first().click();
     await page.getByText(/编译原理/).first().waitFor();
-    assert.equal(await semester.getByRole('radio', { name: /第二学期/ }).getAttribute('aria-checked'), 'true', 'the first day after the break opens the next semester');
+    await semester.filter({ hasText: '第二学期' }).waitFor();
     await page.getByRole('button', { name: '今天', exact: true }).first().click();
-    await semester.getByRole('radio', { checked: true }).filter({ hasText: '第一学期' }).waitFor({ state: 'attached' });
+    await semester.filter({ hasText: '第一学期' }).waitFor();
     await views.getByText('考试', { exact: true }).click();
     await page.locator('.xlist').waitFor({ state: 'visible' });
+    await semester.click();
     assert.equal(await terms.count(), 2, 'the exam page uses the same two semester choices');
     assert.equal(await semester.count(), 1);
     assert.equal(await header.locator('select').count(), 0);
-    assert.equal(await terms.first().getAttribute('aria-checked'), 'true');
+    assert.equal(await terms.first().getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('Escape');
     assert.equal(new URL(page.url()).searchParams.get('scale'), 'exam');
     log(name + ': five views, both real calendar terms, practice details, and the independent exam page');
 }
@@ -847,7 +859,8 @@ async function searchNavigation(page, name) {
         await page.waitForURL(url => url.searchParams.get('who') === `${kind}:${expected}`);
         if (kind === 'class' && schoolTerms[1]?.schedule?.exams === false) {
             await page.getByRole('tab', { name: '考试', exact: true }).click();
-            await page.getByRole('radio', { name: /第二学期/ }).click();
+            await page.getByRole('button', { name: /^切换学期/ }).click();
+            await page.getByRole('option', { name: /第二学期/ }).click();
             await page.getByText(scheduleCopy.examUnpublished, { exact: true }).waitFor();
             assert.equal(await page.locator('.xtrust').count(), 0);
         }
@@ -905,10 +918,10 @@ async function searchRanges(page, name) {
         assert(responses.every(response => response.status === 206 && /^bytes \d+-\d+\/\d+$/.test(response.range ?? '')), 'range responses preserve their actual byte boundaries');
         assert.deepEqual(await cachedPacks(), [], 'online searches never cache a complete 16 MB pack as a side effect');
         await goto(page, '/search/?scope=community');
-        const source = page.getByRole('combobox', { name: '来源', exact: true });
-        await source.getByRole('option', { name: '南邮生存手册', exact: true }).waitFor({ state: 'attached' });
+        const source = page.getByRole('button', { name: /^来源 / });
         for (const label of ['南邮历年资料', '南邮生存手册']) {
-            await source.selectOption({ label });
+            await source.click();
+            await page.getByRole('option', { name: label, exact: true }).click();
             await page.locator('.hits').getByText(label, { exact: true }).first().waitFor();
         }
         assert.equal(await page.getByRole('tab', { name: '考试资料', exact: true }).count(), 0);
@@ -1346,10 +1359,10 @@ try {
         await heading(page, '课程');
         assert.equal((await prefs(page)).timetable[release.teaching].hidden.length, 1);
         assert.deepEqual((await prefs(page)).labs || {}, originalLabs, 'hiding a lecture does not cancel its lab');
-        await page.getByRole('radio', { name: '已隐藏', exact: true }).click();
+        await page.getByRole('tab', { name: '已隐藏', exact: true }).click();
         await page.getByRole('button', { name: `查看课程详情：${courseName}`, exact: true }).click();
         await page.getByRole('button', { name: '恢复到课表', exact: true }).click();
-        await page.getByRole('radio', { name: '已显示', exact: true }).click();
+        await page.getByRole('tab', { name: '已显示', exact: true }).click();
         await page.getByRole('button', { name: `查看课程详情：${courseName}`, exact: true }).waitFor({ state: 'visible' });
         log(`${name}: public course details, rename, restore, hide and restore preserve labs`);
 

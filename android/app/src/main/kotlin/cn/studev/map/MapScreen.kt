@@ -431,13 +431,13 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                     floors.reversed().forEach { level ->
                         val on = level == floor
                         val free = inBuilding.any { it.floor.toIntOrNull() == level && day != null && reader?.at(day, it.id, moment.min)?.busy == false }
-                        Box(Modifier.size(Linen.Size.target.dp).background(if (on) Ink.brand else Color.Transparent)
+                        Box(Modifier.size(Linen.Size.target.dp).background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                             .semantics { contentDescription = "${level} 层" }.selectable(on, role = Role.RadioButton) {
                             if (!controller.selectWalkingFloor(buildingId, level)) {
                                 route.place = buildingId; route.floor = level
                             }
                         }, contentAlignment = Alignment.Center) {
-                            Plain(level.toString(), 13.sp, if (on) Ink.onBrand else Ink.muted, if (on) FontWeight.SemiBold else FontWeight.Normal)
+                            Plain(level.toString(), 13.sp, if (on) MaterialTheme.colorScheme.onPrimaryContainer else Ink.muted, if (on) FontWeight.SemiBold else FontWeight.Normal)
                             if (free && !on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(4.dp).clip(RoundedCornerShape(2.dp)).background(marks().free))
                         }
                     }
@@ -474,11 +474,11 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
                             Plain(hm(moment.min), 19.sp, weight = FontWeight.SemiBold)
-                            DateStep("前一天", previous = true) { route.moment = moment.date.minusDays(1) to moment.min }
+                            StepAction("前一天", previous = true) { route.moment = moment.date.minusDays(1) to moment.min }
                             Plain((if (moment.date == now.date) "今天" else WEEKDAYS[moment.date.dayOfWeek.value]) +
                                 " " + dateLabel(moment.date) + (state.holidays[moment.date]?.let { " · $it" } ?: ""),
                                 13.sp, Ink.muted, modifier = Modifier.weight(1f), maxLines = 2)
-                            DateStep("后一天", previous = false) { route.moment = moment.date.plusDays(1) to moment.min }
+                            StepAction("后一天", previous = false) { route.moment = moment.date.plusDays(1) to moment.min }
                             TextAction("现在", { route.moment = null }, muted = isNow)
                             IconButton({ route.place = null; route.floor = null; snap = 0; closed = true },
                                 Modifier.size(Linen.Size.target.dp).testTag("close-sheet")) {

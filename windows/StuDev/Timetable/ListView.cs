@@ -114,7 +114,7 @@ public static class ListView
         {
             var choices = new List<(string Key, string Label)> { ("*", "全部") };
             choices.AddRange(filters.Select(name => (name, line.Short(name))));
-            page.Children.Add(Kit.Choice(choices, shown ?? "*", name => { only = name == "*" ? null : name; Redraw(); }, "筛选待办课程"));
+            page.Children.Add(Kit.TextFilter(choices, shown ?? "*", name => { only = name == "*" ? null : name; Redraw(); }, "筛选待办课程"));
         }
         foreach (var (key, name) in Copy.TaskGroups)
         {

@@ -1,6 +1,7 @@
 package cn.studev.search
 
-import dev.linen.ui.Chip
+import dev.linen.ui.TextAction
+import dev.linen.ui.KeyRow
 import dev.linen.ui.EmptyState
 import dev.linen.ui.ErrorNotice
 import dev.linen.ui.ProgressLine
@@ -10,10 +11,10 @@ import dev.linen.ui.bottomHairline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import dev.linen.ui.Choice
+import dev.linen.ui.TextFilter
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.PickerSearch
-import dev.linen.ui.SelectionField
+import dev.linen.ui.TextPicker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,32 +67,31 @@ private val naturally = compareBy<String>({ it.takeWhile { c -> !c.isDigit() } }
     LazyColumn(modifier.padding(top = 12.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Plain(hm(minute), 22.sp, weight = FontWeight.SemiBold)
-                        Plain((if (date == now.date) "今天" else WEEKDAYS[date.dayOfWeek.value]) + " " + dateLabel(date), 13.5.sp, Ink.muted)
+                KeyRow(key = null, trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StepAction("前一天", previous = true) { date = date.minusDays(1) }
+                        TextAction("现在", { date = now.date; minute = now.min }, muted = true)
+                        StepAction("后一天", previous = false) { date = date.plusDays(1) }
                     }
-                    if (date != now.date || minute != now.min) Chip("现在", { date = now.date; minute = now.min })
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("前一天", { date = date.minusDays(1) })
-                    Chip("后一天", { date = date.plusDays(1) })
+                }) {
+                    Plain(hm(minute), 22.sp, weight = FontWeight.SemiBold)
+                    Plain((if (date == now.date) "今天" else WEEKDAYS[date.dayOfWeek.value]) + " " + dateLabel(date), 13.5.sp, Ink.muted)
                 }
                 val periods = state.periods.sortedBy { it.period }.map {
                     ChoiceOption<Int?>(it.period, "第 ${it.period} 节", "${it.start}–${it.end}")
                 }
-                SelectionField("节次", running, periods, placeholder = "选择节次") { value ->
+                TextPicker("节次", running, periods, placeholder = "选择节次") { value ->
                     state.periods.find { it.period == value }?.let { minute = clock(it.start) }
                 }
-                Choice("校区", listOf("仙林", "三牌楼", "锁金").map { ChoiceOption(it, it) }, campus) {
+                TextFilter("校区", listOf("仙林", "三牌楼", "锁金").map { it to it }, campus) {
                     campus = it; building = null
                 }
                 if (groups.isNotEmpty()) {
                     val options = listOf(ChoiceOption<String?>(null, "全部教学楼")) +
                         groups.map { (name, _, count) -> ChoiceOption<String?>(name, name, "${count.first} / ${count.second} 间空闲") }
-                    SelectionField("教学楼", building, options, search = PickerSearch("搜索教学楼", "没有匹配的楼")) { building = it }
+                    TextPicker("教学楼", building, options, search = PickerSearch("搜索教学楼", "没有匹配的楼")) { building = it }
                 }
-                Choice("教室状态", listOf(ChoiceOption(false, "只看空教室"), ChoiceOption(true, "全部教室")), everything) { everything = it }
+                TextFilter("教室状态", listOf(false to "只看空教室", true to "全部教室"), everything) { everything = it }
             }
         }
         if (shown.isEmpty()) item {

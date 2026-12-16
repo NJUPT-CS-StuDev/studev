@@ -39,13 +39,12 @@ const skeletonGroups = [
       </nav>
     )}
 
-    <div class="term-mobile-tabs" role="tablist" aria-label="视图切换">
+    <div class="term-mobile-tabs linen-tabs" role="tablist" aria-label="视图切换">
       <button
         type="button"
         role="tab"
         aria-selected="true"
         aria-controls="events"
-        class="term-tab-btn is-active"
         data-tab-trigger="events"
       >
         <span>大事记</span>
@@ -56,7 +55,7 @@ const skeletonGroups = [
         role="tab"
         aria-selected="false"
         aria-controls="people"
-        class="term-tab-btn"
+        tabindex="-1"
         data-tab-trigger="people"
       >
         <span>成员名册</span>

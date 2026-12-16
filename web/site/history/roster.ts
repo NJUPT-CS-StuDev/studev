@@ -1,3 +1,4 @@
+import { navigateTab } from '@hicancan/linen-ui';
 import { avatarImg } from '../../platform/api';
 import { addDays } from '../../campus/world/time';
 import { validAcademicYear } from '../../../server/contract/organizations.mjs';
@@ -137,7 +138,7 @@ function setActiveTab(tab: 'events' | 'people') {
   const triggers = viewRoot.querySelectorAll<HTMLButtonElement>('[data-tab-trigger]');
   triggers.forEach((btn) => {
     const isMatch = btn.dataset.tabTrigger === tab;
-    btn.classList.toggle('is-active', isMatch);
+    btn.tabIndex = isMatch ? 0 : -1;
     btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
   });
 }
@@ -147,6 +148,7 @@ function initMobileTabs(showRoster: () => void) {
   if (!viewRoot) return;
   const triggers = viewRoot.querySelectorAll<HTMLButtonElement>('[data-tab-trigger]');
   triggers.forEach((btn) => {
+    btn.addEventListener('keydown', navigateTab);
     btn.addEventListener('click', () => {
       const targetTab = btn.dataset.tabTrigger === 'people' ? 'people' : 'events';
       setActiveTab(targetTab);

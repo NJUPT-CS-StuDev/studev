@@ -1,9 +1,8 @@
 package cn.studev.timetable
 
 import cn.studev.design.ScheduleCopy
-import dev.linen.ui.Choice
+import dev.linen.ui.TextTabs
 import dev.linen.ui.Field
-import dev.linen.ui.ChoiceOption
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
@@ -112,7 +111,8 @@ import cn.studev.world.*
             }
             SearchField(query, "搜索课程、代码或教师") { query = it }
             Spacer(Modifier.height(12.dp))
-            Choice("课程显示状态", listOf(ChoiceOption("visible", "已显示"), ChoiceOption("hidden", "已隐藏")), if (showHidden) "hidden" else "visible") { showHidden = it == "hidden" }
+            TextTabs(listOf("visible" to "已显示", "hidden" to "已隐藏"),
+                if (showHidden) "hidden" else "visible", label = "课程显示状态") { showHidden = it == "hidden" }
             Spacer(Modifier.height(8.dp))
             val rows = courses.filter { course -> (showHidden == course.hidden) && course.meetings.any { meeting ->
                 val identity = Courses.identity(meeting)

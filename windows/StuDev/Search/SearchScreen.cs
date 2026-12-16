@@ -66,7 +66,7 @@ public sealed partial class SearchScreen : Screen
         }, 16, label: "搜索范围");
         tabs.Margin = new Thickness(0, 12, 0, 0);
         column.Children.Add(tabs);
-        range = Kit.Choice(Since.Select(s => (s.Value == "" ? "*" : s.Value, s.Label)).ToList(),
+        range = Kit.TextFilter(Since.Select(s => (s.Value == "" ? "*" : s.Value, s.Label)).ToList(),
             "*", value => { since = value == "*" ? "" : value; page = 1; Run(); }, "发布时间");
         range.Margin = new Thickness(0, 12, 0, 2);
         column.Children.Add(range);
@@ -181,7 +181,7 @@ public sealed partial class SearchScreen : Screen
         if (query.Length == 1) { body.Children.Add(Pages.Empty("请至少输入两个字")); return; }
         if (answer is { Total: > 0 } a)
         {
-            var tally = Kit.Text($"{(query.Length == 0 ? $"{a.Total:N0} 条" : a.Total >= 1000 ? "超过 1000 条结果" : $"约 {a.Total:N0} 条结果")}（{a.Seconds:0.00} 秒）{(page > 1 ? $" · 第 {page} 页" : "")}", Role.Caption, "faint");
+            var tally = Kit.Text($"{(query.Length == 0 ? $"{a.Total:N0} 条" : a.Total >= 1000 ? "超过 1000 条结果" : $"约 {a.Total:N0} 条结果")}（{a.Seconds:0.00} 秒）{(page > 1 ? $" · 第 {page} 页" : "")}", Role.Caption, "faint", wrap: true);
             tally.FontSize = 12.5; tally.Margin = new Thickness(0, 12, 0, 2); body.Children.Add(tally);
         }
         if (page == 1 && System.Text.RegularExpressions.Regex.IsMatch(query, "空教室|自习"))
@@ -214,7 +214,9 @@ public sealed partial class SearchScreen : Screen
             ? scope.Where(names.ContainsKey).Select(id => (id, names[id])).ToList()
             : channel.Dated ? names.Where(item => channel.Excluded?.Contains(item.Key) != true).Select(item => (item.Key, item.Value)).ToList() : [];
         if (sources.Count > 0)
-            slots.Children.Add(Filter("来源", "全部来源", sourceOnly, sources, selected => { sourceOnly = selected; page = 1; Run(); }));
+            slots.Children.Add(Pages.Picker("来源", [("*", "全部来源"), .. sources],
+                sourceOnly != null && sources.Any(x => x.Item1 == sourceOnly) ? sourceOnly : "*",
+                selected => { sourceOnly = selected == "*" ? null : selected; page = 1; Run(); }));
 
         if (channel.Dated)
         {
@@ -230,9 +232,8 @@ public sealed partial class SearchScreen : Screen
 
     private static Tap Filter(string name, string all, string? active, List<(string Id, string Label)> choices, Action<string?> select)
     {
-        var options = new List<(string Key, string Text)> { ("*", all) };
-        options.AddRange(choices);
-        return Pages.Picker(name, options, active != null && options.Any(x => x.Key == active) ? active : "*",
+        return Kit.TextPicker(name, [new Option("*", all), .. choices.Select(o => new Option(o.Id, o.Label))],
+            active != null && choices.Any(x => x.Id == active) ? active : "*",
             value => select(value == "*" ? null : value));
     }
 
@@ -482,7 +483,7 @@ public sealed partial class SearchScreen : Screen
             periods.Children.Add(tap);
         }
         body.Children.Add(periods);
-        var campusRow = Kit.Choice(Campuses.Select(name => (name, name)).ToList(), roomsCampus,
+        var campusRow = Kit.TextFilter(Campuses.Select(name => (name, name)).ToList(), roomsCampus,
             name => { roomsCampus = name; roomsBuilding = null; Draw(); }, "校区");
         campusRow.Margin = new Thickness(0, 10, 0, 0);
         body.Children.Add(campusRow);
@@ -490,7 +491,7 @@ public sealed partial class SearchScreen : Screen
         var groups = roomIndex.Rooms.Where(r => r.Campus == roomsCampus).GroupBy(r => r.Building).OrderBy(g => g.Key, collator).ToList();
         var locations = groups.Select(group => (group.Key, group.Key)).Prepend(("*", "全部楼栋")).ToList();
         if (!locations.Any(option => option.Item1 == roomsBuilding)) roomsBuilding = null;
-        var buildings = Kit.Choice(locations, roomsBuilding ?? "*",
+        var buildings = Kit.TextFilter(locations, roomsBuilding ?? "*",
             key => { roomsBuilding = key == "*" ? null : key; Draw(); }, "楼栋");
         buildings.Margin = new Thickness(0, 10, 0, 10);
         body.Children.Add(buildings);

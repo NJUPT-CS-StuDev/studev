@@ -1,5 +1,5 @@
 // The editor for a personal course, reached from the same course list as teaching-office courses.
-import { Input, Select } from '@hicancan/linen-ui';
+import { Input, Select, ToggleGroup } from '@hicancan/linen-ui';
 import { useState } from 'react';
 import { newTaskId } from '@/world/tasks';
 import { updateTimetableEdits } from '@/world/preferences';
@@ -29,7 +29,8 @@ export function CustomCourses({ term, weeks, periods, initial, onClose, onBack }
         <Sheet title={initial ? '编辑课程' : '手动添加课程'} onBack={onBack} onClose={onClose}>
             <label className="course-field">课程名称<Input maxLength={60} value={name} placeholder="如：金工实习" onChange={event => setName(event.target.value)} /></label>
             <p className="fine lead">上课日</p>
-            <div className="picks">{[1, 2, 3, 4, 5, 6, 7].map(day => <button key={day} className={days.includes(day) ? 'on' : ''} onClick={() => toggleDay(day)}>{WEEKDAYS[day]}</button>)}</div>
+            <ToggleGroup className="picks weekdays" label="上课日" items={WEEKDAYS.slice(1).map((label, index) => ({ key: String(index + 1), label }))}
+                selected={days.map(String)} onToggle={key => toggleDay(Number(key))} />
             <div className="trow">
                 <label><span>从第几节</span><Select value={from} onChange={event => { const value = Number(event.target.value); setFrom(value); if (to < value) setTo(value); }}>{Array.from({ length: periods }, (_, at) => <option key={at} value={at + 1}>{at + 1}</option>)}</Select></label>
                 <label><span>到第几节</span><Select value={to} onChange={event => setTo(Number(event.target.value))}>{Array.from({ length: periods }, (_, at) => <option key={at} value={at + 1} disabled={at + 1 < from}>{at + 1}</option>)}</Select></label>

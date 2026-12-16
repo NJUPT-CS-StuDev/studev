@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Button, Choice } from '@hicancan/linen-ui';
+import { Button, Choice, TextPicker } from '@hicancan/linen-ui';
 import { planning as words } from '../../../design/strings.json';
 import type { CampusEvent, Timeline } from '@/world/events';
 import { usePreferences } from '@/app/usePreferences';
@@ -36,8 +36,10 @@ export function EventChoices({ event, line, overlaps }: { event: CampusEvent; li
             <span className="v">{words.title}</span><span>{words[current.avoid]}</span>
         </button>
         <div id={panel} ref={options} className="event-plan" hidden={!open}>
-            {repeat && <Choice label={words.scope} items={[{ key: 'once', label: words.once }, { key: 'series', label: lab ? words.lab : words.course }]}
-                selected={series ? 'series' : 'once'} onSelect={key => setSeries(key === 'series')} />}
+            {repeat && <div className="event-scope"><span>{words.scope}</span>
+                <TextPicker label={words.scope} items={[{ key: 'once', label: words.once }, { key: 'series', label: lab ? words.lab : words.course }]}
+                    selected={series ? 'series' : 'once'} onSelect={key => setSeries(key === 'series')} />
+            </div>}
             <Choice label={words.title} items={rules} selected={picked} onSelect={choose} />
             <div className="event-explain"><span>{words[`${picked}Note`]}</span>
                 {(series ? inherited : sitting?.avoid) && <Button variant="text" onClick={() => choose()}>{reset}</Button>}

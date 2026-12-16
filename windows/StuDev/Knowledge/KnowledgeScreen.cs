@@ -215,19 +215,19 @@ public sealed partial class KnowledgeScreen : Screen
 
         var rootCol = new StackPanel { Spacing = 14 };
         var results = new StackPanel { Spacing = 14 };
-        rootCol.Children.Add(Pages.Header("知识", ""));
+        rootCol.Children.Add(Pages.Header("知识", "", Kit.TextAction("筛选", ShowFilters, colour: "muted")));
 
-        var topRow = new Grid { ColumnSpacing = 12 };
-        topRow.ColumnDefinitions.Add(new ColumnDefinition());
-        topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var searchBox = Kit.Field(query, homeView == "graph" ? "搜索课程或代码" : "搜索课程、代码或章节", "筛选课程");
+        string Hint() => homeView == "graph" ? "搜索课程或代码" : "搜索课程、代码或章节";
+        var searchBox = Kit.Field(query, Hint(), "筛选课程");
         searchBox.TextChanged += (_, _) => { query = searchBox.Text; RenderResults(); };
         rootCol.Children.Add(Kit.SearchField(searchBox));
-        var modeSwitch = Kit.Choice([("list", "课程目录"), ("graph", "课程关系")], homeView, v => { homeView = v; Render(); });
-        topRow.Children.Add(modeSwitch);
-        var filterButton = Kit.TextAction("筛选", ShowFilters);
-        Grid.SetColumn(filterButton, 1); topRow.Children.Add(filterButton);
-        rootCol.Children.Add(topRow);
+        var modeSwitch = Kit.Tabs([("list", "课程目录"), ("graph", "课程关系")], homeView, v =>
+        {
+            homeView = v;
+            searchBox.PlaceholderText = Hint();
+            RenderResults();
+        }, gap: 16, label: "知识视图");
+        rootCol.Children.Add(modeSwitch);
         var filterCount = new[] { gradeFilter, categoryFilter, natureFilter }.Count(value => value != "全部");
         rootCol.Children.Add(Kit.Text($"{planYear}级 · {major}{(filterCount > 0 ? $" · {filterCount}项筛选" : "")}", Role.Caption, "muted", wrap: true));
 
@@ -242,9 +242,11 @@ public sealed partial class KnowledgeScreen : Screen
             void Fields()
             {
                 fields.Children.Clear();
-                void Field(string label, List<string> items, string selected, Action<string> pick)
+                void Field(string label, List<string> items, string selected, Action<string> pick, bool searchable = false)
                 {
-                    var input = Pages.ChoiceField(label, items.Select(item => (item, item)), selected, pick);
+                    var options = items.Select(item => (item, item)).ToList();
+                    FrameworkElement input = searchable ? Pages.Picker(label, options, selected, pick)
+                        : Kit.TextFilter(options, selected, pick, label);
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(input, $"filter:{label}");
                     fields.Children.Add(Kit.Column(6, Kit.Text(label, Role.Label, "muted"), input));
                 }
@@ -255,14 +257,13 @@ public sealed partial class KnowledgeScreen : Screen
                     draftMajor = wanted != null && MajorsFor(value).Contains(wanted) ? wanted : "全部专业";
                     Fields();
                 });
-                Field("专业", MajorsFor(draftCohort), draftMajor, value => { draftMajor = value; inheritMajor = false; });
+                Field("专业", MajorsFor(draftCohort), draftMajor, value => { draftMajor = value; inheritMajor = false; }, searchable: true);
                 Field("学年", ["全部", "大一", "大二", "大三", "大四"], draftGrade, value => draftGrade = value);
                 Field("课程类别", ["全部", "专业基础课", "专业课", "通识教育课"], draftCategory, value => draftCategory = value);
                 Field("修读要求", ["全部", "必修", "限选"], draftNature, value => draftNature = value);
             }
             Fields();
-            var footer = new Grid { ColumnSpacing = 14, Margin = new Thickness(0, 8, 0, 0) };
-            footer.ColumnDefinitions.Add(new ColumnDefinition()); footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var footer = new WrapRow { Gap = 14, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
             var reset = Kit.TextAction("重置", () => {
                 inheritCohort = inheritMajor = true;
                 draftCohort = person?.Grade is { } defaultYear && cohorts.Contains(defaultYear) ? defaultYear : cohorts.FirstOrDefault() ?? "";
@@ -276,7 +277,7 @@ public sealed partial class KnowledgeScreen : Screen
                 gradeFilter = draftGrade; categoryFilter = draftCategory; natureFilter = draftNature;
                 relationFocus = "all"; App.Window?.Close(); Render();
             }, go: true));
-            Grid.SetColumn(actions, 1); footer.Children.Add(actions); body.Children.Add(footer);
+            footer.Children.Add(actions); body.Children.Add(footer);
             App.Window?.Sheet("筛选课程", body, 520);
         }
 
@@ -372,11 +373,10 @@ public sealed partial class KnowledgeScreen : Screen
                 {
                     var termTitle = group.Key is >= 1 and <= 8 ? termTitles[group.Key] : "通识及其他课程";
                     var termSub = group.Key is >= 1 and <= 8 ? $"第 {group.Key} 学期 · {group.Count()} 门" : $"{group.Count()} 门";
-                    var head = new Grid { Padding = new Thickness(0, 8, 0, 4), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1) };
-                    head.ColumnDefinitions.Add(new ColumnDefinition()); head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    var hTitle = Kit.Text(termTitle, Role.Heading); hTitle.FontSize = 17; head.Children.Add(hTitle);
-                    var hSub = Kit.Text(termSub, Role.Caption, "muted"); hSub.VerticalAlignment = VerticalAlignment.Bottom; Grid.SetColumn(hSub, 1); head.Children.Add(hSub);
-                    results.Children.Add(head);
+                    var head = new WrapRow { Gap = 12, RowGap = 2 };
+                    var hTitle = Kit.Text(termTitle, Role.Heading, wrap: true); hTitle.FontSize = 17; head.Children.Add(hTitle);
+                    head.Children.Add(Kit.Text(termSub, Role.Caption, "muted", wrap: true));
+                    results.Children.Add(new Border { Child = head, Padding = new Thickness(0, 8, 0, 4), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1) });
 
                     const double cardWidth = 344;
                     var grid = new WrapRow { Gap = 12, EqualHeight = true };
@@ -420,7 +420,7 @@ public sealed partial class KnowledgeScreen : Screen
 
         rootCol.Children.Add(results);
         RenderResults();
-        host.Children.Add(Pages.Frame(rootCol, 1160));
+        host.Children.Add(Pages.Frame(rootCol, 1160, padding: 24));
     }
 
     private void RenderDetail(KnowledgeIndex idx, KnowledgeCourse course, KnowledgeTopic? topic, KnowledgeMaterial? material)

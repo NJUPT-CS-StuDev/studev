@@ -21,8 +21,8 @@ internal static class CustomCourseSheet
         body.Children.Add(days);
         var from = course?.Periods[0] ?? 1; var to = course?.Periods[^1] ?? Math.Min(2, campus.Periods.Count);
         var options = campus.Periods.Select(p => (p.Period.ToString(), $"第 {p.Period} 节 · {p.Start}–{p.End}")).ToList();
-        body.Children.Add(Kit.Row("开始节次", Pages.ChoiceField("开始节次", options, from.ToString(), value => from = int.Parse(value))));
-        body.Children.Add(Kit.Row("结束节次", Pages.ChoiceField("结束节次", options, to.ToString(), value => to = int.Parse(value))));
+        body.Children.Add(Kit.Row("开始节次", Pages.Picker("开始节次", options, from.ToString(), value => from = int.Parse(value))));
+        body.Children.Add(Kit.Row("结束节次", Pages.Picker("结束节次", options, to.ToString(), value => to = int.Parse(value))));
         var weeks = Kit.Field(course is null ? $"1-{term.Weeks.Count}" : string.Join(',', course.Weeks), "如 1-16、单1-15 或 3,5,7", "教学周");
         body.Children.Add(new FormField("教学周", weeks));
         var room = Kit.Field(course?.Room ?? "", "地点（可不填）", "地点"); body.Children.Add(new FormField("地点", room));

@@ -1,3 +1,4 @@
+import { TextFilter } from '@hicancan/linen-ui';
 import { schedule as words, taskGroups } from '../../../../design/strings.json';
 import { TaskIdeas } from './TaskIdeas';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
@@ -161,13 +162,12 @@ export function ListView({ line, now, courses, onTask }: { line: Timeline; now: 
                     : <small>未指定日期，将放入「{taskGroups.someday}」</small>}</p>}
                 {open.length > 1 && !hints.dragTold && <p className="thint">按住一件事可以拖动，拖到“今天”“明天”就改了日期<button aria-label="知道了" onClick={() => setHints(writeHints(current => ({ ...current, dragTold: true })))}>×</button></p>}
             </div>
-            {filters.length > 1 && <div className="tfilter" role="group" aria-label="按课程看">
-                <button aria-pressed={shown === null} className={shown === null ? 'on' : ''} onClick={() => setOnly(null)}>全部</button>
-                {filters.map(name => {
+            {filters.length > 1 && <TextFilter className="tfilter" label="按课程看" selected={shown ?? ''}
+                items={[{ key: '', label: '全部' }, ...filters.map(name => {
                     const identity = [...courses].find(([, value]) => value === name)?.[0];
-                    return <button key={name} aria-pressed={shown === name} className={shown === name ? 'on' : ''} style={identity && tones.has(identity) ? courseToneStyle(tones.get(identity)!) : undefined} onClick={() => setOnly(shown === name ? null : name)}>{courseShort(name)}</button>;
-                })}
-            </div>}
+                    const tone = identity ? tones.get(identity) : undefined;
+                    return { key: name, name, label: <>{tone !== undefined && <i aria-hidden="true" style={courseToneStyle(tone)} />}{courseShort(name)}</> };
+                })]} onSelect={name => setOnly(name || null)} onReselect={() => setOnly(null)} />}
             {TASK_GROUPS.map(({ key, name }) => {
                 const tasks = grouped(key).filter(task => task.id !== drag?.id);
                 const target = Boolean(drag) && DROP_GROUPS.includes(key);

@@ -74,7 +74,7 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
     const selectSemester = (start: string) => {
         const target = semesterOn(start).term.term;
         if (target === semester) return;
-        focusTerm.current = page.current?.querySelector('.termmode :focus-visible') ? target : null;
+        focusTerm.current = page.current?.querySelector('.termmode:focus-visible') ? target : null;
         set({ t: target === active ? now.date : start, preview: null }, { push: true });
     };
     const who = useMemo(() => parseWho(params.get('who')), [params]);
@@ -108,12 +108,12 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
     }, [classId, withRecord, recordAttempt]);
 
     const page = useRef<HTMLDivElement>(null);
-    // A semester owns its readers, so a switch unmounts even the focused radio.
+    // A semester owns its readers, so a switch unmounts even the picker trigger.
     // Only resume a keyboard selection, and only if focus did not move while loading.
     useLayoutEffect(() => {
         if (!focusTerm.current || (!loaded && !error && !personal.fault)) return;
         if (focusTerm.current === semester && document.activeElement === document.body)
-            page.current?.querySelector<HTMLElement>('.termmode [aria-checked=true]')?.focus({ preventScroll: true });
+            page.current?.querySelector<HTMLElement>('.termmode')?.focus({ preventScroll: true });
         focusTerm.current = null;
     }, [semester, loaded, error, personal.fault, focusTerm]);
     // Pinching, or ctrl with the wheel, moves between day, week and term.

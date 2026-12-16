@@ -200,16 +200,19 @@ async function screen() {
 }
 const contains = (box, point) => box.left <= point.x && point.x <= box.right && box.top <= point.y && point.y <= box.bottom;
 async function chooseSemester(label, step) {
-    // Compose can expose the radio role and its caption on distinct accessibility nodes.
     const scope = node => node['content-desc'] === '切换学期';
-    const area = await find(scope, 'the semester switch is available');
-    const radio = (node, nodes) => node.text.startsWith(label)
-        && nodes.some(control => control.class === 'android.widget.RadioButton' && contains(control, node));
-    const current = await screen();
-    if (!current.some(node => radio(node, current) && contains(area, node))) {
-        await tap(scope, 'open the compact semester picker');
-    }
-    await tap(radio, step);
+    const trigger = await find(scope, 'one semester switch is available');
+    if ((await screen()).some(node => contains(trigger, node) && node.text.includes('本学期')))
+        throw new Error('the current-term annotation belongs inside the picker');
+    await tap(scope, 'open the semester picker');
+    const current = await find(node => node.text === '本学期', 'identify the current term independently of the selection');
+    const checked = (await screen()).filter(node => node.checked === 'true');
+    if (checked.length !== 1) throw new Error('the semester picker must distinguish exactly one selected term');
+    await capture(contains(checked[0], current) ? 'semester-options' : 'semester-options-away');
+    // The selected option is checked but Android omits the click action from its accessibility node.
+    await tap((node, nodes) => node.text === label && nodes.some(control =>
+        (control.clickable === 'true' || control.checked === 'true') && control.enabled === 'true' && contains(control, node)), step);
+    await find(scope, 'return to the same schedule view');
 }
 async function healthy(step, nodes, quiet = false) {
     nodes ??= await screen();
@@ -443,6 +446,11 @@ async function knowledgeFilters() {
     if ((await screen()).some(node => /项筛选$/.test(node.text))) throw new Error('reset retains advanced filters');
     await healthy('knowledge filter sheet cancel, apply and reset');
     await capture('knowledge-catalog');
+    await tap('课程关系', 'show course relationships in the same knowledge view');
+    await find('查看课程', 'the graph has its own course selector');
+    await capture('knowledge-relations');
+    await tap('课程目录', 'return to the knowledge catalog');
+    await find(scope, 'switching views retains the same knowledge scope');
 }
 async function managedCourses() {
     await link('/', 'open the personal timetable');
@@ -626,10 +634,24 @@ async function conversationWelcome() {
     await find('有什么可以帮你？', 'the empty conversation board');
     await find('StuDev AI', 'the empty conversation uses the full product name');
     await find('问点什么', 'the AI composer');
-    await find('免费额度', 'the configured provider selector');
+    const model = node => node['content-desc'] === '选择模型';
+    const { freeService } = JSON.parse(readFileSync(join(root, 'server/contract/assistant.json'), 'utf8'));
+    const trigger = await find(model, 'the single model selector');
+    await find(node => node.text === freeService.modelName && contains(trigger, node), 'the current model in the composer');
+    if ((await screen()).some(node => node.text === freeService.providerName || node.words.includes('添加或管理模型')))
+        throw new Error('the model provider and management action belong in the picker');
     const greeting = (await screen());
     if (greeting.filter(node => node.text === 'AI').length !== 1) throw new Error('the blank conversation repeats the bottom navigation label');
     await capture('ai-welcome');
+    await tap(model, 'open the model picker');
+    await find(freeService.providerName, 'the provider accompanies its model in the picker');
+    await find('添加或管理模型', 'management is reachable from the picker');
+    await capture('ai-model-picker');
+    await tap('添加或管理模型', 'manage providers without changing the model');
+    await find('模型服务', 'the model services sheet opens');
+    await capture('ai-model-services');
+    await tap('返回', 'return to chat without credentials');
+    await find(model, 'return to the model selector');
     await tap('找空教室', 'draft a real classroom question');
     await find(node => node.class === 'android.widget.EditText' && node.text === '今天下午哪里有空教室？', 'the suggestion is editable before sending');
     adb('shell', 'input', 'keyevent', '4');
@@ -854,9 +876,10 @@ await tap('周', 'keep the selected semester in week view');
 await find('第 1 周', 'the upcoming semester starts at week one');
 await find(node => node.words.includes('编译原理'), 'actual first week of B240402');
 await capture('timetable-spring-week');
+await chooseSemester('第二学期', 'reselect spring while the current semester is still autumn');
+await find('第 1 周', 'reselecting the preview semester leaves the week unchanged');
 await tap('今天', 'leave the semester preview');
 await find(node => node.text.startsWith('第一学期'), 'today follows the current semester');
-await find(node => node.words.includes('本学期'), 'the current term has a separate annotation');
 await chooseSemester('第二学期', 'select spring directly from week view');
 await find('第 1 周', 'spring opens to the official first week');
 await tap('今天', 'return to the actual week before checking exam history');

@@ -1,4 +1,4 @@
-import { Picker } from '@hicancan/linen-ui';
+import { Choice, Picker } from '@hicancan/linen-ui';
 import { world as view } from '../../../design/strings.json';
 // The map: pick a moment, unfold campus > building > floor > room. Free rooms, places and
 // walking routes all live here; the address always says what is shown.
@@ -398,7 +398,9 @@ export default function MapApp() {
                     ]}
                     onSelect={from => set({ from: from || null }, { push: true })} />
             </div>
-            {(routeInfo.needsRoute || routeInfo.indoorWalk) && <div className="tabs slim">{(['walk', 'bike'] as const).map(item => <button key={item} aria-pressed={mode === item} className={mode === item ? 'on' : ''} onClick={() => set({ mode: item === 'bike' ? item : null })}>{item === 'walk' ? '步行' : '骑行'}</button>)}</div>}
+            {(routeInfo.needsRoute || routeInfo.indoorWalk) && <Choice label="出行方式" selected={mode}
+                items={[{ key: 'walk', label: '步行' }, { key: 'bike', label: '骑行' }]}
+                onSelect={item => set({ mode: item === 'bike' ? item : null })} />}
             {routeInfo.needsRoute && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {item.via}</small></span></button>)}
             {routeInfo.needsRoute && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && (entry || routeInfo.access.kind === 'building') ? `到达${arrival}` : step.instruction}</li>)}{entry && <li>{routeInfo.continuation}</li>}</ol>}
             {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <div className="btns">
@@ -531,7 +533,7 @@ export default function MapApp() {
                     </div> : <button className="tilt" aria-label="走进去" title={scene ? '降到人眼高度，用 WASD 或摇杆走' : '校园地图正在加载'} disabled={!scene || walkStarting} aria-busy={walkStarting} onClick={startWalking}><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 7.5v6M8.5 10.5l3.5-2 3.5 2M12 13.5l-3 6M12 13.5l3 6" /></svg></button>}
                     {!walk && floors.length > 0 && <div className="floors">{[...floors].reverse().map(level => {
                         const free = roomsInBuilding.some(room => Number(room.floor) === level && day && !stateOf(room.id)?.busy);
-                        return <button key={level} className={level === floor ? 'on' : ''} onClick={() => showPlace(bId, level, false)}>{level}{free && <i />}</button>;
+                        return <button key={level} aria-pressed={level === floor} onClick={() => showPlace(bId, level, false)}>{level}{free && <i />}</button>;
                     })}</div>}
                     <button className="tilt" aria-label={view.modeLabel} title={view.modeLabel} onClick={() => setViewsOpen(true)}>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" /></svg>

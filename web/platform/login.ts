@@ -1,3 +1,4 @@
+import { navigateTab } from '@hicancan/linen-ui';
 import { api, avatarImg, busy, checkPassword, passwordError, el, errorText, initPasswordToggles, message, q, safeNext, type Session } from './api';
 const status = q<HTMLElement>('[data-auth-status]');
 const login = q<HTMLFormElement>('[data-login-form]');
@@ -31,14 +32,7 @@ function showTab(name: string) {
 const authTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-auth-tab]'));
 for (const tab of authTabs) {
     tab.addEventListener('click', () => showTab(tab.dataset.authTab!));
-    tab.addEventListener('keydown', event => {
-        if (event.altKey || event.metaKey || event.ctrlKey || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        const index = event.key === 'Home' ? 0 : event.key === 'End' ? authTabs.length - 1
-            : (authTabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : -1) + authTabs.length) % authTabs.length;
-        authTabs[index]!.click();
-        authTabs[index]!.focus();
-    });
+    tab.addEventListener('keydown', navigateTab);
 }
 showTab(new URLSearchParams(location.search).get('tab') === 'register' ? 'register' : 'login');
 q<HTMLInputElement>('#login-student-id').addEventListener('input', resetLoginFactor);
