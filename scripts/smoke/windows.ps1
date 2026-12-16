@@ -399,6 +399,8 @@ function ExamHistory {
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '^2月22日 – \d+月\d+日 · \d\d:\d\d–\d\d:\d\d$' } 'the run date range and time are readable' | Out-Null
     Press $window { param($e) $e.Current.Name -like '2月22日*点一下排上' } 'select a morning on the calendar'
     Find $window (Is $A::NameProperty '已排 1') $null 'selected morning counts once' | Out-Null
+    Press $window { param($e) $e.Current.Name -like '2月23日*点一下排上' } 'also select a day without a first-period class'
+    Find $window (Is $A::NameProperty '已排 2') $null 'two planned mornings' | Out-Null
     Capture 'timetable-run'
     Press $window '完成' 'return to the spring calendar'
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)) { param($e) $e.Current.Name -like '2月22日*早锻炼*' } 'the calendar keeps the planned morning' | Out-Null
@@ -406,19 +408,29 @@ function ExamHistory {
     foreach ($width in 600, 1280) {
         [Owned]::ResizeForTest($mainHandle, $app.Id, $width, 880)
         Start-Sleep -Milliseconds 600
-        $morning = Find $window $Pressable { param($e) $e.Current.Name -like '2027-02-22 早锻炼 *' } 'accessible morning time and date'
-        InWindow $morning "morning remains actionable at width $width"
-        $name = Find $morning (Is $A::NameProperty '早锻炼') { param($e) !$e.Current.IsOffscreen -and $e.Current.BoundingRectangle.Height -gt 0 } 'visible morning label'
-        InWindow $name 'morning label fits within its slot'
-        $target = $morning.Current.BoundingRectangle
-        $ink = $name.Current.BoundingRectangle
-        if ($ink.Top -lt $target.Top -or $ink.Bottom -gt $target.Bottom -or $ink.Height -lt $target.Height / 2) { throw 'clipped morning label' }
+        $first = Find $window $Pressable { param($e) $e.Current.Name -like '2027-02-22 * 08:00–*' } 'Monday starts with a class at eight'
+        $start = $first.Current.BoundingRectangle.Top
+        $row = $null
+        foreach ($morningDate in '2027-02-22', '2027-02-23') {
+            $morning = Find $window $Pressable { param($e) $e.Current.Name -like "$morningDate 早锻炼 *" } 'accessible morning time and date'
+            InWindow $morning "morning remains actionable at width $width"
+            $name = Find $morning (Is $A::NameProperty '早锻炼') { param($e) !$e.Current.IsOffscreen -and $e.Current.BoundingRectangle.Height -gt 0 } 'visible morning label'
+            InWindow $name 'morning label fits within its slot'
+            $target = $morning.Current.BoundingRectangle
+            $ink = $name.Current.BoundingRectangle
+            if ($ink.Top -lt $target.Top -or $ink.Bottom -gt $target.Bottom -or $ink.Height -lt $target.Height / 2) { throw 'clipped morning label' }
+            if ($target.Bottom -gt $start) { throw 'morning tap target crossed first period' }
+            if ([Math]::Abs(($ink.Left + $ink.Right) - ($target.Left + $target.Right)) -gt 2) { throw 'morning label off centre' }
+            if ($null -ne $row -and [Math]::Abs($ink.Top - $row) -gt 1) { throw 'morning labels on different rows' }
+            $row = $ink.Top
+        }
         Capture "timetable-week-run-$width"
     }
     [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
     Press $window '学期' 'return to the planned morning'
     Press $window '排早锻炼' 'edit the spring plan'
     Press $window { param($e) $e.Current.Name -like '2月22日*点一下去掉' } 'remove the planned morning'
+    Press $window { param($e) $e.Current.Name -like '2月23日*点一下去掉' } 'remove the second planned morning'
     Press $window '完成' 'finish editing the spring calendar'
     Press $window '周' 'keep the selected semester in week view'
     Find $window (Is $A::NameProperty '第 1 周') $null 'spring opens at the first week' | Out-Null

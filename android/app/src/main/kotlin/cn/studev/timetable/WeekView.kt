@@ -86,6 +86,7 @@ import java.time.LocalDate
         }
         val height = maxOf(viewport, (digitLine + 2.dp) / shortestPair)
         fun y(minutes: Int): Dp = height * axis[minutes]
+        val gridLines = period.values.map { (start, _) -> y(start) }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(header).bottomHairline(hairline)) {
                 Column(Modifier.width(axisWidth).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -161,8 +162,8 @@ import java.time.LocalDate
                         if (!off && index >= 5) drawRect(weekend)
                         if (off) { var x = -size.height; while (x < size.width) { drawLine(soft, Offset(x, size.height), Offset(x + size.height, 0f), 1f); x += 16.dp.toPx() } }
                         val rule = Size(size.width, 1.dp.roundToPx().toFloat())
-                        for ((start, _) in period.values) {
-                            drawRect(soft, Offset(0f, y(start).roundToPx().toFloat()), rule)
+                        for (gridLine in gridLines) {
+                            drawRect(soft, Offset(0f, gridLine.roundToPx().toFloat()), rule)
                         }
                     }) {
                         // Only empty intervals are available for labels, including around previews and off-week lessons.
@@ -192,7 +193,7 @@ import java.time.LocalDate
                             val edge = minOf(width * .4f, (2 + under * 5).dp)
                             val span = spans[i]
                             val compact = span.length < compactHeight && labelStart == event.start && labelEnd == event.end
-                            val box = if (compact) span.label(compactHeight, height, occupied) else span
+                            val box = if (compact) span.anchoredLabel(compactHeight, height, occupied, gridLines) else span
                             EventTile(event, CourseTones.toneOf(event, lineTones, line.courseMeetings), past,
                                 Modifier.padding(start = 2.dp, end = edge).fillMaxWidth().offset(y = box.start).height(maxOf(1.dp, box.length)),
                                 false, event.exam?.let { Exams.wasChanged(record, it) } == true,

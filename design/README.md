@@ -15,7 +15,7 @@
 | 哪里还有产品自己实现的通用控件 | [Web](web.md) · [Android](android.md) · [Windows](windows.md)，按入口、子页、操作和系统宿主分组 |
 | 终端和外部工具如何表达同一结果 | [CLI 与 MCP](../cli/README.md) |
 
-6.1.3 的日程页头、[范围菜单、页签与筛选](linen.md#怎样决定选择控件)、菜单图标、设置行和常见表单接入 [Linen 0.3.2](https://github.com/hicancan/linen-ui/releases/tag/v0.3.2)。三端共用导航语义和图标。CLI 与 MCP 同时读校园快照并使用 Core 计算建议、可用时段和日历内容。各端的实测覆盖和仍由系统提供的能力分别记在分端文档里。
+6.1.4 的日程页头、[范围菜单、页签与筛选](linen.md#怎样决定选择控件)、菜单图标、设置行和常见表单接入 [Linen 0.3.3](https://github.com/hicancan/linen-ui/releases/tag/v0.3.3)。三端共用导航语义和图标。CLI 与 MCP 同时读校园快照并使用 Core 计算建议、可用时段和日历内容。各端的实测覆盖和仍由系统提供的能力分别记在分端文档里。
 
 ### 三个容易误读的状态
 

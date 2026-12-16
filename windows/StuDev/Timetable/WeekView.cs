@@ -184,7 +184,7 @@ public static class WeekView
                 AutomationProperties.SetName(overlay, $"预览 {label} {note}");
                 lane.Put(overlay, Y(start), Y(end) - Y(start), busy ? 18 : 2, 2);
             }
-            if (date == now.Date && now.Min >= from && now.Min <= until) lane.Mark(NowLine(today.Any(e => e.Start <= now.Min && now.Min < e.End)), Y(now.Min));
+            if (date == now.Date && now.Min >= from && now.Min <= until) lane.Mark(NowLine(today.Any(e => e.Start <= now.Min && now.Min < e.End)), Y(now.Min), overlay: true);
             Place(lane, bodyRow, i + 1);
         }
         if (!anyDue && hints.Count == 0 && ghosts.Count == 0 && events.All(items => items.Count == 0))

@@ -183,10 +183,8 @@
   @media (max-width: 999.98px) {
     .wk .t[data-band] { font-size: 11px; }
     .wk .t[data-band=compact] { container: brief / inline-size; }
-    .wk .linen-brief { gap: 2px; }
     @container brief (width < 40px) {
       .wk .linen-brief { font-size: clamp(10px, 33cqi, 11px); }
-      .wk .linen-brief::before { display: none; }
     }
   }
   .day-label{position:absolute;inset-inline:20px 16px;display:flex;flex-direction:column;justify-content:center;container-type:size;overflow:hidden}

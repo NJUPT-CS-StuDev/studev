@@ -120,10 +120,10 @@ public static class DayView
         }
         if (awake)
         {
-            lane.Mark(WeekView.NowLine(), Y(now.Min));
+            lane.Mark(WeekView.NowLine(), Y(now.Min), overlay: true);
             var clock = new TextBlock { Text = Clock.Hm(now.Min), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Paint.Brush("now") };
             var label = new Border { Background = Paint.Brush("paper"), Child = new Viewbox { Child = clock, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 6, 0) } };
-            side.Mark(label, Y(now.Min));
+            side.Mark(label, Y(now.Min), overlay: true);
         }
         page.Children.Add(hours);
         return page;

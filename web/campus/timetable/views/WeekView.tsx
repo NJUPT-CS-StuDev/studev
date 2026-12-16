@@ -45,6 +45,7 @@ export function WeekView({ line, attending, unconfigured, day, now, wide, record
     const hasDue = dues.some(list => list.length);
     const empty = !hasDue && !hints.length && !ghosts.length && !events.some(items => items.length);
     const hidden = empty && line !== attending && days.some(date => eventsOn(attending, date).length || dueOn(attending, date).length);
+    const guides = line.periods.map(period => px(minutesOf(period.start)));
     const lines = line.periods.map(period => <div key={period.period} className="hl" style={{ top: percent(y(minutesOf(period.start))) }} />);
     return (
         <div className="wk" role="region" aria-label="周课表" data-columns={columns} data-due={hasDue || undefined} style={{ gridTemplateColumns: (wide ? '66px' : '34px') + ' repeat(' + columns + ', minmax(0, 1fr))' }}>
@@ -93,7 +94,7 @@ export function WeekView({ line, attending, unconfigured, day, now, wide, record
                     ...[...quiet, ...previews].map(({ periods }) => ({
                         start: px(clock.get(periods[0])!.start), end: px(clock.get(periods[1])!.end),
                     })),
-                ], height, wide ? 16 : 14, wide ? 28 : 32);
+                ], height, wide ? 16 : 14, wide ? 28 : 32, guides);
                 return (
                     <div key={date} className={`col ${line.holidays.has(date) ? 'off' : index >= 5 ? 'weekend' : ''}`}>
                         {lines}
