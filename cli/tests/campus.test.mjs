@@ -29,11 +29,14 @@ function timetable(meeting) {
 }
 
 async function mirror(t) {
-  const seen = [];
+  const seen = [], pointerPorts = [];
   const campus = createServer((req,res) => {
     const path=decodeURI(req.url);
     seen.push([req.method,path,req.headers.authorization,req.headers.range]);
-    if (path==='/campus-release-v5.json') return res.end(JSON.stringify(release));
+    if (path==='/campus-release-v5.json') {
+      pointerPorts.push(req.socket.remotePort);
+      return res.end(JSON.stringify(release));
+    }
     if (!release.all.includes(path)) return res.writeHead(404).end();
     const buf=resource(path);
     // Local static servers may ignore ranges. Exercise both branches in one query.
@@ -48,8 +51,18 @@ async function mirror(t) {
   await once(campus,'listening');
   t.after(()=>new Promise(resolve=>campus.close(resolve)));
   t.after(()=>assert.ok(seen.every(([method,,auth])=>method==='GET' && !auth)));
-  return {seen,url:'http://127.0.0.1:'+campus.address().port};
+  return {seen,pointerPorts,url:'http://127.0.0.1:'+campus.address().port};
 }
+
+test('consecutive MCP reads reuse public connections and check the current release each time', async t => {
+  const {url,pointerPorts}=await mirror(t);
+  const env={SystemRoot:process.env.SystemRoot,STUDEV_CAMPUS_URL:url,STUDEV_MCP_TOOLS:'campus_guide'};
+  await withMcp(env,async tool=>{
+    for(let i=0;i<4;i++) assert.deepEqual((await tool('campus_guide',{})).guide,calendar.guide);
+  });
+  assert.equal(pointerPorts.length,4);
+  assert.ok(new Set(pointerPorts).size<pointerPorts.length);
+});
 
 test('campus commands use the published map, index and texts without a session', async t => {
   const {url,seen}=await mirror(t);
