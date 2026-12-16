@@ -25,12 +25,12 @@ internal static class ExamReviews
         body.Children.Add(content);
     }
 
-    private static void Options(StackPanel body, ExamReview check, Action<ExamPlaceTime>? choose)
+    private static void Options(StackPanel body, CalendarFile calendar, ExamReview check, Action<ExamPlaceTime>? choose)
     {
         if (check.Count == 0 || (check.Count == 1 && check.SameRoom != null)) return;
         Fold(body, $"{Copy.Schedule("reviewOptions")} · {check.Sessions.Count} 个时段，{check.Count} 个考场", list =>
         {
-            if (choose != null) list.Children.Add(Note(Copy.Schedule("reviewPick")));
+            if (choose != null && calendar.Advice("reviewPick") is { } hint) list.Children.Add(Note(hint));
             foreach (var session in check.Sessions)
             {
                 list.Children.Add(Kit.Text(Time(session.Date, session.Start, session.End), Role.Label, bold: true, wrap: true));
@@ -46,7 +46,7 @@ internal static class ExamReviews
         });
     }
 
-    internal static void Append(StackPanel body, CampusGuide guide, string term, Plan plan, Projection rows, Action<Plan> save)
+    internal static void Append(StackPanel body, CalendarFile calendar, string term, Plan plan, Projection rows, Action<Plan> save)
     {
         if (rows.Unavailable) body.Children.Add(Note(Copy.Schedule("unavailable")));
         if (plan.Exams == null) return;
@@ -85,8 +85,8 @@ internal static class ExamReviews
                 view.Children.Add(Note(Copy.Schedule("reviewProposed")));
                 view.Children.Add(Kit.Text(Label(same), Role.Body, "brand", bold: true, wrap: true));
             }
-            view.Children.Add(Note(check.Sessions.Count > 1 ? Copy.Schedule("reviewMany") : guide.Review));
-            view.Children.Add(ExamNotice.Link(guide.Registrar));
+            if ((check.Sessions.Count > 1 ? calendar.Advice("reviewMany") : calendar.Guide.Review) is { } advice) view.Children.Add(Note(advice));
+            view.Children.Add(ExamNotice.Link(calendar.Guide.Registrar));
             var actions = new WrapRow();
             if (exam.Skipped)
             {
@@ -105,7 +105,7 @@ internal static class ExamReviews
                 actions.Children.Add(Kit.Button(Copy.Schedule("reviewKeep"), () => Choose(view, exam, seat.Current)));
             }
             view.Children.Add(actions);
-            Options(view, check, exam.Skipped ? null : slot => Choose(view, exam, slot));
+            Options(view, calendar, check, exam.Skipped ? null : slot => Choose(view, exam, slot));
             body.Children.Add(new Border {
                 Child = Kit.Column(0, view), Background = Paint.Brush("surface"), Padding = new Thickness(14),
                 CornerRadius = new CornerRadius(Paint.Number("radius","card"))

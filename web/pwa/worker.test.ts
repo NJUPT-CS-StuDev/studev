@@ -51,7 +51,7 @@ function harness() {
         await Promise.all(waits);
         return result;
     }
-    const save = (all = false) => dispatch('message', undefined, { type: 'SAVE_OFFLINE', all });
+    const save = (all = false, version = 'v5-fixture') => dispatch('message', undefined, { type: 'SAVE_OFFLINE', version, all });
     return { stores, messages, fetch, dispatch, caches, save };
 }
 
@@ -110,12 +110,28 @@ describe('offline worker', () => {
         expect((await fallback!.json()).version).toBe('v5-next');
         expect(app.messages.some(message => (message as { type: string }).type === 'DATA_UPDATE')).toBe(false);
     });
+    it('retains a withdrawal across a late metadata response and an outage', async () => {
+        const app = harness();
+        const request = new Request(origin + CAMPUS_RELEASE_V5_PATH);
+        const withdrawn = { ...release('v5-new'), built_at: '2026-11-18T00:00:00Z' };
+        const older = Promise.withResolvers<Response>();
+        const started = Promise.withResolvers<void>();
+        app.fetch.mockImplementationOnce(() => { started.resolve(); return older.promise; })
+            .mockResolvedValueOnce(Response.json(withdrawn))
+            .mockRejectedValueOnce(new Error('offline'));
+        const late = app.dispatch('fetch', request);
+        await started.promise;
+        expect(await (await app.dispatch('fetch', request))!.json()).toEqual(withdrawn);
+        older.resolve(Response.json(release('v5-old')));
+        expect(await (await late)!.json()).toEqual(withdrawn);
+        expect(await (await app.dispatch('fetch', request))!.json()).toEqual(withdrawn);
+    });
     it('keeps the local app when campus files fail and retries only missing resources', async () => {
         const newer = harness();
         const original = newer.fetch.getMockImplementation()!;
         newer.fetch.mockImplementation(async input => new URL(typeof input === 'string' ? input : input.url, origin).pathname === CAMPUS_RELEASE_V5_PATH
             ? Response.json(release('v5-next')) : original(input));
-        await newer.dispatch('install'); await newer.save();
+        await newer.dispatch('install'); await newer.save(false, 'v5-next');
         expect(newer.messages).toContainEqual({ type: 'OFFLINE_READY', version: 'v5-next', all: false, failed: 0 });
         const broken = harness();
         const real = broken.fetch.getMockImplementation()!;
@@ -128,12 +144,37 @@ describe('offline worker', () => {
         expect(broken.fetch).toHaveBeenCalledTimes(2);
         expect(broken.messages.at(-1)).toMatchObject({ type: 'OFFLINE_READY' });
     });
+    it('ties offline receipts and pruning to the reader-approved edition', async () => {
+        const app = harness();
+        await app.save(true);
+        const marker = async () => (await (await app.caches.open(V5_DATA_CACHE)).match('/__studev_offline_ready__'))!.json();
+        await app.save(false);
+        expect(await marker()).toEqual({ version: 'v5-fixture', all: true });
+        const cache = 'wasm-search ' + origin + '/search/v5-s1/index';
+        await app.caches.open(cache);
+        const real = app.fetch.getMockImplementation()!;
+        const serve = (version: string) => app.fetch.mockImplementation(async input =>
+            new URL(typeof input === 'string' ? input : input.url, origin).pathname === CAMPUS_RELEASE_V5_PATH
+                ? Response.json({ ...release(version), search_base: '/search/v5-s2' }) : real(input));
+        serve('v5-next');
+        await app.save(false); // A newer, unaccepted release is available.
+        expect(app.messages.at(-1)).toMatchObject({ type: 'OFFLINE_PARTIAL', version: 'v5-fixture' });
+        expect(await marker()).toEqual({ version: 'v5-fixture', all: true });
+        expect(await app.caches.keys()).toContain(cache);
+        await app.save(false, 'v5-next');
+        expect(await marker()).toEqual({ version: 'v5-next', all: false });
+        expect(await app.caches.keys()).not.toContain(cache);
+        serve('v5-fixture');
+        await app.save(true);
+        expect(app.messages.at(-1)).toMatchObject({ type: 'OFFLINE_PARTIAL', version: 'v5-fixture' });
+        expect(await marker()).toEqual({ version: 'v5-next', all: false });
+    });
     it('starts offline with no campus pointer, but refuses a missing application dependency', async () => {
         const app = harness();
         await app.dispatch('install'); await app.dispatch('activate');
         app.fetch.mockRejectedValue(new Error('offline'));
         await app.save();
-        expect(app.messages.at(-1)).toEqual({ type: 'OFFLINE_PARTIAL' });
+        expect(app.messages.at(-1)).toEqual({ type: 'OFFLINE_PARTIAL', version: 'v5-fixture' });
         const page = await app.dispatch('fetch', { url: origin + '/', method: 'GET', mode: 'navigate', headers: new Headers() } as Request);
         expect(await page?.text()).toContain('/_astro/app.js');
         const imported = await app.dispatch('fetch', new Request(origin + '/_astro/kernel.wasm'));

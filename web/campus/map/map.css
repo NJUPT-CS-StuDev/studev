@@ -128,7 +128,7 @@
   .steps li{padding:8px 0;border-top:1px solid var(--line)}
   .steps small{color:var(--faint);font-size:12px}
   .from{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font-size:13.5px;color:var(--muted)}
-  .from select{flex:1;min-width:0;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;padding:0 8px}
+  .from .linen-picker{flex:1;min-width:0}
   .tabs.slim{margin:8px 0 4px;gap:18px}
   .tabs.slim button{height:30px}
   .hours{margin-top:8px;font-size:13px;color:var(--muted)}

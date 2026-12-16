@@ -3,6 +3,7 @@ package cn.studev.ai
 import java.time.LocalDate
 import kotlin.math.roundToLong
 import kotlinx.serialization.json.*
+import cn.studev.map.Routing
 import cn.studev.world.dateLabel
 import cn.studev.world.hm
 
@@ -33,10 +34,23 @@ object Steps {
             "read" -> text(field(result, "title")).let { if (done && it.isNotEmpty()) "《$it》" else quoted("id") }
             "find_place" -> { val first = (result as? JsonArray)?.firstOrNull()?.let { text(field(it, "name")) }.orEmpty(); quoted("query") + if (done) { if (first.isNotEmpty()) " → $first" else " · 没找到" } else "" }
             "nearby" -> "${text(field(result, "near")).ifEmpty { text(args["near"]) }}附近的${text(args["what"])}" + ((field(result, "places") as? JsonArray)?.let { if (done) " · ${it.size} 处" else "" } ?: "")
-            "route" -> "${text(field(result, "from")).ifEmpty { text(args["from"]) }} → ${text(field(result, "to")).ifEmpty { text(args["to"]) }}" + ((field(result, "distance_m") as? JsonPrimitive)?.doubleOrNull?.let { " · ${it.roundToLong()} 米" } ?: "")
+            "route" -> "${text(field(result, "from")).ifEmpty { text(args["from"]) }} → ${text(field(result, "to")).ifEmpty { text(args["to"]) }}" + when (text(field(result, "scope"))) {
+                "same-place" -> " · ${Routing.SAME_PLACE}"
+                "within-building" -> " · 同在${text(field(result, "building"))}"
+                else -> (field(result, "distance_m") as? JsonPrimitive)?.doubleOrNull?.let { metres ->
+                    val arrival = text(field(result, "arrival"))
+                    " · ${metres.roundToLong()} 米" + if (arrival.isEmpty()) "" else " · 到$arrival"
+                }.orEmpty()
+            }
             "timeline" -> days(text(args["from"]), text(args["to"]))
             "exams" -> (field(result, "exams") as? JsonArray)?.let { if (done) "${it.size} 场" else "" } ?: ""
-            "list_tasks" -> if (done) "${count(result)} 个" else ""
+            "list_tasks" -> if (!done || result !is JsonArray) "" else {
+                val open = result.count { task ->
+                    task is JsonObject && text(task["done"]).isEmpty() && text(task["parent"]).isEmpty() &&
+                        task["deleted"] != JsonPrimitive(true)
+                }
+                "$open 项未完成"
+            }
             "suggest_slots" -> "${days(text(args["from"]), text(args["to"]))} · ${number(args["minutes"])} 分钟" + if (done) " · ${count(result)} 个空档" else ""
             "free_rooms" -> "${day(text(args["date"]))} ${(args["minute"] as? JsonPrimitive)?.intOrNull?.let(::hm).orEmpty()}" + (args["building"]?.let { if (text(it).isNotEmpty()) " · ${text(it)}" else "" } ?: "") + if (done) " · ${count(field(result, "rooms"))} 间" else ""
             "propose_task" -> quoted("title")

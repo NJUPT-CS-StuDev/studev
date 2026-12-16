@@ -35,7 +35,7 @@ object Glance {
     fun week(line: CampusLine, now: Moment): List<Day> {
         val monday = line.weekShown(now)
         return (0L until 7L).map { monday.plusDays(it) }.map { date -> Day(date, line.on(date).filter(::open)) }
-            .filter { it.date.dayOfWeek.value <= 5 || it.events.isNotEmpty() }
+            .filter { day -> day.date.dayOfWeek.value <= 5 || day.events.isNotEmpty() || line.dueOn(day.date).any { it.done == null } }
     }
 
     /** The term as weeks of days: lessons on each, an exam, a day off. */
@@ -52,15 +52,23 @@ object Glance {
     val GROUPS = listOf("overdue", "today", "tomorrow", "week")
 
     /** Open tasks late or falling in the coming week, planned or due, in the list's own groups and order. */
-    fun due(line: CampusLine, now: Moment): List<Task> =
-        line.tasks.filter { it.parent == null && it.deleted != true && it.done == null && Tasks.group(it, now) in GROUPS }.sortedWith(Tasks.order)
+    fun due(tasks: List<Task>, now: Moment): List<Task> =
+        tasks.filter { it.parent == null && it.deleted != true && it.done == null && Tasks.group(it, now) in GROUPS }.sortedWith(Tasks.order)
 
     /** Exams in the next two weeks, after today. */
     fun exams(line: CampusLine, now: Moment): List<ExamDay> = line.exams.map { LocalDate.parse(it.date) }.distinct().sorted()
         .map { it to ChronoUnit.DAYS.between(now.date, it).toInt() }.filter { (_, away) -> away in 1..EXAM_DAYS }
         .map { (date, away) -> ExamDay(date, away, line.on(date).filter { it.kind == "exam" }) }
 
-    /** The next moment a glance reads differently: something starting or ending today, else the next midnight. */
-    fun nextChange(line: CampusLine, now: Moment): Moment =
-        line.on(now.date).flatMap { listOf(it.start, it.end) }.filter { it > now.min }.minOrNull()?.let { Moment(now.date, it) } ?: Moment(now.date.plusDays(1), 0)
+    /** The list changes at a deadline even if the task has no execution block on the day. */
+    fun nextChange(line: CampusLine?, now: Moment, tasks: List<Task> = line?.tasks.orEmpty()): Moment {
+        val times = line?.on(now.date).orEmpty().flatMap { listOf(it.start, it.end) }
+        val cutoffs = tasks.mapNotNull { task ->
+            if (task.done == null && task.parent == null && task.deleted != true)
+                Tasks.at(task)?.takeIf { it.first == now.date.toString() && it.second < 1440 }?.second
+            else null
+        }
+        return (times + cutoffs).filter { it > now.min }.minOrNull()?.let { Moment(now.date, it) }
+            ?: Moment(now.date.plusDays(1), 0)
+    }
 }

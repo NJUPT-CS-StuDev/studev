@@ -153,20 +153,38 @@ export function button(text: string, fn: () => void | Promise<void>, style = 'se
     return b;
 }
 export function link(text: string, href: string, style = 'secondary'): HTMLAnchorElement { const a = el('a', text, `p-button ${style}`); a.href = href; return a; }
+export function checkPassword(form: HTMLFormElement) {
+    const confirmation = form.querySelector<HTMLInputElement>('input[data-confirm-for]');
+    if (!confirmation || confirmation.value === q<HTMLInputElement>('#' + confirmation.dataset.confirmFor, form).value) return true;
+    confirmation.setCustomValidity('两次输入的密码不一致。');
+    confirmation.reportValidity();
+    confirmation.setCustomValidity('');
+    return false;
+}
+
+export function passwordError(error: unknown, input: HTMLInputElement, status: HTMLElement) {
+    if (error instanceof PlatformError && error.code === 'PASSWORD_POLICY') {
+        message(status);
+        input.setCustomValidity(error.message);
+        input.reportValidity();
+        input.setCustomValidity('');
+    } else message(status, errorText(error), 'error');
+}
+
 export function initPasswordToggles(root: Document | HTMLElement = document) {
     const eyeIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
     const eyeOffIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
     root.querySelectorAll<HTMLButtonElement>('[data-toggle-password]').forEach(button => {
-        button.innerHTML = eyeIcon;
-        button.addEventListener('click', () => {
-            const wrap = button.closest('.p-password-wrap');
-            const input = wrap?.querySelector<HTMLInputElement>('input');
-            if (!input) return;
-            const isPassword = input.type === 'password';
-            input.type = isPassword ? 'text' : 'password';
-            button.innerHTML = isPassword ? eyeOffIcon : eyeIcon;
-            button.setAttribute('aria-label', isPassword ? '隐藏密码' : '显示密码');
-        });
+        const input = button.closest('.p-password-wrap')?.querySelector('input');
+        if (!input) return;
+        const reveal = (show: boolean) => {
+            input.type = show ? 'text' : 'password';
+            button.innerHTML = show ? eyeOffIcon : eyeIcon;
+            button.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+        };
+        reveal(false);
+        button.addEventListener('click', () => reveal(input.type === 'password'));
+        input.form?.addEventListener('reset', () => reveal(false));
     });
 }
 export function pill(state: string): HTMLElement { const n = el('span', labels[state] || state, 'p-pill'); n.dataset.state = state; return n; }

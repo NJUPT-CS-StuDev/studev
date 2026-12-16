@@ -1,4 +1,5 @@
 ---
+import NewPassword from '../platform/NewPassword.astro';
 import SiteLayout from '../site/SiteLayout.astro';
 import PlatformStartup from '../platform/PlatformStartup.astro';
 import '../platform/platform.css';
@@ -37,20 +38,20 @@ import '../platform/platform.css';
               <div data-profile-identity hidden>
                 <div class="p-field">
                   <label for="account-student-id">学号</label>
-                  <input id="account-student-id" name="studentId" pattern="[A-Za-z0-9]{6,20}" minlength="6" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+                  <input class="linen-input" id="account-student-id" name="studentId" pattern="[A-Za-z0-9]{6,20}" minlength="6" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" />
                 </div>
                 <div class="p-field">
                   <label for="account-real-name">姓名</label>
-                  <input id="account-real-name" name="realName" maxlength="40" autocomplete="name" />
+                  <input class="linen-input" id="account-real-name" name="realName" maxlength="40" autocomplete="name" />
                 </div>
               </div>
               <div class="p-field">
                 <label for="account-nickname">昵称（选填）</label>
-                <input id="account-nickname" name="nickname" maxlength="40" autocomplete="nickname" placeholder="留空使用姓名最后一个字" />
+                <input class="linen-input" id="account-nickname" name="nickname" maxlength="40" autocomplete="nickname" placeholder="留空使用姓名最后一个字" />
               </div>
               <div class="p-field">
                 <label for="account-signature">个人签名</label>
-                <input id="account-signature" name="signature" maxlength="120" autocomplete="off" placeholder="显示在个人名片上的一句话（选填）" />
+                <input class="linen-input" id="account-signature" name="signature" maxlength="120" autocomplete="off" placeholder="显示在个人名片上的一句话（选填）" />
                 <p class="p-help">签名也会显示在你的学发任职以及组织成员名录中。</p>
               </div>
               <button class="p-button" type="submit" data-profile-save>保存个人资料</button>
@@ -65,20 +66,14 @@ import '../platform/platform.css';
               <div class="p-field">
                 <label for="current-password">当前密码</label>
                 <div class="p-password-wrap">
-                  <input id="current-password" name="currentPassword" type="password" maxlength="256" autocomplete="current-password" required />
+                  <input class="linen-input" id="current-password" name="currentPassword" type="password" maxlength="256" autocomplete="current-password" required />
                   <button class="p-password-toggle" type="button" aria-label="显示密码" data-toggle-password></button>
                 </div>
               </div>
-              <div class="p-field">
-                <label for="new-password">新密码</label>
-                <div class="p-password-wrap">
-                  <input id="new-password" name="newPassword" type="password" minlength="8" maxlength="256" autocomplete="new-password" placeholder="至少 8 位" required />
-                  <button class="p-password-toggle" type="button" aria-label="显示密码" data-toggle-password></button>
-                </div>
-              </div>
+              <NewPassword id="new-password" label="新密码" name="newPassword" />
               <div class="p-field" data-password-totp hidden>
                 <label for="password-totp">动态验证码或恢复码</label>
-                <input id="password-totp" name="totp" maxlength="64" autocomplete="one-time-code" placeholder="6 位动态码或恢复码" />
+                <input class="linen-input" id="password-totp" name="totp" maxlength="64" autocomplete="one-time-code" placeholder="6 位动态码或恢复码" />
               </div>
               <button class="p-button" type="submit">修改密码</button>
             </form>
@@ -89,7 +84,7 @@ import '../platform/platform.css';
           <form data-totp-setup style="margin-top:16px">
             <div class="p-field">
               <label for="setup-password">确认当前密码</label>
-              <input id="setup-password" name="password" type="password" maxlength="256" autocomplete="current-password" required />
+              <input class="linen-input" id="setup-password" name="password" type="password" maxlength="256" autocomplete="current-password" required />
             </div>
             <button class="p-button" type="submit">设置验证器</button>
           </form>
@@ -107,7 +102,7 @@ import '../platform/platform.css';
             <form data-totp-confirm style="margin-top:16px">
               <div class="p-field">
                 <label for="confirm-totp">验证码</label>
-                <input id="confirm-totp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="输入 6 位动态码" required />
+                <input class="linen-input" id="confirm-totp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="输入 6 位动态码" required />
               </div>
               <button class="p-button" type="submit">确认绑定</button>
             </form>
@@ -130,7 +125,7 @@ import '../platform/platform.css';
           <form data-delete-request style="margin-top:16px">
             <div class="p-field">
               <label for="delete-password">当前密码</label>
-              <input id="delete-password" name="password" type="password" maxlength="256" autocomplete="current-password" required />
+              <input class="linen-input" id="delete-password" name="password" type="password" maxlength="256" autocomplete="current-password" required />
             </div>
             <button class="p-button danger" type="submit">发送注销确认信</button>
           </form>

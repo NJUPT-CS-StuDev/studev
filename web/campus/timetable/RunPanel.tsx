@@ -1,3 +1,4 @@
+import { Input, SegmentedProgress } from '@hicancan/linen-ui';
 import { useState } from 'react';
 import { Sheet } from '@/ui/Sheet';
 import type { CalendarTerm, MorningRun } from '@/world/data';
@@ -25,11 +26,11 @@ function RunEditor({ plan, line, calendar, notice, close }: Omit<Props, 'now'> &
             close();
         }}>
             <div className="runfields">
-                <label>开始日期<input className="tf" type="date" min={min} max={max} value={start} onChange={e => setDraft({ ...draft, start: e.target.value })} /></label>
-                <label>结束日期<input className="tf" type="date" min={min} max={max} value={end} onChange={e => setDraft({ ...draft, end: e.target.value })} /></label>
-                <label>开始时间<input className="tf" type="time" value={time[0]} onChange={e => setDraft({ ...draft, time: [e.target.value, time[1]] })} /></label>
-                <label>结束时间<input className="tf" type="time" value={time[1]} onChange={e => setDraft({ ...draft, time: [time[0], e.target.value] })} /></label>
-                <label>目标次数<input className="tf" type="number" min={1} max={366} value={required || ''} onChange={e => setDraft({ ...draft, required: Number(e.target.value) })} /></label>
+                <label>开始日期<Input type="date" min={min} max={max} value={start} onChange={e => setDraft({ ...draft, start: e.target.value })} /></label>
+                <label>结束日期<Input type="date" min={min} max={max} value={end} onChange={e => setDraft({ ...draft, end: e.target.value })} /></label>
+                <label>开始时间<Input type="time" value={time[0]} onChange={e => setDraft({ ...draft, time: [e.target.value, time[1]] })} /></label>
+                <label>结束时间<Input type="time" value={time[1]} onChange={e => setDraft({ ...draft, time: [time[0], e.target.value] })} /></label>
+                <label>目标次数<Input type="number" min={1} max={366} value={required || ''} onChange={e => setDraft({ ...draft, required: Number(e.target.value) })} /></label>
             </div>
             <div className="kv"><span className="v">奖励与扣减</span><span className="stepper">
                 <button type="button" className="ib" aria-label="减一次" disabled={adjust <= -200} onClick={() => setAdjust(adjust - 1)}>−</button>
@@ -53,8 +54,8 @@ export function RunProgress({ plan, now }: Pick<Props, 'plan' | 'now'>) {
     const labels = [`已跑 ${tally.done}`, adjust < 0 ? `扣减 ${-adjust}` : `奖励 ${adjust}`, `已排 ${tally.planned}`, `待排 ${tally.need}`];
     return <span className="runprogress">
         <span className="runhead"><b>{left ? `还要跑 ${left} 次` : '已达目标'}</b><span>目标 {rule.required} 次</span></span>
-        <span className="runtrack" aria-hidden="true">{segments.map((amount, i) => amount > 0 &&
-            <i key={i} className={`runpart-${i}`} style={{ flexGrow: amount }} />)}</span>
+        <SegmentedProgress label="早锻炼" value={rule.required - left} max={rule.required} description={labels.join('，')}
+            parts={segments.map((amount, i) => ({ amount, className: 'runpart-' + i }))} />
         <span className="runkey">{labels.map((label, i) => <span key={i}><i aria-hidden="true" className={`runpart-${i}`} />{label}</span>)}</span>
     </span>;
 }

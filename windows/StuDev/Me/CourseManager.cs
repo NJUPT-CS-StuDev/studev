@@ -15,6 +15,12 @@ internal sealed class CourseManager
 
     public static void Open() => App.Window?.Menu("课程", new CourseManager().CoursesPage);
 
+    private static void ReturnToCourses()
+    {
+        App.Window?.Back();
+        App.Window?.RefreshMenu();
+    }
+
     private void Add()
     {
         App.Window?.Menu(Copy.Schedule("addLesson"), page => PersonalMenu.Append(page, "add", new()
@@ -25,7 +31,7 @@ internal sealed class CourseManager
                 courseQuery = "";
                 showHidden = false;
                 App.Window?.Back();
-                App.Window?.Back();
+                ReturnToCourses();
             })),
         }));
     }
@@ -62,7 +68,7 @@ internal sealed class CourseManager
                     Choices.Edit(campus.Preferences, term.Term, e => new([], [], null, e.Custom));
                     showHidden = false;
                     courseQuery = "";
-                    App.Window?.Back();
+                    App.Window?.RefreshMenu();
                 })));
         void Results()
         {
@@ -90,15 +96,20 @@ internal sealed class CourseManager
         var identity = CourseIdentity.Key(first.Course.Code, first.Course.Name);
         var name = course.Source == "custom" ? first.Course.Name : edits.Names?.GetValueOrDefault(identity) ?? Names.Course(first.Course.Name);
         var custom = edits.Custom?.FirstOrDefault(c => $"custom:{c.Id}" == course.Id);
-        var body = new StackPanel { Padding = new Thickness(20, 18, 20, 22), Spacing = 6 };
-        body.Children.Add(Pages.SheetHead(Pages.SheetTitle(name), () => App.Window?.Close()));
+        var body = new StackPanel { Spacing = 6 };
+
         void Row(string key, string value, string? note = null, Action? open = null) => body.Children.Add(Kit.Row(key, Value(value, note), open));
         Row("来源", course.Source switch { "class" => $"班级课表 · {campus.Preferences.Class}", "custom" => "自定义课程", _ => "从全校课程添加" }, course.Hidden ? "已从个人课表隐藏" : null);
         if (custom is null && first.Course.Name != name) Row("原名", first.Course.Name);
         CourseInfo.Arrangements(body, campus.Periods, course.Meetings);
         if (custom is not null)
         {
-            Row("", "编辑课程", "修改名称、时间、地点或教师", () => CustomCourseSheet.Open(custom, () => CourseDetails(Choices.ManagedCourses([], [], Choices.Edits(campus.Preferences, term.Term)).Single(c => c.Id == course.Id))));
+            Row("", "编辑课程", "修改名称、时间、地点或教师", () => CustomCourseSheet.Open(custom, () =>
+            {
+                App.Window?.Back();
+                ReturnToCourses();
+                CourseDetails(Choices.ManagedCourses([], [], Choices.Edits(campus.Preferences, term.Term)).Single(c => c.Id == course.Id));
+            }));
         }
         else
         {
@@ -117,11 +128,11 @@ internal sealed class CourseManager
                 else
                 {
                     var naming = Kit.Field(name, "课程名称", "课程名称"); naming.MaxLength = 60; row.Children.Add(naming);
-                    var save = Kit.TextAction("保存名称", () => { Choices.Rename(campus.Preferences, term.Term, identity, naming.Text.Trim()); CourseDetails(course); });
+                    var save = Kit.TextAction("保存名称", () => { Choices.Rename(campus.Preferences, term.Term, identity, naming.Text.Trim()); ReturnToCourses(); CourseDetails(course); });
                     void Ready() { save.IsEnabled = naming.Text.Trim().Length > 0 && naming.Text.Trim() != name; save.Opacity = save.IsEnabled ? 1 : .45; }
                     naming.TextChanged += (_, _) => Ready(); Ready(); Grid.SetColumn(save, 1); row.Children.Add(save);
                     var secondary = Kit.Line(14, Kit.TextAction("取消", () => NameEditor(false), colour: "muted"));
-                    if (edits.Names?.ContainsKey(identity) == true) secondary.Children.Add(Kit.TextAction("恢复原名", () => { Choices.Rename(campus.Preferences, term.Term, identity, null); CourseDetails(course); }, colour: "muted"));
+                    if (edits.Names?.ContainsKey(identity) == true) secondary.Children.Add(Kit.TextAction("恢复原名", () => { Choices.Rename(campus.Preferences, term.Term, identity, null); ReturnToCourses(); CourseDetails(course); }, colour: "muted"));
                     nameArea.Children.Add(row); nameArea.Children.Add(secondary); return;
                 }
                 nameArea.Children.Add(row);
@@ -141,8 +152,8 @@ internal sealed class CourseManager
             Row("", "管理相关实验", "实验显示设置独立于理论课", OpenLabs);
         }
         body.Children.Add(new Border { Height = 16 });
-        if (custom is not null) Row("", "删除自定义课程", null, () => { Choices.Hide(campus.Preferences, term.Term, course.Id); App.Window?.Back(); });
-        else Row("", course.Hidden ? "恢复到课表" : course.Source == "added" ? "移除添加的课程" : "隐藏这门课", "只调整你的课表，相关实验保持原设置", () => { if (course.Hidden) Choices.Restore(campus.Preferences, term.Term, course.Id); else Choices.Hide(campus.Preferences, term.Term, course.Id); showHidden = false; courseQuery = ""; App.Window?.Back(); });
-        App.Window?.Sheet(body, 560);
+        if (custom is not null) Row("", "删除自定义课程", null, () => { Choices.Hide(campus.Preferences, term.Term, course.Id); ReturnToCourses(); });
+        else Row("", course.Hidden ? "恢复到课表" : course.Source == "added" ? "移除添加的课程" : "隐藏这门课", "只调整你的课表，相关实验保持原设置", () => { if (course.Hidden) Choices.Restore(campus.Preferences, term.Term, course.Id); else Choices.Hide(campus.Preferences, term.Term, course.Id); showHidden = false; courseQuery = ""; ReturnToCourses(); });
+        App.Window?.Sheet(name, body, 560);
     }
 }

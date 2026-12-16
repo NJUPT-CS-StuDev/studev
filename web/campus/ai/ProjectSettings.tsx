@@ -1,3 +1,4 @@
+import { Input, Textarea } from '@hicancan/linen-ui';
 import { useEffect, useState } from 'react';
 import { Sheet } from '@/ui/Sheet';
 import { PROJECT_LIMIT } from './instructions';
@@ -60,15 +61,15 @@ export default function ProjectSettings({ project, folder, instructions, activeS
                 })}>允许读取 {browser.folder.name}</button> : <ProjectFiles key={browser.folder.name + browser.writable} root={browser.folder} writable={browser.writable} />}
                 <button className="btn" onClick={() => setBrowser(undefined)}>收起文件</button>
             </>}
-            <label>项目指令{folder && <small>AGENTS.md</small>}<textarea className="tf" rows={7} maxLength={PROJECT_LIMIT} value={value} disabled={running || Boolean(project.folder && !folder)} onChange={event => setDraft(event.target.value)} /></label>
+            <label>项目指令{folder && <small>AGENTS.md</small>}<Textarea rows={7} maxLength={PROJECT_LIMIT} value={value} disabled={running || Boolean(project.folder && !folder)} onChange={event => setDraft(event.target.value)} /></label>
             <div className="ai-project-actions"><button className="btn go" disabled={running || draft === undefined || Boolean(project.folder && !folder)} onClick={() => void run(async () => { await save(value); setDraft(undefined); setStatus('项目指令已保存。'); })}>保存指令</button></div>
             {folder && <section className="ai-project-skills">
                 <div className="ai-project-heading"><h3>Skills</h3><button className="btn" disabled={running} onClick={() => setSkill({ name: '', text: '' })}>新增</button></div>
                 {skills.map(name => <div className="kv" key={name}><button className="ai-skill-name" disabled={running} onClick={() => void run(async () => { const text = await skillText(folder, name); setSkill({ name, text, previous: text }); })}>{name}</button>
                     <button className="btn" disabled={running} onClick={() => void run(async () => { useSkill(activeSkill === name ? '' : name, activeSkill === name ? '' : await skillText(folder, name)); setStatus(activeSkill === name ? '已停用本次技能。' : '技能会用于这个项目的下一次发送。'); })}>{activeSkill === name ? '已选用' : '用于下一问'}</button></div>)}
                 {skill && <>
-                    <label>名称<input className="tf" value={skill.name} maxLength={60} disabled={skill.previous !== undefined || running} onChange={event => setSkill({ ...skill, name: event.target.value })} /></label>
-                    <label>步骤<textarea className="tf" rows={6} value={skill.text} maxLength={PROJECT_LIMIT} disabled={running} onChange={event => setSkill({ ...skill, text: event.target.value })} /></label>
+                    <label>名称<Input value={skill.name} maxLength={60} disabled={skill.previous !== undefined || running} onChange={event => setSkill({ ...skill, name: event.target.value })} /></label>
+                    <label>步骤<Textarea rows={6} value={skill.text} maxLength={PROJECT_LIMIT} disabled={running} onChange={event => setSkill({ ...skill, text: event.target.value })} /></label>
                     <div className="ai-project-actions"><button className="btn" disabled={running} onClick={() => setSkill(undefined)}>取消</button><button className="btn go" disabled={running || !skill.name.trim() || !skill.text.trim()} onClick={() => void run(async () => {
                         await saveSkill(folder, skill.name.trim(), skill.text, skill.previous);
                         setSkills(await listSkills(folder)); setSkill(undefined); setStatus('技能已保存。');

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Plus, Search } from 'lucide-react';
 import { Menu } from '@/me/Menu';
 import { Sheet } from '@/ui/Sheet';
 import { academicData } from '@/world/data';
@@ -13,8 +12,8 @@ export function AddCourse({ semester, onBack, onClose, onAdded }: { semester: st
         onBack={() => setCustom(false)} onClose={onAdded} />;
     return <Sheet menu="add" title={words.addLesson} onBack={onBack} onClose={onClose}>
         <Menu page="add" actions={{
-            catalog: { icon: Search, href: '/search/?scope=academic&source=courses&within=term/' + term.term },
-            custom: { icon: Plus, open: () => setCustom(true) },
+            catalog: { href: '/search/?scope=academic&source=courses&within=term/' + term.term },
+            custom: { open: () => setCustom(true) },
         }} />
     </Sheet>;
 }

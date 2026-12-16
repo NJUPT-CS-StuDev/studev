@@ -11,6 +11,16 @@ namespace StuDev.Timetable;
 
 public sealed partial class TimetableScreen : Screen
 {
+    // At compact widths the semester and date share a dedicated line, independent of title length.
+    private sealed partial class SemesterRow : WrapRow
+    {
+        protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+        {
+            var measured = base.MeasureOverride(available);
+            return double.IsFinite(available.Width) ? new(available.Width, measured.Height) : measured;
+        }
+    }
+
     private static readonly (string Key, string Label)[] Scales = [("day", "天"), ("week", "周"), ("term", "学期"), ("exam", "考试"), ("list", Copy.Schedule("todo"))];
     private readonly Campus campus = Campus.Shared;
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -20,7 +30,6 @@ public sealed partial class TimetableScreen : Screen
     private int calendarBoundary = 1440;
     private readonly HashSet<(string, string?)> openPractices = [];
     private bool wide = true;
-    private bool dateBesideTabs = true;
     private string? keyboardGroup;
     /** Room for a task open beside the list. */
     private bool roomy = true;
@@ -64,9 +73,9 @@ public sealed partial class TimetableScreen : Screen
         SizeChanged += (_, e) =>
         {
             var width = e.NewSize.Width;
-            var layout = (width >= 600, width >= 900, width >= 1100);
-            if (layout == (dateBesideTabs, wide, roomy)) return;
-            (dateBesideTabs, wide, roomy) = layout;
+            var layout = (width >= 900, width >= 1100);
+            if (layout == (wide, roomy)) return;
+            (wide, roomy) = layout;
             Draw();
         };
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
@@ -232,7 +241,7 @@ public sealed partial class TimetableScreen : Screen
         if ((who is null ? campus.Line : others) is not { } line || campus.Term is not { } term) return;
         var mine = who is null;
         reference &= mine && scale == "exam" && campus.Selected is { Plan.Exams: not null, Reference.Count: > 0 };
-        if (reference) line = new CampusLine(line.Term, line.Periods, [], [], campus.Selected!.Reference, line.Holidays, line.Guide);
+        if (reference) line = new CampusLine(line.Term, line.Periods, [], [], campus.Selected!.Reference, line.Holidays, line.Calendar);
         var display = line.Visible();
         var recordClass = mine ? campus.Preferences.Class : who!.Type == "class" ? who.Id : null;
         var withRecord = scale == "exam" || scale == "term" && recordClass is not null;
@@ -273,7 +282,9 @@ public sealed partial class TimetableScreen : Screen
         {
             keyboardGroup = FocusManager.GetFocusedElement(XamlRoot) is SelectionButton { FocusState: FocusState.Keyboard } ? group : null;
         }
-        var semester = scale == "list" ? null : TermView.SemesterChoice(terms, selected, active, Choose);
+        var semester = scale == "list" || selected == null || terms.Count < 2 ? null :
+            Kit.Choice("切换学期", terms.Select(t => new Option(t.Start, TermView.TermName(t.Number),
+                Note: t == active ? "本学期" : null)).ToList(), selected.Start, Choose);
         var subtitle = scale switch
         {
             "list" => pending > 0 ? $"{pending} 项待办" : "暂无待办",
@@ -283,7 +294,7 @@ public sealed partial class TimetableScreen : Screen
             "week" => $"{(ahead == 1 ? "下周 · " : ahead > 1 ? $"{ahead} 周后 · " : "")}{Clock.DateLabel(monday)} – {Clock.DateLabel(monday.AddDays(6))}",
             _ => week is { } dw ? $"第 {dw} 周" : "假期",
         };
-        if (wide && mine && scale != "exam" && campus.Preferences.Class != null) subtitle += $" · {campus.Preferences.Class}";
+        if (wide && mine && scale is not ("exam" or "list") && campus.Preferences.Class != null) subtitle += $" · {campus.Preferences.Class}";
         var unconfigured = mine && campus.Preferences.Class == null && campus.Selected is { Plan.Imported: false, Uncut.Count: 0 }
             && preview == null;
         var actions = new List<UIElement>();
@@ -294,63 +305,43 @@ public sealed partial class TimetableScreen : Screen
         }
         else actions.Add(Kit.Button("我的课表", Mine));
 
-        FrameworkElement? dateNav = null;
+        void EditRuns(string mode) { termMode = mode; Draw(); }
+        UIElement? toolbar = null;
         if (scale is "day" or "week")
+            toolbar = Kit.Line(0,
+                Kit.Button("上一个", () => Shift(-1), Icons.Back, iconOnly: true),
+                Kit.Button("今天", () => { picked = now.Date; preview = null; previewRows = null; Draw(); }),
+                Kit.Button("下一个", () => Shift(1), Kit.Chevron, iconOnly: true));
+        else if (scale == "term" && mine && campus.Run != null)
         {
-            Tap DateStep(string label, Action act, string? icon = null)
-            {
-                var target = 36.0;
-                var tap = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) {
-                    Content = icon is null ? Kit.Text(label, Role.Label) : Kit.Icon(icon, 16),
-                    MinWidth = target, Height = target, Padding = new Thickness(8, 0, 8, 0),
-                    CornerRadius = new CornerRadius(Paint.Number("radius", "control")),
-                    HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-                };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, label);
-                tap.Click += (_, _) => act(); return tap;
-            }
-            dateNav = Kit.Line(0,
-                DateStep("上一个", () => Shift(-1), Icons.Back),
-                DateStep("今天", () => { picked = now.Date; preview = null; previewRows = null; Draw(); }),
-                DateStep("下一个", () => Shift(1), Icons.Chevron));
+            bool editing = termMode == "run";
+            toolbar = Kit.Action(editing ? "完成" : "排早锻炼", () => EditRuns(editing ? "course" : "run"), go: editing);
         }
 
-        var page = new StackPanel();
-        var header = Pages.Header(title, subtitle, scale == "term" ? null : semester, wide, actions.ToArray());
-        if (scale == "week") header.Margin = new Thickness(0, 0, 0, 6);
-        page.Children.Add(header);
-        var tabs = Kit.Tabs(ScalesShown, scale, next => { RememberKeyboard("scale"); Show(next); }, separateBefore: "list");
+        var tabs = Kit.Tabs(ScalesShown, scale, next => { RememberKeyboard("scale"); Show(next); },
+            separateBefore: "list", label: "日程视图");
+        UIElement? scope = semester;
+        if (!wide && semester != null)
+        {
+            scope = new SemesterRow
+            {
+                Gap = Paint.Number("space", "m"),
+                Children = { semester, Kit.Text(subtitle, Role.Label, "muted", wrap: true) }
+            };
+        }
+        var header = new PageHeader(title, scope is SemesterRow ? null : subtitle, scope, Kit.Picks(actions.ToArray()), tabs, toolbar)
+        {
+            Margin = new Thickness(0, 0, 0, Paint.Number("space", scale == "week" ? "m" : "l"))
+        };
+        var page = Kit.Column(0, header);
         if (keyboardGroup != null)
         {
             var group = keyboardGroup == "semester" ? semester : tabs;
             keyboardGroup = null;
             if (group != null) group.Loaded += (_, _) =>
             {
-                if (group.IsLoaded && App.Window?.SheetOpen != true)
-                    Pages.Find(group, c => c is SelectionButton { IsChecked: true })?.Focus(FocusState.Keyboard);
+                if (group.IsLoaded && App.Window?.SheetOpen != true) group.FocusSelection();
             };
-        }
-        if (dateNav is not null && dateBesideTabs)
-        {
-            var tabBar = new Grid { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 0, 0, scale == "week" ? 10 : 16) };
-            tabBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            tabBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            if (tabs is Grid tabStrip) tabStrip.BorderThickness = new Thickness(0);
-            tabBar.Children.Add(tabs);
-            dateNav.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(dateNav, 1); tabBar.Children.Add(dateNav);
-            page.Children.Add(tabBar);
-        }
-        else
-        {
-            tabs.Margin = new Thickness(0, 0, 0, dateNav is not null ? 8 : 16);
-            page.Children.Add(tabs);
-            if (dateNav is not null)
-            {
-                dateNav.HorizontalAlignment = HorizontalAlignment.Right;
-                dateNav.Margin = new Thickness(0, 0, 0, 8);
-                page.Children.Add(dateNav);
-            }
         }
         if (mine && campus.Selected is { } enrollment)
         {
@@ -363,8 +354,11 @@ public sealed partial class TimetableScreen : Screen
                 : missing.Contains(Data.ScheduleSource.Added) ? Copy.Schedule("missingCourse")
                 : missing.Contains(Data.ScheduleSource.Saved) ? Copy.Schedule("savedCourse") : null;
             if (notice != null)
-                page.Children.Add(Kit.Line(12, Kit.Text(notice, Role.Label, "muted", wrap: true),
-                    Kit.TextAction(Copy.Schedule("retry"), () => { _ = campus.Refresh(); })));
+            {
+                var message = new StatusView();
+                message.Show(MessageKind.Warning, notice, Copy.Schedule("retry"), () => { _ = campus.Refresh(); });
+                page.Children.Add(message);
+            }
         }
         if (preview is { } previewId) {
             var words = previewRows is { Count: > 0 } ? $"预览 · {Names.Course(previewRows[0].Course.Name)}" : previewError ?? "正在加载课表预览…";
@@ -399,18 +393,18 @@ public sealed partial class TimetableScreen : Screen
                 date => { picked = date; Show("day"); }, mine ? () => LayerSheet.Show(campus) : null, unconfigured);
             Grid.SetRow(grid, 1); sheet.Children.Add(grid);
             var column = Pages.Centre(sheet, 1040);
-            column.Padding = new Thickness(wide ? 24 : 14, 14, wide ? 24 : 14, 16);
+            column.Padding = new Thickness(wide ? 24 : 14, 18, wide ? 24 : 14, 16);
             Children.Add(column);
             return;
         }
         if (!empty) page.Children.Add(scale switch
         {
             "day" => DayView.Make(display, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
-            "term" or "exam" => TermView.Make(line, display, recordClass, openPractices, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, mode => { termMode = mode; Draw(); }, scale == "term" ? semester : null, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
-            _ => ListView.Make(campus, line, now, OpenTask, Open, roomy),
+            "term" or "exam" => TermView.Make(line, display, recordClass, openPractices, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, EditRuns, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
+            _ => ListView.Make(campus, line, now, OpenTask, roomy),
         });
         if (scale == "exam" && recordError is { } recordMessage) page.Children.Add(Kit.TextAction($"{recordMessage} · 重试", () => { recordError = null; _ = GatherRecord(campus.Repository, recordClass); Draw(); }));
-        var nextFrame = scale == "exam" && record is null ? Pages.Frame(page, width: 744) : Pages.Frame(page);
+        var nextFrame = Pages.Frame(page, padding: wide ? 24 : 14);
         frame = nextFrame;
         frameView = (who, term.Term, scale);
         var keep = scroll.GetValueOrDefault(frameView);

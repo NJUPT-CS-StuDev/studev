@@ -31,7 +31,6 @@ val campusReleases = layout.projectDirectory.dir(providers.gradleProperty("stude
 abstract class DesignTokensTask : DefaultTask() {
     @get:InputFile abstract val navigationFile: RegularFileProperty
     @get:InputFile abstract val stringsFile: RegularFileProperty
-    @get:InputFile abstract val guideFile: RegularFileProperty
     @get:InputFile abstract val linenFile: RegularFileProperty
     @get:InputFile abstract val tokensFile: RegularFileProperty
     @get:InputFile abstract val freeServiceAvatar: RegularFileProperty
@@ -68,7 +67,6 @@ abstract class DesignTokensTask : DefaultTask() {
         kotlinDir.dir("cn/studev/design").get().asFile.mkdirs()
         kotlinDir.file("cn/studev/design/Copy.kt").get().asFile.writeText(buildString {
             appendLine("package cn.studev.design")
-            appendLine("internal const val bundledGuide = ${groovy.json.JsonOutput.toJson(guideFile.get().asFile.readText()).replace("$", "\\$")}")
             for (section in listOf("world", "assistant", "schedule", "importRows", "examReminders", "layers", "ordering", "planning", "sync")) {
                 appendLine("internal object ${section.replaceFirstChar { it.uppercase() }}Copy {")
                 for ((name, value) in copy[section] as Map<*, *>) if (value is String) {
@@ -84,18 +82,20 @@ abstract class DesignTokensTask : DefaultTask() {
         val navigation = JsonSlurper().parse(navigationFile.get().asFile) as Map<*, *>
         kotlinDir.file("cn/studev/app/Navigation.kt").get().asFile.writeText(buildString {
             appendLine("package cn.studev.app")
+            appendLine("internal data class NavEntry(val id: String, val label: String, val icon: String)")
             appendLine("internal object Navigation {")
             for ((page, groups) in navigation) {
                 appendLine("val $page = listOf(")
                 for (group in groups as List<*>) {
                     val rows = (group as List<*>).map { entry ->
-                        val (id, label) = entry as List<*>
-                        groovy.json.JsonOutput.toJson(id) + " to " + groovy.json.JsonOutput.toJson(label)
+                        require(entry is List<*> && entry.size == 3 && entry.all { it is String && it.isNotBlank() })
+                        "NavEntry(" + entry.joinToString { groovy.json.JsonOutput.toJson(it) } + ")"
                     }
                     appendLine("listOf(${rows.joinToString()}),")
                 }
                 appendLine(")")
             }
+            appendLine("val entries = listOf(${navigation.keys.joinToString()}).flatten().flatten().associateBy { it.id }")
             appendLine("}")
         })
         val linen = JsonSlurper().parse(linenFile.get().asFile) as Map<*, *>
@@ -290,7 +290,6 @@ abstract class VerifyNativeInputsTask : DefaultTask() {
 val linen = rootProject.file("../node_modules/@hicancan/linen-ui")
 val generateDesignTokens = tasks.register<DesignTokensTask>("generateDesignTokens") {
     navigationFile.set(rootProject.layout.projectDirectory.file("../design/navigation.json"))
-    guideFile.set(rootProject.layout.projectDirectory.file("../campus/guide.json"))
     stringsFile.set(rootProject.layout.projectDirectory.file("../design/strings.json"))
     linenFile.set(linen.resolve("tokens/values.json"))
     tokensFile.set(rootProject.layout.projectDirectory.file("../design/tokens.json"))
@@ -305,7 +304,7 @@ val packageCampusData = tasks.register<CampusDataTask>("packageCampusData") {
     assetDir.set(layout.buildDirectory.dir("generated/campus/assets"))
 }
 val packageWorld = tasks.register<WorldTask>("packageWorld") {
-    sources.from(listOf("server/contract/tools.json", "server/contract/assistant.json", "design/tool-menu.json", "design/channels.json")
+    sources.from(listOf("server/contract/tools.json", "server/contract/assistant.json", "server/contract/password.json", "design/tool-menu.json", "design/channels.json")
         .map { rootProject.layout.projectDirectory.file("../$it") })
     assetDir.set(layout.buildDirectory.dir("generated/world/assets"))
 }
@@ -318,7 +317,7 @@ val packageAcademicTestFixtures = tasks.register<Sync>("packageAcademicTestFixtu
         releases.dir(metadata["version"].toString())
     }) {
         include("**/teaching/*/classes/B240402.json", "**/exams/*/classes/*.json")
-        include("knowledge/knowledge.json", "curriculum/courses.json", "entities/information.json")
+        include("calendar.json", "knowledge/knowledge.json", "curriculum/courses.json", "entities/information.json")
         include("knowledge/materials/batch-2/B0300053S/数据结构第5章-树课件.md")
     }
     from(campusMetadata) { rename { "release.json" } }

@@ -3,16 +3,21 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
-import guide from '../../campus/guide.json' with { type: 'json' };
+import manuscript from '../../campus/guide.json' with { type: 'json' };
 import { checkProductionWorkflow } from './production-context';
 import { AuthError, MakersError, UploadError } from '@edgeone/makers-sdk';
 import { deployDirectory, publicationError, publishFullV5, readReceipt } from './publish';
 import { readGuide } from './package-facts';
 import { v5Fixture } from './test-v5-fixture';
 
+const { help = {}, ...guide } = manuscript as Record<string, unknown>;
+
 it('rejects duplicate names in authored guidance including escaped keys, nested fields and repeated semesters', async () => {
     const original = await readFile('campus/guide.json', 'utf8');
-    expect(readGuide(original)).toEqual(guide);
+    expect(readGuide(original)).toEqual({ guide, help });
+    for (const omitted of [{}, { help: {} }]) expect(readGuide(JSON.stringify({ ...guide, ...omitted }))).toEqual({ guide, help: {} });
+    for (const invalid of [null, [], { examStartLcoal: '错字' }, { graph: false }, { graph: ' ' }, { labSource: 'a\nb' }])
+        expect(() => readGuide(JSON.stringify({ ...guide, help: invalid }))).toThrow(/Invalid campus/);
     for (const [field, repeated] of [
         ['"title"', '"t\\u0069tle":"old","title"'],
         ['"registrar"', '"registrar":{},"registrar"'],
@@ -123,7 +128,7 @@ async function startSite() {
 }
 
 const pending: (() => Promise<void>)[] = [];
-const calendar = (title: string) => JSON.stringify({ terms: [], guide: { ...guide, title } });
+const calendar = (title: string) => JSON.stringify({ terms: [], guide: { ...guide, title }, help });
 afterEach(async () => { while (pending.length) await pending.pop()!(); });
 async function work() {
     const base = await mkdtemp(join(tmpdir(), 'studev-publish-'));

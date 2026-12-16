@@ -21,8 +21,6 @@
   .sync-compare section p { margin:0; padding-block:8px; font-size:13px; }
   .sync-compare section p + p { border-top:1px solid var(--line); }
   .personal-sheet .danger { color:var(--danger); }
-  .personal-sheet .menu-group:first-child .menu-row { padding-block:13px; }
-  .personal-sheet .menu-group:first-child .menu-row>svg:first-child { color:var(--brand); }
   .personal-list p { padding-block:7px; border-bottom:1px solid var(--line); }
   .personal-sheet .local-tip { display:flex; gap:7px; align-items:center; color:var(--muted); font-size:13px; margin:14px 0 0; }
   .local-tip svg { flex:none; color:var(--muted); }
@@ -70,6 +68,5 @@
   .room-options { display:flex; flex-wrap:wrap; gap:8px; }
   .room-options .ib { font-size:14px; min-height:42px; }
   .review-saved .text-action { margin-inline-start:14px; min-height:40px; }
-  @media (min-width:1000px) { .sheet.personal-sheet { width:490px; } }
   @media (max-width:600px) { .exam-advice { padding:12px 13px 8px; } .exam-advice>svg { display:none; } .exam-scope h2 { font-size:16px; } .exam-advice .text-action { min-height:40px; } }
 }

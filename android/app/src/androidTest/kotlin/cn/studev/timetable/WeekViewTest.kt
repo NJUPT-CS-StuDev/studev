@@ -28,7 +28,7 @@ class WeekViewTest {
     @Test fun largeTextKeepsDaysDistinctAndDatesPinnedWhenPeriodsNeedToScroll() {
         val line = runBlocking {
             val repo = AcademicRepository.bundled(InstrumentationRegistry.getInstrumentation().targetContext)
-            CampusLine(repo.term(), repo.periods(), repo.schedule("B240402"), emptyList(), emptyList(), emptyMap(), null)
+            CampusLine(repo.term(), repo.periods(), repo.schedule("B240402"), emptyList(), emptyList(), emptyMap(), null, guide = repo.guide)
         }
         val monday = line.term.weeks.map { LocalDate.parse(it.start) }.first { it.dayOfMonth in 14..20 }
         var opened: LocalDate? = null

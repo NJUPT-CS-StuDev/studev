@@ -21,12 +21,12 @@ private fun time(day: String, start: String, end: String) =
     LocalDate.parse(day).let { it.monthValue.toString() + "月" + it.dayOfMonth + "日 " + start + "–" + end }
 private fun ExamPlaceTime.describe() = time(date, start, end) + " · " + Exams.writtenPlace(campus, location)
 
-@Composable private fun Choices(check: ExamReview, choose: ((ExamPlaceTime) -> Unit)?) {
+@Composable private fun Choices(check: ExamReview, hint: String?, choose: ((ExamPlaceTime) -> Unit)?) {
     if (check.count == 0 || (check.sameRoom != null && check.count == 1)) return
     var expanded by remember(check) { mutableStateOf(false) }
     Disclosure(ScheduleCopy.reviewOptions + " · " + check.sessions.size + " 个时段，" + check.count + " 个考场", expanded) { expanded = it }
     if (!expanded) return
-    if (choose != null) Plain(ScheduleCopy.reviewPick, 13.sp, Ink.muted)
+    if (choose != null && hint != null) Plain(hint, 13.sp, Ink.muted)
     check.sessions.forEach { session ->
         Plain(time(session.date, session.start, session.end), 14.sp, weight = FontWeight.SemiBold)
         session.sites.forEach { site ->
@@ -41,7 +41,7 @@ private fun ExamPlaceTime.describe() = time(date, start, end) + " · " + Exams.w
     }
 }
 
-@Composable internal fun ExamReviews(guide: CampusGuide, term: String, plan: Plan, rows: Projection, change: (suspend () -> Plan) -> Unit) {
+@Composable internal fun ExamReviews(guide: CampusGuide, help: Map<String, String>, term: String, plan: Plan, rows: Projection, change: (suspend () -> Plan) -> Unit) {
     if (rows.unavailable) Plain(ScheduleCopy.unavailable, 14.sp, Ink.muted)
     val seats = plan.exams?.seats ?: return
     var decision by remember(plan, rows) { mutableStateOf<Decision?>(null) }
@@ -72,7 +72,7 @@ private fun ExamPlaceTime.describe() = time(date, start, end) + " · " + Exams.w
                     Plain(ScheduleCopy.reviewProposed, 13.sp, Ink.muted)
                     Plain(it.describe(), 14.sp, Ink.brand, weight = FontWeight.SemiBold)
                 }
-                Plain(if (check.sessions.size > 1) ScheduleCopy.reviewMany else guide.review, 14.sp, Ink.muted)
+                (if (check.sessions.size > 1) help["reviewMany"] else guide.review)?.let { Plain(it, 14.sp, Ink.muted) }
                 Registrar(guide)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (exam.skipped) {
@@ -84,7 +84,7 @@ private fun ExamPlaceTime.describe() = time(date, start, end) + " · " + Exams.w
                         ActionButton(ScheduleCopy.reviewKeep) { choose(exam, current) }
                     }
                 }
-                Choices(check, if (exam.skipped) null else { slot -> choose(exam, slot) })
+                Choices(check, help["reviewPick"], if (exam.skipped) null else { slot -> choose(exam, slot) })
             }
         }
     }

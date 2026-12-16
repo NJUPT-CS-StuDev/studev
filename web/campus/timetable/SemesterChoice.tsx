@@ -13,7 +13,7 @@ export function SemesterChoice({ selected, active, onSelect }: {
             return {
                 key: term.weeks[0]!.start,
                 name: name + (current ? '，本学期' : ''),
-                label: <>{name}{current && <small className="termnow">本学期</small>}</>,
+                label: name, note: current ? '本学期' : undefined,
             };
         })} />;
 }

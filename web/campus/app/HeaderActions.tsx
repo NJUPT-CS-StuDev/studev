@@ -1,4 +1,4 @@
-import tokens from '../../../design/tokens.json';
+import { LineIcon } from '@hicancan/linen-ui';
 import { appearanceName, nextAppearance, type Appearance } from '../world/appearance';
 
 const symbols = {
@@ -17,6 +17,6 @@ export function HeaderActions() {
                     {symbols[mode]}
                 </svg>)}
         </button>
-        <button className="site-share-entry" type="button" data-share-studev aria-label="分享 StuDev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={tokens.glyph.share} /></svg></button>
+        <button className="site-share-entry" type="button" data-share-studev aria-label="分享 StuDev"><LineIcon name="Share" /></button>
     </>;
 }

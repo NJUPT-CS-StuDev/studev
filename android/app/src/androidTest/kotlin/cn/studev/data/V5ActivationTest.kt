@@ -25,9 +25,9 @@ class V5ActivationTest {
         }
         val bundled = AcademicRepository.bundled(ctx)
         val release = bundled.release
-        val calendar = CalendarFile(bundled.calendar())
+        val calendar = CalendarFile(bundled.calendar(), bundled.guide, mapOf("classHint" to "新版说明"))
         fun encode(guide: CampusGuide) = dataJson.encodeToString(CalendarFile.serializer(), calendar.copy(guide = guide))
-        suspend fun publish(step: Int, body: String): AcademicRepository {
+        suspend fun publish(step: Int, body: String, onCalendarRequest: () -> Unit = {}): AcademicRepository {
             val version = "v5-guide-$step"
             val next = release.copy(version = version, base = "/data/$version",
                 built_at = java.time.Instant.parse(release.built_at).plusSeconds(step.toLong()).toString())
@@ -35,7 +35,10 @@ class V5ActivationTest {
                 val path = URI(address).path
                 when (path) {
                     "/campus-release-v5.json" -> dataJson.encodeToString(DataRelease.serializer(), next).toByteArray()
-                    "${next.base}/calendar.json" -> body.toByteArray()
+                    "${next.base}/calendar.json" -> {
+                        onCalendarRequest()
+                        body.toByteArray()
+                    }
                     else -> {
                         require(path.startsWith(next.base + "/"))
                         base.assets.open("data/" + path.removePrefix(next.base + "/")).use { it.readBytes() }
@@ -44,7 +47,7 @@ class V5ActivationTest {
             })
         }
         try {
-            val first = CampusGuide.bundled.copy(notices = mapOf(release.teaching to listOf("第一次公告")))
+            val first = bundled.guide.copy(notices = mapOf(release.teaching to listOf("第一次公告")))
             assertEquals(first, publish(1, encode(first)).guide)
             val edit = first.copy(notices = mapOf(release.teaching to listOf("修订公告", "第二段")),
                 courses = listOf("新导入指引"), short_courses = mapOf("操作系统基础" to "新版简称"))
@@ -53,16 +56,50 @@ class V5ActivationTest {
             val terms = reopened.stored.calendar()
             assertEquals(calendar.terms, terms)
             assertEquals(edit, reopened.guide)
+            assertEquals(calendar.help, reopened.help)
             terms.forEach { assertSame(reopened.guide, reopened.forSemester(it).guide) }
             val invalid = encode(edit).replace(edit.registrar.url, "https://not-njupt.edu.cn/")
             assertTrue(runCatching { publish(3, invalid) }.isFailure)
             assertEquals(reopened.release, AcademicRepository.open(ctx).release)
             val withdrawn = edit.copy(notices = emptyMap())
-            assertEquals(withdrawn, publish(4, encode(withdrawn)).guide)
-            val offline = AcademicRepository.open(ctx).stored
+            val revised = dataJson.encodeToString(CalendarFile.serializer(), calendar.copy(guide = withdrawn, help = emptyMap()))
+            val disk = CampusV5Files(files)
+            val previous = disk.active.readText()
+            val latest = publish(4, revised)
+            assertEquals(withdrawn, latest.guide)
+            // Replay a second writer's verified, atomic commit during the older download.
+            // Both receipts and all their assets came from real activation above.
+            val withdrawal = disk.active.readText()
+            disk.activate(previous)
+            val late = publish(3, encode(edit)) { disk.activate(withdrawal) }
+            assertEquals(latest.release.version, late.release.version)
+            assertEquals(withdrawn, late.guide)
+            assertTrue(late.help.isEmpty())
+            assertEquals(withdrawal, disk.active.readText())
+            val offline = AcademicRepository.open(ctx, onDownload = { error("离线重开不得下载") }).stored
             offline.calendar()
             assertEquals(withdrawn, offline.guide)
+            assertTrue(offline.help.isEmpty())
+            assertEquals(calendar.help, reopened.help)
             assertEquals(edit, reopened.guide)
+            // A delayed parser must not delete the good bytes another reader just restored.
+            val file = disk.resource(offline.release.base, "calendar.json")
+            file.replaceText(invalid)
+            val badRead = runCatching {
+                offline.decode("calendar.json") { stale ->
+                    file.replaceText(revised)
+                    dataJson.decodeFromString(CalendarFile.serializer(), stale)
+                }
+            }
+            assertTrue(badRead.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(withdrawn, AcademicRepository.open(ctx).guide)
+            // A saved release can be newer than the APK but lack the required edition after an upgrade.
+            val oldCalendar = CampusV5Files(files).resource(offline.release.base, "calendar.json")
+            oldCalendar.writeText("""{"terms":[]}""")
+            val upgraded = AcademicRepository.open(ctx, onDownload = { error("旧校历升级须能离线完成") })
+            assertEquals(bundled.release, upgraded.release)
+            assertEquals(bundled.guide, upgraded.guide)
+            assertEquals(bundled.help, upgraded.help)
         } finally {
             files.deleteRecursively()
         }

@@ -13,20 +13,23 @@ import cn.studev.world.*
 
 /** Every expectation comes from scripts/parity/golden.json, written by the web code. */
 class ParityTest {
+    private val guide = cn.studev.data.packagedCalendar().guide
     private val json = Json { ignoreUnknownKeys = true }
-    private val golden = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }
-        .map { File(it, "scripts/parity/golden.json") }.first { it.isFile }
-        .let { json.parseToJsonElement(it.readText()).jsonObject }
+    private val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }
+        .first { File(it, "scripts/parity/golden.json").isFile }
+    private val golden = json.parseToJsonElement(File(root, "scripts/parity/golden.json").readText()).jsonObject
+    private val release = cn.studev.data.bundledRelease()
+    private val campusFiles = File(root, "public" + release.base)
     private val term = json.decodeFromJsonElement<TeachingTerm>(golden.getValue("term"))
     private val periods = json.decodeFromJsonElement<List<TeachingPeriod>>(golden.getValue("periods"))
     private val holidays = CampusLine.holidays(json.decodeFromJsonElement<List<CalendarTerm>>(golden.getValue("calendar")))
     private val run = RunPlan(json.decodeFromJsonElement<MorningRun>(golden.getValue("run")), json.decodeFromJsonElement<List<String>>(golden.getValue("runDays")), 5)
-    private val line = CampusLine(term, periods, json.decodeFromJsonElement(golden.getValue("schedules").jsonArray[0].jsonObject.getValue("meetings")), emptyList(), emptyList(), holidays, run)
+    private val line = CampusLine(term, periods, json.decodeFromJsonElement(golden.getValue("schedules").jsonArray[0].jsonObject.getValue("meetings")), emptyList(), emptyList(), holidays, run, guide = guide)
     @Test fun aCustomCourseKeepsItsOwnNameWhenAPublicCourseWithTheSameNameHasAnAlias() {
         val source = line.meetings.first()
         val custom = CustomCourse("independent-name", source.course.name, listOf(source.weekday), source.periods, source.weeks)
         val named = CampusLine(term, periods, listOf(source) + Courses.meetings(custom), emptyList(), emptyList(), holidays, null,
-            names = mapOf(Courses.identity(source) to "PersonalAlias"), courseMeetings = listOf(source))
+            names = mapOf(Courses.identity(source) to "PersonalAlias"), courseMeetings = listOf(source), guide = guide)
         val events = named.lessonsAndExams()
         assertEquals(source.course.name, events.first { it.meeting?.teaching_class?.id == "custom:${custom.id}" }.name)
         assertEquals("PersonalAlias", events.first { it.meeting?.id == source.id }.name)
@@ -132,12 +135,12 @@ class ParityTest {
         val labList = json.decodeFromJsonElement<List<Lab>>(labs.getValue("labs"))
         s.getValue("frames").jsonArray.forEach { item ->
             val row = item.jsonObject
-            val personal = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), labList, listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, json.decodeFromJsonElement(row.getValue("tasks")))
+            val personal = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), labList, listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, json.decodeFromJsonElement(row.getValue("tasks")), guide = guide)
             val frame = cn.studev.world.WeekFrame(personal.on(LocalDate.parse(s.getValue("scheduleDate").jsonPrimitive.content)), 0, true).bounds
             assertEquals(row.getValue("expected").jsonArray.map { it.jsonPrimitive.int }, listOf(frame.first, frame.second))
         }
         val hidden = golden.getValue("courses").jsonObject.getValue("hidden").jsonObject
-        val hiddenLine = CampusLine(term, periods, json.decodeFromJsonElement(hidden.getValue("meetings")), labList, listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, names = json.decodeFromJsonElement(hidden.getValue("names")), courseMeetings = json.decodeFromJsonElement(labs.getValue("meetings")))
+        val hiddenLine = CampusLine(term, periods, json.decodeFromJsonElement(hidden.getValue("meetings")), labList, listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, names = json.decodeFromJsonElement(hidden.getValue("names")), courseMeetings = json.decodeFromJsonElement(labs.getValue("meetings")), guide = guide)
         val hiddenEvents = hiddenLine.on(LocalDate.parse(hidden.getValue("date").jsonPrimitive.content))
         assertEquals(hidden.getValue("events"), JsonArray(hiddenEvents.map { event -> JsonObject(brief(event) + mapOf("id" to JsonPrimitive(event.id), "lab" to (event.lab?.let { JsonPrimitive(it.id) } ?: JsonNull))) }))
         assertEquals(json.decodeFromJsonElement<Map<String, Int>>(hidden.getValue("tones")), CourseTones.of(hiddenLine))
@@ -148,7 +151,7 @@ class ParityTest {
         s.getValue("cases").jsonArray.forEach { item ->
             val row = item.jsonObject
             val preferences = json.decodeFromJsonElement<Map<String, EventPreference>>(row.getValue("preferences"))
-            val personal = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), json.decodeFromJsonElement(labs.getValue("labs")), listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, preferences = preferences)
+            val personal = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), json.decodeFromJsonElement(labs.getValue("labs")), listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, preferences = preferences, guide = guide)
             val events = personal.on(LocalDate.parse(s.getValue("scheduleDate").jsonPrimitive.content))
             assertEquals(row.getValue("events"), JsonArray(events.map { event -> buildJsonObject { put("id", event.id); put("avoid", event.avoid); put("layer", event.layer) } }))
             assertEquals(row.getValue("layers"), JsonArray(CampusLine.layers(events).map { buildJsonObject { put("id", it.event.id); put("under", it.under) } }))
@@ -159,12 +162,12 @@ class ParityTest {
     @Test fun aiToolsUseTheSameTimelinePlanningAndTaskProposalContract() {
         val s = golden.getValue("semantics").jsonObject
         val labs = golden.getValue("labs").jsonObject
-        val taskLine = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), json.decodeFromJsonElement(labs.getValue("labs")), listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, json.decodeFromJsonElement(golden.getValue("tasks").jsonObject.getValue("list")))
+        val taskLine = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), json.decodeFromJsonElement(labs.getValue("labs")), listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, json.decodeFromJsonElement(golden.getValue("tasks").jsonObject.getValue("list")), guide = guide)
         assertEquals(s.getValue("toolTimeline"), CampusTools.timeline(taskLine, "2026-11-09", "2026-11-13"))
         assertEquals(s.getValue("toolSlots"), CampusTools.slots(taskLine, buildJsonObject { put("from", "2026-11-09"); put("to", "2026-11-09"); put("minutes", 30); put("task_id", "b") }, Moment(LocalDate.parse("2026-11-09"), 480)))
         s.getValue("proposals").jsonArray.forEach { item ->
             val row = item.jsonObject; val expected = row.getValue("expected").jsonObject
-            val result = CampusTools.proposal(row.getValue("args").jsonObject, taskLine)
+            val result = CampusTools.proposal(row.getValue("args").jsonObject, taskLine.tasks)
             val expectedTask = json.decodeFromJsonElement<Task>(JsonObject(expected.getValue("task").jsonObject + mapOf("id" to JsonPrimitive("proposal"), "modified" to JsonPrimitive("proposal"))))
             assertEquals(expectedTask, result.task.copy(id = "proposal", modified = "proposal"))
             assertEquals(expected["id"]?.jsonPrimitive?.content, result.id)
@@ -175,7 +178,7 @@ class ParityTest {
         val labs = golden.getValue("labs").jsonObject
         val glance = golden.getValue("glance").jsonObject
         val line = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), json.decodeFromJsonElement(labs.getValue("labs")), listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null,
-            json.decodeFromJsonElement(golden.getValue("tasks").jsonObject.getValue("list")))
+            json.decodeFromJsonElement(golden.getValue("tasks").jsonObject.getValue("list")), guide = guide)
         fun ids(events: List<LineEvent>) = JsonArray(events.map { JsonPrimitive(it.id) })
         fun day(date: LocalDate, events: List<LineEvent>) = buildJsonObject { put("date", date.toString()); put("events", ids(events)) }
         glance.getValue("moments").jsonArray.forEach { item ->
@@ -184,7 +187,7 @@ class ParityTest {
             val shown = Glance.day(line, at)
             assertEquals(test.getValue("day"), day(shown.date, shown.events))
             assertEquals(test.getValue("week"), JsonArray(Glance.week(line, at).map { day(it.date, it.events) }))
-            assertEquals(test.getValue("due"), JsonArray(Glance.due(line, at).map { JsonPrimitive(it.id) }))
+            assertEquals(test.getValue("due"), JsonArray(Glance.due(line.tasks, at).map { JsonPrimitive(it.id) }))
             assertEquals(test.getValue("exams"), JsonArray(Glance.exams(line, at).map { buildJsonObject { put("date", it.date.toString()); put("days", it.days); put("events", ids(it.events)) } }))
             val next = Glance.nextChange(line, at)
             assertEquals(test.getValue("next"), buildJsonObject { put("date", next.date.toString()); put("min", next.min) })
@@ -198,7 +201,7 @@ class ParityTest {
         val tasks = golden.getValue("tasks").jsonObject
         val labs = golden.getValue("labs").jsonObject
         val list = json.decodeFromJsonElement<List<Task>>(tasks.getValue("list"))
-        val taskLine = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), json.decodeFromJsonElement(labs.getValue("labs")), listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, list)
+        val taskLine = CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), json.decodeFromJsonElement(labs.getValue("labs")), listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, list, guide = guide)
         fun taskBrief(event: LineEvent) = JsonObject(brief(event) + mapOf("id" to JsonPrimitive(event.id), "lab" to (event.lab?.let { JsonPrimitive(it.id) } ?: JsonNull)))
         tasks.getValue("days").jsonArray.forEach { item ->
             val day = item.jsonObject
@@ -247,14 +250,16 @@ class ParityTest {
             if (expected is JsonNull) assertEquals(case.toString(), null, next)
             else assertEquals(case.toString(), Triple(expected.jsonObject.getValue("date").jsonPrimitive.content, expected.jsonObject.getValue("start").jsonPrimitive.int, expected.jsonObject.getValue("id").jsonPrimitive.content), next?.let { Triple(it.date.toString(), it.start, it.id) })
         }
-        tasks.getValue("reportTitles").jsonArray.forEach { item -> assertEquals(item.jsonObject.getValue("title").jsonPrimitive.content, Suggestions.reportTitle(item.jsonObject.getValue("project").jsonPrimitive.content)) }
         tasks.getValue("suggestions").jsonArray.forEach { item ->
             val case = item.jsonObject
             val at = case.getValue("now").jsonObject
-            val got = Suggestions.suggest(taskLine, Moment(LocalDate.parse(at.getValue("date").jsonPrimitive.content), at.getValue("min").jsonPrimitive.int), case.getValue("setAside").jsonArray.map { it.jsonPrimitive.content })
-            assertEquals(case.toString(), case.getValue("expected").jsonArray.map { it.jsonObject.getValue("key").jsonPrimitive.content }, got.map { it.key })
-            assertEquals(case.toString(), case.getValue("expected").jsonArray.map { val task = it.jsonObject.getValue("task").jsonObject; Triple(task.getValue("title").jsonPrimitive.content, task.getValue("course").jsonPrimitive.content, task.getValue("due").jsonObject.getValue("date").jsonPrimitive.content) },
-                got.map { Triple(it.task.title, it.task.course, it.task.due!!.date) })
+            val got = Suggestions.suggest(taskLine, LocalDate.parse(at.getValue("date").jsonPrimitive.content),
+                case.getValue("setAside").jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(case.toString(), case.getValue("expected"), json.encodeToJsonElement(got))
+            for (suggestion in got) {
+                val saved = suggestion.toTask("manual")
+                assertEquals(Task("manual", suggestion.title, course = suggestion.course, modified = ""), saved)
+            }
         }
         tasks.getValue("buildings").jsonArray.forEach { item -> assertEquals(item.toString(), item.jsonObject.getValue("word").jsonPrimitive.content, buildingWord(item.jsonObject.getValue("said").jsonPrimitive.content)) }
         val sync = tasks.getValue("sync").jsonObject
@@ -286,7 +291,7 @@ class ParityTest {
             put("teachers", JsonArray(meeting.teachers.map { JsonPrimitive(it.name) }))
         } }))
         val names = json.decodeFromJsonElement<Map<String, String>>(courses.getValue("names"))
-        val named = Courses.named(CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), json.decodeFromJsonElement(labs.getValue("labs")), listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null), names)
+        val named = Courses.named(CampusLine(term, periods, json.decodeFromJsonElement(labs.getValue("meetings")), json.decodeFromJsonElement(labs.getValue("labs")), listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, guide = guide), names)
         val expected = courses.getValue("renamed").jsonObject
         fun pairs(key: String) = expected.getValue(key).jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content to it.jsonObject.getValue("name").jsonPrimitive.content }
         assertEquals(pairs("meetings"), named.meetings.map { it.id to (Courses.personalName(it.course.code, it.course.name, named.meetings, names) ?: it.course.name) })
@@ -301,7 +306,7 @@ class ParityTest {
         val labs = golden.getValue("labs").jsonObject
         val meetings = json.decodeFromJsonElement<List<TeachingMeeting>>(labs.getValue("meetings"))
         val classLabs = json.decodeFromJsonElement<List<Lab>>(labs.getValue("labs"))
-        val labLine = CampusLine(term, periods, meetings, classLabs, listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null)
+        val labLine = CampusLine(term, periods, meetings, classLabs, listOf(json.decodeFromJsonElement<Exam>(labs.getValue("exam"))), holidays, null, guide = guide)
         fun labBrief(event: LineEvent) = JsonObject(brief(event) + mapOf("id" to JsonPrimitive(event.id), "lab" to (event.lab?.let { JsonPrimitive(it.id) } ?: JsonNull)))
         val orders = listOf(listOf("exam", "lab", "class", "run"), listOf("class", "run", "exam", "lab"))
         labs.getValue("days").jsonArray.forEach { item ->
@@ -316,7 +321,7 @@ class ParityTest {
         }
         val dayOff = labs.getValue("dayOff").jsonObject
         val off = json.decodeFromJsonElement<Lab>(dayOff.getValue("lab"))
-        assertEquals(dayOff.getValue("events"), JsonArray(CampusLine(term, periods, meetings, listOf(off), emptyList(), holidays, null).on(LocalDate.parse(off.date)).map(::labBrief)))
+        assertEquals(dayOff.getValue("events"), JsonArray(CampusLine(term, periods, meetings, listOf(off), emptyList(), holidays, null, guide = guide).on(LocalDate.parse(off.date)).map(::labBrief)))
         labs.getValue("moments").jsonArray.forEach { item ->
             val at = item.jsonObject.getValue("now").jsonObject
             assertEquals(item.jsonObject.getValue("next"), labLine.next(Moment(LocalDate.parse(at.getValue("date").jsonPrimitive.content), at.getValue("min").jsonPrimitive.int))?.let(::labBrief) ?: JsonNull)
@@ -403,7 +408,7 @@ class ParityTest {
             val test = item.jsonObject
             val value = test.getValue("value").jsonPrimitive.content
             assertEquals(test.getValue("course").jsonPrimitive.content, Names.course(value))
-            assertEquals(test.getValue("short").jsonPrimitive.content, Names.courseShort(value))
+            assertEquals(test.getValue("short").jsonPrimitive.content, Names.courseShort(value, guide))
             assertEquals(test.getValue("room").jsonPrimitive.content, Names.room(value))
         }
         val exams = json.decodeFromJsonElement<List<Exam>>(edge.getValue("attendanceExams"))
@@ -472,7 +477,6 @@ class ParityTest {
     }
     @Test fun aProviderStreamIsReadIntoTheSameTurnAndTheSameRequestIsMade() {
         val cases = golden.getValue("assistant").jsonObject
-        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }.first { File(it, "server/contract/assistant.json").isFile }
         val assistant = cn.studev.ai.Assistant.of(json.parseToJsonElement(File(root, "server/contract/assistant.json").readText()).jsonObject, json.parseToJsonElement(File(root, "server/contract/tools.json").readText()).jsonArray)
         cases.getValue("streams").jsonArray.forEach { item ->
             val case = item.jsonObject; val completion = assistant.Completion()
@@ -521,15 +525,25 @@ class ParityTest {
             val from = byId.getValue(test.getValue("from").jsonPrimitive.content); val to = byId.getValue(test.getValue("to").jsonPrimitive.content)
             assertEquals(test.getValue("sourceAccess").jsonPrimitive.content, routing.accessId(from))
             assertEquals(test.getValue("targetAccess").jsonPrimitive.content, routing.accessId(to))
-            assertEquals(test.getValue("withinBuilding").jsonPrimitive.boolean, routing.sameBuilding(from, to, byId))
+            assertEquals(test.getValue("withinBuilding").jsonPrimitive.boolean, routing.positionOnly(from, to, "walk", byId)?.building != null)
             assertEquals(test.getValue("indoorDestination").jsonPrimitive.boolean, routing.inBuilding(to, byId))
-            assertEquals(test.getValue("building").jsonPrimitive.content, routing.name(routing.access(to, byId), byId))
+            assertEquals(test.getValue("building").jsonPrimitive.content, routing.name(routing.building(to, byId), byId))
             assertEquals(test["fromFloor"]?.jsonPrimitive?.contentOrNull, routing.floor(from))
             assertEquals(test["toFloor"]?.jsonPrimitive?.contentOrNull, routing.floor(to))
             assertEquals(test.getValue("location").jsonPrimitive.content, routing.location(to, byId))
             assertEquals(test.getValue("fromLocation").jsonPrimitive.content, routing.location(from, byId))
             assertEquals(test["continuation"]?.jsonPrimitive?.contentOrNull, if (routing.inBuilding(to, byId)) routing.inside(to, byId) else null)
         }
+    }
+    @Test fun taskCountDoesNotIncludeStepsCompletedOrRemovedTasks() {
+        val call = cn.studev.ai.Steps.Call("t", "list_tasks", "{}")
+        fun detail(result: String?) = cn.studev.ai.Steps.of(listOf(call),
+            if (result == null) emptyMap() else mapOf("t" to Json.parseToJsonElement(result))).single().detail
+        assertEquals("", detail(null))
+        assertEquals("", detail("null"))
+        assertEquals("查询失败", detail("""{"error":"查询失败"}"""))
+        assertEquals("0 项未完成", detail("[]"))
+        assertEquals("1 项未完成", detail("""[{"id":"A"},{"parent":"A"},{"done":"2026-01-01"},{"deleted":true}]"""))
     }
     @Test fun stepsAreSaidTheSame() {
         golden.getValue("steps").jsonArray.forEach { item -> val case = item.jsonObject
@@ -541,8 +555,7 @@ class ParityTest {
         }
     }
     @Test fun courseMaterialsAreFoundAndSaidTheSame() {
-        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }.first { File(it, "scripts/parity/golden.json").isFile }
-        val all = json.decodeFromString<List<CourseMaterials>>(File(root, "public/data/${golden.getValue("source").jsonObject.getValue("release").jsonPrimitive.content}/materials.json").readText())
+        val all = json.decodeFromString<List<CourseMaterials>>(File(campusFiles, "materials.json").readText())
         val cases = golden.getValue("materials").jsonObject
         cases.getValue("cases").jsonArray.forEach { item -> val case = item.jsonObject
             assertEquals(case.getValue("course").toString(), case.getValue("said"), Materials.said(all, case.getValue("course").jsonPrimitive.content)) }
@@ -551,12 +564,11 @@ class ParityTest {
             assertEquals(case.getValue("counts").jsonArray.map { it.jsonArray[0].jsonPrimitive.content to it.jsonArray[1].jsonPrimitive.int }, Materials.counts(found.items)) }
     }
     @Test fun courseScheduleAndPlanAnswersAreTheSame() {
-        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).canonicalFile) { it.parentFile }.first { File(it, "scripts/parity/golden.json").isFile }
-        val release = golden.getValue("source").jsonObject; val base = File(root, "public/data/${release.getValue("release").jsonPrimitive.content}")
+        val base = campusFiles
         val lenient = Json { ignoreUnknownKeys = true }
         val index = lenient.decodeFromString<cn.studev.knowledge.KnowledgeIndex>(File(base, "knowledge/knowledge.json").readText())
         val shared = lenient.decodeFromString<List<CourseMaterials>>(File(base, "materials.json").readText())
-        val meetings = lenient.decodeFromString<List<cn.studev.data.TeachingMeeting>>(File(base, "teaching/${release.getValue("teaching").jsonPrimitive.content}/meetings.json").readText())
+        val meetings = lenient.decodeFromString<List<cn.studev.data.TeachingMeeting>>(File(base, "teaching/${release.teaching}/meetings.json").readText())
         val plan = lenient.decodeFromString<List<cn.studev.knowledge.CurriculumCourse>>(File(base, "curriculum/courses.json").readText())
         val answers = golden.getValue("answers").jsonObject
         answers.getValue("weeks").jsonArray.forEach { item -> val case = item.jsonObject

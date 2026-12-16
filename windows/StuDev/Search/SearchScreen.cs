@@ -30,7 +30,7 @@ public sealed partial class SearchScreen : Screen
     private readonly Campus campus = Campus.Shared;
     private readonly TextBox box;
     private readonly StackPanel body = new();
-    private readonly StackPanel chips = new();
+    private readonly SelectionGroup tabs, range;
     private NativeSearch? search;
     private Repository? searchRepository;
     private Channel channel = Channels[0];
@@ -54,12 +54,27 @@ public sealed partial class SearchScreen : Screen
         box.TextChanged += (_, _) => { page = 1; Run(); };
         var column = new StackPanel();
         column.Children.Add(Kit.SearchField(box));
-        column.Children.Add(chips);
+        tabs = Kit.Tabs(Channels.Select(c => (c.Id, c.Label)).ToList(), channel.Id, id =>
+        {
+            channel = Channels.First(c => c.Id == id);
+            sourceOnly = category = null;
+            if (within?.StartsWith("term/") == true && id != "academic") within = null;
+            byDate = false;
+            if (!channel.Dated && channel.Id != "all") since = "";
+            page = 1;
+            Run();
+        }, 16, label: "搜索范围");
+        tabs.Margin = new Thickness(0, 12, 0, 0);
+        column.Children.Add(tabs);
+        range = Kit.Choice(Since.Select(s => (s.Value == "" ? "*" : s.Value, s.Label)).ToList(),
+            "*", value => { since = value == "*" ? "" : value; page = 1; Run(); }, "发布时间");
+        range.Margin = new Thickness(0, 12, 0, 2);
+        column.Children.Add(range);
         column.Children.Add(body);
         Children.Add(Pages.Frame(column, 680));
         box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);
         Paint.Turned += Draw;
-        campus.Changed += () => DispatcherQueue.TryEnqueue(() => { if (!ReferenceEquals(searchRepository, campus.Repository)) Run(); });
+        campus.Changed += () => DispatcherQueue.TryEnqueue(() => { if (!ReferenceEquals(searchRepository, campus.Repository)) Run(); else if (campus.Repository == null) Draw(); });
         _ = campus.Load();
         Draw();
     }
@@ -72,10 +87,10 @@ public sealed partial class SearchScreen : Screen
             channel = Channels.FirstOrDefault(item => item.Id == query["scope"]) ?? Channels[0];
             since = Since.Any(item => item.Value == query["since"]) ? query["since"]! : "";
             within = query["within"]; sourceOnly = query["source"]; category = query["type"]; byDate = query["sort"] == "date";
-            box.Text = query["q"] ?? ""; page = int.TryParse(query["page"], out var requested) && requested > 0 ? requested : 1; Run(); Draw();
+            box.Text = query["q"] ?? ""; page = int.TryParse(query["page"], out var requested) && requested > 0 ? requested : 1; Run();
         }
-        else if (argument is ValueTuple<string, string> { Item1: "course" } course) { channel = Channels.First(item => item.Id == "academic"); within = "term/" + course.Item2; category = null; sourceOnly = "courses"; since = ""; byDate = false; box.Text = ""; page = 1; Run(); Draw(); }
-        else if (argument is ValueTuple<string, Moment> { Item1: "rooms" } rooms) { channel = Channels.First(c => c.Id == "room"); within = sourceOnly = category = null; since = ""; byDate = false; box.Text = ""; roomsAt = rooms.Item2; Draw(); }
+        else if (argument is ValueTuple<string, string> { Item1: "course" } course) { channel = Channels.First(item => item.Id == "academic"); within = "term/" + course.Item2; category = null; sourceOnly = "courses"; since = ""; byDate = false; box.Text = ""; page = 1; Run(); }
+        else if (argument is ValueTuple<string, Moment> { Item1: "rooms" } rooms) { channel = Channels.First(c => c.Id == "room"); within = sourceOnly = category = null; since = ""; byDate = false; box.Text = ""; roomsAt = rooms.Item2; Run(); }
         else if (argument is ValueTuple<string, string> { Item1: "query" } query) { box.Text = query.Item2; }
         // Opened with nothing typed, it shows what is newest, as the web and Android do.
         else if (answer is null && failure is null) Run();
@@ -135,33 +150,32 @@ public sealed partial class SearchScreen : Screen
         {
             if (cancel.IsCancellationRequested) return;
             answer = null;
-            failure = "暂时无法加载搜索结果，请重试";
+            failure = "暂时无法加载搜索结果。";
         }
         catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException)
         {
             if (cancel.IsCancellationRequested) return;
             answer = null;
-            failure = "搜索需要联网，请稍后重试";
+            failure = "无法读取搜索数据，请检查网络。";
         }
         Draw();
     }
 
     private void Draw()
     {
-        chips.Children.Clear();
-        var tabs = Kit.Tabs(Channels.Select(c => (c.Id, c.Label)).ToList(), channel.Id, id => { channel = Channels.First(c => c.Id == id); sourceOnly = category = null; if (within?.StartsWith("term/") == true && id != "academic") within = null; byDate = false; if (!channel.Dated && channel.Id != "all") since = ""; page = 1; Run(); Draw(); }, 16);
-        tabs.Margin = new Thickness(0, 12, 0, 0);
-        chips.Children.Add(tabs);
+        tabs.SelectedKey = channel.Id;
+        range.Visibility = channel.Dated || channel.Id == "all" ? Visibility.Visible : Visibility.Collapsed;
+        range.SelectedKey = since == "" ? "*" : since;
         body.Children.Clear();
-        if (campus.Repository is null) return;
+        if (campus.Repository is null)
+        {
+            body.Children.Add(campus.Error is { } problem
+                ? Pages.Feedback(problem, () => { campus.Retry(); Draw(); })
+                : Pages.Feedback("正在加载校园数据…"));
+            return;
+        }
         if (within is not null) body.Children.Add(Kit.TextAction(within.StartsWith("term/") ? (within.EndsWith("-1") ? "第一学期 ×" : "第二学期 ×") : $"在 {Names.Room(within)} 里 ×", () => { within = null; page = 1; Run(); }));
         if (Live) { Rooms(); return; }
-        if (channel.Dated || channel.Id == "all")
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 10, 0, 2) };
-            foreach (var (value, label) in Since) row.Children.Add(Plain(label, since == value, () => { since = value; page = 1; Run(); }));
-            body.Children.Add(row);
-        }
         var query = box.Text.Trim();
         DrawFilters(query.Length > 1);
         if (query.Length == 1) { body.Children.Add(Pages.Empty("请至少输入两个字")); return; }
@@ -172,13 +186,14 @@ public sealed partial class SearchScreen : Screen
         }
         if (page == 1 && System.Text.RegularExpressions.Regex.IsMatch(query, "空教室|自习"))
             body.Children.Add(Kit.Row("", Kit.Column(1, Kit.Text("查看当前空教室", Role.Body, bold: true), Kit.Text("按楼栋和楼层查看空闲时段", Role.Caption, "muted")), () => { channel = Channels.First(c => c.Id == "room"); box.Text = ""; }));
-        if (failure is not null) body.Children.Add(Pages.Empty(failure));
+        if (failure is not null) body.Children.Add(Pages.Feedback(failure, Run));
+        else if (answer == null) body.Children.Add(Pages.Feedback("正在搜索…"));
         foreach (var result in answer?.Results ?? []) body.Children.Add(Result(result));
         if (answer is { Total: 0 } && failure is null) body.Children.Add(Pages.Empty(query.Length == 0 ? "这段时间没有结果，试试扩大时间范围。" : $"没有找到“{query}”{(channel.Id != "all" ? "，试试切换到“全部”。" : "，试试更短的关键词。")}"));
         if (answer is { Total: > PageSize } paged)
         {
             var last = (paged.Total + PageSize - 1) / PageSize;
-            var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 20, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+            var nav = new WrapRow { Gap = 4, Margin = new Thickness(0, 20, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
             if (page > 1) nav.Children.Add(Kit.Button("上一页", () => { page--; Run(); }, Icons.Back));
             var from = Math.Max(1, Math.Min(page - 4, last - 8));
             for (var n = from; n <= Math.Min(last, from + 8); n++) { var at = n; nav.Children.Add(Kit.Pick(n.ToString(), n == page, () => { page = at; Run(); })); }
@@ -213,24 +228,12 @@ public sealed partial class SearchScreen : Screen
         if (slots.Children.Count > 0) body.Children.Add(slots);
     }
 
-    private static ComboBox Filter(string name, string all, string? active, List<(string Id, string Label)> choices, Action<string?> select)
+    private static Tap Filter(string name, string all, string? active, List<(string Id, string Label)> choices, Action<string?> select)
     {
-        var control = new ComboBox { MinWidth = 132, MaxWidth = 230 };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(control, name);
-        control.Items.Add(new ComboBoxItem { Content = all });
-        foreach (var (id, label) in choices) control.Items.Add(new ComboBoxItem { Content = label, Tag = id });
-        control.SelectedIndex = choices.FindIndex(item => item.Id == active) + 1;
-        control.SelectionChanged += (_, _) => select((control.SelectedItem as ComboBoxItem)?.Tag as string);
-        return control;
-    }
-
-    private static Tap Plain(string label, bool on, Action act)
-    {
-        var words = Kit.Text(label, Role.Label, on ? "ink" : "muted", bold: on); words.FontSize = 13;
-        var tap = new Tap { Content = words, HorizontalAlignment = HorizontalAlignment.Left };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, label);
-        tap.Click += (_, _) => act();
-        return tap;
+        var options = new List<(string Key, string Text)> { ("*", all) };
+        options.AddRange(choices);
+        return Pages.Picker(name, options, active != null && options.Any(x => x.Key == active) ? active : "*",
+            value => select(value == "*" ? null : value));
     }
 
     /** The kernel's highlight ranges, which count Unicode scalar values, marked in a line of text. */
@@ -451,42 +454,47 @@ public sealed partial class SearchScreen : Screen
         {
             if (roomFailure is not null)
             {
-                body.Children.Add(Pages.Empty(roomFailure));
-                body.Children.Add(Kit.TextAction("重试", () => { roomFailure = null; LoadRooms(at.Date); }, Icons.Again));
+                body.Children.Add(Pages.Feedback(roomFailure, () => { roomFailure = null; Draw(); }));
             }
-            else LoadRooms(at.Date);
+            else
+            {
+                body.Children.Add(Pages.Feedback("正在加载教室安排…"));
+                LoadRooms(at.Date);
+            }
             return;
         }
-        var when = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 16, 0, 0) };
+        var when = new WrapRow { Gap = 10, Margin = new Thickness(0, 16, 0, 0) };
         when.Children.Add(Kit.Button("前一天", () => { roomsAt = new Moment(at.Date.AddDays(-1), at.Min); Draw(); }, Icons.Back, iconOnly: true));
         var time = Kit.Text(Clock.Hm(at.Min), Role.Title); time.VerticalAlignment = VerticalAlignment.Center; when.Children.Add(time);
         var date = Kit.Text($"{(at.Date == now.Date ? "今天" : Clock.Weekdays[Clock.Weekday(at.Date)])} {Clock.DateLabel(at.Date)}", Role.Label, "muted"); date.VerticalAlignment = VerticalAlignment.Center; when.Children.Add(date);
         when.Children.Add(Kit.Button("后一天", () => { roomsAt = new Moment(at.Date.AddDays(1), at.Min); Draw(); }, Icons.Chevron, iconOnly: true));
         if (roomsAt is not null) when.Children.Add(Kit.Button("现在", () => { roomsAt = null; Draw(); }));
         body.Children.Add(when);
-        var periods = new Grid { ColumnSpacing = 4, Margin = new Thickness(0, 12, 0, 2) };
+        var periods = new WrapRow { Gap = 4, Margin = new Thickness(0, 12, 0, 2) };
         var current = campus.Periods.FirstOrDefault(p => Clock.Minutes(p.Start) <= at.Min && at.Min < Clock.Minutes(p.End));
         foreach (var period in campus.Periods)
         {
-            periods.ColumnDefinitions.Add(new ColumnDefinition());
             var on = current?.Period == period.Period;
-            var words = Kit.Text(period.Period.ToString(), Role.Caption, on ? "paper" : "muted", bold: on); words.HorizontalAlignment = HorizontalAlignment.Center; words.VerticalAlignment = VerticalAlignment.Center;
-            var tap = new Tap(on ? Paint.Brush("ink") : Paint.Brush("surfaceSunken"), on ? null : Paint.Brush("line")) { Content = words, Height = 30, CornerRadius = new CornerRadius(6) };
+            var tap = Kit.Pick(period.Period.ToString(), on, () => { roomsAt = new Moment(at.Date, Clock.Minutes(period.Start)); Draw(); });
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap,
+                $"第 {period.Period} 节，{period.Start}–{period.End}" + (on ? "，当前选择" : ""));
             ToolTipService.SetToolTip(tap, $"{period.Start}–{period.End}");
-            var p = period; tap.Click += (_, _) => { roomsAt = new Moment(at.Date, Clock.Minutes(p.Start)); Draw(); };
-            Grid.SetColumn(tap, periods.ColumnDefinitions.Count - 1); periods.Children.Add(tap);
+            periods.Children.Add(tap);
         }
         body.Children.Add(periods);
-        var campusRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 10, 0, 0) };
-        foreach (var name in Campuses) campusRow.Children.Add(Plain(name, roomsCampus == name, () => { roomsCampus = name; roomsBuilding = null; Draw(); }));
+        var campusRow = Kit.Choice(Campuses.Select(name => (name, name)).ToList(), roomsCampus,
+            name => { roomsCampus = name; roomsBuilding = null; Draw(); }, "校区");
+        campusRow.Margin = new Thickness(0, 10, 0, 0);
         body.Children.Add(campusRow);
         var collator = StringComparer.Create(new System.Globalization.CultureInfo("zh-CN"), System.Globalization.CompareOptions.NumericOrdering);
         var groups = roomIndex.Rooms.Where(r => r.Campus == roomsCampus).GroupBy(r => r.Building).OrderBy(g => g.Key, collator).ToList();
-        var buildings = new WrapRow { Gap = 14, Margin = new Thickness(0, 10, 0, 0) };
-        buildings.Children.Add(Plain("全部楼栋", roomsBuilding is null, () => { roomsBuilding = null; Draw(); }));
-        foreach (var g in groups) { var name = g.Key; buildings.Children.Add(Plain(name, roomsBuilding == name, () => { roomsBuilding = name; Draw(); })); }
-        buildings.Children.Add(Plain(roomsAll ? "显示全部" : "只看空教室", roomsAll, () => { roomsAll = !roomsAll; Draw(); }));
+        var locations = groups.Select(group => (group.Key, group.Key)).Prepend(("*", "全部楼栋")).ToList();
+        if (!locations.Any(option => option.Item1 == roomsBuilding)) roomsBuilding = null;
+        var buildings = Kit.Choice(locations, roomsBuilding ?? "*",
+            key => { roomsBuilding = key == "*" ? null : key; Draw(); }, "楼栋");
+        buildings.Margin = new Thickness(0, 10, 0, 10);
         body.Children.Add(buildings);
+        body.Children.Add(Kit.ListRow("只看空教室", trailing: Kit.Switch(!roomsAll, on => { roomsAll = !on; Draw(); }, "只看空教室")));
         if (day is null) { body.Children.Add(Pages.Empty("暂无这一天的排课数据")); return; }
         foreach (var group in groups.Where(g => roomsBuilding is null || g.Key == roomsBuilding))
         {
@@ -512,7 +520,7 @@ public sealed partial class SearchScreen : Screen
                     var tile = Kit.Column(0, Kit.Text(room.Number, Role.Label, state.Busy ? "faint" : "ink", bold: !state.Busy), Kit.Text(state.Busy ? "有课" : $"到 {Clock.Hm(state.Until)}", Role.Caption, state.Busy ? "faint" : "muted"));
                     ((TextBlock)tile.Children[1]).FontSize = 11;
                     var ground = state.Tier switch { "long" => Paint.Faded("free", .26), "mid" => Paint.Faded("free", .14), "short" => Paint.Faded("free", .06), _ => Paint.Brush("paper") };
-                    var tap = new Tap(ground, Paint.Brush("surfaceSunken")) { Content = tile, Width = 76, Padding = new Thickness(8, 7, 8, 7), CornerRadius = new CornerRadius(6), BorderBrush = state.Busy || state.Tier == "other" ? Paint.Brush("line") : Paint.Clear, BorderThickness = new Thickness(1) };
+                    var tap = new Tap(ground, Paint.Brush("surfaceSunken")) { Content = tile, MinWidth = 76, Padding = new Thickness(8, 7, 8, 7), CornerRadius = new CornerRadius(6), BorderBrush = state.Busy || state.Tier == "other" ? Paint.Brush("line") : Paint.Clear, BorderThickness = new Thickness(1) };
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, room.Number);
                     var id = Uri.EscapeDataString(room.Id);
                     var link = Names.Placed(room.Id)

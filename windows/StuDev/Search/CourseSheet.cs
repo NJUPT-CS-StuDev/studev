@@ -15,10 +15,10 @@ public static class CourseSheet
         var date = System.Web.HttpUtility.ParseQueryString(url[(url.IndexOf('?') + 1)..])["t"];
         var selected = Campus.Shared.At(date == null ? CampusDay.Today() : Clock.Parse(date));
         if (selected == null) return;
-        var body = new StackPanel { Padding = new Thickness(20, 18, 20, 22), Spacing = 8 };
-        body.Children.Add(Pages.SheetHead(Pages.SheetTitle(name), () => App.Window?.Close()));
+        var body = new StackPanel { Spacing = 8 };
+
         var content = new StackPanel(); content.Children.Add(Kit.Text("正在加载上课安排…", Role.Label, "muted")); body.Children.Add(content);
-        App.Window?.Sheet(body, 560);
+        App.Window?.Sheet(name, body, 560);
         _ = Load(content, name, selected);
     }
     private static async Task Load(StackPanel content, string name, Campus.Semester selected)
@@ -55,8 +55,8 @@ public static class CourseSheet
         var opening = term.Weeks.FirstOrDefault(week => meetings.Any(m => m.Weeks.Contains(week.Week))) ?? term.Weeks[0];
         var id = meetings[0].TeachingClass.Id;
         var name = Names.Course(meetings[0].Course.Name);
-        var body = new StackPanel { Padding = new Thickness(20, 18, 20, 22), Spacing = 8 };
-        body.Children.Add(Pages.SheetHead(Pages.SheetTitle(name), () => App.Window?.Close()));
+        var body = new StackPanel { Spacing = 8 };
+
         CourseInfo.Arrangements(body, selected.Personal.Line.Periods, meetings);
         body.Children.Add(Kit.TextAction("预览课表", () => { App.Window?.Close(); App.OpenLink($"/?preview={Uri.EscapeDataString(id)}&scale=week&t={opening.Start}"); }));
         var own = selected.Personal.BaseMeetings.Any(meeting => meeting.TeachingClass.Id == id);
@@ -65,6 +65,6 @@ public static class CourseSheet
         else if (own) body.Children.Add(Kit.Action("恢复到课表", () => { Choices.Restore(campus.Preferences, term.Term, id); App.Window?.Close(); }));
         else if (edits.Added.Contains(id)) body.Children.Add(Kit.TextAction("从我的课表移除", () => { Choices.Hide(campus.Preferences, term.Term, id); App.Window?.Close(); }));
         else body.Children.Add(Kit.Action("加入课表", () => { Choices.Add(campus.Preferences, term.Term, meetings); App.Window?.Close(); }, go: true));
-        App.Window?.Sheet(body, 520);
+        App.Window?.Sheet(name, body, 520);
     }
 }

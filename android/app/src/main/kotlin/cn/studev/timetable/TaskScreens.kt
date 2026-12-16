@@ -9,7 +9,14 @@ import dev.linen.ui.KeyRow
 import dev.linen.ui.Linen
 import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
-import dev.linen.ui.SmallTag
+import dev.linen.ui.ConfirmDialog
+import dev.linen.ui.Choice
+import dev.linen.ui.ChoiceOption
+import dev.linen.ui.SelectionField
+import dev.linen.ui.PickerSearch
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import dev.linen.ui.TextAction
 import dev.linen.ui.bottomHairline
 import dev.linen.ui.topHairline
 import android.app.DatePickerDialog
@@ -24,10 +31,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import dev.linen.ui.Field
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -71,27 +79,25 @@ private val PRIORITY_COLORS = listOf(Color.Unspecified, Color(0xFF4F8CFF), Color
 /** The box a task is ticked in; its edge takes the task's importance. */
 @Composable fun TaskCheck(task: Task, store: TaskStore) {
     val edge = when (task.priority ?: 0) { 0 -> Ink.faint; 3 -> marks().danger; else -> PRIORITY_COLORS[task.priority!!] }
-    Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).background(if (task.done != null) Ink.faint else Color.Transparent)
-        .border(1.5.dp, if (task.done != null) Ink.faint else edge, RoundedCornerShape(5.dp)).clickable { store.toggleDone(task) }, contentAlignment = Alignment.Center) {
-        if (task.done != null) Plain("✓", 13.sp, Ink.paper, FontWeight.Bold)
+    val done = task.done != null
+    val shape = RoundedCornerShape(5.dp)
+    Box(Modifier.size(Linen.Size.target.dp).semantics { contentDescription = task.title }
+        .toggleable(done, role = Role.Checkbox) { store.toggleDone(task) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(22.dp).clip(shape).background(if (done) Ink.brand else Color.Transparent)
+            .border(1.5.dp, if (done) Ink.brand else edge, shape), contentAlignment = Alignment.Center) {
+            if (done) Plain("✓", 13.sp, Ink.onBrand, FontWeight.Bold)
+        }
     }
 }
 
-@Composable internal fun Field(value: String, hint: String, modifier: Modifier = Modifier, big: Boolean = false, single: Boolean = true, onDone: () -> Unit = {}, onChange: (String) -> Unit) {
-    BasicTextField(value, onChange, modifier.fillMaxWidth().border(1.dp, Ink.line, RoundedCornerShape(Linen.Radius.control.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
-        singleLine = single, textStyle = TextStyle(fontSize = if (big) 17.sp else 14.5.sp, fontWeight = if (big) FontWeight.SemiBold else FontWeight.Normal, color = Ink.text),
-        keyboardOptions = KeyboardOptions(imeAction = if (single) ImeAction.Done else ImeAction.Default), keyboardActions = KeyboardActions(onDone = { onDone() }),
-        cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink.text), decorationBox = { inner -> if (value.isEmpty()) Plain(hint, if (big) 17.sp else 14.5.sp, Ink.faint); inner() })
-}
-
-@Composable internal fun Picks(items: List<Pair<Int, String>>, on: (Int) -> Boolean, onTap: (Int) -> Unit) {
+@Composable internal fun <T> MultiChoice(items: List<Pair<T, String>>, on: (T) -> Boolean, onTap: (T) -> Unit) {
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { (value, name) ->
             val active = on(value)
-            Box(Modifier.height(32.dp).clip(RoundedCornerShape(Linen.Radius.pill.dp)).background(if (active) Ink.brand else Ink.paper).border(1.dp, if (active) Ink.brand else Ink.line, RoundedCornerShape(Linen.Radius.pill.dp))
-                .clickable { onTap(value) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Plain(name, 13.sp, if (active) androidx.compose.material3.MaterialTheme.colorScheme.onPrimary else Ink.text)
+            Box(Modifier.heightIn(min = Linen.Size.target.dp).clip(RoundedCornerShape(Linen.Radius.pill.dp)).background(if (active) Ink.brand else Ink.paper).border(1.dp, if (active) Ink.brand else Ink.line, RoundedCornerShape(Linen.Radius.pill.dp))
+                .toggleable(active, role = Role.Checkbox) { onTap(value) }.padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                Plain(name, 13.sp, if (active) Ink.onBrand else Ink.text)
             }
         }
     }
@@ -150,17 +156,21 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TaskCheck(task, store)
-                Field(title, ScheduleCopy.todo, Modifier.weight(1f), big = true, onDone = { if (title.isNotBlank()) save { it.copy(title = title.trim()) } }) { title = it }
+                Field(title, ScheduleCopy.todo, { title = it }, Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (title.isNotBlank()) save { it.copy(title = title.trim()) } }))
             }
             FlowRow(Modifier.padding(top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TagChip(task.date?.let { "${day(it)} ${task.start?.let(::hm).orEmpty()}${task.end?.let { end -> "–${hm(end)}" }.orEmpty()}" } ?: "安排时间", task.date != null, "plan")
                 TagChip(task.due?.let { "${day(it.date)}${it.time?.let { time -> " ${hm(time)}" }.orEmpty()} 截止" } ?: "截止", task.due != null, "due")
                 TagChip(task.priority?.let { listOf("", "低", "中", "高")[it] + "优先级" } ?: "优先级", task.priority != null, "priority", task.priority?.let { if (it == 3) marks().danger else PRIORITY_COLORS[it] } ?: Ink.text)
-                if (courses.isNotEmpty()) TagChip(task.course?.let { courses[it] }?.let(Names::courseShort) ?: "课程", task.course != null, "course")
+                if (courses.isNotEmpty()) TagChip(task.course?.let { courses[it] }?.let(line::short) ?: "课程", task.course != null, "course")
             }
             when (panel) {
                 "plan" -> Panel {
-                    Picks(quickDays(now.date).mapIndexed { index, (name, _) -> index to name }, { quickDays(now.date)[it].second.toString() == task.date }) { planOn(quickDays(now.date)[it].second) }
+                    val days = quickDays(now.date)
+                    Choice("安排日期", days.mapIndexed { index, (name, _) -> ChoiceOption(index, name) },
+                        days.indexOfFirst { it.second.toString() == task.date }) { planOn(days[it].second) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip(task.date?.let { "${dateLabel(LocalDate.parse(it))} ${WEEKDAYS[LocalDate.parse(it).dayOfWeek.value]}" } ?: "选日期", {
                             val start = task.date?.let(LocalDate::parse) ?: now.date
@@ -172,12 +182,13 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                     }
                     if (task.date != null) {
                         Plain("用时", 12.5.sp, Ink.muted, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-                        Picks(listOf(15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 90 to "1.5 小时", 120 to "2 小时"), { it == duration }) { minutes -> save { it.copy(end = (it.start!! + minutes).coerceAtMost(1440)) } }
+                        Choice("用时", listOf(ChoiceOption(15, "15 分钟"), ChoiceOption(30, "30 分钟"), ChoiceOption(60, "1 小时"),
+                            ChoiceOption(90, "1.5 小时"), ChoiceOption(120, "2 小时")), duration) { minutes -> save { it.copy(end = (it.start!! + minutes).coerceAtMost(1440)) } }
                         Plain("提醒", 12.5.sp, Ink.muted, modifier = Modifier.padding(bottom = 4.dp))
-                        Picks(Tasks.TIMED_REMINDERS, { it in task.remind.orEmpty() }) { minutes -> if (minutes !in task.remind.orEmpty()) ensureNotifications(); save { it.copy(remind = toggle(it.remind, minutes)) } }
+                        MultiChoice(Tasks.TIMED_REMINDERS, { it in task.remind.orEmpty() }) { minutes -> if (minutes !in task.remind.orEmpty()) ensureNotifications(); save { it.copy(remind = toggle(it.remind, minutes)) } }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Chip("找一段空闲", { slots = Planning.available(line, SlotRequest(now.date, now.date.plusDays(6), duration, exclude = task.id, due = task.due), now).take(6) })
+                        Chip("找一段空闲", { slots = Planning.available(line, SlotRequest(now.date, now.date.plusDays(6), duration, exclude = task.id, due = task.due), now, 6) })
                         if (task.date != null) Chip("不安排时间", { save { it.copy(date = null, start = null, end = null, remind = null) } })
                     }
                     slots?.let { choices ->
@@ -190,8 +201,10 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                     val nextClass = task.course?.let { line.nextLesson(it, now) }
                     val atClass = nextClass != null && task.due?.date == nextClass.date.toString() && task.due.time == nextClass.start
                     val days = quickDays(now.date)
-                    Picks((if (nextClass != null) listOf(-1 to "下节课前") else emptyList()) + days.mapIndexed { index, (name, _) -> index to name },
-                        { if (it < 0) atClass else !atClass && days[it].second.toString() == task.due?.date }) { index ->
+                    val choices = (if (nextClass != null) listOf(ChoiceOption(-1, "下节课前")) else emptyList()) +
+                        days.mapIndexed { index, (name, _) -> ChoiceOption(index, name) }
+                    val deadline = if (atClass) -1 else days.indexOfFirst { it.second.toString() == task.due?.date }.takeIf { it >= 0 } ?: -2
+                    Choice("截止日期", choices, deadline) { index ->
                         if (index < 0) save { it.copy(due = TaskDeadline(nextClass!!.date.toString(), nextClass.start)) }
                         else save { it.copy(due = (it.due ?: TaskDeadline("")).copy(date = days[index].second.toString())) }
                     }
@@ -207,17 +220,21 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                     }
                     task.due?.let { due ->
                         Plain("提醒", 12.5.sp, Ink.muted, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-                        Picks(if (due.time == null) Tasks.DAY_REMINDERS else Tasks.TIMED_REMINDERS, { it in due.remind.orEmpty() }) { minutes -> if (minutes !in due.remind.orEmpty()) ensureNotifications(); save { it.copy(due = it.due?.copy(remind = toggle(it.due.remind, minutes))) } }
+                        MultiChoice(if (due.time == null) Tasks.DAY_REMINDERS else Tasks.TIMED_REMINDERS, { it in due.remind.orEmpty() }) { minutes -> if (minutes !in due.remind.orEmpty()) ensureNotifications(); save { it.copy(due = it.due?.copy(remind = toggle(it.due.remind, minutes))) } }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (due.time != null) Chip("改为当天结束前", { save { it.copy(due = it.due?.copy(time = null, remind = null)) } })
                             Chip("不设截止", { save { it.copy(due = null) } })
                         }
                     }
                 }
-                "priority" -> Panel { Picks(listOf(0 to "无", 1 to "低", 2 to "中", 3 to "高"), { (task.priority ?: 0) == it }) { value -> save { it.copy(priority = value.takeIf { it > 0 }) }; panel = null } }
+                "priority" -> Panel { Choice("优先级", listOf(ChoiceOption(0, "无"), ChoiceOption(1, "低"), ChoiceOption(2, "中"), ChoiceOption(3, "高")), task.priority ?: 0) { value -> save { it.copy(priority = value.takeIf { it > 0 }) }; panel = null } }
                 "course" -> Panel {
-                    val keys = courses.keys.toList()
-                    Picks(listOf(-1 to "不属于哪门课") + keys.mapIndexed { index, key -> index to line.short(courses.getValue(key)) }, { if (it < 0) task.course == null else task.course == keys[it] }) { index -> save { it.copy(course = if (index < 0) null else keys[index]) }; panel = null }
+                    val options = listOf(ChoiceOption<String?>(null, "不关联课程")) +
+                        courses.map { (id, name) -> ChoiceOption<String?>(id, name) }
+                    SelectionField("课程", task.course, options, search = PickerSearch("搜索课程", "没有匹配的课程")) { id ->
+                        save { it.copy(course = id) }
+                        panel = null
+                    }
                 }
             }
             if (permissionDenied) Plain("通知权限尚未开启，请在系统设置中允许 StuDev 通知。", 13.sp, marks().danger)
@@ -228,8 +245,15 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                     Plain("×", 16.sp, Ink.faint, modifier = Modifier.clickable { store.delete(item.id) }.padding(horizontal = 6.dp))
                 }
             }
-            Field(step, "+ 添加步骤", Modifier.padding(top = 6.dp), onDone = { if (step.isNotBlank()) { store.save(Task(store.newId(), step.trim(), parent = task.id, modified = "")); step = "" } }) { step = it }
-            Field(note, "备注", Modifier.padding(top = 10.dp).heightIn(min = 72.dp), single = false) { note = it; save { current -> current.copy(note = it.trim().ifEmpty { null }) } }
+            Field(step, "添加步骤", { step = it }, Modifier.padding(top = 6.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = {
+                    if (step.isNotBlank()) {
+                        store.save(Task(store.newId(), step.trim(), parent = task.id, modified = ""))
+                        step = ""
+                    }
+                }))
+            Field(note, "备注", { note = it; save { current -> current.copy(note = it.trim().ifEmpty { null }) } },
+                Modifier.padding(top = 10.dp), minLines = 2, maxLines = 5)
             if (task.date != null && task.start != null) {
                 val day = remember(line, task.date) { line.on(LocalDate.parse(task.date)) }
                 day.firstOrNull { it.task?.id == task.id }?.let { planned ->
@@ -251,11 +275,32 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
 /** Where a row or an empty group sits on the screen while a task is dragged. */
 private data class Slot(val group: String, val index: Int, val top: Float, val bottom: Float, val empty: Boolean)
 
-/**
- * The line as a list, as web/campus/timetable/views/ListView.tsx: one's tasks by when they are due, the exams among
- * them. A task is added in one line, what it says read back as it is typed; a task held a moment is dragged
- * elsewhere in its group, or into today, tomorrow or no day at all.
- */
+@Composable internal fun TaskSuggestions(
+    offers: List<TaskSuggestion>, add: (TaskSuggestion) -> Boolean, setAside: (String) -> Unit,
+) {
+    if (offers.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    var confirmation by remember(offers) { mutableStateOf<TaskSuggestion?>(null) }
+    Disclosure("待办建议", expanded, Modifier.padding(top = 12.dp)) { expanded = it }
+    if (expanded) for (offer in offers) key(offer.key) {
+        val source = if (offer.key.startsWith("exam:")) "考试" else "实验"
+        KeyRow(null, offer.title, "${dateLabel(LocalDate.parse(offer.eventDate))} $source",
+            trailing = {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextAction("忽略", { setAside(offer.key) }, muted = true)
+                    TextAction("添加到待办", { confirmation = offer })
+                }
+            })
+    }
+    confirmation?.let { candidate ->
+        ConfirmDialog("添加到待办", candidate.title, "保存", "取消", onCancel = { confirmation = null }) {
+            confirmation = null
+            if (add(candidate)) setAside(candidate.key)
+        }
+    }
+}
+
+/** Only saved tasks participate in grouping, filtering, counting and dragging. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun TaskList(line: CampusLine, now: Moment, store: TaskStore, settings: cn.studev.me.CampusSettings, onOpen: (LineEvent) -> Unit) {
     var draft by remember { mutableStateOf("") }
@@ -264,26 +309,21 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
     var folded by remember { mutableStateOf(emptySet<String>()) }
     val tones = remember(line) { CourseTones.of(line) }
     val courses = line.meetings.associate { Courses.identity(it) to (line.names[Courses.identity(it)] ?: Names.course(it.course.name)) }
-    // One course at a time, by its name: its tasks and its exams, the rest set aside.
     var only by remember { mutableStateOf<String?>(null) }
     val official = line.meetings.associate { Courses.identity(it) to Names.course(it.course.name) }
     fun nameOf(task: Task) = task.course?.let { official[it] }
-    val allTop = line.tasks.filter { it.parent == null }
-    val allExams = Exams.agenda(line.exams, now).upcoming
-    // The courses there is something open for, in the order they first come up.
-    val filters = (allTop.filter { it.done == null }.map(::nameOf) + allExams.map { Names.course(it.course.name) }).filterNotNull().distinct()
+    val allTop = line.tasks.filter { it.parent == null && it.deleted != true }
+    val filters = allTop.filter { it.done == null }.mapNotNull(::nameOf).distinct()
     val picked = only?.takeIf { it in filters }
     val top = if (picked == null) allTop else allTop.filter { nameOf(it) == picked }
     val open = top.filter { it.done == null }.sortedWith(Tasks.order)
     val done = top.filter { it.done != null }.sortedByDescending { it.done }
-    val exams = if (picked == null) allExams else allExams.filter { Names.course(it.course.name) == picked }
     val quickCourses = remember(line.meetings, line.guide) { line.meetings.distinctBy { Courses.identity(it) }.map { Tasks.QuickCourse(Courses.identity(it), listOf(Names.course(it.course.name), line.short(it.course.name))) } }
     val quick = if (draft.isNotBlank()) Tasks.parse(draft, now, quickCourses) else null
-    // What the list was told to stop offering, kept in one's settings and going with one, as readHints in web/campus/world/suggestions.ts.
     val hints = settings.state.collectAsState().value.hints
     val setAside = hints.setAside
     val dragTold = hints.dragTold
-    val suggested = Suggestions.suggest(line, now, setAside)
+    val suggested = remember(line, now.date, setAside) { Suggestions.suggest(line, now.date, setAside) }
     fun add() {
         val read = quick ?: return
         // A task just added goes first in its group, where it is seen; with a course picked, it is that course's.
@@ -390,7 +430,8 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = dragId == null).then(hold)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Field(draft, ScheduleCopy.todoHint, Modifier.weight(1f), onDone = ::add) { draft = it }
+            Field(draft, "添加待办", { draft = it }, Modifier.weight(1f), hint = ScheduleCopy.todoHint,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }))
             if (draft.isNotBlank()) Chip("添加", ::add, Modifier.padding(start = 8.dp))
         }
         quick?.let { read ->
@@ -398,7 +439,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
                 read.date?.let { "${dayWord(it)} ${read.start?.let(::hm).orEmpty()}${read.end?.let { end -> "–${hm(end)}" }.orEmpty()}" },
                 read.due?.let { "${dayWord(it.date)}${it.time?.let { time -> " ${hm(time)}" }.orEmpty()} 截止" },
                 read.priority?.let { listOf("", "低优先级", "中优先级", "高优先级")[it] },
-                read.course?.let { courses[it] }?.let(Names::courseShort),
+                read.course?.let { courses[it] }?.let(line::short),
             )
             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (said.isEmpty()) Plain("没有读出日期，会放进“还没排日期”", 12.5.sp, Ink.faint)
@@ -406,71 +447,29 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
                 if (said.isNotEmpty()) Plain(read.title, 12.5.sp, Ink.muted, FontWeight.Medium)
             }
         }
-        if (draft.isEmpty() && open.isEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Suggestions.EXAMPLES.forEach { example -> Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, Ink.line, RoundedCornerShape(14.dp)).clickable { draft = example }.padding(horizontal = 10.dp, vertical = 4.dp)) { Plain(example, 12.5.sp, Ink.muted) } }
-        }
         if (open.size > 1 && !dragTold) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Plain("按住一件事可以拖动，拖到“今天”“明天”就改了日期", 12.5.sp, Ink.faint, modifier = Modifier.weight(1f))
             Plain("×", 15.sp, Ink.faint, modifier = Modifier.clickable { settings.update { it.copy(hints = it.hints.copy(dragTold = true)) } }.padding(horizontal = 6.dp))
         }
         Spacer(Modifier.height(8.dp))
         if (filters.size > 1) {
-            // The courses as a row of tabs over the list: one picked shows only its tasks and exams.
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                @Composable fun FilterChip(label: String, name: String?) {
-                    val on = picked == name
-                    val mark = name?.let { n -> official.entries.firstOrNull { it.value == n }?.key }?.let { tones[it] }?.let { tone(it) }
-                    val ground = if (!on) Ink.sunken else if (name == null) Ink.text else mark?.bg ?: Ink.sunken
-                    val ink = if (!on) Ink.muted else if (name == null) Ink.paper else mark?.fg ?: Ink.text
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(ground).clickable { only = if (on) null else name }.padding(horizontal = 11.dp, vertical = 5.dp)) {
-                        Plain(label, 13.sp, ink, if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-                    }
-                }
-                FilterChip("全部", null)
-                filters.forEach { FilterChip(line.short(it), it) }
-            }
-        }
-        if (suggested.isNotEmpty() && dragId == null && picked == null) {
-            Plain("从你的安排里", 13.sp, brand, FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-            suggested.forEach { (key, task) ->
-                Row(Modifier.fillMaxWidth().topHairline(Ink.line).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).border(1.5.dp, brand, RoundedCornerShape(5.dp)).clickable { store.save(task.copy(id = store.newId(), order = -System.currentTimeMillis().toDouble())) }, contentAlignment = Alignment.Center) { Plain("+", 15.sp, brand) }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Plain(task.title, 15.sp, maxLines = 2)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            task.course?.let { id -> courses[id]?.let { CourseTag(line.short(it), tones[id]) } }
-                            Plain("${dayWord(task.due!!.date)} 截止", 12.sp, Ink.muted, maxLines = 1)
-                        }
-                    }
-                    Plain("×", 15.sp, Ink.faint, modifier = Modifier.clickable { settings.update { it.copy(hints = it.hints.copy(setAside = (it.hints.setAside - key + key).takeLast(200))) } }.padding(horizontal = 4.dp))
-                }
-            }
+            val options = listOf(ChoiceOption<String?>(null, "全部课程")) +
+                filters.map { ChoiceOption<String?>(it, line.short(it), it.takeIf { name -> name != line.short(name) }) }
+            Choice("筛选课程", options, picked) { only = it }
         }
         Tasks.GROUPS.forEach { (key, name) ->
             val tasks = grouped(key)
             val shown = tasks.filter { it.id != dragId }
-            val dated = if (key == "overdue" || key == "someday") emptyList() else exams.filter { exam ->
-                val days = CampusLine.daysBetween(now.date, LocalDate.parse(exam.date))
-                key == when { days == 0 -> "today"; days == 1 -> "tomorrow"; days <= 7 -> "week"; else -> "later" }
-            }
             val dropHere = dragId != null && key in Tasks.DROP_GROUPS
-            if (tasks.isEmpty() && dated.isEmpty() && !dropHere) { slots.remove("e:$key"); return@forEach }
+            if (tasks.isEmpty() && !dropHere) { slots.remove("e:$key"); return@forEach }
             val shut = key in folded && dragId == null
             Disclosure(!shut, Modifier.padding(top = 6.dp), onChange = { folded = if (it) folded - key else folded + key }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Plain(name, 13.sp, if (key == "overdue") marks().danger else Ink.muted, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    if (shown.size + dated.size > 0) Plain("${shown.size + dated.size}", 13.sp, Ink.faint)
+                    if (shown.isNotEmpty()) Plain("${shown.size}", 13.sp, Ink.faint)
                 }
             }
             if (shut) { tasks.forEach { slots.remove("t:${it.id}") }; slots.remove("e:$key"); return@forEach }
-            dated.forEach { exam ->
-                val event = line.on(LocalDate.parse(exam.date)).firstOrNull { it.exam?.id == exam.id }
-                Row(Modifier.fillMaxWidth().topHairline(Ink.line).clickable { event?.let(onOpen) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SmallTag("考试", marks().exam, marks().onExam)
-                    Plain(Names.course(exam.course.name), 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                    Plain("${dayWord(exam.date)} ${exam.start} · ${Exams.place(exam)}", 12.sp, if (key == "today") brand else Ink.muted, maxLines = 1)
-                }
-            }
             var at = 0
             // Keyed, so that a row keeps its gesture when an empty group above it opens to take a drop.
             tasks.forEach { task -> val slot = if (task.id == dragId) -1 else at++; key(task.id) { row(task, key, slot) } }
@@ -482,11 +481,13 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
                 }
             } else slots.remove("e:$key")
         }
-        if (open.isEmpty() && exams.isEmpty()) Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain("没有要做的事。在上面输入一件，回车就加上了。", 14.sp, Ink.faint) }
         if (done.isNotEmpty()) {
             Disclosure(showDone, Modifier.padding(top = 8.dp), onChange = { showDone = it }) { Plain("已完成 ${done.size} 项", 13.sp, Ink.muted, FontWeight.SemiBold) }
             if (showDone) done.forEach { key(it.id) { row(it, null, 0) } }
         }
+        if (dragId == null && picked == null) TaskSuggestions(suggested,
+            add = { store.save(it.toTask(store.newId())) },
+            setAside = { key -> settings.update { it.copy(hints = it.hints.copy(setAside = (it.hints.setAside - key + key).takeLast(200))) } })
         Spacer(Modifier.height(24.dp))
     }
 }

@@ -1,6 +1,6 @@
 import { assistant as copy } from '../../../design/strings.json';
 import { useEffect, useRef, useState } from 'react';
-import { Toggle } from '@/ui/Controls';
+import { Input, Switch } from '@hicancan/linen-ui';
 import { discoverRemoteTools, readRemoteConnections, remoteUrl, saveRemoteConnections, type RemoteConnection } from './remoteMcp';
 
 export default function RemoteMcpSettings() {
@@ -42,13 +42,13 @@ export default function RemoteMcpSettings() {
         <p className="fine">连接你信任的 HTTPS MCP 服务。启用后，模型可调用其只读工具，工具参数会发送给该服务。</p>
         {!draft && connections.map(connection => <div className="kv" key={connection.id}>
             <button className="v remote-mcp-name" type="button" onClick={() => edit(connection)}>{connection.name}</button>
-            <button type="button" className="remote-mcp-switch" role="switch" aria-label={`启用 ${connection.name}`} aria-checked={connection.enabled} onClick={() => enable(connection)}><Toggle on={connection.enabled} /></button>
+            <Switch label={`启用 ${connection.name}`} checked={connection.enabled} onChange={() => enable(connection)} />
         </div>)}
         {!draft && connections.length < 8 && <div className="ai-project-actions"><button className="btn" type="button" onClick={() => edit()}>{copy.addExternal}</button></div>}
         {draft && <form className="ai-project-settings" onSubmit={event => { event.preventDefault(); void connect(); }}>
-            <label>名称<input className="tf" type="text" maxLength={60} required value={draft.name} onChange={event => patch({ name: event.target.value })} disabled={busy} /></label>
-            <label>MCP 地址<input className="tf" type="url" maxLength={2048} required value={draft.url} placeholder="https://mcp.context7.com/mcp" onChange={event => patch({ url: event.target.value })} disabled={busy} /></label>
-            <label>密钥（可选）<input className="tf" type="password" maxLength={4096} autoComplete="off" value={draft.token} onChange={event => patch({ token: event.target.value })} disabled={busy} /></label>
+            <label>名称<Input type="text" maxLength={60} required value={draft.name} onChange={event => patch({ name: event.target.value })} disabled={busy} /></label>
+            <label>MCP 地址<Input type="url" maxLength={2048} required value={draft.url} placeholder="https://mcp.context7.com/mcp" onChange={event => patch({ url: event.target.value })} disabled={busy} /></label>
+            <label>密钥（可选）<Input type="password" maxLength={4096} autoComplete="off" value={draft.token} onChange={event => patch({ token: event.target.value })} disabled={busy} /></label>
             <div className="ai-project-actions">
                 {connections.some(item => item.id === draft.id) && <button className="btn danger" type="button" disabled={busy} onClick={() => {
                     if (!confirm) { setConfirm(true); return; }

@@ -16,18 +16,40 @@ public static class Pages
         return null;
     }
 
-    public static ComboBox ChoiceField(string label, IEnumerable<(string Key, string Text)> choices, string selected, Action<string> choose)
+    // Use the same searchable, virtualized chooser for every long list. The parent form stays in place.
+    public static Tap Picker(string label, IEnumerable<(string Key, string Text)> choices, string selected, Action<string> choose)
     {
-        var box = new ComboBox { MinWidth = 170, HorizontalAlignment = HorizontalAlignment.Stretch };
-        foreach (var (key, text) in choices) { var item = new ComboBoxItem { Content = text, Tag = key }; box.Items.Add(item); if (key == selected) box.SelectedItem = item; }
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, label);
-        box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem { Tag: string value }) choose(value); };
-        return box;
+        var options = choices.Select(o => new Option(o.Key, o.Text)).ToList();
+        var current = options.Single(item => item.Key == selected);
+        var words = Kit.Text(current.Label, Role.Label, wrap: true);
+        Tap trigger = null!;
+        trigger = Kit.Button(label, Open);
+        trigger.Content = Kit.Line(8, words, Kit.Icon(Icons.Chevron, 14, "muted"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(trigger, words.Text);
+        void Open()
+        {
+            App.Window?.Sheet(label, new OptionList(label, options, current.Key, key =>
+            {
+                current = options.Single(item => item.Key == key);
+                words.Text = current.Label;
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(trigger, words.Text);
+                App.Window?.Back();
+                choose(key);
+            }, $"搜索{label}", $"没有匹配的{label}。"), 440);
+        }
+        return trigger;
     }
 
-    public static ScrollViewer Frame(UIElement content, double width = 1040)
+    public static FrameworkElement ChoiceField(string label, IEnumerable<(string Key, string Text)> choices,
+        string selected, Action<string> choose)
     {
-        var column = Centre(content, width); column.Padding = new Thickness(32, 26, 32, 56);
+        var items = choices.ToList();
+        return items.Count <= 5 ? Kit.Choice(items, selected, choose, label) : Picker(label, items, selected, choose);
+    }
+
+    public static ScrollViewer Frame(UIElement content, double width = 1040, double padding = 32)
+    {
+        var column = Centre(content, width); column.Padding = new Thickness(padding, 18, padding, 56);
         return new ScrollViewer { Content = column, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
@@ -43,57 +65,24 @@ public static class Pages
         return column;
     }
 
-    /** A page's header (.ph): the title and the line under it on the left, the page's buttons on the right. */
-    public static Grid Header(string title, string subtitle, params UIElement[] actions) => Header(title, subtitle, null, false, actions);
+    public static PageHeader Header(string title, string subtitle, params UIElement[] actions) =>
+        new(title, subtitle, actions: actions.Length == 0 ? null : Kit.Picks(actions))
+        { Margin = new Thickness(0, 0, 0, Paint.Number("space", "l")) };
 
-    /** The selector can share a wide heading. On smaller windows it gets the full row below the title and actions. */
-    public static Grid Header(string title, string subtitle, FrameworkElement? selector, bool inline, params UIElement[] actions)
+    public static StatusView Feedback(string message, Action? retry = null)
     {
-        var header = new Grid { Margin = new Thickness(0, 0, 0, 18) };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var heading = Kit.Text(title, Role.Title, wrap: true);
-        var caption = Kit.Text(subtitle, Role.Label, "muted", wrap: true);
-        var acts = Kit.Line(6, actions);
-        header.ColumnSpacing = 12;
-        if (selector == null)
-        {
-            var words = Kit.Column(4, heading);
-            if (subtitle.Length > 0) words.Children.Add(caption);
-            header.Children.Add(words);
-            acts.VerticalAlignment = VerticalAlignment.Bottom;
-        }
-        else
-        {
-            // Let long labels and larger text reflow instead of overlaying the next control.
-            Grid Centered(TextBlock text)
-            {
-                text.VerticalAlignment = VerticalAlignment.Center;
-                return new Grid { MinHeight = Paint.Number("size", "control"), Children = { text } };
-            }
-            var row = new WrapRow { Gap = 12 };
-            if (inline) row.Children.Add(Centered(heading));
-            else
-            {
-                header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                header.RowSpacing = 10;
-                header.Children.Add(Centered(heading));
-                Grid.SetColumnSpan(row, 2); Grid.SetRow(row, 1);
-            }
-            row.Children.Add(selector);
-            if (subtitle.Length > 0) row.Children.Add(Centered(caption));
-            header.Children.Add(row);
-            acts.VerticalAlignment = VerticalAlignment.Center;
-        }
-        Grid.SetColumn(acts, 1); header.Children.Add(acts);
-        return header;
+        var view = new StatusView();
+        if (retry == null) view.Show(MessageKind.Progress, message);
+        else view.Show(MessageKind.Error, message, "重试", retry);
+        return view;
     }
 
     /** Words in the middle of an empty place (.empty). */
     public static FrameworkElement Empty(string said, params UIElement[] under)
     {
-        var column = Kit.Column(14, Kit.Text(said, Role.Body, "muted", wrap: true));
+        var message = new StatusView();
+        message.Show(MessageKind.Empty, said);
+        var column = Kit.Column(14, message);
         foreach (var child in under) column.Children.Add(child);
         column.HorizontalAlignment = HorizontalAlignment.Center; column.Padding = new Thickness(0, 56, 0, 56);
         foreach (var child in column.Children) if (child is FrameworkElement element) element.HorizontalAlignment = HorizontalAlignment.Center;

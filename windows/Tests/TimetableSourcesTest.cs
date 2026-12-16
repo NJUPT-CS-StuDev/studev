@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using StuDev;
+using StuDev.Ai;
 using StuDev.Data;
 using StuDev.Me;
 using StuDev.Timetable.Personal;
@@ -7,21 +9,125 @@ using StuDev.World;
 
 internal static class TimetableSourcesTest
 {
+    private static void Report(CampusLine line, Moment now, Action<string, object?, JsonNode?> equal)
+    {
+        void Check(string name, bool ok) => equal(name, ok, JsonValue.Create(true));
+        var offer = Suggestions.Suggest(line, now, []).First(x => x.Key.StartsWith("lab:", StringComparison.Ordinal));
+        var date = Clock.Parse(offer.EventDate);
+        var events = line.On(date).Select(ScheduleTools.Event).ToList();
+        Check("a suggested report has a lab source but no task on the timeline",
+            line.Labs.Any(l => "lab:" + l.Id == offer.Key && l.Date == offer.EventDate) && !events.Any(e => e.ContainsKey("task")));
+        var tasks = new Tasks("report-workflow");
+        var preferences = Preferences.Load();
+        preferences.Select(tasks.Owner);
+        tasks.Changed += () => line.Tasks = tasks.Live.ToList();
+        Check("viewing offers does not add AI tasks or reminders",
+            TaskTools.List(tasks)!.AsArray().Count == 0 && !Reminder.ForTasks(tasks).Any());
+        Check("suggestions never enter a calendar export", Calendar.Entries(line, new HashSet<string> { "tasks" }).Count == 0);
+        offer.Save(tasks, preferences, "other");
+        Check("a stale confirmation does not consume a suggestion", !tasks.Live.Any() && preferences.SetAside.Count == 0);
+        offer.Save(tasks, preferences, tasks.Owner);
+        preferences.Select(tasks.Owner);
+        Check("a saved report keeps its source across restarts", preferences.SetAside.SequenceEqual([offer.Key]));
+        var saved = new Tasks(tasks.Owner).Live.Single();
+        Check("a confirmed offer is saved once without reminders or inferred dates",
+            saved.Title == offer.Title && saved.Course == offer.Course && saved is { Due: null, Date: null, Start: null, End: null, Remind: null } &&
+            !Reminder.ForTasks(tasks).Any() && !line.On(date).Any(e => e.Task != null) && line.DueOn(date).Count == 0);
+        Check("a saved report disappears from offers and is available to AI",
+            !Suggestions.Suggest(line, now, []).Any(x => x.Key == offer.Key) && (string?)TaskTools.List(tasks)!.AsArray().Single()!["id"] == saved.Id);
+        Check("an unscheduled report still has no calendar date", Calendar.Entries(line, new HashSet<string> { "tasks" }).Count == 0);
+        var slots = Planning.Available(line, new SlotRequest(offer.EventDate, offer.EventDate, 30), now, 6);
+        var slot = slots.First();
+        TaskProposal? draft = null;
+        TaskTools.Propose(tasks, new JsonObject
+        {
+            ["id"] = saved.Id, ["title"] = saved.Title, ["date"] = slot.Date, ["start"] = slot.Start, ["end"] = slot.End
+        }, "plan", p => draft = p);
+        Check("previewing an AI slot does not schedule a report", draft != null && tasks.Live.Single().Date == null && !Reminder.ForTasks(tasks).Any());
+        Check("confirming an AI slot changes the timeline but does not add a reminder",
+            TaskTools.Confirm(tasks, draft!) && !Reminder.ForTasks(tasks).Any() &&
+            (bool?)ScheduleTools.Event(line.On(date).Single(e => e.Task?.Id == saved.Id))["done"] == false);
+        var timed = tasks.Live.Single() with { Remind = [0, 60, 15, 0], Due = new(slot.Date, null, [480, 720]) };
+        tasks.Put(timed);
+        var alarms = Reminder.ForTasks(tasks).ToList();
+        var start = date.ToDateTime(TimeOnly.MinValue).AddMinutes(slot.Start);
+        Check("the exact-minute alarm fires only within its minute",
+            alarms.Count == 5 && alarms.Single(a => a.Due(start.AddSeconds(50)) && a.At == start).Until == start.AddMinutes(1));
+        Check("only the closest missed plan reminder is active",
+            alarms.Where(a => a.Title.StartsWith("执行")).Single(a => a.Due(start.AddMinutes(-3))).At == start.AddMinutes(-15));
+        Check("all-day due reminders are hours of the day",
+            alarms.Where(a => a.Title.StartsWith("截止")).Single(a => a.Due(date.ToDateTime(new TimeOnly(13, 0)))).At.Hour == 12);
+        tasks.Put(timed with { Date = Clock.Text(date.AddDays(1)) });
+        Check("rescheduling re-arms the plan reminder", Reminder.ForTasks(tasks).Single(a => a.At == start.AddDays(1)).Id != alarms.Single(a => a.At == start).Id);
+        tasks.Put(timed);
+        TaskTools.Propose(tasks, new JsonObject { ["id"] = timed.Id, ["title"] = timed.Title, ["done"] = true, ["note"] = "已检查排版" }, "done", p => draft = p);
+        Check("marking a report done needs confirmation", tasks.Live.Single().Done == null && Reminder.ForTasks(tasks).Any());
+        Check("preview names the changed fields", TaskTools.Changes(draft!, tasks).SequenceEqual(["标为已完成", "备注 · 已检查排版"]));
+        Check("completed report stays visible to AI and cancels all reminders",
+            TaskTools.Confirm(tasks, draft!) && !Reminder.ForTasks(tasks).Any() &&
+            tasks.Live.Single().Note == "已检查排版" &&
+            (bool?)ScheduleTools.Event(line.On(date).Single(e => e.Task?.Id == saved.Id))["done"] == true &&
+            (string?)TaskTools.List(tasks)!.AsArray().Single()!["done"] is { } stamp && stamp != "awaiting-confirmation");
+        TaskTools.Propose(tasks, new JsonObject { ["id"] = timed.Id, ["title"] = timed.Title, ["done"] = false, ["note"] = "" }, "reopen", p => draft = p);
+        Check("reopening a report and clearing its note are visible before confirmation",
+            TaskTools.Changes(draft!, tasks).SequenceEqual(["重新打开", "清空备注"]) && tasks.Live.Single().Done != null);
+        var cleared = draft! with { Task = draft!.Task with { Date = null, Start = null, End = null, Due = null } };
+        Check("a preview identifies removed dates", TaskTools.Changes(cleared, tasks).Take(2).SequenceEqual(["取消时间安排", "取消截止时间"]));
+        tasks.Delete(timed.Id);
+        Check("a stale draft cannot restore a deleted task", TaskTools.Changes(draft!, tasks).Single().Contains("变动") && !TaskTools.Confirm(tasks, draft!) &&
+            TaskTools.List(tasks)!.AsArray().Count == 0 && !Reminder.ForTasks(tasks).Any());
+    }
+
+    private static void WithoutTimetable(Action<string, object?, JsonNode?> equal)
+    {
+        var tasks = new Tasks("no-timetable");
+        equal("empty account has no tasks", TaskTools.List(tasks)!.AsArray().Count, JsonValue.Create(0));
+        var main = new PersonalTask { Id = "self", Title = "打印材料", Modified = "" };
+        tasks.Put(main);
+        tasks.Put(main with { Id = "detail", Parent = main.Id, Title = "检查排版" });
+        tasks.Put(main with { Id = "past", Title = "发送邀请", Done = "2026-12-16" });
+        tasks.Put(main with { Id = "gone", Deleted = true });
+        var before = TaskTools.List(tasks)!.AsArray();
+        equal("list_tasks keeps completed and child records", before.Select(t => (string)t!["id"]!), JsonNode.Parse("""["self","detail","past"]"""));
+        TaskProposal? pending = null;
+        var draft = TaskTools.Propose(tasks, new JsonObject { ["title"] = "打印资料", ["id"] = main.Id }, "call", p => pending = p);
+        equal("editing waits for confirmation without a class", (string?)draft["state"] == "awaiting_user_confirmation" &&
+            pending?.Expected == tasks.Live.First().Modified && pending?.Task.Title == "打印资料", JsonValue.Create(true));
+        var edit = pending!;
+        TaskTools.Propose(tasks, new JsonObject { ["title"] = "明早交图" }, "new", p => pending = p);
+        var create = pending!;
+        var mixed = new[] { create, edit };
+        equal("batch action only reflects selected draft kinds", new[]
+        {
+            TaskTools.ActionLabel([create], new HashSet<string> { create.Key }),
+            TaskTools.ActionLabel(mixed, new HashSet<string> { create.Key, edit.Key }),
+            TaskTools.ActionLabel(mixed, new HashSet<string> { create.Key }),
+            TaskTools.ActionLabel(mixed, new HashSet<string> { edit.Key })
+        }, JsonNode.Parse("""["添加全部待办","保存全部待办","添加 1 项待办","保存 1 项待办"]"""));
+        equal("drafting without a timetable does not schedule or save", pending is { Id: null, Task: { Date: null, Start: null, Due: null } } &&
+            JsonNode.DeepEquals(before, TaskTools.List(new Tasks(tasks.Owner))), JsonValue.Create(true));
+        bool rejected = false;
+        try { TaskTools.Propose(tasks, new JsonObject { ["title"] = "修改", ["id"] = "gone" }, "removed", p => pending = p); }
+        catch (ArgumentException) { rejected = true; }
+        equal("a deleted task cannot be proposed for editing", rejected, JsonValue.Create(true));
+    }
+
     private static async Task Guide(Repository installed, string facts, Action<string, object?, JsonNode?> equal)
     {
         var calendar = JsonNode.Parse(await File.ReadAllBytesAsync(Path.Combine(facts, "calendar.json")))!.AsObject();
         var release = installed.Release;
         var term = release.Teaching;
-        var seed = CampusGuide.Bundled;
+        var seed = (await installed.Stored.Calendar()).Guide;
         Repository Save(string version) => new(release with { Version = version, Base = "/data/" + version },
             _ => Task.FromResult(System.Text.Encoding.UTF8.GetBytes(calendar.ToJsonString())));
         void Publish(CampusGuide guide) => calendar["guide"] = JsonSerializer.SerializeToNode(guide, FactsJson.Default.CampusGuide);
         var installedYear = await installed.Stored.Calendar();
         equal("bundled calendar is available offline", installedYear.Terms.Count, JsonValue.Create(calendar["terms"]!.AsArray().Count));
         calendar.Remove("guide");
-        equal("missing guide reads packaged content", (await Save("no-guide").Calendar()).Guide == seed, JsonValue.Create(true));
+        equal("missing guide rejects the snapshot", await new ScheduleReads().Read(ScheduleSource.Calendar, Save("no-guide").Calendar) == null, JsonValue.Create(true));
         var guide = seed with { Notices = new() { [term] = ["第一段", "第二段"] }, ShortCourses = new() { ["测试课程"] = "测试" } };
         Publish(guide);
+        calendar["help"] = new JsonObject { ["examNoPublic"] = "导入。", ["future2"] = "日程 📆" };
         var first = Save("first-guide");
         var seen = (await first.Calendar()).Guide.Edition(term);
         equal("collapse remembers heading and paragraphs", seen, JsonValue.Create(guide.Title + "\n第一段\n第二段"));
@@ -30,7 +136,7 @@ internal static class TimetableSourcesTest
         equal("personal timetable omits class warning", restored.Guide.Edition(term, personal: true) == null, JsonValue.Create(true));
         foreach (var other in restored.Terms.Where(t => t.Schedule != null && t.Schedule.Teaching != term))
             equal("other semester has no warning", restored.Guide.Edition(other.Schedule!.Teaching) == null, JsonValue.Create(true));
-        var course = new CampusLine(await installed.Stored.Term(), await installed.Stored.Periods(), [], [], [], [], restored.Guide) { HiddenLayers = ["lab"] };
+        var course = new CampusLine(await installed.Stored.Term(), await installed.Stored.Periods(), [], [], [], [], restored) { HiddenLayers = ["lab"] };
         equal("filtered timetable reads updated names", course.Visible().Short("测试课程"), JsonValue.Create("测试"));
         Publish(guide with { Review = "请重新核对" });
         equal("unrelated edits preserve collapsed state", (await Save("review-guide").Calendar()).Guide.Edition(term), JsonValue.Create(seen));
@@ -42,15 +148,42 @@ internal static class TimetableSourcesTest
         var quiet = (await withdrawn.Stored.Calendar()).Guide;
         equal("withdrawal survives restart without restoring the seed", quiet.Edition(term) == null, JsonValue.Create(true));
         equal("withdrawal keeps ordinary advice and links", quiet.Check == guide.Check && quiet.Registrar == guide.Registrar && quiet.Bulletin == guide.Bulletin, JsonValue.Create(true));
+        equal("advice reloaded from snapshot", restored.Advice("examNoPublic"), JsonValue.Create("导入。"));
+        equal("unknown key and valid astral text kept", restored.Advice("future2"), JsonValue.Create("日程 📆"));
+        calendar["help"] = new JsonObject { ["classHint"] = "已改" };
+        var changed = Save("different-help");
+        await changed.Calendar();
+        var changedYear = await changed.Stored.Calendar();
+        equal("advice replaces rather than merges", changedYear.Advice("examNoPublic") == null && changedYear.Advice("classHint") == "已改", JsonValue.Create(true));
+        calendar.Remove("help");
+        equal("help is optional", (await Save("no-help").Calendar()).Help.Count, JsonValue.Create(0));
+        calendar["help"] = "raw-help";
+        var source = calendar.ToJsonString();
+        foreach (var help in new[] { "null", "[]", "{\"bad\":1}", "{\"Bad\":\"1\"}", "{\"A_1\":\"1\"}", "{\"a\":null}", "{\"a\":\"   \"}",
+                     "{\"a\":\"bad\\t\"}", "{\"a\":\"bad\\u0081\"}", "{\"a\":\"bad\\u2028\"}", "{\"a\":\"bad\\u2029\"}", "{\"a\":\"bad\\ud800\"}" })
+        {
+            var invalidHelp = new Repository(release with { Version = "bad-help", Base = "/data/bad-help" },
+                _ => Task.FromResult(System.Text.Encoding.UTF8.GetBytes(source.Replace("\"raw-help\"", help))));
+            equal("invalid help rejected", await new ScheduleReads().Read(ScheduleSource.Calendar, invalidHelp.Calendar) == null, JsonValue.Create(true));
+        }
+        calendar["help"] = new JsonObject();
         var invalid = Save("bad-guide");
         foreach (var bad in new CampusGuide?[] { null, guide with { Registrar = new("教务处", "https://njupt.edu.cn.example.org/") },
-            guide with { Notices = new() { [term] = [] } }, guide with { Notices = new() { ["2026-2028-1"] = ["正文"] } } })
+            guide with { Review = "坏\u0081文字" }, guide with { Notices = new() { [term] = [] } }, guide with { Notices = new() { ["2026-2028-1"] = ["正文"] } } })
         {
             if (bad == null) calendar["guide"] = null;
             else Publish(bad);
             var reads = new ScheduleReads();
             equal("invalid guide rejected", await reads.Read(ScheduleSource.Calendar, invalid.Calendar) == null, JsonValue.Create(true));
         }
+        Publish(guide);
+        var fields = calendar["guide"]!.AsObject();
+        fields.Remove("title");
+        fields["Title"] = guide.Title;
+        equal("guide keys use the published spelling", await new ScheduleReads().Read(ScheduleSource.Calendar, invalid.Calendar) == null, JsonValue.Create(true));
+        Publish(guide);
+        calendar["guide"]!["registrar"]!["html"] = "extra";
+        equal("unexpected link fields rejected", await new ScheduleReads().Read(ScheduleSource.Calendar, invalid.Calendar) == null, JsonValue.Create(true));
         Publish(guide);
         equal("malformed guide not kept in cache", (await invalid.Calendar()).Guide.Edition(term), JsonValue.Create(seen));
     }
@@ -60,8 +193,10 @@ internal static class TimetableSourcesTest
         var release = installed.Release;
         var term = await installed.Stored.Term();
         var periods = await installed.Stored.Periods();
+        var year = await installed.Stored.Calendar();
         var key = term.Term;
         var facts = Path.Combine(root, "public", release.Base.TrimStart('/'));
+        WithoutTimetable(equal);
         await Guide(installed, facts, equal);
         var coursePath = $"teaching/{key}/classes/B240402.json";
         var examPath = $"exams/{key}/classes/B240402.json";
@@ -80,6 +215,65 @@ internal static class TimetableSourcesTest
         equal("revised duration restores class sitting", classRoster.Attending.Single() == longer, JsonValue.Create(true));
         equal("renumbered sitting stays excluded", classRoster.Skipped.Single() == renumbered, JsonValue.Create(true));
         var m = schedule.Meetings.First(m => m.Course.Code == seat.Code && m.Teachers.Count > 0);
+        // Use the actual published lectures, lab choices and exams. Attendance is independent for each.
+        var choices = Preferences.Load();
+        choices.Select("task-suggestions");
+        const string suggestionBase = "/data/v5-suggestions";
+        var classRepo = new Repository(release with { Version = "v5-suggestions", Base = suggestionBase },
+            url => File.ReadAllBytesAsync(Path.Combine(facts, new Uri(url).AbsolutePath[(suggestionBase.Length + 1)..])));
+        Task<PersonalLine> ClassLine() => PersonalLine.Read(classRepo, choices, new(new(), choices.Owner), group,
+            term, periods, year, new ScheduleReads());
+        var initial = await ClassLine();
+        var selectedKinds = new HashSet<string> { "lessons", "exams" };
+        var exported = Calendar.Entries(initial.Line, selectedKinds);
+        choices.Set("hiddenLayers", new List<string> { "class", "lab", "exam" }, StorageJson.Default.ListString);
+        var viewsHidden = (await ClassLine()).Line.Visible();
+        equal("display switches do not change explicitly selected calendars",
+            viewsHidden.Meetings.Count == 0 && viewsHidden.Labs.Count == 0 && viewsHidden.Exams.Count == 0 &&
+            Calendar.Entries(viewsHidden, selectedKinds).Select(x => x.Uid).SequenceEqual(exported.Select(x => x.Uid)), JsonValue.Create(true));
+        choices.Change("hiddenLayers", null);
+        var now = new Moment(Clock.Parse(term.Weeks[0].Start), 0);
+        var offers = Suggestions.Suggest(initial.Line, now, []);
+        equal("actual class can offer independent tasks", initial.Line.Labs.Count > 0 && initial.Line.Exams.Count > 0 && offers.Count > 0, JsonValue.Create(true));
+        equal("ignoring a suggestion omits only its key", Suggestions.Suggest(initial.Line, now, [offers[0].Key]).Any(x => x.Key == offers[0].Key), JsonValue.Create(false));
+        var proposal = offers[0].Accept();
+        equal("accepting a suggestion never infers a date", proposal.Title == offers[0].Title && proposal.Course == offers[0].Course &&
+            proposal is { Due: null, Date: null, Start: null, End: null, Remind: null }, JsonValue.Create(true));
+        // If the personal timetable omits the class sitting, it can only be suggested for a visible lecture.
+        bool Recommends(PersonalLine selected) => Reader.Related(selected.Selected.Uncut, [], [current]).Suggestions.Any(s => s.Code == seat.Code);
+        equal("a visible lecture has a candidate", Recommends(initial), JsonValue.Create(true));
+        Choices.Hide(choices, key, m.TeachingClass.Id);
+        var withoutLecture = await ClassLine();
+        var removedMeetings = initial.Line.Meetings.Where(row => row.TeachingClass.Id == m.TeachingClass.Id).Select(row => row.Id).ToHashSet();
+        equal("removing a course excludes its meetings from calendar exports", exported.Any(e => removedMeetings.Contains(e.Uid)) &&
+            !Calendar.Entries(withoutLecture.Line, selectedKinds).Any(e => removedMeetings.Contains(e.Uid)), JsonValue.Create(true));
+        equal("a hidden lecture cannot suggest a related exam", Reader.Related(withoutLecture.Selected.Uncut, exams).Links.Any(link => link.Group == m.TeachingClass.Id), JsonValue.Create(false));
+        equal("hiding the lecture also removes its candidate", Recommends(withoutLecture), JsonValue.Create(false));
+        equal("hiding a lecture does not change labs or exam attendance",
+            initial.Line.Labs.Select(l => l.Id).SequenceEqual(withoutLecture.Line.Labs.Select(l => l.Id)) &&
+            initial.Line.Exams.Select(e => e.Id).SequenceEqual(withoutLecture.Line.Exams.Select(e => e.Id)), JsonValue.Create(true));
+        choices.Set("labs", new LabChoices(Drop: initial.Line.Labs.Select(Choices.LabCourse).Distinct().ToList()), StorageJson.Default.LabChoices);
+        var onlyExams = await ClassLine();
+        equal("declined labs never create report suggestions", onlyExams.Line.Labs.Count == 0 &&
+            Suggestions.Suggest(onlyExams.Line, now, []).All(s => s.Key.StartsWith("exam:")), JsonValue.Create(true));
+        Choices.ExamChoices(choices, key, group, initial.Line.Exams.Select(ExamAttendance.Key).Distinct().ToDictionary(x => x, _ => false));
+        var withoutEvents = await ClassLine();
+        var excluded = initial.Line.Labs.Select(l => l.Id).Concat(initial.Line.Exams.Select(e => e.Id)).ToHashSet();
+        equal("declined labs and exams leave no event or alarm in the export",
+            excluded.IsSubsetOf(exported.Select(e => e.Uid)) && !Calendar.Entries(withoutEvents.Line, selectedKinds).Any(e => excluded.Contains(e.Uid)), JsonValue.Create(true));
+        equal("declined exams cannot resurface as tasks", withoutEvents.Line.Exams.Count == 0 && Suggestions.Suggest(withoutEvents.Line, now, []).Count == 0, JsonValue.Create(true));
+        equal("showing or ignoring suggestions never saves a task", File.Exists(Storage.AccountFile("tasks.json", choices.Owner)), JsonValue.Create(false));
+        var review = Suggestions.Suggest(onlyExams.Line, now, []).First();
+        var reviewTasks = new Tasks(choices.Owner);
+        review.Save(reviewTasks, choices, choices.Owner);
+        var exam = onlyExams.Line.Exams.First(e => "exam:" + e.Id == review.Key);
+        var changedGuide = year.Guide with { ShortCourses = new() { [Names.Course(exam.Course.Name)] = "新简称" } };
+        var revised = new CampusLine(term, periods, [], [], [exam], [], year with { Guide = changedGuide }) { Tasks = reviewTasks.Live.ToList() };
+        var renamed = Suggestions.Suggest(revised, now, []).Single();
+        renamed.Save(reviewTasks, choices, choices.Owner);
+        equal("a renamed course cannot re-offer a saved exam or change the saved task", renamed.Title != review.Title &&
+            Suggestions.Suggest(revised, now, choices.SetAside).Count == 0 && reviewTasks.Live.Single().Title == review.Title, JsonValue.Create(true));
+        Report(initial.Line, now, equal);
         var lesson = new Lesson(m.Course.Name, m.Campus ?? "", m.Location ?? "", string.Join("、", m.Teachers.Select(t => t.Name)), m.Weekday, m.Periods, m.Weeks);
         var prefs = Preferences.Load();
         foreach (var (firstDay, semester) in new[] { ("2027-01-08", "2026-2027-1"), ("2027-02-22", "2026-2027-2") })
@@ -123,7 +317,7 @@ internal static class TimetableSourcesTest
         Choices.Add(prefs, key, chosen);
         var absent = new Repository(release with { Version = "v5-absent", Base = "/data/v5-absent" }, null);
         var retainedReads = new ScheduleReads();
-        var retained = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, new([]), retainedReads);
+        var retained = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, year, retainedReads);
         equal("selected group without catalogue", retained.Line.Meetings.Count, JsonValue.Create(chosen.Count + 1));
         equal("selected group visibly outdated", retainedReads.Missing.Contains(ScheduleSource.Saved), JsonValue.Create(true));
         equal("isolated by person", SelectedCourses.Read("other", key, [groupId], []).Count, JsonValue.Create(0));
@@ -169,6 +363,11 @@ internal static class TimetableSourcesTest
         var stale = fresh with { Date = Clock.Text(Clock.Parse(fresh.Date).AddDays(-1)) };
         var previous = new Plan(null, new(stamp, [stale]));
         var pending = Reader.Project(previous, catalogue, null).Exams.Single();
+        var pendingLine = await PersonalLine.Read(classRepo, choices, new(previous, choices.Owner), group, term, periods, year, new());
+        var pendingEntry = Calendar.Entries(pendingLine.Line, new HashSet<string> { "exams" }).Single();
+        equal("only the imported exam remains while the public match is pending",
+            pendingEntry.Uid == pending.Id && pendingEntry.Date == stale.Date && pendingEntry.Start == Clock.Minutes(stale.Start) &&
+            pendingEntry.Summary.Contains("待核对") && pendingEntry.Reminders?.Count == Calendar.DefaultReminders.Count, JsonValue.Create(true));
         equal("single session for many rooms", pending.Review?.Sessions.Count, JsonValue.Create(1));
         equal("deduplicated room count", pending.Review?.Count, JsonValue.Create(largest.Count()));
         equal("same room at a new time", pending.Review?.SameRoom == fresh.Original, JsonValue.Create(true));
@@ -190,7 +389,7 @@ internal static class TimetableSourcesTest
         equal("effective date after review", effective.Date, JsonValue.Create(fresh.Date));
         equal("confirmed row needs no comparison", effective.Review == null, JsonValue.Create(true));
         equal("effective date while offline", Reader.Project(restoredChoice, null, null).Exams.Single().Date, JsonValue.Create(fresh.Date));
-        var readings = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, new([]), new());
+        var readings = await PersonalLine.Read(absent, Preferences.Load(), store.Read(), null, term, periods, year, new());
         var export = Calendar.File("考试", Calendar.Entries(readings.Line, new HashSet<string> { "exams" }), DateTimeOffset.UnixEpoch);
         equal("only the selected exam is exported", export.Contains(effective.Id) && !export.Contains(pending.Id) &&
             export.Contains(fresh.Date.Replace("-", "") + "T" + fresh.Start.Replace(":", "") + "00"), JsonValue.Create(true));
@@ -222,7 +421,7 @@ internal static class TimetableSourcesTest
             var repo = offline ? online.Stored : online;
             async Task<CampusLine> Read(Repository source, string? klass, ScheduleReads reads)
             {
-                var calendar = await reads.Read(ScheduleSource.Calendar, source.Calendar) ?? new CalendarFile([]);
+                var calendar = await source.Calendar();
                 return (await PersonalLine.Read(source, Preferences.Load(), store.Read(), klass, term, periods, calendar, reads)).Line;
             }
             for (var personal = 0; personal < 4; ++personal)

@@ -7,12 +7,13 @@
 import { assistant as copy } from '../../../design/strings.json';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { suggestions } from '../../../server/contract/assistant.json';
-import tokens from '../../../design/tokens.json';
+import { Button, Input, LineIcon, Row, Textarea } from '@hicancan/linen-ui';
+import { primaryIcons } from '@/world/navigation';
 import { requestSession, session } from '../../platform/api';
 import { usePreferences } from '@/app/usePreferences';
 import { useTasks } from '@/app/useTasks';
-import { newTaskId, readTasks, saveTask } from '@/world/tasks';
-import { dayWord, hm, momentNow } from '@/world/time';
+import { newTaskId, readTasks, saveTasks, TASK_NOT_SAVED } from '@/world/tasks';
+import { hm, momentNow } from '@/world/time';
 import { weekOfDate } from '@/world/events';
 import { ROUNDS, type Situation } from '../../../server/contract/assistant.mjs';
 import { useTimeline } from '@/timetable/useTimeline';
@@ -24,7 +25,8 @@ import { Again, Back, Bars, Chevron, Compose, Copy, Down, Dots, Magnifier, Penci
 import { Sheet } from '@/ui/Sheet';
 import { TextAction } from '@/ui/Controls';
 import { CampusHeader } from '@/app/CampusHeader';
-import { readExams, readTimeline, schedulingTool, taskProposal, toolArguments, type TaskProposal } from '@/world/tools';
+import { readExams, readTimeline, schedulingTool, taskProposal, toolArguments, confirmTasks } from '@/world/tools';
+import { Drafts, type Proposal } from './Drafts';
 import { ask, askOwn, type Message } from './stream';
 import { FREE_MODEL, MODEL_SETTINGS_CHANGED, freeProvider, freeService, readModelSettings, selectedProvider, writeModelSettings, type ModelSelection, type ModelSettings } from './model';
 import { FreeServiceAvatar } from './FreeServiceAvatar';
@@ -48,7 +50,6 @@ import '../campus.css';
 const KEY = 'studev_ai_chats';
 const OPEN_PROJECT = 'studev_ai_open_project';
 
-type Proposal = TaskProposal & { key: string; call: string; saved?: boolean };
 interface Chat { id: string; thread: Thread; proposals: Proposal[]; model?: ModelSelection }
 /** Every conversation kept, and the one open (none: a new one, kept once something is asked in it). */
 interface Kept { chats: Saved<Proposal>[]; current: string | null }
@@ -111,8 +112,8 @@ function resourceLinks({ name, result }: { name: string; result: unknown }): Res
     if (name === 'free_rooms' && Array.isArray(value.rooms)) return (value.rooms as { room: string; until: number }[]).slice(0, 6)
         .map(room => place(room.room, roomLabel(room.room), `空到 ${hm(room.until)}`));
     if (name === 'route' && typeof value.url === 'string') return [{ href: value.url, kind: 'map',
-        title: `${value.scope === 'within-building' ? '查看' : '导航到'}${String(value.to)}`,
-        detail: value.scope === 'within-building' ? `同在${String(value.building)}${value.to_floor ? ` · ${String(value.to_floor)} 层` : ''}`
+        title: `${value.scope === 'within-building' || value.scope === 'same-place' ? '查看' : '导航到'}${String(value.to)}`,
+        detail: value.scope === 'same-place' ? '起点和终点相同' : value.scope === 'within-building' ? `同在${String(value.building)}${value.to_floor ? ` · ${String(value.to_floor)} 层` : ''}`
             : `${String(value.distance_m)} 米 · ${routeDuration(Number(value.duration_s))}` }];
     if (name === 'read' && typeof value.url === 'string') return [{ href: value.url, kind: 'knowledge', title: String(value.title), detail: [value.source, value.date].filter(Boolean).join(' · ') }];
     if (name === 'nearby' && Array.isArray(value.places)) return (value.places as { id: string; name: string; metres: number; now?: string }[]).slice(0, 4)
@@ -126,7 +127,7 @@ function Resources({ links }: { links: ResourceLink[] }) {
     const rows = links.map(item => {
         const external = !item.href.startsWith('/');
         return <a key={item.href} className="ai-resource" href={item.href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} title={item.title}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tokens.glyph[item.kind]} /></svg>
+            <LineIcon name={primaryIcons[item.kind]!} />
             <span className="ai-resource-copy"><span>{item.title}</span>{item.detail && <small>{item.detail}</small>}</span>
             {external ? <span aria-hidden="true">↗</span> : <Chevron />}
         </a>;
@@ -846,16 +847,17 @@ export default function AiApp() {
             }
             return { remembered: true };
         }
-        if (!line) throw new Error('请先在“我”里选择班级，等待课表读取完成。');
-        if (name === 'timeline') return readTimeline(line, String(args.from), String(args.to));
-        if (name === 'exams') return readExams(line);
         if (name === 'list_tasks') return readTasks().filter(task => !task.deleted);
-        if (name === 'suggest_slots') return schedulingTool(line, args);
         if (name === 'propose_task') {
-            const proposal = taskProposal(args, { ...line, tasks: readTasks().filter(task => !task.deleted) }); const key = newTaskId();
+            const proposal = taskProposal(args, readTasks());
+            const key = newTaskId();
             add({ ...proposal, key, call });
             return { state: 'awaiting_user_confirmation', proposal: key, task: proposal.task };
         }
+        if (!line) throw new Error('请先在日程管理里选择班级，等待课表读取完成。');
+        if (name === 'timeline') return readTimeline(line, String(args.from), String(args.to));
+        if (name === 'exams') return readExams(line);
+        if (name === 'suggest_slots') return schedulingTool(line, args);
         throw new Error('未知工具。');
     };
 
@@ -1047,12 +1049,15 @@ export default function AiApp() {
     const again = (question: string) => { if (!busy) void run(chat.thread, question); };
     const retry = () => { if (!busy) void run(chat.thread, tip(chat.thread)); };
     const pick = (id: string) => { if (!busy) { setChat(current => ({ ...current, thread: choose(current.thread, id) })); setError(''); } };
-    function confirm(key: string) {
-        const proposal = chat.proposals.find(item => item.key === key); if (!proposal || proposal.saved) return;
-        const current = proposal.id ? readTasks().find(task => task.id === proposal.id && !task.deleted) : undefined;
-        if (proposal.id && current?.modified !== proposal.expected) { setError('这项待办已经改过了，请让 AI 重新起草。'); return; }
-        saveTask({ ...proposal.task, id: proposal.id ?? newTaskId(), ...(proposal.task.done === 'awaiting-confirmation' ? { done: new Date().toISOString() } : {}) });
-        setChat(all => ({ ...all, proposals: all.proposals.map(item => item.key === key ? { ...item, saved: true } : item) }));
+    function confirm(drafts: Proposal[]) {
+        try {
+            const keys = new Set(drafts.map(d => d.key));
+            if (!saveTasks(confirmTasks(drafts, readTasks(), newTaskId, new Date().toISOString()))) return TASK_NOT_SAVED;
+            setChat(all => ({ ...all, proposals: all.proposals.map(item => keys.has(item.key) ? { ...item, saved: true } : item) }));
+            return '';
+        } catch (cause) {
+            return cause instanceof Error ? cause.message : '待办未保存。';
+        }
     }
     let shown = path(chat.thread);
     const cut = reply ? shown.findIndex(node => node.id === reply.from) : -1;
@@ -1205,7 +1210,7 @@ export default function AiApp() {
                 const next = { id: newId(), name };
                 keepProject(next); setNewProject(null);
                 if (moving.length) void projectAction(() => moveChats(next)); else enter(next);
-            }}><label>项目名称<input className="tf" autoFocus required maxLength={60} value={newProject} onChange={event => setNewProject(event.target.value)} /></label>
+            }}><label>项目名称<Input autoFocus required maxLength={60} value={newProject} onChange={event => setNewProject(event.target.value)} /></label>
                 <div className="ai-project-actions"><button className="btn go" disabled={!newProject.trim() || locked}>创建</button></div></form>
             {!moving.length && courseProjects.length > 0 && <section className="ai-project-starts"><h3>从本学期课程开始</h3><div className="ai-project-chips">
                 {courseProjects.map(item => <button key={item.course} type="button" className="ai-chip" disabled={locked} onClick={() => {
@@ -1235,7 +1240,7 @@ export default function AiApp() {
             {composer}
             {!waiting && !project && !draft && <div className="ai-examples">{suggestions.map(({ entry, label, prompt }) =>
                 <button key={entry} type="button" onClick={() => { setDraft(prompt); composeInput.current?.focus(); }}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tokens.glyph[entry as keyof typeof tokens.glyph]} /></svg>{label}
+                    <LineIcon name={primaryIcons[entry]!} />{label}
                 </button>)}</div>}
             {!project && !prefs.class && <p className="fine">在「我」里选好班级后，可查询班级参考。助手不读取个人导入文件。</p>}
         </div>}
@@ -1279,7 +1284,7 @@ export default function AiApp() {
                     <Branches thread={chat.thread} id={turn.replies[0]!.id} onChoose={pick} disabled={busy} />
                 </div>}
                 {!answering && links.length > 0 && <Resources links={links} />}
-                {!answering && drafts.length > 0 && <Drafts drafts={drafts} today={today} onAdd={keys => keys.forEach(confirm)} onDrop={key => setChat(all => ({ ...all, proposals: all.proposals.filter(item => item.key !== key) }))} />}
+                {!answering && drafts.length > 0 && <Drafts drafts={drafts} today={today} onSave={confirm} onDrop={key => setChat(all => ({ ...all, proposals: all.proposals.filter(item => item.key !== key) }))} />}
             </section>;
         })}</div>
         {blank && error && <p role="alert" className="ai-error">{error}</p>}
@@ -1298,51 +1303,27 @@ function MemorySettings({ memory, isProject, onClose, onSave }: { memory: Memory
     const count = value.text.split('\n').filter(line => line.trim()).length;
     const kept = () => value.text.split('\n').map(line => line.trim()).filter(Boolean).map(line => `- ${line}`).join('\n').slice(0, MEMORY_LIMIT);
     const title = isProject ? '项目记忆' : '记忆';
-    return <div className="ai-modal" role="dialog" aria-label={title} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-        <form className="ai-modal-box ai-mind" onSubmit={event => { event.preventDefault(); onSave({ on: value.on, text: kept() }); }}>
-            <header className="ai-mind-head">
-                <div><h2>{title}</h2><p>{isProject ? '记下这个项目的约定、结论和进展。' : '你是谁、希望 AI 怎么回答，一行一件。你写的和 AI 记下的都在这里。'}</p></div>
-                <label className="ai-toggle" title={value.on ? '关闭记忆' : '打开记忆'}>
-                    <input type="checkbox" role="switch" aria-label="使用记忆" checked={value.on} onChange={event => setValue(current => ({ ...current, on: event.target.checked }))} /><span />
-                </label>
-            </header>
+    return <Sheet title={title} onClose={onClose}>
+        <form className="ai-mind" onSubmit={event => { event.preventDefault(); onSave({ on: value.on, text: kept() }); }}>
+            <Row title="使用记忆" checked={value.on} onClick={() => setValue(current => ({ ...current, on: !current.on }))}
+                detail={isProject ? '记下这个项目的约定、结论和进展。' : '写下你希望 AI 记住的事，每行一件。你写的和 AI 记下的都在这里。'} />
             {value.on
                 ? <div className="ai-mind-body">
-                    <textarea className="ai-memory" value={value.text} maxLength={MEMORY_LIMIT} rows={5} autoFocus={!value.text}
+                    <Textarea aria-label="记忆内容" value={value.text} maxLength={MEMORY_LIMIT} rows={5} autoFocus={!value.text}
                         placeholder={'一行一件，比如：\n回答先给结论，尽量简短\n通信工程专业，在准备考研'} onChange={event => setValue(current => ({ ...current, text: event.target.value }))} />
                     <div className="ai-mind-foot"><span>{count ? `记着 ${count} 件事` : '聊天时说“记住……”，AI 也会写进来'}</span>{value.text.length > MEMORY_LIMIT * 0.8 && <span>{value.text.length} / {MEMORY_LIMIT}</span>}</div>
                 </div>
                 : <div className="ai-mind-off">记忆已关闭，AI 看不到这些内容，也不再记新的。{count > 0 && `记着的 ${count} 件事还在，打开就接着用。`}</div>}
             <p className="ai-mind-note">{isProject ? '保存在当前项目。开启记忆后，提问时会发送给所选模型。' : '记忆仅保存在这台设备上。开启后，提问时会随问题发送给你选择的模型。'}</p>
-            <div className="ai-modal-btns">
-                {value.on && value.text && <button type="button" className="ai-link danger" onClick={() => setValue(current => ({ ...current, text: '' }))}>全部清空</button>}
-                <span />
-                <button type="button" className="ai-pill" onClick={onClose}>取消</button>
-                <button className="ai-pill go">保存</button>
+            <div className="linen-actions">
+                {value.on && value.text && <Button variant="text" className="forget" onClick={() => setValue(current => ({ ...current, text: '' }))}>全部清空</Button>}
+                <Button onClick={onClose}>取消</Button>
+                <Button type="submit" variant="primary">保存</Button>
             </div>
         </form>
-    </div>;
+    </Sheet>;
 }
 
 const FolderGlyph = ({ open = false }: { open?: boolean }) => <svg className="ai-folder" viewBox="0 0 24 24" aria-hidden="true">{open
     ? <path d="M3.5 17V7a2 2 0 0 1 2-2h4l2 2.2h6a2 2 0 0 1 2 2V10M3.5 17l2.6-6.1a1.5 1.5 0 0 1 1.4-.9h12.4a1 1 0 0 1 .9 1.4L18.4 17a2 2 0 0 1-1.8 1.2H5.4a1.9 1.9 0 0 1-1.9-1.2Z" />
     : <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" />}</svg>;
-
-/** The tasks one turn drafted, in one card: each to tick, then added together. */
-function Drafts({ drafts, today, onAdd, onDrop }: { drafts: Proposal[]; today: string; onAdd: (keys: string[]) => void; onDrop: (key: string) => void }) {
-    const open = drafts.filter(item => !item.saved);
-    const [picked, setPicked] = useState<string[]>(() => open.map(item => item.key));
-    useEffect(() => setPicked(current => [...new Set([...current, ...open.filter(item => !current.includes(item.key)).map(item => item.key)])]), [drafts.length]);
-    const chosen = open.filter(item => picked.includes(item.key));
-    return <div className="ai-drafts">
-        <h3>{open.length ? `起草了 ${drafts.length} 项待办` : `待办已添加 · ${drafts.length} 项待办`}</h3>
-        {drafts.map(item => <label key={item.key} className={`ai-draft ${item.saved ? 'saved' : ''}`}>
-            {item.saved ? <span className="tcheck on" /> : <input type="checkbox" checked={picked.includes(item.key)} onChange={event => setPicked(current => event.target.checked ? [...current, item.key] : current.filter(key => key !== item.key))} />}
-            <span className="ai-draft-main"><b>{item.id ? '改成 · ' : ''}{item.task.title}</b>
-                <small>{[item.task.date ? `${dayWord(item.task.date, today)} ${hm(item.task.start!)}${item.task.end !== undefined ? `–${hm(item.task.end)}` : ''}` : '',
-                    item.task.due ? `${dayWord(item.task.due.date, today)}${item.task.due.time !== undefined ? ` ${hm(item.task.due.time)}` : ''} 截止` : ''].filter(Boolean).join(' · ')}</small></span>
-            {!item.saved && <button type="button" className="tskip" aria-label="不要这个" onClick={() => onDrop(item.key)}>×</button>}
-        </label>)}
-        {open.length > 0 && <div className="btns"><button className="btn go" disabled={!chosen.length} onClick={() => onAdd(chosen.map(item => item.key))}>{chosen.length === open.length ? '添加全部待办' : `添加 ${chosen.length} 项待办`}</button></div>}
-    </div>;
-}

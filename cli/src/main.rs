@@ -1,3 +1,4 @@
+mod ai;
 mod attachments;
 mod campus;
 mod commands;
@@ -6,6 +7,8 @@ mod credentials;
 mod http;
 mod mcp;
 mod platform;
+mod schedule;
+mod schema;
 mod sync;
 
 #[derive(serde::Deserialize)]
@@ -13,6 +16,7 @@ mod sync;
 struct Product {
     version: String,
     campus_origin: String,
+    campus: String,
     attachment_origins: Vec<String>,
     origin: String,
 }
@@ -47,6 +51,18 @@ async fn run() -> anyhow::Result<()> {
         .and_then(|c| c.subcommand())
         .is_some_and(|(n, c)| matches!(n, "create" | "update") && c.get_flag("verify"));
     let out = commands::execute(spec, &args, verify).await?;
+    if let Some(export) = m
+        .subcommand_matches("schedule")
+        .and_then(|s| s.subcommand_matches("export"))
+        && export.get_flag("raw")
+    {
+        use std::io::Write;
+        let content = out["text"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("未生成日历"))?;
+        std::io::stdout().lock().write_all(content.as_bytes())?;
+        return Ok(());
+    }
     println!("{}", serde_json::to_string_pretty(&out)?);
     Ok(())
 }

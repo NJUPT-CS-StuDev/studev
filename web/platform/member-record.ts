@@ -1,3 +1,4 @@
+import { presentDialog } from '@hicancan/linen-ui';
 import { loadClasses } from '../campus/world/data';
 import { addDays, momentNow } from '../campus/world/time';
 import { childrenOf, isWithin, namedOrganizations, organization, organizationName, studentCenter } from '../../server/contract/organizations.mjs';
@@ -18,7 +19,7 @@ export function valueButton(label: string, value: string, feedback: HTMLElement,
 }
 
 function choices(label: string, options: (string | { id: string; name: string })[], value: string, empty: string) {
-    const control = el('select', undefined, 'p-input');
+    const control = el('select', undefined, 'linen-input linen-select');
     control.setAttribute('aria-label', label);
     control.append(new Option(empty, ''), ...options.map(item => typeof item === 'string' ? new Option(item, item) : new Option(item.name, item.id)));
     control.value = value;
@@ -26,7 +27,7 @@ function choices(label: string, options: (string | { id: string; name: string })
 }
 
 function field(label: string, value: string, maxLength: number, multiline = false) {
-    const control = multiline ? el('textarea', undefined, 'p-input') : el('input', undefined, 'p-input');
+    const control = multiline ? el('textarea', undefined, 'linen-input') : el('input', undefined, 'linen-input');
     control.setAttribute('aria-label', label);
     control.value = value;
     control.maxLength = maxLength;
@@ -35,7 +36,7 @@ function field(label: string, value: string, maxLength: number, multiline = fals
 
 function dateField(label: string) {
     const wrapper = el('label', undefined, 'p-membership-date');
-    const input = el('input', undefined, 'p-input');
+    const input = el('input', undefined, 'linen-input');
     input.type = 'date';
     wrapper.append(el('span', label), input);
     return { wrapper, input };
@@ -251,7 +252,7 @@ export function openMemberRecord(
             const add = el('form', undefined, 'p-record-edit p-appointment-editor');
             editing?.remove();
             editing = add;
-            const select = el('select', undefined, 'p-input');
+            const select = el('select', undefined, 'linen-input linen-select');
             select.setAttribute('aria-label', '选择组织');
             select.append(new Option('选择组织', ''));
             select.required = true;
@@ -345,7 +346,7 @@ export function openMemberRecord(
 
     render();
     message(notice);
-    dialog.showModal();
+    presentDialog(dialog);
     if (editable && focusEdit) nameEdit!.focus();
     else q<HTMLElement>('#member-record-title', body).focus();
 }

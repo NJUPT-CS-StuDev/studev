@@ -4,13 +4,16 @@ pub mod changes;
 mod courses;
 mod exams;
 pub mod hours;
+pub mod ical;
 mod import;
 pub mod layers;
 pub mod mornings;
+pub mod planning;
 pub mod public;
 mod related;
 mod review;
 pub mod rooms;
+mod suggestions;
 mod table;
 pub mod teaching;
 pub mod term;
@@ -18,8 +21,10 @@ mod timetable;
 pub mod tones;
 pub mod week;
 mod wire;
+pub use exams::class_key;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+pub use table::MAX_FILE;
 
 type Result<T> = std::result::Result<T, String>;
 /// A missing observation invalidates agreement just as a disagreement does.
@@ -51,6 +56,11 @@ fn key(kind: &str, parts: &[&str]) -> String {
 #[derive(serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum Request {
+    Ical {
+        name: String,
+        entries: Vec<ical::Entry>,
+        stamp: String,
+    },
     Exams {
         term: String,
         at: String,
@@ -60,6 +70,13 @@ enum Request {
         term: String,
         at: String,
         previous: Value,
+    },
+    Suggestions {
+        today: String,
+        events: Vec<suggestions::Event>,
+        titles: std::collections::HashSet<String>,
+        #[serde(rename = "setAside")]
+        set_aside: std::collections::HashSet<String>,
     },
     Related {
         meetings: Vec<Value>,
@@ -102,12 +119,23 @@ pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
     let req: Request =
         serde_json::from_slice(request).map_err(|_| "个人日程格式有误，请重新导入。")?;
     match req {
+        Request::Ical {
+            name,
+            entries,
+            stamp,
+        } => Ok(serde_json::json!({"text":ical::file(&name, &entries, &stamp)?})),
         Request::Exams { term, at, previous } => {
             import::exams(previous, at, exams::parse(file, &term)?)
         }
         Request::Courses { term, at, previous } => {
             import::courses(previous, at, timetable::parse(file, &term)?)
         }
+        Request::Suggestions {
+            today,
+            events,
+            titles,
+            set_aside,
+        } => suggestions::suggestions(today, events, titles, set_aside),
         Request::Related {
             meetings,
             exams,

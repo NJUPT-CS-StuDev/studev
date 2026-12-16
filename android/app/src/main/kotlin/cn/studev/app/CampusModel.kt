@@ -178,9 +178,10 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
     private suspend fun loadSchedule(base: AcademicState, local: Boolean = true) {
         val repo = requireNotNull(base.repository)
         val term = requireNotNull(base.term)
-        val previous = state.value.repository
         val accounts = Accounts.get(getApplication())
         while (true) {
+            val previous = state.value.repository
+            if (previous?.release?.newerThan(repo.release) == true) return
             val owner = accounts.current()?.id.orEmpty()
             settings.select(owner)
             tasks.select(owner)
@@ -190,12 +191,22 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             if (accounts.current()?.id.orEmpty() != owner || settings.state.value != prefs) continue
             currentCoroutineContext().ensureActive()
             val current = state.value
-            if (current.repository !== previous) return
+            if (current.repository !== previous) {
+                if (current.repository != null && repo.release.newerThan(current.repository.release)) continue
+                return
+            }
             if (base.calendar.semesterOn(viewing)?.schedule?.teaching?.let { it != term.term } == true) {
                 loadSchedule(readCampus(repo, local), local)
                 return
             }
             check(selected.local.owner == owner)
+            // A newly selected class may not be cached yet on a newer snapshot. Do not
+            // announce an empty ready timetable before the first read of its course rows.
+            if (local && ScheduleSource.Courses in missing && selected.local.plan.courses == null) {
+                val fresh = readCampus(repo, local = false)
+                if (state.value.repository === previous) loadSchedule(fresh, local = false)
+                return
+            }
             val target = if (local && repo === previous && !current.busy) current else base
             val gaps = target.missing.intersect(setOf(ScheduleSource.Classes, ScheduleSource.Rooms,
                 ScheduleSource.Calendar, ScheduleSource.Runs)) + missing
@@ -359,14 +370,14 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         val current = state.value.repository?.release
         if (current != null && !repo.release.newerThan(current)) return false
         loadSchedule(readCampus(repo))
-        return true
+        return state.value.repository?.release?.version == repo.release.version
     }
     /** Asked for: looks for a newer app and newer data, and says what it found in a dialog over whatever is open. */
     fun refresh() {
         if (_update.value == UpdateNews.Checking) return
         _update.value = UpdateNews.Checking
         viewModelScope.launch {
-            val versions = { "App ${cn.studev.BuildConfig.VERSION_NAME} · 数据 ${state.value.repository?.release?.data_version.orEmpty()}" }
+            val versions = { "App ${cn.studev.BuildConfig.VERSION_NAME} · 数据 ${state.value.repository?.release?.version.orEmpty()}" }
             val checkedApp = async { releases.check() }
             val fresh = try {
                 AcademicRepository.discover(getApplication(), settings.state.value.klass)?.let { take(it) }

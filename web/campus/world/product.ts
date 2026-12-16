@@ -29,8 +29,6 @@ export const PRODUCT_CONFIG = {
         WINDOWS: `${product.downloadOrigin}/windows/studev-${product.version}-windows.zip`,
         ASSETS: `https://github.com/${product.repository}/releases/download/v${product.version}`,
     },
-    /** 招新模块展示开关：招新期设为 true 首页展示入群及二维码，招新结束后设为 false 撤回 */
-    SHOW_RECRUITMENT: false,
 } as const;
 
 

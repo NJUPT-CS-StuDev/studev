@@ -6,9 +6,13 @@ import cn.studev.data.AcademicRepository
 import cn.studev.me.TaskStore
 import cn.studev.navigation.*
 import cn.studev.map.Find
+import cn.studev.map.Routing
 
 /** A task drafted, to be confirmed; [call] is the tool call that drafted it, so it shows in that answer. */
-data class TaskProposal(val task: Task, val id: String? = null, val expected: String? = null, val key: String = java.util.UUID.randomUUID().toString(), val call: String = "")
+data class TaskProposal(val task: Task, val original: Task? = null, val key: String = java.util.UUID.randomUUID().toString(), val call: String = "") {
+    val id get() = original?.id
+    val expected get() = original?.modified
+}
 
 /** Device-local tools over the same interpreters and immutable kernels as the visual entries. */
 /** A building as said, as the room data writes it: 教三楼 → 教3, as buildingWord in web/campus/world/campusTools.ts. */
@@ -25,7 +29,7 @@ data class Channel(val id: String, val label: String, val sources: List<String> 
     }
 }
 
-class CampusTools(private val context: android.content.Context, private val repository: () -> AcademicRepository?, private val line: () -> CampusLine?, private val tasks: TaskStore,
+class CampusTools(private val context: android.content.Context, private val repository: () -> AcademicRepository?, private val line: () -> CampusLine?, private val tasks: () -> List<Task>,
     private val remember: (String) -> Unit, private val propose: (TaskProposal) -> Unit) : AutoCloseable {
     private val channels by lazy { Channel.load(context) }
     private var wayfind: Wayfind? = null
@@ -124,28 +128,39 @@ class CampusTools(private val context: android.content.Context, private val repo
             val campus = campus()
             val from = Find.meant(campus.places, campus.byId, args.getValue("from").jsonPrimitive.content)
             val to = Find.meant(campus.places, campus.byId, args.getValue("to").jsonPrimitive.content)
-            val access = cn.studev.map.Routing
             val mode = args["mode"]?.jsonPrimitive?.content ?: "walk"
             val url = "/map/?from=${java.net.URLEncoder.encode(from.id, "UTF-8")}&nav=${java.net.URLEncoder.encode(to.id, "UTF-8")}" + if (mode == "bike") "&mode=bike" else ""
-            val engine = wayfind ?: Wayfind.load(campus.repository).also { wayfind = it }
-            if (from.id == to.id || access.sameBuilding(from, to, campus.byId) && !(mode == "walk" && engine.hasRoomTarget(to.id))) return buildJsonObject {
-                put("from", nameOf(from)); put("to", nameOf(to)); put("scope", "within-building"); put("building", access.name(access.building(to, campus.byId), campus.byId))
-                access.floor(from)?.let { put("from_floor", it) }; access.floor(to)?.let { put("to_floor", it) }
-                put("steps", JsonArray(listOf(access.location(from, campus.byId), access.location(to, campus.byId)).map(::JsonPrimitive))); put("url", url)
+            Routing.positionOnly(from, to, mode, campus.byId)?.let { local ->
+                return buildJsonObject {
+                    put("from", nameOf(from)); put("to", nameOf(to)); put("scope", local.scope)
+                    local.building?.let { put("building", it) }
+                    Routing.floor(from)?.let { put("from_floor", it) }; Routing.floor(to)?.let { put("to_floor", it) }
+                    put("steps", JsonArray(local.steps.map(::JsonPrimitive))); put("url", url)
+                }
             }
+            val engine = wayfind ?: Wayfind.load(campus.repository).also { wayfind = it }
             val route = engine.route(RouteRequest(engine.endpoint(from, mode, campus.byId), engine.endpoint(to, mode, campus.byId), mode, alternatives = 1)).firstOrNull() ?: error("地图里没有从${nameOf(from)}到${nameOf(to)}的路。")
             val roomArrival = route.maneuvers.lastOrNull()?.room == true
-            return buildJsonObject { put("from", nameOf(from)); put("to", nameOf(to)); put("distance_m", kotlin.math.round(route.distance_m).toLong()); put("duration_s", kotlin.math.round(route.duration_s).toLong()); put("steps", JsonArray((route.maneuvers.map { it.instruction } + if (!roomArrival && access.inBuilding(to, campus.byId)) listOf(access.inside(to, campus.byId)) else emptyList()).map(::JsonPrimitive))); put("url", url)
-                if (!roomArrival && (access.inBuilding(to, campus.byId) || to.kind == "building")) { put("scope", "to-entrance"); put("arrival", access.name(access.building(to, campus.byId), campus.byId) + "入口"); access.floor(to)?.let { put("floor", it) } }
+            return buildJsonObject { put("from", nameOf(from)); put("to", nameOf(to)); put("distance_m", kotlin.math.round(route.distance_m).toLong()); put("duration_s", kotlin.math.round(route.duration_s).toLong()); put("steps", JsonArray((route.maneuvers.map { it.instruction } + if (!roomArrival && Routing.inBuilding(to, campus.byId)) listOf(Routing.inside(to, campus.byId)) else emptyList()).map(::JsonPrimitive))); put("url", url)
+                if (!roomArrival && (Routing.inBuilding(to, campus.byId) || to.kind == "building")) { put("scope", "to-entrance"); put("arrival", Routing.name(Routing.building(to, campus.byId), campus.byId) + "入口"); Routing.floor(to)?.let { put("floor", it) } }
+            }
+        }
+        // Device tasks are available independently of class selection and schedule loading.
+        if (name == "list_tasks") return Json.encodeToJsonElement(TaskStore.live(tasks()))
+        if (name == "propose_task") {
+            val item = proposal(args, tasks()).copy(call = call)
+            propose(item)
+            return buildJsonObject {
+                put("state", "awaiting_user_confirmation")
+                put("proposal", item.key)
+                put("task", JsonObject(Json.encodeToJsonElement(item.task).jsonObject - "id" - "modified"))
             }
         }
         val current = line() ?: error("请先选择班级，等待课表读取完成。")
         return when (name) {
             "timeline" -> timeline(current, args.getValue("from").jsonPrimitive.content, args.getValue("to").jsonPrimitive.content)
-            "exams" -> exams(current, CampusDay.now().toLocalDate())
-            "list_tasks" -> Json.encodeToJsonElement(TaskStore.live(tasks.all.value))
+            "exams" -> exams(current, Moment.of(CampusDay.now()))
             "suggest_slots" -> slots(current, args, Moment.of(CampusDay.now()))
-            "propose_task" -> proposal(args, current).copy(call = call).let { item -> propose(item); buildJsonObject { put("state", "awaiting_user_confirmation"); put("proposal", item.key); put("task", JsonObject(Json.encodeToJsonElement(item.task).jsonObject - "id" - "modified")) } }
             else -> error("未知工具。")
         }
     }
@@ -175,15 +190,21 @@ class CampusTools(private val context: android.content.Context, private val repo
             require(days in 0..13) { "一次最多查询14天。" }
             return JsonArray((0..days).map { offset -> val day = start.plusDays(offset.toLong()); buildJsonObject {
                 put("date", day.toString()); put("day", toolDay(day))
-                put("events", JsonArray(line.on(day).map { event -> buildJsonObject { if (event.task != null) put("task", event.id); put("kind", KINDS.getValue(event.kind)); put("name", event.name); put("time", "${hm(event.start)}–${hm(event.end)}"); put("room", event.room); event.avoid?.let { put("avoid", cn.studev.design.PlanningCopy.labels.getValue(it)) } } }))
+                put("events", JsonArray(line.on(day).map { event -> buildJsonObject {
+                    event.task?.let { put("task", it.id); put("done", it.done != null) }
+                    put("kind", KINDS.getValue(event.kind)); put("name", event.name)
+                    put("time", "${hm(event.start)}–${hm(event.end)}"); put("room", event.room)
+                    event.avoid?.let { put("avoid", cn.studev.design.PlanningCopy.labels.getValue(it)) }
+                } }))
                 put("due", JsonArray(line.dueOn(day).map { task -> val due = task.due!!; buildJsonObject { put("task", task.id); put("title", task.title); put("when", "${toolDay(LocalDate.parse(due.date))} ${due.time?.let(::hm) ?: "当天"}"); put("done", task.done != null) } }))
             } })
         }
         /** Class reference only, as readExams in web/campus/world/tools.ts. */
-        fun exams(line: CampusLine, today: LocalDate): JsonObject {
+        fun exams(line: CampusLine, now: Moment): JsonObject {
+            val ended = Exams.agenda(line.exams, now).ended.toHashSet()
             val exams = line.exams.sortedWith(compareBy({ it.date }, { it.start })).map { exam -> buildJsonObject {
                 put("course", exam.course.name); put("day", toolDay(LocalDate.parse(exam.date))); put("time", "${exam.start}–${exam.end}"); put("room", exam.location)
-                if (exam.date < today.toString()) put("done", true)
+                put("date", exam.date); put("ended", exam in ended)
             } }
             return buildJsonObject {
                 put("exams", JsonArray(exams))
@@ -197,20 +218,20 @@ class CampusTools(private val context: android.content.Context, private val repo
             require(CampusLine.daysBetween(from, to) in 0..13) { "一次最多排14天。" }
             val id = args["task_id"]?.jsonPrimitive?.content; val task = id?.let { line.tasks.find { task -> task.id == it && task.deleted != true } }
             require(id == null || task != null) { "要移动的待办不存在。" }
-            return JsonArray(Planning.available(line, SlotRequest(from, to, args.getValue("minutes").jsonPrimitive.int, exclude = id, due = task?.due), now).take(12).map { slot -> buildJsonObject { put("date", slot.date.toString()); put("start", slot.start); put("end", slot.end); put("day", toolDay(slot.date)); put("time", "${hm(slot.start)}–${hm(slot.end)}"); put("overlaps", slot.clashes.size) } })
+            return JsonArray(Planning.available(line, SlotRequest(from, to, args.getValue("minutes").jsonPrimitive.int, exclude = id, due = task?.due), now).map { slot -> buildJsonObject { put("date", slot.date.toString()); put("start", slot.start); put("end", slot.end); put("day", toolDay(slot.date)); put("time", "${hm(slot.start)}–${hm(slot.end)}"); put("overlaps", slot.clashes.size) } })
         }
-        fun proposal(args: JsonObject, line: CampusLine): TaskProposal {
-            val id = args["id"]?.jsonPrimitive?.content; val old = id?.let { line.tasks.find { task -> task.id == it && task.deleted != true } }
+        fun proposal(args: JsonObject, tasks: List<Task>): TaskProposal {
+            val id = args["id"]?.jsonPrimitive?.content; val old = id?.let { tasks.find { task -> task.id == it && task.deleted != true } }
             require(id == null || old != null) { "要修改的待办不存在。" }
             var task = (old ?: Task("proposal", "", modified = "proposal")).copy(title = args.getValue("title").jsonPrimitive.content.trim().take(200))
             if (args["date"] != null) task = task.copy(date = date(args.getValue("date").jsonPrimitive.content).toString(), start = args["start"]?.jsonPrimitive?.int, end = args["end"]?.jsonPrimitive?.int)
             else task = task.copy(start = args["start"]?.jsonPrimitive?.int ?: task.start, end = args["end"]?.jsonPrimitive?.int ?: task.end)
             if (args["due_date"] != null) task = task.copy(due = (task.due ?: TaskDeadline("")).copy(date = date(args.getValue("due_date").jsonPrimitive.content).toString(), time = args["due_time"]?.jsonPrimitive?.int ?: task.due?.time))
-            else if (args["due_time"] != null) { require(task.due != null) { "请先给出截止日期。" }; task = task.copy(due = task.due!!.copy(time = args.getValue("due_time").jsonPrimitive.int)) }
+            else if (args["due_time"] != null) { require(task.due != null) { "请先给出截止日期。" }; task = task.copy(due = task.due.copy(time = args.getValue("due_time").jsonPrimitive.int)) }
             if (args["note"] != null) task = task.copy(note = args.getValue("note").jsonPrimitive.content.trim().take(4000).ifEmpty { null })
             if (args["done"] != null) task = task.copy(done = if (args.getValue("done").jsonPrimitive.boolean) "awaiting-confirmation" else null)
-            require(task.title.isNotEmpty() && (task.date == null) == (task.start == null) && (task.end == null || task.start != null && task.end!! > task.start!!)) { "执行安排需要有效日期、开始和结束；截止请单独指定。" }
-            return TaskProposal(task, old?.id, old?.modified)
+            require(task.title.isNotEmpty() && (task.date == null) == (task.start == null) && (task.end == null || task.start != null && task.end > task.start)) { "执行安排需要有效日期、开始和结束；截止请单独指定。" }
+            return TaskProposal(task, old)
         }
     }
 }

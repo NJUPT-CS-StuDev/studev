@@ -4,6 +4,7 @@
 import { scrypt as scryptCallback } from 'node:crypto';
 import { fail } from './common.mjs';
 import common from './common-passwords.mjs';
+import limits from './contract/password.json' with { type: 'json' };
 
 const COMMON = new Set(common.split('\n'));
 
@@ -25,10 +26,10 @@ function weakShape(password) {
 
 /** Why this password would be guessed early, or '' when it is fine. */
 export function passwordProblem(password, owner = {}) {
-  if (password.length < 8) return '密码至少需要 8 位。';
-  if (password.length > 256) return '密码最多 256 位。';
+  if (password.length < limits.min) return `密码至少需要 ${limits.min} 位。`;
+  if (password.length > limits.max) return `密码最多 ${limits.max} 位。`;
   const lower = password.toLowerCase();
-  if (/^\d+$/.test(password) && password.length < 12) return '纯数字密码容易被猜到（比如生日、手机号），加几个字母，或者用 12 位以上的数字。';
+  if (/^\d+$/.test(password) && password.length < limits.numericMin) return `纯数字密码至少需要 ${limits.numericMin} 位，也可以加几个字母。`;
   if (weakShape(lower)) return '这个密码规律太明显（重复或连续的字符），换一个吧。';
   for (const own of [owner.studentId, owner.qq]) if (own && lower.includes(String(own).toLowerCase())) return '密码里不要包含学号或 QQ 号。';
   if (COMMON.has(lower)) return '这个密码太常见，很容易被猜到，换一个吧。';

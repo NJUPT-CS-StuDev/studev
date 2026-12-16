@@ -15,8 +15,8 @@ import cn.studev.me.PersonalSettings
 import cn.studev.world.CampusLine
 
 @Composable
-internal fun LayerSheet(settings: PersonalSettings, model: CampusModel, onClose: () -> Unit) {
-    PlainSheet(LayersCopy.title, onClose) {
+internal fun LayerSheet(settings: PersonalSettings, model: CampusModel, back: (() -> Unit)? = null, onClose: () -> Unit) {
+    PlainSheet(LayersCopy.title, onClose, back = back, backLabel = "返回") {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Plain(LayersCopy.help, 14.sp, Ink.muted, modifier = Modifier.padding(vertical = 8.dp))
             OrderEditor(settings.layers, settings.hiddenLayers, LayersCopy.labels,

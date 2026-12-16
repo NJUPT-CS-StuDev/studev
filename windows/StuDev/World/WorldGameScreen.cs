@@ -38,13 +38,13 @@ public sealed partial class WorldGameScreen : Screen
     private void ChooseView()
     {
         var panel = Kit.Column(12);
-        panel.Children.Add(Pages.SheetHead(Pages.SheetTitle(Copy.World("modeLabel")), () => App.Window?.Close()));
+
         panel.Children.Add(Kit.Row(Copy.World("map"), Kit.Text("当前", Role.Label, "brand"), () => App.Window?.Close()));
         var blocks = Kit.Action(Copy.World("game"), () => { App.Window?.Close(); Select(false); });
         AutomationProperties.SetAutomationId(blocks, "world-game");
         panel.Children.Add(blocks);
         panel.Children.Add(Kit.Text(Copy.World("experimental"), Role.Label, "muted"));
-        App.Window?.Sheet(panel, 400);
+        App.Window?.Sheet(Copy.World("modeLabel"), panel, 400);
     }
 
     internal bool CanToggleFullscreen => active && !mapSelected && IsLoaded && App.Window?.SheetOpen == false;
@@ -109,9 +109,7 @@ public sealed partial class WorldGameScreen : Screen
 internal sealed partial class WorldGame : Grid
 {
     private readonly Grid browserSlot = new();
-    private readonly StackPanel notice = Kit.Column(12);
-    private readonly TextBlock status = Kit.Text("", Role.Body, "muted", wrap: true);
-    private readonly Tap retry;
+    private readonly StatusView notice = new();
     private readonly Uri address = WorldAddress();
     private WebView2? web, awaitingViewport;
     private bool wanted, failed, ready;
@@ -123,12 +121,8 @@ internal sealed partial class WorldGame : Grid
         notice.HorizontalAlignment = HorizontalAlignment.Center;
         notice.VerticalAlignment = VerticalAlignment.Center;
         notice.Margin = new Thickness(16);
-        retry = Kit.Action(Copy.World("retry"), () => {
-            DropBrowser(); failed = false; Notice("loading"); _ = SyncAsync();
-        });
-        retry.HorizontalAlignment = HorizontalAlignment.Center;
-        notice.Children.Add(status); notice.Children.Add(retry); Children.Add(notice);
-        AutomationProperties.SetAutomationId(status, "world-game-status");
+        Children.Add(notice);
+        AutomationProperties.SetAutomationId(notice, "world-game-status");
         Notice("loading");
     }
 
@@ -181,9 +175,12 @@ internal sealed partial class WorldGame : Grid
 
     private void Notice(string key)
     {
-        status.Text = Copy.World(key);
-        retry.Visibility = key == "loading" ? Visibility.Collapsed : Visibility.Visible;
-        notice.Visibility = Visibility.Visible;
+        AutomationProperties.SetName(notice, Copy.World(key));
+        if (key == "loading") notice.Show(MessageKind.Progress, Copy.World(key));
+        else notice.Show(MessageKind.Error, Copy.World(key), Copy.World("retry"), () =>
+        {
+            DropBrowser(); failed = false; Notice("loading"); _ = SyncAsync();
+        });
         browserSlot.Opacity = 0; browserSlot.IsHitTestVisible = false;
     }
 
@@ -262,7 +259,7 @@ internal sealed partial class WorldGame : Grid
                         var result = await w.ExecuteScriptAsync("!!(globalThis.crossOriginIsolated && typeof SharedArrayBuffer === 'function' && typeof WebAssembly?.Suspending === 'function' && typeof WebAssembly?.promising === 'function')");
                         if (web != w) return;
                         if (result != "true") { Problem(w, "unsupported"); return; }
-                        ready = true; notice.Visibility = Visibility.Collapsed;
+                        ready = true; notice.Clear();
                         browserSlot.Opacity = 1; browserSlot.IsHitTestVisible = true;
                         if (!wanted) _ = SyncAsync();
                     }

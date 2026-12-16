@@ -1,4 +1,5 @@
-import { api, avatarImg, button, el, empty, errorText, formatTime, labels, message, pill, q, type AcademicYear, type OrganizationNode, type Session, type User } from './api';
+import { presentDialog } from '@hicancan/linen-ui';
+import { api, avatarImg, button, el, empty, errorText, formatTime, initPasswordToggles, labels, message, pill, q, type AcademicYear, type OrganizationNode, type Session, type User } from './api';
 import { addDays } from '../campus/world/time';
 import { isWithin, namedOrganizations, organizationName, studentCenter } from '../../server/contract/organizations.mjs';
 import { openMemberRecord, periodFields, valueButton } from './member-record';
@@ -87,7 +88,7 @@ function renderOrgManager() {
 q('[data-members-orgs]').addEventListener('click', () => {
   message(orgModalStatus);
   renderOrgManager();
-  orgModal.showModal();
+  presentDialog(orgModal);
 });
 
 orgCreateForm.addEventListener('submit', event => {
@@ -153,7 +154,7 @@ q('[data-members-import]').addEventListener('click', () => {
   );
   updateBatchTitles();
   batchLinesInput.value = '';
-  importModal.showModal();
+  presentDialog(importModal);
 });
 
 batchForm.addEventListener('submit', event => {
@@ -186,6 +187,8 @@ async function guard(fn: () => Promise<void>) {
   }
 }
 
+initPasswordToggles();
+
 async function confirmAction(title: string, description: string, { password = false, factor = false } = {}) {
   if (factor && !current?.user.totpEnabled) {
     throw new Error('请先在「账号安全」中绑定验证器，再进行此操作。');
@@ -201,13 +204,14 @@ async function confirmAction(title: string, description: string, { password = fa
   input.required = password;
   code.value = '';
   code.required = factor;
-  dialog.returnValue = '';
-  dialog.showModal();
+  input.setCustomValidity('');
+  presentDialog(dialog);
   return new Promise<{ password: string; totp: string } | null>((resolve) =>
     dialog.addEventListener(
       'close',
       () => {
         const result = { password: input.value, totp: code.value.trim() };
+        dialog.querySelector('form')?.reset();
         input.value = '';
         code.value = '';
         resolve(dialog.returnValue === 'confirm' ? result : null);
@@ -304,7 +308,7 @@ export function renderManagedMembers() {
     titleCell.append(assignments.childElementCount ? assignments : el('span', unassigned, 'p-muted'));
     const roleCell = el('td');
     if (isOwner && !isSelf && user.role !== 'owner') {
-      const select = el('select', undefined, 'p-input');
+      const select = el('select', undefined, 'linen-input linen-select');
       select.style.minWidth = '104px';
       select.style.padding = '6px 9px';
       select.style.minHeight = '34px';

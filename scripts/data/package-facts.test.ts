@@ -28,8 +28,10 @@ afterAll(async () => {
 
 describe('the production map and data package contract', () => {
     it('includes one complete guidance edition without changing the published school calendar', async () => {
-        const { guide, terms: clocks, ...facts } = await read<{ guide: unknown; terms: { schedule?: unknown }[] }>(join(output, 'calendar.json'));
-        expect(guide).toEqual(await read('campus/guide.json'));
+        const { guide, help, terms: clocks, ...facts } = await read<{ guide: Record<string, unknown>; help: unknown; terms: { schedule?: unknown }[] }>(join(output, 'calendar.json'));
+        const { help: authored = {}, ...body } = await read<Record<string, unknown>>('campus/guide.json');
+        expect(guide).toEqual(body);
+        expect(help).toEqual(authored);
         expect({ ...facts, terms: clocks.map(({ schedule: _, ...entry }) => entry) }).toEqual(await read(join(input, 'calendar.json')));
     });
     it('copies real teaching facts and room days byte for byte', async () => {

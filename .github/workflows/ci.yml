@@ -61,9 +61,17 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.test.outputs.runners) }}
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_HOME: ${{ github.workspace }}/.cargo-cli
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
+      # Bare objects are platform independent. Keep checkouts and binaries on the runner.
+      - uses: actions/cache@v5
+        with:
+          path: .cargo-cli/git/db
+          key: cli-sources-${{ hashFiles('cli/Cargo.lock') }}
+          enableCrossOsArchive: true
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -79,6 +87,12 @@ jobs:
         run: npm ci
       - if: matrix.os == 'windows-2025' || matrix.os == 'ubuntu-24.04'
         run: node --test cli/tests/platform.test.mjs
+        env:
+          PROFILE: release
+      - if: matrix.os == 'ubuntu-24.04'
+        uses: ./.github/actions/campus
+      - if: matrix.os == 'ubuntu-24.04'
+        run: node --test cli/tests/campus.test.mjs
         env:
           PROFILE: release
       - uses: actions/upload-artifact@v6

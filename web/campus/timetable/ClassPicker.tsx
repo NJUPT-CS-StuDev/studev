@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSource } from '@/app/useSource';
 import { writePreferences } from '@/world/preferences';
+import { help } from '@/world/config';
 import { academicData } from '@/world/data';
 import { schedule as words } from '../../../design/strings.json';
 import { Magnifier } from '@/ui/Icons';
@@ -21,7 +22,7 @@ export function ClassPicker({ term, onPicked }: { term: string; onPicked: () => 
     return (
         <div className="wrap narrow picker">
             {source.state === 'unavailable' || (source.state === 'available' && !classes.length)
-                ? <p role="status">{words.classUnavailable}</p> : <p>{words.classHint}</p>}
+                ? <p role="status">{words.classUnavailable}</p> : help.classHint && <p>{help.classHint}</p>}
             {source.state === 'unavailable' && <button className="text-action" onClick={source.retry}>重试</button>}
             <div className="sfield"><Magnifier /><input value={query} autoFocus placeholder="比如 B240402" aria-label="班号或专业" enterKeyHint="search" onChange={event => setQuery(event.target.value)} /></div>
             {matches.map(item => (

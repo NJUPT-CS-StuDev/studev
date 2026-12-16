@@ -1,6 +1,4 @@
-// Tasks on the desktop: the app's 待办 as a glance. 今天 is what is late and what falls in the coming week, in the
-// list's own groups, with the exams among them; 全部 is every open task. One line adds a task as the task sheet reads
-// it; from 今天 a task given no day is for today.
+// Today and all tasks share the saved list. Actual exams belong on the calendar.
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -47,20 +45,13 @@ public sealed partial class ListWidget(string id) : DeskWidget(id)
     {
         var all = View == "all";
         var tasks = all ? campus.Tasks.Live.Where(t => t.Parent is null && t.Done is null).ToList() : Glance.Due(line, now);
-        // Exams sit in the group of their day: today's among today's tasks, the coming ones where they fall.
-        var exams = (all ? line.Exams.Select(x => Clock.Parse(x.Date)).Where(d => d >= now.Date).Distinct().Order()
-                : Enumerable.Range(0, Glance.ExamDays + 1).Select(i => now.Date.AddDays(i)))
-            .SelectMany(d => line.On(d).Where(e => e.Kind == "exam" && (d > now.Date || e.End > now.Min))).ToList();
-        string ExamGroup(LineEvent e) { var days = e.Date.DayNumber - now.Date.DayNumber; return days == 0 ? "today" : days == 1 ? "tomorrow" : days < 7 ? "week" : "later"; }
         var shown = false;
         for (var g = 0; g < TaskRules.Groups.Length; g++)
         {
             var key = TaskRules.Groups[g];
             var group = tasks.Where(t => TaskRules.Group(t, now) == key).Order(TaskRules.Order).ToList();
-            var dated = exams.Where(e => ExamGroup(e) == key).ToList();
-            if (group.Count == 0 && dated.Count == 0) continue;
+            if (group.Count == 0) continue;
             Section(TaskRules.GroupNames[g]);
-            foreach (var exam in dated) ExamRow(line, exam, now);
             foreach (var task in group) TaskRow(campus, task, now);
             shown = true;
         }
@@ -69,7 +60,7 @@ public sealed partial class ListWidget(string id) : DeskWidget(id)
 
     private void TaskRow(Campus campus, PersonalTask task, Moment now)
     {
-        var box = TaskMark.Create(false, task.Priority ?? 0, () => campus.Tasks.Toggle(task));
+        var box = TaskMark.Create(task, () => campus.Tasks.Toggle(task));
         box.HorizontalAlignment = HorizontalAlignment.Left; box.Margin = new Thickness(-6, 0, 0, 0);
         TextBlock? when = null;
         if (TaskRules.When(task) is { } at)
@@ -82,14 +73,5 @@ public sealed partial class ListWidget(string id) : DeskWidget(id)
         }
         var aside = task.Course is { } course && campus.LiveLine is { } line && Timetable.TaskSheet.CourseNames(line).GetValueOrDefault(course) is { } name ? line.Short(name) : null;
         Row(box, task.Title, aside, when, () => TaskDetail(campus, task, now));
-    }
-
-    private void ExamRow(CampusLine line, LineEvent e, Moment now)
-    {
-        var days = e.Date.DayNumber - now.Date.DayNumber;
-        var tag = new Border { Background = Paint.Brush("exam"), CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 0, 4, 1), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
-            Child = new TextBlock { Text = "考", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Paint.Brush("onExam") } };
-        var when = Words(days == 0 ? $"今天 {Clock.Hm(e.Start)}" : days == 1 ? $"明天 {Clock.Hm(e.Start)}" : days < 7 ? $"{Clock.DayWord(e.Date, now.Date)} {Clock.Hm(e.Start)}" : $"{days} 天后", days <= 3 ? "danger" : "muted");
-        Row(tag, e.Name, e.Room is not null ? Names.Room(e.Room) : null, when, () => EventDetail(e, now));
     }
 }

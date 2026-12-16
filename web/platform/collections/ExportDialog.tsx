@@ -1,3 +1,4 @@
+import { Input, Select } from '@hicancan/linen-ui';
 import { ArrowDown, ArrowUp, Download, FileArchive, FileText, Folder, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { attachmentNameTokens, collectionProgress, formatAttachmentName, splitAttachmentName } from '../../../server/contract/collections.mjs';
@@ -328,14 +329,14 @@ export default function ExportDialog({ path, title, attachmentNamePattern, round
                 <fieldset className="cw-export-settings" disabled={working} aria-label="导出设置">
                     <div className="cw-export-field">
                         <label htmlFor="cw-export-scope">附件范围</label>
-                        <select id="cw-export-scope" value={scope} onChange={event => { setScope(event.target.value === 'all' ? 'all' : 'current'); setPreviewPage(0); setAttachmentError(''); }}>
+                        <Select id="cw-export-scope" value={scope} onChange={event => { setScope(event.target.value === 'all' ? 'all' : 'current'); setPreviewPage(0); setAttachmentError(''); }}>
                             <option value="current">当前筛选 · {activeGroup} · {activeStatus}</option>
                             <option value="all">整个批次</option>
-                        </select>
+                        </Select>
                     </div>
                     <div className="cw-export-field">
                         <label htmlFor="cw-export-name">压缩包名称</label>
-                        <input id="cw-export-name" maxLength={80} value={archiveName} onChange={event => setArchiveName(event.target.value)} />
+                        <Input id="cw-export-name" maxLength={80} value={archiveName} onChange={event => setArchiveName(event.target.value)} />
                     </div>
                     <div className="cw-export-field">
                         <h3>目录层级</h3>
@@ -348,7 +349,7 @@ export default function ExportDialog({ path, title, attachmentNamePattern, round
                                 </span></li>)}
                         </ol>}
                         {!scheme.folders.length && <p className="cw-muted">附件直接放在压缩包根目录。</p>}
-                        {scheme.folders.length < Object.keys(folderNames).length && <select aria-label="添加目录层级" value="" onChange={event => {
+                        {scheme.folders.length < Object.keys(folderNames).length && <Select aria-label="添加目录层级" value="" onChange={event => {
                             const layer = event.target.value as FolderLayer;
                             if (Object.hasOwn(folderNames, layer) && !scheme.folders.includes(layer)) {
                                 const next = [...scheme.folders, layer];
@@ -359,24 +360,24 @@ export default function ExportDialog({ path, title, attachmentNamePattern, round
                             <option value="">添加目录层级</option>
                             {(Object.keys(folderNames) as FolderLayer[]).filter(layer => !scheme.folders.includes(layer))
                                 .map(layer => <option key={layer} value={layer}>{folderNames[layer]}</option>)}
-                        </select>}
+                        </Select>}
                     </div>
                     {collectionNaming ? <div className="cw-export-field">
                         <label htmlFor="cw-export-pattern">汇总命名规则</label>
-                        <input id="cw-export-pattern" value={displayedPattern} readOnly aria-describedby="cw-export-naming-help" />
+                        <Input id="cw-export-pattern" value={displayedPattern} readOnly aria-describedby="cw-export-naming-help" />
                         <p id="cw-export-naming-help" className="cw-muted">沿用「收集设置」中的规则，扩展名按原附件保留。</p>
                     </div> : <div className="cw-export-field">
                         <label htmlFor="cw-export-pattern">附件命名</label>
-                        <input id="cw-export-pattern" ref={nameInput} value={displayedPattern} maxLength={320} aria-describedby="cw-export-naming-help"
+                        <Input id="cw-export-pattern" ref={nameInput} value={displayedPattern} maxLength={320} aria-describedby="cw-export-naming-help"
                             aria-invalid={invalidPattern} onChange={event => changePattern(event.target.value)} />
                         <p id="cw-export-naming-help" className="cw-muted">输入固定文字，或点选字段插入。扩展名按原附件保留。</p>
                         {invalidPattern && <p className="cw-failure">{invalidToken ? '命名中含有当前批次不可用的字段，请重新选择。' : '请填写附件命名规则，并补齐字段的括号。'}</p>}
                         <div className="cw-export-tokens">{attachmentNameTokens.map(token =>
                             <button type="button" key={token} className="cw-button" onClick={() => insertToken(token)}>{token}</button>)}</div>
-                        {!!formFields.length && <select aria-label="插入表单字段" value="" onChange={event => {
+                        {!!formFields.length && <Select aria-label="插入表单字段" value="" onChange={event => {
                             const label = fieldLabels.get(event.target.value);
                             if (label) insertToken(label);
-                        }}><option value="">插入表单字段</option>{formFields.map(field => <option key={field.id} value={field.id}>{field.label}</option>)}</select>}
+                        }}><option value="">插入表单字段</option>{formFields.map(field => <option key={field.id} value={field.id}>{field.label}</option>)}</Select>}
                     </div>}
                     <div className="cw-export-field">
                         <h3>根目录附带</h3>

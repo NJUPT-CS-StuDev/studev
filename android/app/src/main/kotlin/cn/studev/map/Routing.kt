@@ -7,14 +7,26 @@ import cn.studev.navigation.Endpoint
 /** Public routing identifies the road access; the requested room remains the indoor destination. */
 object Routing {
     fun accessId(place: Place) = (place.routing as Endpoint.Target).id
-    fun indoor(place: Place) = accessId(place) != place.id
     fun access(place: Place, places: Map<String, Place>) = places.getValue(accessId(place))
     /** The building a place lies in; a room may route to its own door yet still belongs to one. */
     fun building(place: Place, places: Map<String, Place>) =
         generateSequence(place) { it.parent?.let(places::get) }.firstOrNull { it.kind == "building" } ?: access(place, places)
-    /** A destination without its own routing target is reached once the traveller is inside its building. */
-    fun sameBuilding(from: Place, to: Place, places: Map<String, Place>) =
-        (to.kind == "building" || indoor(to)) && building(from, places).id == building(to, places).id
+    const val SAME_PLACE = "起点和终点相同"
+    data class PositionOnly(val building: String?, val steps: List<String>, val canWalk: Boolean = false) {
+        val scope get() = if (building == null) "same-place" else "within-building"
+    }
+
+    /** A building chosen as the start means its entrance. A floor or an unmapped
+     * room cannot locate the person at that entrance. Bicycles stay outdoors. */
+    fun positionOnly(from: Place, to: Place, mode: String, places: Map<String, Place>): PositionOnly? {
+        val home = building(to, places)
+        if (home.kind != "building") return if (from.id == to.id) PositionOnly(null, listOf(SAME_PLACE)) else null
+        if (building(from, places).id != home.id) return null
+        val preciseStart = from.kind == "building" || (from.kind != "floor" && access(from, places).kind != "building")
+        val canWalk = from.id != to.id && preciseStart && access(to, places).kind != "building"
+        if (mode == "walk" && canWalk) return null
+        return PositionOnly(name(home, places), listOf("起点：${location(from, places)}", "目的地：${location(to, places)}"), canWalk)
+    }
     /** Whether a place lies inside a building, to be walked to from its entrance when a route stops short of it. */
     fun inBuilding(place: Place, places: Map<String, Place>) = building(place, places).let { it.kind == "building" && it.id != place.id }
     fun name(place: Place, places: Map<String, Place>) = when (place.kind) { "room" -> roomDisplayName(place.id, places)!!; "floor" -> "${building(place, places).displayName(places)} ${floor(place)} 层"; else -> place.displayName(places) }

@@ -39,23 +39,29 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import cn.studev.account.AccountPresence
 import cn.studev.app.CampusModel
 import cn.studev.app.CampusHeader
-import cn.studev.app.CampusGlyph
+import cn.studev.app.Navigation
+import dev.linen.ui.LineIcon
+import dev.linen.ui.Chevron
+import dev.linen.ui.Linen
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import dev.linen.ui.Field
+import dev.linen.ui.SelectionField
+import dev.linen.ui.ChoiceOption
+import dev.linen.ui.PickerSearch
+import dev.linen.ui.ToggleRow
+import dev.linen.ui.ActionButton
+import dev.linen.ui.TextAction
 import cn.studev.app.Route
 import cn.studev.app.marks
+import cn.studev.map.Routing
 import cn.studev.world.Names
 import cn.studev.world.TaskProposal
 import cn.studev.world.hm
@@ -269,10 +275,13 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
     } }
     renaming?.let { chat ->
         var name by remember(chat.id) { mutableStateOf(Chats.titleOf(chat.title, chat.thread)) }
-        AlertDialog(onDismissRequest = { renaming = null }, title = { Text("重命名") },
-            text = { OutlinedTextField(name, { name = it.take(60) }, singleLine = true) },
-            confirmButton = { TextButton({ conversations.replaceChats(chats.map { if (it.id == chat.id) it.copy(title = name.trim()) else it }); renaming = null }) { Text("好") } },
-            dismissButton = { TextButton({ renaming = null }) { Text("取消") } })
+        PlainSheet("重命名", { renaming = null }) {
+            Field(name, "对话名称", { name = it.take(60) })
+            ActionButton("保存", go = true, enabled = name.isNotBlank(), modifier = Modifier.padding(top = 12.dp)) {
+                conversations.replaceChats(chats.map { if (it.id == chat.id) it.copy(title = name.trim()) else it })
+                renaming = null
+            }
+        }
     }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
         ModalDrawerSheet(Modifier.width(300.dp), drawerContainerColor = Ink.paper) {
@@ -310,13 +319,13 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
                                 .clickable { view.draft = item.prompt; composeFocus.requestFocus(); keyboard?.show() }
                                 .padding(horizontal = 11.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CampusGlyph(item.entry, 16.dp, Ink.muted)
+                                LineIcon(Navigation.entries.getValue(item.entry).icon, size = 16.dp)
                                 Plain(item.label, 13.sp, Ink.muted)
                             }
                         }
                     }
                 }
-                if (view.error.isNotEmpty()) Plain(view.error, 13.sp, marks().danger)
+                if (view.error.isNotEmpty()) dev.linen.ui.Notice(view.error, marks().danger)
             }
             return@Column
         }
@@ -367,9 +376,8 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
                 if (last) live?.let { cn.studev.world.Doc(it, live = true, onLink = { href -> openInApp(href, route) }) } ?: run { if (last) streaming?.let { Plain("$it ●", 16.sp, lineHeight = 26.sp) } }
                 if (answering && streaming == null && calls.none { results[it.getValue("id").jsonPrimitive.content] == null }) Thinking()
                 if (last) {
-                    if (view.error.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Plain(view.error, 14.sp, marks().danger, modifier = Modifier.weight(1f))
-                        dev.linen.ui.TextAction("重试", { if (!busy) conversations.start(current, activeProject, thread, question.id, view) }, refresh = true)
+                    if (view.error.isNotEmpty()) dev.linen.ui.ErrorNotice(view.error, "重试") {
+                        if (!busy) conversations.start(current, activeProject, thread, question.id, view)
                     }
                     Spacer(Modifier.height(1.dp).onGloballyPositioned { end ->
                         viewport?.takeIf { it.isAttached }?.let { box ->
@@ -387,12 +395,22 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
                     .toMap().values.flatMap { (name, result) -> resourceLinks(name, result) }.distinctBy { it.href }
                 if (links.isNotEmpty()) Resources(question.id, links, route)
                 val drafts = view.proposals.filter { proposal -> calls.any { it.getValue("id").jsonPrimitive.content == proposal.call } }
-                if (!answering && drafts.isNotEmpty()) Drafts(drafts, view.saved, onAdd = { keys ->
-                    keys.forEach { key ->
-                        val proposal = view.proposals.first { it.key == key }; val task = proposal.task
-                        val current = proposal.id?.let { id -> model.tasks.all.value.find { it.id == id && it.deleted != true } }
-                        if (proposal.id != null && current?.modified != proposal.expected) view.error = "这项待办已经改过了，请让 AI 重新起草。"
-                        else { model.tasks.save(task.copy(id = proposal.id ?: model.tasks.newId(), done = if (task.done == "awaiting-confirmation") cn.studev.world.Tasks.stamp(java.time.Instant.now()) else task.done)); view.saved = view.saved + key }
+                if (!answering && drafts.isNotEmpty()) Drafts(drafts, view.saved, onSave = { selection ->
+                    val current = model.tasks.all.value.filter { it.deleted != true }.associateBy { it.id }
+                    val updates = selection.filter { it.id != null }
+                    when {
+                        updates.any { current[it.id]?.modified != it.expected } -> view.error = "这项待办已经改过了，请让 AI 重新起草。"
+                        updates.distinctBy { it.id }.size != updates.size -> view.error = "同一项待办有多份修改，请只选择一份。"
+                        else -> {
+                            val stamp = cn.studev.world.Tasks.stamp(java.time.Instant.now())
+                            val changes = selection.map { proposal ->
+                                val task = proposal.task
+                                task.copy(id = proposal.id ?: model.tasks.newId(),
+                                    done = if (task.done == "awaiting-confirmation") proposal.original?.done ?: stamp else task.done)
+                            }
+                            if (model.tasks.saveAll(changes)) view.saved = view.saved + selection.map { it.key }
+                            else view.error = "账号已切换，请重新打开对话。"
+                        }
                     }
                 }, onDrop = { key -> view.proposals = view.proposals.filter { it.key != key } })
             }
@@ -434,70 +452,23 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
     }
 }
 
-private data class OfferedService(val id: String?, val name: String, val models: List<OfferedModel>)
-
 @Composable private fun ChatModelPicker(catalog: ModelCatalog, selected: ModelSelection, freeService: FreeService, enabled: Boolean,
     manage: () -> Unit, choose: (ModelSelection) -> Unit) {
-    var opened by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    val label = if (selected.provider == null) freeService.modelName else selected.model.orEmpty().ifBlank { "选择模型" }
-    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
-    val position = remember(gap) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-                val above = anchorBounds.top - gap
-                val below = windowSize.height - anchorBounds.bottom - gap
-                val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.right - popupContentSize.width else anchorBounds.left
-                val y = if (popupContentSize.height <= above || above >= below) anchorBounds.top - popupContentSize.height - gap else anchorBounds.bottom + gap
-                return IntOffset(x.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
-                    y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
-            }
-        }
-    }
-    Box {
-        Row(Modifier.widthIn(max = 200.dp).clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled) { query = ""; opened = true }
-            .padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Plain(label, 12.sp, if (enabled) Ink.text else Ink.muted, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Outlined.KeyboardArrowDown, "选择模型", Modifier.size(16.dp), tint = Ink.muted)
-        }
-        if (opened && enabled) Popup(position, { opened = false }, PopupProperties(focusable = true)) {
-            val words = query.trim().split(Regex("\\s+"))
-            val services = listOf(OfferedService(null, freeService.providerName, listOf(OfferedModel(freeService.modelName)))) +
-                catalog.services.filter { it.enabled && it.key.isNotBlank() }.map { OfferedService(it.id, it.name, it.models) }
-            val visible = services.map { group -> group.copy(models = group.models.filter { model ->
-                model.enabled && words.all { "${group.name} ${model.id}".contains(it, ignoreCase = true) }
-            }) }.filter { it.models.isNotEmpty() }
-            Surface(Modifier.width(270.dp).heightIn(max = 350.dp), shape = RoundedCornerShape(14.dp), color = Ink.paper, shadowElevation = 8.dp) {
-                Column(Modifier.padding(8.dp)) {
-                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        placeholder = { Text("搜索模型或服务商") }, shape = RoundedCornerShape(10.dp))
-                    LazyColumn(Modifier.heightIn(max = 222.dp).padding(top = 4.dp)) {
-                        for (group in visible) {
-                            item(key = "provider:${group.id}") {
-                                Plain(group.name, 12.sp, Ink.muted, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp))
-                            }
-                            items(group.models, key = { "${group.id}/${it.id}" }) { model ->
-                                val choice = if (group.id == null) ModelSelection() else ModelSelection(group.id, model.id)
-                                val on = choice == selected
-                                DropdownMenuItem({
-                                    Column(Modifier.fillMaxWidth()) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (group.id == null) FreeServiceAvatar(Modifier.size(23.dp))
-                                            Plain(model.id, 14.sp, modifier = Modifier.weight(1f))
-                                            if (on) Icon(Icons.Outlined.Check, "当前模型", Modifier.size(18.dp), tint = Ink.brand)
-                                        }
-                                        if (group.id == null) Plain(freeService.description, 12.sp, Ink.muted, modifier = Modifier.padding(top = 3.dp))
-                                    }
-                                }, { opened = false; choose(choice) })
-                            }
-                        }
-                        if (visible.isEmpty()) item { Plain("没有匹配的模型", 13.sp, Ink.muted, modifier = Modifier.padding(12.dp)) }
-                    }
-                    HorizontalDivider(color = Ink.line)
-                    TextButton(onClick = { opened = false; manage() }) { Text("添加或管理模型") }
+    val options = remember(catalog, freeService) {
+        buildList {
+            add(ChoiceOption(ModelSelection(), freeService.modelName, freeService.providerName))
+            for (service in catalog.services) if (service.enabled && service.key.isNotBlank()) {
+                for (model in service.models) if (model.enabled) {
+                    add(ChoiceOption(ModelSelection(service.id, model.id), model.id, service.name))
                 }
             }
         }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SelectionField("选择模型", selected, options, Modifier.weight(1f, fill = false), enabled = enabled,
+            search = if (options.size > 5) PickerSearch("搜索模型或服务商", "没有匹配的模型") else null,
+            placeholder = "选择模型", onChange = choose)
+        IconButton(manage, enabled = enabled) { Icon(Icons.Outlined.Settings, "添加或管理模型", Modifier.size(18.dp), tint = Ink.muted) }
     }
 }
 
@@ -518,8 +489,7 @@ private data class OfferedService(val id: String?, val name: String, val models:
                 Icon(Icons.Outlined.Build, null, Modifier.size(14.dp), tint = Ink.muted)
                 Plain("工具", 12.sp, Ink.muted)
             }
-            Spacer(Modifier.weight(1f))
-            model()
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { model() }
             val enabled = busy || canSend && value.isNotBlank()
             Box(Modifier.size(38.dp).clip(CircleShape).background(if (enabled) ink else ink.copy(alpha = .18f)).clickable(enabled = enabled) { if (busy) onStop() else onSend() }, contentAlignment = Alignment.Center) {
                 Icon(if (busy) Icons.Filled.Stop else Icons.Filled.ArrowUpward, if (busy) "停止" else "发送", Modifier.size(20.dp), tint = Ink.paper)
@@ -538,8 +508,8 @@ private data class OfferedService(val id: String?, val name: String, val models:
         val ink = Ink.text
         androidx.compose.foundation.text.BasicTextField(value, { value = it.copy(text = it.text.take(4000)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 240.dp).focusRequester(focus), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 26.sp, color = ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(ink))
         Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            dev.linen.ui.TextAction("取消", onCancel)
-            Button(onClick = { onSend(value.text.trim()) }, enabled = value.text.isNotBlank(), shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Ink.paper)) { Text("发送") }
+            TextAction("取消", onCancel)
+            ActionButton("发送", go = true, enabled = value.text.isNotBlank()) { onSend(value.text.trim()) }
         }
     }
 }
@@ -551,9 +521,9 @@ private data class OfferedService(val id: String?, val name: String, val models:
     Text("正在想", fontSize = 15.sp, style = androidx.compose.ui.text.TextStyle(brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(muted, ink, muted), start = androidx.compose.ui.geometry.Offset(-200f + 400f * shift, 0f), end = androidx.compose.ui.geometry.Offset(400f * shift, 0f))))
 }
 
-private data class ResourceLink(val href: String, val title: String, val detail: String, val kind: String)
+internal data class ResourceLink(val href: String, val title: String, val detail: String, val kind: String)
 
-private fun resourceLinks(name: String, result: JsonElement): List<ResourceLink> {
+internal fun resourceLinks(name: String, result: JsonElement): List<ResourceLink> {
     fun place(id: String, title: String, detail: String) = ResourceLink("/map/?place=${android.net.Uri.encode(id)}", title, detail, "map")
     fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
     fun detail(vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString(" · ")
@@ -569,12 +539,15 @@ private fun resourceLinks(name: String, result: JsonElement): List<ResourceLink>
             place(id, Names.room(id), "空到 ${hm(room.getValue("until").jsonPrimitive.int)}")
         }
         "route" -> if (value.text("url").isEmpty()) emptyList() else {
-            val indoor = value.text("scope") == "within-building"
-            val note = if (indoor) detail("同在${value.text("building")}", value.text("to_floor").takeIf { it.isNotEmpty() }?.let { "$it 层" }.orEmpty())
-                else value["duration_s"]?.jsonPrimitive?.doubleOrNull?.let { seconds ->
-                    "${value.text("distance_m")} 米 · ${if (seconds < 60) "不到 1 分钟" else "约 ${kotlin.math.ceil(seconds / 60).toInt()} 分钟"}"
-                }.orEmpty()
-            listOf(ResourceLink(value.text("url"), "${if (indoor) "查看" else "导航到"}${value.text("to")}", note, "map"))
+            val location = when (value.text("scope")) {
+                "same-place" -> Routing.SAME_PLACE
+                "within-building" -> detail("同在${value.text("building")}", value.text("to_floor").takeIf { it.isNotEmpty() }?.let { "$it 层" }.orEmpty())
+                else -> null
+            }
+            val note = location ?: value["duration_s"]?.jsonPrimitive?.doubleOrNull?.let { seconds ->
+                "${value.text("distance_m")} 米 · ${if (seconds < 60) "不到 1 分钟" else "约 ${kotlin.math.ceil(seconds / 60).toInt()} 分钟"}"
+            }.orEmpty()
+            listOf(ResourceLink(value.text("url"), "${if (location != null) "查看" else "导航到"}${value.text("to")}", note, "map"))
         }
         "read" -> if (value.text("url").isEmpty()) emptyList() else
             listOf(ResourceLink(value.text("url"), value.text("title"), detail(value.text("source"), value.text("date")), "knowledge"))
@@ -605,12 +578,12 @@ private fun resourceLinks(name: String, result: JsonElement): List<ResourceLink>
             Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(7.dp))
                 .clickable { openInApp(item.href, route) }.padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CampusGlyph(item.kind, 15.dp, Ink.muted)
+                LineIcon(Navigation.entries.getValue(item.kind).icon, size = 15.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Plain(item.title, 13.sp, maxLines = 1)
                     if (item.detail.isNotBlank()) Plain(item.detail, 12.sp, Ink.muted, maxLines = 1)
                 }
-                Icon(if (item.href.startsWith('/')) Icons.Outlined.ChevronRight else Icons.Outlined.OpenInNew, null, Modifier.size(14.dp), tint = Ink.muted)
+                if (item.href.startsWith('/')) Chevron() else Icon(Icons.Outlined.OpenInNew, null, Modifier.size(14.dp), tint = Ink.muted)
             }
         }
     }
@@ -623,54 +596,82 @@ private fun resourceLinks(name: String, result: JsonElement): List<ResourceLink>
     // Shown as plain lines; kept as a list, one `- ` item a line, as the AI reads and writes it.
     var text by remember { mutableStateOf(memory.text.replace(Regex("(?m)^- "), "")) }
     val count = text.lines().count { it.isNotBlank() }
-    AlertDialog(onDismissRequest = onClose, containerColor = Ink.paper,
-        title = { Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(if (project == null) "记忆" else "项目记忆")
-                Plain(if (project == null) "你是谁、希望 AI 怎么回答，一行一件。你写的和 AI 记下的都在这里。" else "记在「$project」里的信息。", 13.sp, Ink.muted, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-            Switch(on, { on = it }, modifier = Modifier.padding(start = 12.dp))
-        } },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PlainSheet(if (project == null) "记忆" else "项目记忆", onClose) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ToggleRow("启用记忆", on, note = if (project == null) "你是谁、希望 AI 怎么回答，一行一件。你写的和 AI 记下的都在这里。" else "记在「$project」里的信息。") { on = it }
             if (on) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ink.text.copy(alpha = .05f))) {
-                    androidx.compose.foundation.text.BasicTextField(text, { text = it.take(Memory.LIMIT) }, Modifier.fillMaxWidth().heightIn(min = 140.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, lineHeight = 25.sp, color = Ink.text),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink.brand),
-                        decorationBox = { inner -> Box { if (text.isEmpty()) Plain("一行一件，比如：\n回答先给结论，尽量简短\n通信工程专业，在准备考研", 15.sp, Ink.faint, lineHeight = 25.sp); inner() } })
-                    Plain(if (count > 0) "记着 $count 件事" else "聊天时说“记住……”，AI 也会写进来", 12.sp, Ink.muted, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp))
-                }
+                Field(text, "记忆内容", { text = it.take(Memory.LIMIT) }, minLines = 4, maxLines = 9,
+                    hint = "一行一件，比如：\n回答先给结论，尽量简短\n通信工程专业，在准备考研",
+                    help = if (count > 0) "记着 $count 件事" else "聊天时说“记住……”，AI 也会写进来")
             } else {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ink.text.copy(alpha = .05f)).padding(16.dp)) {
-                    Plain("记忆已关闭，AI 看不到这些内容，也不再记新的。" + if (count > 0) "记着的 $count 件事还在，打开就接着用。" else "", 13.5.sp, Ink.muted, lineHeight = 21.sp)
-                }
+                Plain("记忆已关闭，AI 看不到这些内容，也不再记新的。" + if (count > 0) "记着的 $count 件事还在，打开就接着用。" else "", 13.5.sp, Ink.muted, lineHeight = 21.sp)
             }
             Plain(if (project == null) "记忆仅保存在这台设备上。开启后，提问时会随问题发送给你选择的模型。"
                 else "保存在这台设备上，只在这个项目里使用。开关对所有对话生效。", 12.sp, Ink.faint)
-        } },
-        confirmButton = { TextButton({ onSave(Memory(on, text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n") { "- $it" }.take(Memory.LIMIT))) }) { Text("保存") } },
-        dismissButton = { Row { if (on && text.isNotEmpty()) TextButton({ text = "" }) { Text("全部清空", color = Ink.muted) }; TextButton(onClose) { Text("取消") } } })
-}
-
-/** The tasks drafted, in one card, as Drafts in AiApp.tsx: each to tick, then added together. */
-@Composable private fun Drafts(drafts: List<TaskProposal>, saved: Set<String>, onAdd: (List<String>) -> Unit, onDrop: (String) -> Unit) {
-    val open = drafts.filter { it.key !in saved }
-    var picked by remember(drafts.size) { mutableStateOf(open.map { it.key }.toSet()) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Ink.line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Plain(if (open.isNotEmpty()) "起草了 ${drafts.size} 项待办" else "待办已添加 · ${drafts.size} 项待办", 13.sp, Ink.muted, FontWeight.SemiBold)
-        drafts.forEach { draft ->
-            val done = draft.key in saved
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable(enabled = !done) { picked = if (draft.key in picked) picked - draft.key else picked + draft.key }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Checkbox(checked = done || draft.key in picked, onCheckedChange = if (done) null else { on -> picked = if (on) picked + draft.key else picked - draft.key })
-                Column(Modifier.weight(1f)) {
-                    Plain((if (draft.id != null) "改成 · " else "") + draft.task.title, 15.sp, if (done) Ink.muted else Ink.text)
-                    Plain(listOfNotNull(draft.task.date?.let { "$it ${draft.task.start?.let(::hm).orEmpty()}${draft.task.end?.let { end -> "–${hm(end)}" }.orEmpty()}" }, draft.task.due?.let { "${it.date} ${it.time?.let(::hm).orEmpty()} 截止" }).joinToString(" · "), 12.5.sp, Ink.muted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                if (on && text.isNotEmpty()) TextAction("全部清空", { text = "" }, muted = true)
+                TextAction("取消", onClose)
+                ActionButton("保存", go = true) {
+                    onSave(Memory(on, text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n") { "- $it" }.take(Memory.LIMIT)))
                 }
-                if (!done) Plain("×", 16.sp, Ink.faint, modifier = Modifier.clickable { onDrop(draft.key) }.padding(6.dp))
             }
         }
-        val chosen = open.filter { it.key in picked }
-        if (open.isNotEmpty()) Button(onClick = { onAdd(chosen.map { it.key }) }, enabled = chosen.isNotEmpty(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text(if (chosen.size == open.size) "添加全部待办" else "添加 ${chosen.size} 项待办") }
+    }
+}
+
+/** Compare against the record used for drafting, even after a partial save or a later sync. */
+private fun TaskProposal.details() = buildList {
+    if (task.date != null) add(listOfNotNull(task.date, task.start?.let(::hm)).joinToString(" ") + task.end?.let { "–${hm(it)}" }.orEmpty())
+    else if (original?.date != null) add(AssistantCopy.draftClearPlan)
+    if (task.due != null) add(listOfNotNull(task.due.date, task.due.time?.let(::hm), "截止").joinToString(" "))
+    else if (original?.due != null) add(AssistantCopy.draftClearDue)
+    if ((task.done == null) != (original?.done == null))
+        add(if (task.done != null) AssistantCopy.draftDone else AssistantCopy.draftReopen)
+    if (task.note != original?.note)
+        add(task.note?.let { AssistantCopy.draftNote.replace("{note}", it) } ?: AssistantCopy.draftClearNote)
+}
+
+/** Deselecting an edit changes the action immediately. Removing another row preserves that choice. */
+@Composable internal fun Drafts(drafts: List<TaskProposal>, saved: Set<String>, onSave: (List<TaskProposal>) -> Unit, onDrop: (String) -> Unit) {
+    val open = drafts.filter { it.key !in saved }
+    var omitted by remember { mutableStateOf(emptySet<String>()) }
+    val shape = RoundedCornerShape(Linen.Radius.card.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, Ink.line, shape).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        val title = if (open.isNotEmpty()) "起草了 ${drafts.size} 项待办"
+            else AssistantCopy.draftSaved.replace("{count}", drafts.size.toString())
+        Plain(title, 13.sp, Ink.muted, FontWeight.SemiBold)
+        drafts.forEach { draft -> key(draft.key) {
+            val done = draft.key in saved
+            val checked = done || draft.key !in omitted
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = Linen.Space.s.dp)) {
+                val stack = maxWidth < with(LocalDensity.current) { 150.sp.toDp() } + Linen.Size.target.dp * 2
+                FlowRow(maxItemsInEachRow = if (stack) 1 else 2, horizontalArrangement = Arrangement.End) {
+                    Row(Modifier.weight(1f).heightIn(min = Linen.Size.target.dp)
+                        .toggleable(checked, role = Role.Checkbox, enabled = !done) { on ->
+                            omitted = if (on) omitted - draft.key else omitted + draft.key
+                        }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Linen.Space.m.dp)) {
+                        Checkbox(checked = checked, enabled = !done, onCheckedChange = null)
+                        Column(Modifier.weight(1f)) {
+                            val action = if (draft.original == null) AssistantCopy.draftNew else AssistantCopy.draftUpdate
+                            Plain("$action · ${draft.task.title}", 15.sp, if (done) Ink.muted else Ink.text)
+                            draft.details().forEach { Plain(it, 12.5.sp, Ink.muted) }
+                        }
+                    }
+                    if (!done) TextAction("移除", { onDrop(draft.key) }, muted = true)
+                }
+            }
+        } }
+        if (open.isNotEmpty()) {
+            val chosen = open.filter { it.key !in omitted }
+            val editing = chosen.any { it.original != null }
+            val action = if (chosen.size == open.size) {
+                if (editing) AssistantCopy.draftSaveAll else AssistantCopy.draftAddAll
+            } else {
+                (if (editing) AssistantCopy.draftSaveSome else AssistantCopy.draftAddSome).replace("{count}", chosen.size.toString())
+            }
+            ActionButton(action, go = true, enabled = chosen.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { onSave(chosen) }
+        }
     }
 }
 

@@ -52,14 +52,46 @@ internal static class SearchTest
         try
         {
             repository = await Repository.Open();
+            // A newer local receipt may have been saved by the old client before upgrading.
+            var obsolete = release with { Version = "v5-r20990101120000000", Base = "/data/v5-r20990101120000000", BuiltAt = "2099-01-01T12:00:00Z" };
+            var oldCalendar = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, "public", release.Base.TrimStart('/'), "calendar.json")))!.AsObject();
+            oldCalendar.Remove("guide");
+            var oldRoot = Path.Combine(Storage.CacheFor("campus-v5"), obsolete.Base.TrimStart('/'));
+            Storage.Write(Path.Combine(oldRoot, "calendar.json"), oldCalendar.ToJsonString());
+            foreach (var fact in new[] { "term.json", "periods.json" })
+                Storage.Write(Path.Combine(oldRoot, "teaching", release.Teaching, fact), "{}");
+            Storage.Write(activeRelease, JsonSerializer.Serialize(obsolete, FactsJson.Default.DataRelease));
+            Storage.Write(Storage.PathFor("upgrade.personal"), "unchanged");
+            var upgraded = await Repository.Open();
+            equal("legacy calendar cannot displace compatible packaged facts", upgraded.Release.Version, JsonValue.Create(release.Version));
+            equal("old receipt removed and personal state retained", !File.Exists(activeRelease) && Storage.Read("upgrade.personal") == "unchanged", JsonValue.Create(true));
             await TimetableSourcesTest.Check(root, repository, equal);
         }
         finally { File.Delete(bundle); }
         equal("an invalid v5 cache receipt opens the bundled semester without the public catalogue", repository.Release.Version, JsonValue.Create(release.Version));
         equal("invalid v5 receipt is discarded", File.Exists(activeRelease), JsonValue.Create(false));
         foreach (var name in new[] { "preferences.json", "tasks.json", "account.json" }) Storage.Write(Storage.PathFor(name), "personal state");
-        repository.Activate();
-        equal("activation saves the v5 receipt", File.Exists(activeRelease), JsonValue.Create(true));
+        equal("activation saves the v5 receipt", repository.TryActivate() && File.Exists(activeRelease), JsonValue.Create(true));
+        // A second window finished checking a withdrawal while the first was still loading the old data.
+        var newer = release with { Version = "v5-r20990101120000001", Base = "/data/v5-r20990101120000001" };
+        var withdrawn = new Repository(newer, async url =>
+        {
+            var path = new Uri(url).AbsolutePath[(newer.Base.Length + 1)..];
+            var bytes = await File.ReadAllBytesAsync(Path.Combine(root, "public", release.Base.TrimStart('/'), path));
+            if (path != "calendar.json") return bytes;
+            var calendar = JsonNode.Parse(bytes)!;
+            calendar["guide"]!["notices"] = new JsonObject();
+            calendar["help"] = new JsonObject();
+            return Encoding.UTF8.GetBytes(calendar.ToJsonString());
+        });
+        await withdrawn.Calendar();
+        await withdrawn.Term();
+        await withdrawn.Periods();
+        equal("a late older receipt cannot undo a withdrawal", withdrawn.TryActivate() && !repository.TryActivate(), JsonValue.Create(true));
+        var restarted = await Repository.Open();
+        var quiet = await restarted.Stored.Calendar();
+        equal("offline startup retains the newer validated receipt", restarted.Release.Version == newer.Version &&
+            quiet.Guide.Notices.Count == 0 && quiet.Help.Count == 0, JsonValue.Create(true));
         equal("activation leaves the previous application's receipt unchanged", File.ReadAllText(previousReceipt), JsonValue.Create("rollback receipt stays intact"));
         foreach (var name in new[] { "preferences.json", "tasks.json", "account.json" }) equal($"activation preserves {name}", Storage.Read(name), JsonValue.Create("personal state"));
         var manifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(searchFolder, "manifest.json")))!;

@@ -14,6 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import cn.studev.BuildConfig
+import cn.studev.data.AcademicRepository
+import cn.studev.map.Routing
 import cn.studev.data.Place
 import cn.studev.data.CampusPackage
 import cn.studev.data.roomDisplayName
@@ -22,7 +24,7 @@ import cn.studev.location.CampusLocation
 data class PlannerState(
     val open: Boolean = false, val origin: Place? = null, val destination: Place? = null,
     val destinationIsMyPosition: Boolean = false,
-    val within: Boolean = false,
+    val positionOnly: Routing.PositionOnly? = null,
     val missingOrigin: Boolean = false,
     val mode: String = "walk", val avoidSteps: Boolean = false,
     val routes: List<CampusRoute> = emptyList(), val selected: Int = 0,
@@ -34,7 +36,6 @@ data class PlannerState(
     val originName get() = originLabel ?: origin?.displayName(emptyMap()) ?: "我的位置"
     val destinationName get() = if (destinationIsMyPosition) "我的位置" else visibleRouteText(destinationLabel ?: destination?.displayName(emptyMap()) ?: "目的地")
     val active get() = trip.phase == TripPhase.Navigating
-    val sameAccess get() = !busy && error == null && within
     fun swapped() = copy(origin = if (destinationIsMyPosition) null else destination,
         destination = origin, destinationIsMyPosition = origin == null,
         originLabel = if (destinationIsMyPosition) null else destinationLabel, destinationLabel = originLabel)
@@ -75,7 +76,7 @@ class NavigationRuntime private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutex = Mutex()
     private var engine: RoutingEngine? = null
-    private var mapBase: String? = null
+    private var snapshot: AcademicRepository? = null
     private var session: NavigationSession? = null
     private var planning: Job? = null
     private var goal: Endpoint? = null
@@ -98,7 +99,7 @@ class NavigationRuntime private constructor(private val context: Context) {
     init {
         val record = persisted.load()
         scope.launch {
-            try { native { engine() } }
+            try { native { campus() } }
             catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
             _state.update { state -> val requested = state.destination ?: (record?.destination as? Endpoint.Target)?.id?.let(placeIndex::get); state.copy(destination = requested, originLabel = state.origin?.let(::placeLabel), destinationLabel = requested?.let(::placeLabel) ?: state.destinationLabel) }
         }
@@ -129,15 +130,14 @@ class NavigationRuntime private constructor(private val context: Context) {
     }
     private suspend fun <T> native(block: suspend () -> T): T = withContext(Dispatchers.IO) { mutex.withLock { block() } }
     /** A running trip owns its snapshot. A new plan reads places and roads from one current reader. */
-    private suspend fun engine(): RoutingEngine {
-        if (state.value.active) engine?.let { return it }
-        val repository = cn.studev.data.AcademicRepository.open(context)
-        if (engine == null || mapBase != repository.release.map_base) {
+    private suspend fun campus(): AcademicRepository {
+        if (state.value.active) snapshot?.let { return it }
+        val repository = AcademicRepository.open(context)
+        if (snapshot?.release?.map_base != repository.release.map_base) {
             val campus = CampusPackage.load(context, repository)
-            val next = Wayfind.load(repository)
             session?.close(); session = null
-            engine?.close()
-            placeIndex = campus.byId; engine = next; mapBase = repository.release.map_base
+            engine?.close(); engine = null
+            placeIndex = campus.byId; snapshot = repository
             _state.update { current ->
                 val source = current.origin?.id?.let(placeIndex::get)
                 val destination = current.destination?.id?.let(placeIndex::get)
@@ -145,19 +145,23 @@ class NavigationRuntime private constructor(private val context: Context) {
                     originLabel = source?.let(::placeLabel), destinationLabel = destination?.let(::placeLabel) ?: current.destinationLabel)
             }
         }
-        return checkNotNull(engine)
+        return repository
+    }
+    private suspend fun engine(source: AcademicRepository? = null): RoutingEngine {
+        val repository = source ?: campus()
+        return engine ?: Wayfind.load(repository).also { engine = it }
     }
     private fun roadEndpoint(router: RoutingEngine, requested: Endpoint, mode: String): Endpoint = when (requested) {
         is Endpoint.Position -> requested
         is Endpoint.Target -> router.endpoint(placeIndex.getValue(requested.id), mode, placeIndex)
     }
-    private fun placeLabel(place: Place): String = if (placeIndex.containsKey(cn.studev.map.Routing.accessId(place))) cn.studev.map.Routing.name(place, placeIndex) else if (place.kind == "room") roomDisplayName(place.id, placeIndex + (place.id to place)).orEmpty() else place.displayName(placeIndex)
+    private fun placeLabel(place: Place): String = if (placeIndex.containsKey(Routing.accessId(place))) Routing.name(place, placeIndex) else if (place.kind == "room") roomDisplayName(place.id, placeIndex + (place.id to place)).orEmpty() else place.displayName(placeIndex)
     /** How long the kernel says it takes to walk between two points. */
     suspend fun walk(from: Endpoint, to: Place): WalkEstimate? = native {
         val router = engine()
         val target = placeIndex.getValue(to.id)
-        val access = cn.studev.map.Routing.access(target, placeIndex)
-        router.route(RouteRequest(from, router.endpoint(target, "walk", placeIndex), "walk", false, 100.0, 1)).firstOrNull()?.let { WalkEstimate(it.duration_s, cn.studev.map.Routing.name(access, placeIndex) + if (access.kind == "building") "入口" else "") }
+        val access = Routing.access(target, placeIndex)
+        router.route(RouteRequest(from, router.endpoint(target, "walk", placeIndex), "walk", false, 100.0, 1)).firstOrNull()?.let { WalkEstimate(it.duration_s, Routing.name(access, placeIndex) + if (access.kind == "building") "入口" else "") }
     }
     fun open(destination: Place, origin: Place? = null, missingOrigin: Boolean = false, mode: String = "walk") {
         if (state.value.active) return
@@ -193,7 +197,7 @@ class NavigationRuntime private constructor(private val context: Context) {
         val at = location.fix.value?.takeIf { SystemClock.elapsedRealtime() - it.timestamp < 30_000 }
         if ((current.origin == null || current.destinationIsMyPosition) && at == null) {
             // The first fix often arrives moments after the map opens: wait for it before giving up.
-            _state.update { it.copy(routes = emptyList(), within = false, busy = true, error = null) }
+            _state.update { it.copy(routes = emptyList(), positionOnly = null, busy = true, error = null) }
             planning = scope.launch {
                 val fix = withTimeoutOrNull(FIRST_FIX_MS) { location.fix.first { it != null && SystemClock.elapsedRealtime() - it.timestamp < 30_000 } }
                 if (fix != null) plan()
@@ -204,23 +208,26 @@ class NavigationRuntime private constructor(private val context: Context) {
         }
         val endpoint = if (current.destinationIsMyPosition) Endpoint.Position(at!!.position,at.level) else Endpoint.Target(destination!!.id)
         goal = null
-        _state.update { it.copy(busy = true, error = null, routes = emptyList(), within = false, selected = 0, trip = TripState()) }
+        _state.update { it.copy(busy = true, error = null, routes = emptyList(), positionOnly = null, selected = 0, trip = TripState()) }
         planning = scope.launch {
             try {
-                val result = native {
-                    val router = engine()
+                val (local, routes) = native {
+                    val repository = campus()
                     val source = current.origin?.id?.let(placeIndex::getValue)
                     val target = (endpoint as? Endpoint.Target)?.id?.let(placeIndex::getValue)
-                    if (source != null && target != null && (source.id == target.id ||
-                            cn.studev.map.Routing.sameBuilding(source, target, placeIndex) &&
-                            !(current.mode == "walk" && router.hasRoomTarget(target.id)))) null
-                    else router.route(RouteRequest(source?.let { router.endpoint(it, current.mode, placeIndex) } ?: Endpoint.Position(at!!.position,at.level),
-                        roadEndpoint(router,endpoint,current.mode), current.mode, current.mode == "walk" && current.avoidSteps))
+                    val local = if (source != null && target != null) Routing.positionOnly(source, target, current.mode, placeIndex) else null
+                    if (local != null) local to emptyList<CampusRoute>()
+                    else {
+                        val router = engine(repository)
+                        val start = source?.let { router.endpoint(it, current.mode, placeIndex) } ?: Endpoint.Position(at!!.position, at.level)
+                        null to router.route(RouteRequest(start, roadEndpoint(router, endpoint, current.mode),
+                            current.mode, current.mode == "walk" && current.avoidSteps))
+                    }
                 }
                 if (version == generation) {
-                    goal = if (current.destinationIsMyPosition) endpoint else Endpoint.Target(destination!!.id)
-                    _state.update { it.copy(routes = result.orEmpty(), within = result == null, busy = false,
-                        error = if (result?.isEmpty() == true) "没找到能走的路线，试试换个起点、终点或出行方式。" else null) }
+                    goal = if (local == null) endpoint else null
+                    _state.update { it.copy(routes = routes, positionOnly = local, busy = false,
+                        error = if (local == null && routes.isEmpty()) "没找到能走的路线，试试换个起点、终点或出行方式。" else null) }
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (version == generation) _state.update { it.copy(busy = false,

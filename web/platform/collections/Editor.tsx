@@ -1,3 +1,4 @@
+import { Input, Select, Textarea } from '@hicancan/linen-ui';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { api, errorText, read } from '../api';
@@ -72,7 +73,7 @@ function RecipientPicker({ selected, onChange, organizationId, issuerId, onOrgan
     const manualId = studentId.normalize('NFKC').trim().toUpperCase();
     const allSelected = matches.length > 0 && matches.every(person => selected.has(person.studentId));
     return <div className="cw-directory">
-        <label>名单所属组织<select value={organizationId} disabled={!directory} onChange={event => {
+        <label>名单所属组织<Select value={organizationId} disabled={!directory} onChange={event => {
             onOrganizationChange(event.target.value);
             setScope('');
             setPage(1);
@@ -82,10 +83,10 @@ function RecipientPicker({ selected, onChange, organizationId, issuerId, onOrgan
                 {organizations.get(organizationId)?.fullName || '当前所属组织'}
             </option>}
             {organizationOptions.filter(org => org.id !== issuerId).map(org => <option key={org.id} value={org.id}>{org.fullName}</option>)}
-        </select><small className="cw-muted">各批次共用这份名单，进度按这个组织下的分支统计。</small></label>
+        </Select><small className="cw-muted">各批次共用这份名单，进度按这个组织下的分支统计。</small></label>
         <div className="cw-inline"><button type="button" className="cw-button" aria-pressed={onlySelected} onClick={() => { showOnlySelected(!onlySelected); setPage(1); }}>{onlySelected ? '查看组织名单' : '查看已选'}</button></div>
-        <div className="cw-form-grid">{!onlySelected && <label>筛选分支<select value={effectiveScope === rosterScope ? '' : scope} onChange={event => { setScope(event.target.value); setPage(1); }}><option value="">全部分支</option>{organizationOptions.filter(org => org.id !== rosterScope && (!rosterScope || belongs(org.id, rosterScope))).map(org => <option key={org.id} value={org.id}>{org.fullName}</option>)}</select></label>}
-            <label>搜索成员<input type="search" placeholder="学号或姓名" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label></div>
+        <div className="cw-form-grid">{!onlySelected && <label>筛选分支<Select value={effectiveScope === rosterScope ? '' : scope} onChange={event => { setScope(event.target.value); setPage(1); }}><option value="">全部分支</option>{organizationOptions.filter(org => org.id !== rosterScope && (!rosterScope || belongs(org.id, rosterScope))).map(org => <option key={org.id} value={org.id}>{org.fullName}</option>)}</Select></label>}
+            <label>搜索成员<Input type="search" placeholder="学号或姓名" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label></div>
         {failure && <div className="cw-inline"><span role="alert">{failure}</span><button type="button" className="cw-button" onClick={() => { setFailure(''); retry(attempt + 1); }}>重试</button></div>}
         {matches.length > 0 ? <div className="cw-people">
             <label className="cw-check"><input type="checkbox" checked={allSelected} onChange={() => setPeople(matches, !allSelected)} />{onlySelected ? '移除所有匹配成员时取消勾选' : `选择匹配的 ${matches.length} 人`}</label>
@@ -98,7 +99,7 @@ function RecipientPicker({ selected, onChange, organizationId, issuerId, onOrgan
             })}
             {page * 30 < matches.length && <button type="button" className="cw-button" onClick={() => setPage(page + 1)}>显示更多</button>}
         </div> : <p className="cw-muted">{directory || onlySelected ? '未找到匹配成员' : failure ? '组织目录暂不可用' : '正在加载组织目录…'}</p>}
-        <div className="cw-directory-add"><label>补充学号<input value={studentId} onChange={event => setStudentId(event.target.value)} /></label><label>姓名<input value={name} onChange={event => setName(event.target.value)} /></label>
+        <div className="cw-directory-add"><label>补充学号<Input value={studentId} onChange={event => setStudentId(event.target.value)} /></label><label>姓名<Input value={name} onChange={event => setName(event.target.value)} /></label>
             <button type="button" className="cw-button" disabled={!/^[A-Z0-9]{4,24}$/.test(manualId) || !name.trim()} onClick={() => { setPeople([{ studentId: manualId, name: name.trim() }], true); setStudentId(''); setName(''); }}>添加</button>
         </div>
     </div>;
@@ -111,20 +112,20 @@ function FieldsEditor({ fields, onChange }: { fields: Field[]; onChange: (value:
     return <div className="cw-fields-editor">
         {fields.map((field, index) => <fieldset key={field.id}>
             <legend>字段 {index + 1}</legend>
-            <div className="cw-form-grid"><label>字段名称<input required maxLength={100} value={field.label} onChange={event => patch(field.id, { label: event.target.value })} /></label>
-                <label>类型<select value={field.type} onChange={event => patch(field.id, { type: event.target.value as FieldType })}>{Object.entries(fieldLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>
-            <label>说明<input maxLength={500} value={field.description || ''} onChange={event => patch(field.id, { description: event.target.value })} /></label>
-            {(field.type === 'select' || field.type === 'checkbox') && <label>选项（每行一个）<textarea required rows={3} value={optionText[field.id] ?? field.options?.join('\n') ?? ''} onChange={event => {
+            <div className="cw-form-grid"><label>字段名称<Input required maxLength={100} value={field.label} onChange={event => patch(field.id, { label: event.target.value })} /></label>
+                <label>类型<Select value={field.type} onChange={event => patch(field.id, { type: event.target.value as FieldType })}>{Object.entries(fieldLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></label></div>
+            <label>说明<Input maxLength={500} value={field.description || ''} onChange={event => patch(field.id, { description: event.target.value })} /></label>
+            {(field.type === 'select' || field.type === 'checkbox') && <label>选项（每行一个）<Textarea required rows={3} value={optionText[field.id] ?? field.options?.join('\n') ?? ''} onChange={event => {
                 const value = event.target.value;
                 setOptionText({ ...optionText, [field.id]: value });
                 patch(field.id, { options: value.split('\n').map(option => option.trim()).filter(Boolean) });
             }} /></label>}
-            {(field.type === 'text' || field.type === 'textarea') && <label>最多字符<input type="number" min="1" max={field.type === 'text' ? 1000 : 10000} placeholder={field.type === 'text' ? '200' : '2000'} value={field.maxLength ?? ''} onChange={event => patch(field.id, { maxLength: event.target.value === '' ? undefined : +event.target.value })} /></label>}
-            {field.type === 'number' && <div className="cw-form-grid"><label>最小值<input type="number" step="any" value={field.min ?? ''} onChange={event => patch(field.id, { min: event.target.value === '' ? undefined : +event.target.value })} /></label>
-                <label>最大值<input type="number" step="any" value={field.max ?? ''} onChange={event => patch(field.id, { max: event.target.value === '' ? undefined : +event.target.value })} /></label></div>}
-            {field.type === 'file' && <><div className="cw-form-grid"><label>附件上限（个）<input type="number" min="1" max="5" value={field.maxFiles || 1} onChange={event => patch(field.id, { maxFiles: +event.target.value })} /></label>
-                <label>每个大小上限（MB）<input type="number" min="0.01" max="50" step="0.01" value={field.maxFileBytes === undefined ? 20 : +(field.maxFileBytes / MB).toFixed(2)} onChange={event => patch(field.id, { maxFileBytes: Math.round(+event.target.value * MB) })} /></label></div>
-                <label>允许的扩展名<input placeholder="例如 pdf, docx, zip" value={extensionText[field.id] ?? field.extensions?.join(', ') ?? ''} onChange={event => {
+            {(field.type === 'text' || field.type === 'textarea') && <label>最多字符<Input type="number" min="1" max={field.type === 'text' ? 1000 : 10000} placeholder={field.type === 'text' ? '200' : '2000'} value={field.maxLength ?? ''} onChange={event => patch(field.id, { maxLength: event.target.value === '' ? undefined : +event.target.value })} /></label>}
+            {field.type === 'number' && <div className="cw-form-grid"><label>最小值<Input type="number" step="any" value={field.min ?? ''} onChange={event => patch(field.id, { min: event.target.value === '' ? undefined : +event.target.value })} /></label>
+                <label>最大值<Input type="number" step="any" value={field.max ?? ''} onChange={event => patch(field.id, { max: event.target.value === '' ? undefined : +event.target.value })} /></label></div>}
+            {field.type === 'file' && <><div className="cw-form-grid"><label>附件上限（个）<Input type="number" min="1" max="5" value={field.maxFiles || 1} onChange={event => patch(field.id, { maxFiles: +event.target.value })} /></label>
+                <label>每个大小上限（MB）<Input type="number" min="0.01" max="50" step="0.01" value={field.maxFileBytes === undefined ? 20 : +(field.maxFileBytes / MB).toFixed(2)} onChange={event => patch(field.id, { maxFileBytes: Math.round(+event.target.value * MB) })} /></label></div>
+                <label>允许的扩展名<Input placeholder="例如 pdf, docx, zip" value={extensionText[field.id] ?? field.extensions?.join(', ') ?? ''} onChange={event => {
                     const value = event.target.value;
                     setExtensionText({ ...extensionText, [field.id]: value });
                     patch(field.id, { extensions: lines(value).length ? lines(value) : undefined });
@@ -137,7 +138,7 @@ function FieldsEditor({ fields, onChange }: { fields: Field[]; onChange: (value:
 }
 
 function Timing({ value, patch, reopened }: { value: Round; patch: (value: Partial<Round>) => void; reopened: boolean }) {
-    return <div className="cw-form-grid"><label>截止时间（北京时间）<input type="datetime-local" value={deadlineInput(value.deadline)} onChange={event => patch({ deadline: deadlineValue(event.target.value) })} />
+    return <div className="cw-form-grid"><label>截止时间（北京时间）<Input type="datetime-local" value={deadlineInput(value.deadline)} onChange={event => patch({ deadline: deadlineValue(event.target.value) })} />
         <small className="cw-muted">{reopened ? '修改截止时间后将按新的截止时间收集。' : '到期自动停止收集。留空则由管理者手动停止。'}</small></label></div>;
 }
 
@@ -157,7 +158,7 @@ function AttachmentNaming({ value, onChange }: { value: string; onChange: (value
         field.focus();
     }
     return <div className="cw-attachment-naming">
-        <label>汇总文件命名<input ref={input} value={value} maxLength={320} aria-describedby={help}
+        <label>汇总文件命名<Input ref={input} value={value} maxLength={320} aria-describedby={help}
             placeholder="例如 {学号}-{姓名}-实验2报告" onChange={event => onChange(event.target.value)} /></label>
         <small id={help} className="cw-muted">各批次打包都用这条规则。提交后会显示原文件名和汇总文件名，扩展名保持原样。留空可在打包时再命名。</small>
         <div className="cw-inline" role="group" aria-label="插入命名字段">{attachmentNameTokens.map(token =>
@@ -231,9 +232,9 @@ export function CollectionEditor({ mode, catalog, item, currentRound, authorize,
     }
     return <Dialog title={titles[mode]} onClose={onClose} busy={busy} wide={creating || mode === 'round' || mode === 'new-round'}>
         <form className="cw-dialog-form" onSubmit={save}>
-            {itemFields && <label>名称<input autoFocus required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></label>}
+            {itemFields && <label>名称<Input autoFocus required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></label>}
             {(itemFields || targetFields) && <div className="cw-access-settings">
-                {creating ? <label>以什么身份发布<select value={issuerChoice} onChange={event => setIssuerChoice(+event.target.value)}>{options.map((option, index) => <option key={`${option.organizationId}:${option.title}`} value={index}>{option.label}</option>)}</select></label>
+                {creating ? <label>以什么身份发布<Select value={issuerChoice} onChange={event => setIssuerChoice(+event.target.value)}>{options.map((option, index) => <option key={`${option.organizationId}:${option.title}`} value={index}>{option.label}</option>)}</Select></label>
                     : mode === 'item' && item && <div className="cw-access-fact"><strong>以什么身份发布</strong><span>{[item.issuer.organizationName, item.issuer.title].filter(Boolean).join(' · ')}</span></div>}
                 <div className="cw-form-grid">
                     {targetFields ? <fieldset className="cw-audience-choice">
@@ -242,29 +243,29 @@ export function CollectionEditor({ mode, catalog, item, currentRound, authorize,
                             <label className="cw-check"><input type="radio" name="collection-audience" value="selected" checked={targetMode === 'selected'} onChange={() => setTarget('selected')} />指定成员</label></div>
                         {targetMode === 'selected' && <small className="cw-muted" role="status">已选 {recipients.size} 人</small>}
                     </fieldset> : <div className="cw-access-fact"><strong>谁能填写</strong><span>{targetMode === 'selected' ? `指定成员 · ${item?.recipientCount ?? 0} 人` : '所有已登录用户'}</span></div>}
-                    {itemFields && <label>谁能看到<select value={visibility} disabled={pinned} onChange={event => setVisibility(event.target.value as Item['visibility'])}>
+                    {itemFields && <label>谁能看到<Select value={visibility} disabled={pinned} onChange={event => setVisibility(event.target.value as Item['visibility'])}>
                         <option value="members">{targetMode === 'selected' ? '仅指定成员和管理者可见' : '仅登录用户可见'}</option><option value="public">所有人可见</option>
-                    </select></label>}
+                    </Select></label>}
                 </div>
                 {targetFields && targetMode === 'selected' && <RecipientPicker selected={recipients} onChange={setRecipients}
                     organizationId={audienceOrganizationId} issuerId={issuerId} onOrganizationChange={setAudienceOrganization} />}
             </div>}
             {itemFields && <>
-                <label>填写说明<textarea rows={3} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} /></label>
-                <label>标签<input placeholder="例如 实验报告、活动报名" value={tags} onChange={event => setTags(event.target.value)} /></label>
-                <label>学期<select required value={selectedTerm} onChange={event => setTerm(event.target.value)}>{semesters.map(id => <option key={id} value={id}>{semesterLabel(id)}</option>)}</select></label>
+                <label>填写说明<Textarea rows={3} maxLength={5000} value={description} onChange={event => setDescription(event.target.value)} /></label>
+                <label>标签<Input placeholder="例如 实验报告、活动报名" value={tags} onChange={event => setTags(event.target.value)} /></label>
+                <label>学期<Select required value={selectedTerm} onChange={event => setTerm(event.target.value)}>{semesters.map(id => <option key={id} value={id}>{semesterLabel(id)}</option>)}</Select></label>
                 <CoursePicker value={course} onChange={setCourse} />
                 <AttachmentNaming value={attachmentNamePattern} onChange={setAttachmentNamePattern} />
                 <div><label className="cw-check"><input type="checkbox" checked={showProgress} onChange={event => setShowProgress(event.target.checked)} />允许参与者查看提交进度</label>
                     <small className="cw-muted">适用于全部批次。参与者可查看汇总人数，填写内容和附件仍只对本人和有管理权限的人开放。</small></div>
-                {!creating && <label>发布状态<select value={status} onChange={event => setStatus(event.target.value as Item['status'])}>{item?.status === 'draft' && <option value="draft">草稿</option>}<option value="published">已发布</option>{item?.status !== 'draft' && <option value="closed">停止收集</option>}</select></label>}
+                {!creating && <label>发布状态<Select value={status} onChange={event => setStatus(event.target.value as Item['status'])}>{item?.status === 'draft' && <option value="draft">草稿</option>}<option value="published">已发布</option>{item?.status !== 'draft' && <option value="closed">停止收集</option>}</Select></label>}
             </>}
             {(roundFields || mode === 'deadline') && <>
-                {roundFields && <><h3>批次设置</h3><label>批次名称<input required maxLength={80} value={round.label} onChange={event => changeRound({ label: event.target.value })} /></label></>}
+                {roundFields && <><h3>批次设置</h3><label>批次名称<Input required maxLength={80} value={round.label} onChange={event => changeRound({ label: event.target.value })} /></label></>}
                 <Timing value={round} patch={changeRound} reopened={currentRound?.policy === 'allow-late' && mode !== 'new-round'} />
-                {roundFields && <><div className="cw-form-grid"><label>每人可交几份<select value={round.submissionMode} onChange={event => changeRound({ submissionMode: event.target.value as Round['submissionMode'] })}><option value="replace">交一份，可更新</option><option value="multiple">可交多份</option></select></label>
-                    {round.submissionMode === 'multiple' && <label>每人最多提交<input type="number" min="1" max="20" required value={round.maxPerUser} onChange={event => changeRound({ maxPerUser: +event.target.value })} /></label>}
-                    <label>本批次最多提交<input type="number" min="1" max="1000" required value={round.maxSubmissions} onChange={event => changeRound({ maxSubmissions: +event.target.value })} /></label></div>
+                {roundFields && <><div className="cw-form-grid"><label>每人可交几份<Select value={round.submissionMode} onChange={event => changeRound({ submissionMode: event.target.value as Round['submissionMode'] })}><option value="replace">交一份，可更新</option><option value="multiple">可交多份</option></Select></label>
+                    {round.submissionMode === 'multiple' && <label>每人最多提交<Input type="number" min="1" max="20" required value={round.maxPerUser} onChange={event => changeRound({ maxPerUser: +event.target.value })} /></label>}
+                    <label>本批次最多提交<Input type="number" min="1" max="1000" required value={round.maxSubmissions} onChange={event => changeRound({ maxSubmissions: +event.target.value })} /></label></div>
                     <div className="cw-inline"><label className="cw-check"><input type="checkbox" checked={round.requireReview} onChange={event => changeRound({ requireReview: event.target.checked })} />提交后需要审核</label>
                     <label className="cw-check"><input type="checkbox" checked={round.allowEdit} onChange={event => changeRound({ allowEdit: event.target.checked })} />允许修改已填内容</label></div>
                     <FieldsEditor fields={round.fields} onChange={fields => changeRound({ fields })} /></>}

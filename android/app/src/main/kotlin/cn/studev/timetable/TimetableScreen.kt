@@ -1,9 +1,10 @@
 package cn.studev.timetable
 
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material3.Icon
 import cn.studev.design.LayersCopy
 import cn.studev.design.ScheduleCopy
+import dev.linen.ui.ChoiceOption
+import dev.linen.ui.ErrorNotice
+import dev.linen.ui.ProgressLine
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
@@ -22,12 +23,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Search
+import dev.linen.ui.LineIcon
+import dev.linen.ui.Chevron
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,20 +62,19 @@ import java.time.LocalDate
     if (term == null || !ready || (selected != null && selected.schedule?.teaching != term.term)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Plain(state.error ?: "正在读取课表…", 15.sp, Ink.muted)
-            if (state.error != null) {
-                TextAction("重试", model::load)
+            val failure = state.error
+            if (failure == null) ProgressLine("正在读取课表…") else {
+                ErrorNotice(failure, "重试", model::load)
                 if (route.day != null) TextAction("回到今天", { route.day = now.date })
             }
         }
         return
     }
-    val terms = year.map { it.start to (termName(it.number) + if (it == active) " · 本学期" else "") }
+    val terms = year.map { entry -> ChoiceOption(entry.start, termName(entry.number), detail = "本学期".takeIf { entry == active }) }
     fun choose(start: String) {
         val target = year.first { it.start == start }
         if (target != selected) {
-            route.preview = null
-            route.day = target.landOn(now.date, active)
+            route.selectTerm(target.landOn(now.date, active))
         }
     }
     val isMe = route.whoType == "me"
@@ -137,7 +135,7 @@ import java.time.LocalDate
         else -> "${dateLabel(day)} ${WEEKDAYS[day.dayOfWeek.value]}"
     }
     val lastDay = if (scale == "term") remember(line) { line.lastLesson() } else null
-    val pending = line.tasks.count { it.parent == null && it.done == null }
+    val pending = line.tasks.count { it.parent == null && it.done == null && it.deleted != true }
     val duration = selected?.weeks ?: term.weeks.size
     val sub = when (scale) {
         "list" -> if (pending > 0) "$pending 项待办" else "暂无待办"
@@ -165,14 +163,16 @@ import java.time.LocalDate
             }
         }
     }.statusBarsPadding().padding(horizontal = 16.dp)) {
-        TimetableHeader(title, sub, scale, isMe, selected?.start.orEmpty(), terms, ::choose,
-            onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" },
-            onSelect = { route.scale = it; route.termMode = "course" },
-            onShift = { route.day = day.plusDays(it) }, onToday = { route.day = now.date; route.preview = null })
-        if (isMe && scale != "list") state.missing.unread(state.selected.plan)?.let { message ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Plain(message, 14.sp, Ink.muted, modifier = Modifier.weight(1f))
-                TextAction(ScheduleCopy.retry, model::load)
+        CampusControls {
+            TimetableHeader(title, sub, scale, isMe, selected?.start.orEmpty(), terms, ::choose,
+                onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" },
+                onSelect = { route.scale = it; route.termMode = "course" },
+                onShift = { route.day = day.plusDays(it) }, onToday = { route.day = now.date; route.preview = null })
+            if (isMe && scale != "list") state.missing.unread(state.selected.plan)?.let { message ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Plain(message, 14.sp, Ink.muted, modifier = Modifier.weight(1f))
+                    TextAction(ScheduleCopy.retry, model::load)
+                }
             }
         }
         val empty = hidden && (scale == "day" || scale == "week") && previewRows.isEmpty()
@@ -190,7 +190,7 @@ import java.time.LocalDate
                         "week" -> WeekView(display, line, day, now, record, previewRows, settings.layers, unconfigured,
                             onDay = { route.day = it; route.scale = "day" },
                             onLayers = if (isMe) ({ choosingLayers = true }) else null) { onEvent(it, line) }
-                        "term", "exam" -> TermView(line, display, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam", terms, ::choose,
+                        "term", "exam" -> TermView(line, display, state, model, now, isMe, recordState, state.classes.firstOrNull { it.id == classId }?.practice.orEmpty(), settings, route, scale == "exam",
                             { choosingLayers = true }, { reference = !reference }, { managing = it }, { route.day = it; route.scale = "week" }) { onEvent(it, line) }
                         else -> DayView(display, line, day, now, isMe, record, route, walk, settings.layers, model.tasks) { onEvent(it, line) }
                     }
@@ -215,17 +215,6 @@ data class ExamRecordState(val record: ExamRecord?, val failed: Boolean, val ret
         catch (_: Exception) { failed = true }
     }
     ExamRecordState(record, failed) { attempt++ }
-}
-
-@Composable fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, height: Dp = Linen.Size.target.dp, onChange: (String) -> Unit) {
-    val shape = RoundedCornerShape(Linen.Radius.pill.dp)
-    Row(modifier.fillMaxWidth().height(height).clip(shape).background(Ink.sunken).border(1.dp, Ink.line, shape).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = Ink.muted)
-        BasicTextField(value, onChange, Modifier.weight(1f), singleLine = true, textStyle = TextStyle(fontSize = 15.sp, color = Ink.text), cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink.brand), decorationBox = { inner ->
-            if (value.isEmpty()) Plain(hint, 14.5.sp, Ink.faint, maxLines = 1)
-            inner()
-        })
-    }
 }
 
 private fun goneSummary(events: List<LineEvent>): String {
@@ -362,7 +351,7 @@ private fun goneSummary(events: List<LineEvent>): String {
 
 /** A term calendar or the exam list, reached from their respective timetable tabs. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable private fun TermView(line: CampusLine, grid: CampusLine, state: AcademicState, model: CampusModel, now: Moment, isMe: Boolean, recordState: ExamRecordState, practice: List<Practice>, settings: PersonalSettings, route: Route, examPage: Boolean, yearTabs: List<Pair<String, String>>, choose: (String) -> Unit,
+@Composable private fun TermView(line: CampusLine, grid: CampusLine, state: AcademicState, model: CampusModel, now: Moment, isMe: Boolean, recordState: ExamRecordState, practice: List<Practice>, settings: PersonalSettings, route: Route, examPage: Boolean,
     onLayers: () -> Unit, onSwitch: () -> Unit, onManage: (String) -> Unit, onPick: (LocalDate) -> Unit, onOpen: (LineEvent) -> Unit) {
     val record = recordState.record
     val mark = marks()
@@ -454,9 +443,8 @@ private fun goneSummary(events: List<LineEvent>): String {
     val present = states.values.flatMap { it.marks + it.kind + if (it.available) "ropen" else "" }.toSet() + if (now.date in states) setOf("today") else emptySet()
     // The pages sit above the list, so the list never starts scrolled past them while they appear.
     Column(Modifier.fillMaxSize()) {
-    if (!examPage) FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (yearTabs.size > 1 && selected != null) SemesterChoice(yearTabs, selected.start, choose)
-        if (plan != null) ActionButton(if (mode == "run") "完成" else "排早锻炼", go = mode == "run") { route.termMode = if (mode == "run") "course" else "run" }
+    if (plan != null) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.End) {
+        ActionButton(if (mode == "run") "完成" else "排早锻炼", go = mode == "run") { route.termMode = if (mode == "run") "course" else "run" }
     }
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
         if (examPage) {
@@ -493,7 +481,7 @@ private fun goneSummary(events: List<LineEvent>): String {
                                         }
                                         Plain("${exam.start}–${exam.end} · ${Exams.place(exam)}", 13.sp, Ink.muted, modifier = Modifier.padding(top = 2.dp))
                                     }
-                                    Plain("›", 16.sp, Ink.faint)
+                                    Chevron(color = Ink.faint)
                                 }
                             }
                         }
@@ -530,7 +518,7 @@ private fun goneSummary(events: List<LineEvent>): String {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isMe) Box(Modifier.size(28.dp).clickable(onClick = onLayers), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Layers, LayersCopy.title, Modifier.size(18.dp), tint = Ink.muted)
+                    LineIcon(Navigation.entries.getValue("layers").icon, Modifier.semantics { contentDescription = LayersCopy.title })
                 } else Spacer(Modifier.width(28.dp))
                 WEEKDAYS.drop(1).forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Plain(it.drop(1), 11.5.sp, Ink.faint) } }
             }

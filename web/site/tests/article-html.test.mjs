@@ -18,9 +18,13 @@ test('every way of writing a formula is typeset', async () => {
 });
 
 test('GitHub alerts and task lists', async () => {
-  const page = await articleHtml('> [!NOTE]\n> 说明\n\n- [x] 完成');
+  const page = await articleHtml('> [!NOTE]\n> 说明\n\n- [x] 完成\n- [ ] 写 **体会**\n    - [ ] 了解课表');
   assert.match(page, /markdown-alert-note/);
-  assert.match(page, /type="checkbox"/);
+  assert.match(page, /class="task-list-item"/);
+  assert.match(page, /aria-label="已完成">✓<\/span> 完成/);
+  assert.equal(page.match(/role="img" aria-label="未完成"/g)?.length, 2);
+  assert.match(page, /<strong>体会<\/strong>/);
+  assert.doesNotMatch(page, /<input/);
 });
 
 test('Mermaid is laid out as SVG at build time, boxes and bold labels included', async () => {

@@ -16,14 +16,8 @@ internal static partial class ProfileMenu
         if (small is not null) v.Children.Add(Kit.Text(small, Role.Caption, "muted", wrap: true));
         return v;
     }
-    internal static UIElement Switched(string text, string? small, bool on, Action<bool> turn)
-    {
-        var row = new Grid { ColumnSpacing = 16 };
-        row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(Value(text, small));
-        var toggle = Kit.Switch(on, turn, text); toggle.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(toggle, 1); row.Children.Add(toggle);
-        return row;
-    }
+    internal static UIElement Switched(string text, string? small, bool on, Action<bool> turn, string? icon = null)
+        => Kit.ListRow(text, small, leading: icon == null ? null : Kit.LineIcon(icon), trailing: Kit.Switch(on, turn, text));
     public static void Open() => Show("home");
 
     private static void Show(string section)
@@ -31,7 +25,7 @@ internal static partial class ProfileMenu
         if (section == "account") { App.Open("me", "account"); return; }
         var title = section switch
         {
-            "labs" => "实验安排", "appearance" => "外观",
+            "appearance" => "外观",
             "reminders" => "上课和考试提醒", "background" => "托盘与开机启动",
             "about" => "关于 StuDev", _ => "个人中心"
         };
@@ -42,13 +36,16 @@ internal static partial class ProfileMenu
     {
         var campus = Campus;
         var user = Account.Shared.User;
-        page.Children.Add(Kit.Row("", Value(user?.Nickname ?? "未登录", user is null ? "登录或注册" : "账号与安全"), () =>
+        var avatar = new AccountAvatar(40);
+        avatar.Show(user);
+        page.Children.Add(Kit.ListRow(user?.Nickname ?? "未登录", user is null ? "登录或注册" : "账号与安全", leading: avatar,
+            actionLabel: user == null ? "登录或注册" : "账号与安全", open: () =>
         {
             if (user is null) SignIn.Show(() => open("account")); else open("account");
         }));
         PersonalMenu.Append(page, "profile", new()
         {
-            ["schedule"] = campus.Selected is null ? null : new(Timetable.Personal.PersonalSheet.Open),
+            ["schedule"] = campus.Selected is null ? null : new(Timetable.Personal.PersonalSheet.Open, Detail: campus.Preferences.Class),
             ["appearance"] = new(() => open("appearance")),
             ["reminders"] = new(() => open("reminders")),
             ["widgets"] = new(WidgetSheet.Open),
@@ -64,9 +61,8 @@ internal static partial class ProfileMenu
     private static void Fill(string section, StackPanel page)
     {
         var campus = Campus;
-        void Row(string key, UIElement value, Action? open = null) => page.Children.Add(Kit.Row(key, value, open));
+        void Row(string key, UIElement value) => page.Children.Add(key.Length == 0 ? value : Kit.Column(8, Pages.Section(key), value));
         if (section == "home") Profile(page, Show);
-        if (section == "labs") LabsPage(page);
         if (section == "appearance")
         {
             Row("主题", Pages.ChoiceField("主题", [("0", "跟随系统"), ("1", "浅色"), ("2", "深色")], Appearance.Current.ToString(), value => Appearance.Set(int.Parse(value))));
@@ -86,7 +82,7 @@ internal static partial class ProfileMenu
         }
         if (section == "about")
         {
-            page.Children.Add(Kit.Text($"StuDev {Updates.Version} · 数据 {campus.Repository?.Release.DataVersion ?? "尚未加载"}", Role.Caption, "muted"));
+            page.Children.Add(Kit.Text($"StuDev {Updates.Version} · 数据 {campus.Repository?.Release.Version ?? "尚未加载"}", Role.Caption, "muted", wrap: true));
             PersonalMenu.Append(page, "about", new()
             {
                 ["intro"] = new(() => App.OpenLink("/about/")),

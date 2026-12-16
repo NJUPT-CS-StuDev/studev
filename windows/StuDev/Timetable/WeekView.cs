@@ -43,19 +43,19 @@ public static class WeekView
         var axis = wide ? 68 : 40;
 
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(axis) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = axis });
         for (var i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var anyDue = dues.Take(columns).Any(d => d.Count > 0);
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(anyDue ? 36 : 60) });
-        if (anyDue) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, MinHeight = anyDue ? 36 : 60 });
+        if (anyDue) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, MinHeight = 24 });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var bodyRow = anyDue ? 2 : 1;
 
         void Place(FrameworkElement element, int row, int column) { Grid.SetRow(element, row); Grid.SetColumn(element, column); grid.Children.Add(element); }
         var corner = new Border { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 1, 1) };
-        var controls = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var controls = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 3, 0) };
         if (onLayers is not null)
-            controls.Children.Add(Kit.Icon(Icons.Layers, 18, "muted"));
+            controls.Children.Add(Kit.LineIcon(PersonalMenu.Find("schedule", "layers").Icon));
         if (thisWeek && now.Min >= from && now.Min <= until)
             controls.Children.Add(new TextBlock { Text = Clock.Hm(now.Min), FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Paint.Brush("now"), HorizontalAlignment = HorizontalAlignment.Center });
         if (onLayers is null) corner.Child = controls;
@@ -122,11 +122,11 @@ public static class WeekView
         foreach (var period in line.Periods)
         {
             var (start, end) = clock[period.Period];
-            var cell = new StackPanel { Orientation = wide ? Orientation.Horizontal : Orientation.Vertical, Spacing = wide ? 6 : 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var number = Kit.Text(period.Period.ToString(), Role.Label, wide ? "ink" : "muted", bold: true); number.FontSize = wide ? 13 : 11; number.VerticalAlignment = VerticalAlignment.Center; number.HorizontalAlignment = HorizontalAlignment.Center;
-            var hours = new TextBlock { Text = period.Start, FontSize = 10, LineHeight = wide ? 12.5 : 10, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Foreground = Paint.Brush("muted"), TextAlignment = wide ? TextAlignment.Right : TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var hours = new TextBlock { Text = period.Start, FontSize = 10, Foreground = Paint.Brush("muted"), TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Typography.SetNumeralAlignment(hours, FontNumeralAlignment.Tabular);
-            cell.Children.Add(number); cell.Children.Add(hours);
+            var cell = new WeekLabel(number, hours, inline: wide);
+            AutomationProperties.SetName(cell, $"第 {period.Period} 节，{period.Start}–{period.End}");
             ToolTipService.SetToolTip(cell, $"{period.Start}–{period.End}");
             side.Put(cell, Y(start), Y(end) - Y(start), 0, 0);
         }

@@ -10,7 +10,14 @@ import cn.studev.data.AcademicRepository
 import cn.studev.data.ScheduleSource
 import cn.studev.me.PersonalSettings
 import cn.studev.timetable.personal.*
+import cn.studev.timetable.ExamAttendance
+import cn.studev.world.CampusDay
+import cn.studev.world.LabChoices
+import cn.studev.world.Labs
 import cn.studev.world.LineEvent
+import cn.studev.world.Task
+import cn.studev.world.TaskDeadline
+import cn.studev.world.TaskSuggestion
 import cn.studev.world.CampusLine
 import cn.studev.world.startsAt
 import java.time.LocalDate
@@ -72,10 +79,14 @@ class CalendarSyncTest {
         suspend fun replace(plan: Plan, exam: cn.studev.data.Exam) {
             val facts = PhoneFacts(emptyList(), null, term.term, plan, setOf(ScheduleSource.Exams))
             val scope = CalendarScope(prefs, facts)
-            val line = CampusLine(term, periods, emptyList(), emptyList(), listOf(exam), emptyMap(), null)
+            val line = CampusLine(term, periods, emptyList(), emptyList(), listOf(exam), emptyMap(), null, guide = repo.guide)
             val event = line.on(LocalDate.parse(exam.date)).single()
             books.sync(ctx, listOf(scope.identify(event)), facts, scope, prefs)
             assertEquals(listOf(event.startsAt.toEpochMilli().toString()), entries(ctx, CalendarContract.Events.DTSTART))
+            assertEquals(exam.review != null, entries(ctx).single().contains("待核对"))
+            val alert = ReminderTimes.plans(line.lessonsAndExams(), 15, event.startsAt.minusSeconds(3600)).single()
+            assertEquals(event.startsAt, alert.start)
+            assertEquals(exam.review != null, alert.title.contains("待核对"))
         }
         try {
             replace(original, pending)
@@ -84,6 +95,90 @@ class CalendarSyncTest {
         } finally {
             val facts = PhoneFacts(emptyList(), null, term.term, Plan(), emptySet())
             books.sync(ctx, emptyList(), facts, CalendarScope(prefs, facts), prefs.copy(calendar = false, calendarExams = false))
+        }
+    }
+
+    @Test fun taskCalendarNeedsNoSchoolDataAndSeparatesThePlanFromTheMidnightDeadline() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(BuildConfig.DEBUG && Build.HARDWARE == "ranchu" && TimetableCalendar.permitted(ctx))
+        assertNotEquals(BuildConfig.APPLICATION_ID, account)
+        assertTrue(entries(ctx).isEmpty())
+        val settings = PersonalSettings(calendarTasks = true, owner = "")
+        val idea = TaskSuggestion("lab:source", "实验报告", "操作系统", "2026-12-20")
+        val saved = idea.toTask("mine")
+        val date = LocalDate.parse("2026-12-31")
+        val task = saved.copy(date = date.toString(), start = 1435, remind = listOf(0),
+            due = TaskDeadline(date.plusDays(1).toString(), 0, listOf(0, 15)))
+        val midnight = date.plusDays(1).atStartOfDay(CampusDay.zone).toInstant()
+        fun starts() = entries(ctx, CalendarContract.Events.DTSTART).map(String::toLong).sorted()
+        fun alarms() = entries(ctx, CalendarContract.Events._ID).flatMap { id ->
+            ctx.contentResolver.query(CalendarContract.Reminders.CONTENT_URI, arrayOf(CalendarContract.Reminders.MINUTES),
+                "event_id=?", arrayOf(id), null)!!.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getInt(0)) } }
+        }.sorted()
+        try {
+            books.syncTasks(ctx, settings, listOf(saved))
+            assertTrue(entries(ctx).isEmpty())
+            val records = listOf(task, task.copy(id = "sub", parent = task.id), task.copy(id = "done", done = "1"),
+                task.copy(id = "deleted", deleted = true))
+            repeat(2) {
+                books.syncTasks(ctx, settings, records)
+                assertEquals(listOf("实验报告", "截止 · 实验报告").sorted(), entries(ctx).sorted())
+                assertEquals(listOf(midnight.minusSeconds(300).toEpochMilli(), midnight.toEpochMilli()), starts())
+                assertEquals(listOf(0, 0, 15), alarms())
+            }
+            books.syncTasks(ctx, settings, listOf(task.copy(due = task.due!!.copy(time = 10, remind = listOf(0)))))
+            assertEquals(listOf(midnight.minusSeconds(300).toEpochMilli(), midnight.plusSeconds(600).toEpochMilli()), starts())
+            assertEquals(listOf(0, 0), alarms())
+            books.syncTasks(ctx, settings, listOf(task.copy(done = "2")))
+            assertTrue(entries(ctx).isEmpty())
+        } finally {
+            books.syncTasks(ctx, settings.copy(calendarTasks = false), emptyList())
+        }
+    }
+
+    @Test fun lostFeedRespectsExplicitChoicesAndSemesterWithoutErasingOtherSittings() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(BuildConfig.DEBUG && Build.HARDWARE == "ranchu" && TimetableCalendar.permitted(ctx))
+        assertNotEquals(BuildConfig.APPLICATION_ID, account)
+        assertTrue(entries(ctx).isEmpty())
+        val repo = AcademicRepository.bundled(ctx)
+        val term = repo.term()
+        val klass = "B240402"
+        val prefs = PersonalSettings(klass = klass, calendar = true, calendarExams = true, owner = "")
+        val lab = repo.labs(klass).first()
+        val exams = repo.exams(klass).distinctBy(ExamAttendance::key).take(2)
+        assertEquals(2, exams.size)
+        val line = CampusLine(term, repo.periods(), emptyList(), listOf(lab), exams, emptyMap(), null, guide = repo.guide)
+        val fresh = PhoneFacts(emptyList(), null, term.term, Plan(), emptySet())
+        val scope = CalendarScope(prefs, fresh)
+        val rows = line.lessonsAndExams().map(scope::identify)
+        val experiment = rows.single { it.kind == "lab" }
+        val gap = setOf(ScheduleSource.Labs, ScheduleSource.Exams)
+        val offline = PhoneFacts(emptyList(), null, term.term, Plan(), gap)
+        val choice = ExamAttendance.scope(term.term, klass) to mapOf(ExamAttendance.key(exams.first()) to false)
+        val filtered = prefs.copy(examAttendance = mapOf(choice), labs = LabChoices(skip = listOf(lab.id)))
+        try {
+            books.sync(ctx, rows, fresh, scope, prefs)
+            assertEquals(3, entries(ctx).size)
+            val retained = CalendarScope(filtered, offline)
+            assertEquals(listOf(exams.last()), rows.filter { retained.keep(it.id) }.map { it.exam })
+            for (labs in listOf(LabChoices(drop = listOf(Labs.courseKey(lab))), LabChoices(off = listOf(Labs.sheet(lab))))) {
+                assertFalse(CalendarScope(prefs.copy(labs = labs), offline).keep(experiment.id))
+            }
+            val guest = prefs.copy(labs = LabChoices(classes = listOf("B240401")))
+            val borrowed = CalendarScope(guest, fresh).identify(line.lessonsAndExams().single { it.kind == "lab" }
+                .copy(lab = lab.copy(classes = guest.labs.classes)))
+            assertTrue(CalendarScope(guest, offline).keep(borrowed.id))
+            assertFalse(CalendarScope(prefs, offline).keep(borrowed.id))
+            books.sync(ctx, emptyList(), offline, retained, filtered)
+            assertEquals(1, entries(ctx).size)
+            assertEquals(listOf(rows.single { it.exam == exams.last() }.id), entries(ctx, CalendarContract.Events._SYNC_ID))
+            val other = repo.calendar().first { it.schedule != null && it.schedule.teaching != term.term }
+            val next = PhoneFacts(emptyList(), null, other.schedule!!.teaching, Plan(), gap)
+            books.sync(ctx, emptyList(), next, CalendarScope(filtered, next), filtered)
+            assertTrue(entries(ctx).isEmpty())
+        } finally {
+            books.sync(ctx, emptyList(), fresh, scope, prefs.copy(calendar = false, calendarExams = false))
         }
     }
 

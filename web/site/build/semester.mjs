@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { schedules } from '../../campus/world/semester.ts';
+import { academicYear, schedules } from '../../campus/world/semester.ts';
 
 // Keep the same semester and bell times in the application as in the native packages.
 // The class catalogue, public exams and holidays can each be absent.
@@ -14,5 +14,5 @@ export function semester() {
         if (start && term.weeks[0].start !== start) throw new Error('term does not start on the calendar date');
         return { term, periods: read(folder + '/periods.json'), exams, labs };
     });
-    return { __ACADEMIC_YEAR__: JSON.stringify({ calendar: calendar.terms, semesters, guide: calendar.guide }) };
+    return { __ACADEMIC_YEAR__: JSON.stringify(academicYear(calendar, semesters)) };
 }

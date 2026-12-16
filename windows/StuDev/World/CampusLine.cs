@@ -10,9 +10,10 @@ public sealed record LineEvent(string Kind, string Id, DateOnly Date, string Nam
 public sealed record Layered(LineEvent Event, int Under, int LabelStart, int LabelEnd);
 public sealed record EventCluster(LineEvent Front, List<LineEvent> Events, int Start, int End);
 
-public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, List<TeachingMeeting> meetings, List<Lab> labs, List<Exam> exams, Dictionary<DateOnly, string> holidays, CampusGuide? guide = null)
+public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, List<TeachingMeeting> meetings, List<Lab> labs, List<Exam> exams, Dictionary<DateOnly, string> holidays, CalendarFile calendar)
 {
-    public CampusGuide Guide { get; } = guide ?? CampusGuide.Bundled;
+    public CalendarFile Calendar { get; } = calendar;
+    public CampusGuide Guide => Calendar.Guide;
     public string Short(string name)
     {
         var key = Names.Course(name);
@@ -42,7 +43,7 @@ public sealed class CampusLine(TeachingTerm term, List<TeachingPeriod> periods, 
     public CampusLine Full => Source ?? this;
     public CampusLine Visible() => HiddenLayers.Count == 0 ? this : new(Term, Periods,
         HiddenLayers.Contains("class") ? [] : Meetings, HiddenLayers.Contains("lab") ? [] : Labs,
-        HiddenLayers.Contains("exam") ? [] : Exams, Holidays, Guide)
+        HiddenLayers.Contains("exam") ? [] : Exams, Holidays, Calendar)
     {
         Source = Full, CourseMeetings = CourseMeetings, CourseNames = CourseNames, Order = Order, Preferences = Preferences,
         Tasks = HiddenLayers.Contains("task") ? [] : Tasks,

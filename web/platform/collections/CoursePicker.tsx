@@ -1,3 +1,4 @@
+import { Input } from '@hicancan/linen-ui';
 import { useEffect, useId, useState } from 'react';
 import { SearchClient } from 'wasm-search';
 import { DATA_RELEASE } from '../../campus/world/config';
@@ -68,7 +69,7 @@ export default function CollectionCoursePicker({ value, onChange }: {
             <button type="button" onClick={() => onChange(null)}>移除课程</button>
         </> : <>
             <label htmlFor={inputId}>课程（选填）</label>
-            <input id={inputId} type="search" value={input} placeholder="搜索课程编号或名称" autoComplete="off"
+            <Input id={inputId} type="search" value={input} placeholder="搜索课程编号或名称" autoComplete="off"
                 onFocus={() => void courseSearch().initialize().catch(() => undefined)}
                 onChange={event => setInput(event.target.value)} />
             {query && <div aria-live="polite" aria-busy={!result}>

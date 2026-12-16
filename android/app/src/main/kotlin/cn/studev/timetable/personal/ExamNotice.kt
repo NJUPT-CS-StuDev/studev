@@ -79,8 +79,8 @@ import cn.studev.app.*
         val mixed = mine && imported.at == null && rows.retained.isNotEmpty()
         val prompt = when {
             mine || selection.reference.isNotEmpty() -> null
-            state.repository.examTerm == null -> ScheduleCopy.examNoPublic
-            klass == null -> ScheduleCopy.examStartLocal
+            state.repository.examTerm == null -> ScheduleCopy.examUnpublished + state.repository.help["examNoPublic"]?.let { "。$it" }.orEmpty()
+            klass == null -> state.repository.help["examStartLocal"]
             record == null -> ScheduleCopy.examCheckClass
             else -> guide.missing
         }
@@ -113,7 +113,7 @@ import cn.studev.app.*
             TextAction(if (imported == null) "导入个人考表" else "管理个人考表", onManage)
         }
         if (mine) state.term?.let { term ->
-            ExamReviews(guide, term.term, plan, rows) { apply ->
+            ExamReviews(guide, state.repository.help, term.term, plan, rows) { apply ->
                 scope.launch {
                     try { model.savePersonal(apply(), selection.local) }
                     catch (e: CancellationException) { throw e }

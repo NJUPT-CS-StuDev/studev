@@ -69,18 +69,18 @@ internal static class RunPanel
 
     private static void Edit(Campus campus, CampusLine line, MorningRun rule)
     {
-        var body = Personal.PersonalSheet.Card("早锻炼计划");
+        var body = Kit.Column(12);
         var (min, max) = Mornings.Bounds(line.Term, campus.Calendar);
         static DateTimeOffset Date(string text) => new(Clock.Parse(text).ToDateTime(TimeOnly.MinValue));
         CalendarDatePicker Picker(string label, string value) => new()
         {
-            Header = label, MinDate = Date(min), MaxDate = Date(max), Date = Date(value),
+            PlaceholderText = label, MinDate = Date(min), MaxDate = Date(max), Date = Date(value),
             HorizontalAlignment = HorizontalAlignment.Stretch, FirstDayOfWeek = Windows.Globalization.DayOfWeek.Monday,
             DateFormat = "{year.full}年{month.integer}月{day.integer}日"
         };
         static TextBox Field(string label, string value)
         {
-            var box = Kit.Field(value, value, label); box.Header = label; return box;
+            return Kit.Field(value, value, label);
         }
         var start = Picker("开始日期", rule.Start);
         var end = Picker("结束日期", rule.End);
@@ -88,19 +88,33 @@ internal static class RunPanel
         var to = Field("结束时间", rule.Time[1]);
         var goal = Field("目标次数", rule.Required.ToString());
         var adjust = Field("奖励与扣减", line.RunAdjust.ToString());
-        body.Children.Add(Pair(start, end, true));
-        body.Children.Add(Pair(from, to, true));
-        body.Children.Add(Pair(goal, adjust, true));
+        var firstDate = new FormField("开始日期", start);
+        var lastDate = new FormField("结束日期", end);
+        var fromTime = new FormField("开始时间", from);
+        var toTime = new FormField("结束时间", to);
+        var targetField = new FormField("目标次数", goal);
+        var adjustmentField = new FormField("奖励与扣减", adjust);
+        body.Children.Add(Pair(firstDate, lastDate, true));
+        body.Children.Add(Pair(fromTime, toTime, true));
+        body.Children.Add(Pair(targetField, adjustmentField, true));
         body.Children.Add(Kit.Text("已排日期过了结束时间就计入已跑，点日期可取消。", Role.Caption, "muted", wrap: true));
-        var error = Kit.Text("", Role.Label, "danger");
-        body.Children.Add(error);
+        void Clear()
+        {
+            foreach (var field in new[] { firstDate, lastDate, fromTime, toTime, targetField, adjustmentField }) field.Error = null;
+        }
+        static void Invalid(FormField input, string message)
+        {
+            input.Error = message;
+            input.Editor.Focus(FocusState.Programmatic);
+        }
         var save = Kit.Action("保存", () => {
-            if (start.Date is not { } a || end.Date is not { } b || a.Date > b.Date) { error.Text = "请选择有效的起止日期"; return; }
+            Clear();
+            if (start.Date is not { } a || end.Date is not { } b || a.Date > b.Date) { Invalid(start.Date == null ? firstDate : lastDate, "请选择有效日期"); return; }
             if (!TimeOnly.TryParseExact(from.Text.Trim().Replace('：', ':'), "HH:mm", out var t1) ||
                 !TimeOnly.TryParseExact(to.Text.Trim().Replace('：', ':'), "HH:mm", out var t2) || t1 >= t2)
-                { error.Text = "请输入有效时段，例如 06:35 – 07:20"; return; }
-            if (!int.TryParse(goal.Text, out var target) || target is < 1 or > 366) { error.Text = "目标次数应在 1 到 366 之间"; return; }
-            if (!int.TryParse(adjust.Text, out var credit) || credit is < -200 or > 200) { error.Text = "奖励与扣减应在 −200 到 200 之间"; return; }
+                { Invalid(fromTime, "请按 06:35 的格式填写，结束时间应晚于开始时间"); return; }
+            if (!int.TryParse(goal.Text, out var target) || target is < 1 or > 366) { Invalid(targetField, "请输入 1 到 366 之间的次数"); return; }
+            if (!int.TryParse(adjust.Text, out var credit) || credit is < -200 or > 200) { Invalid(adjustmentField, "请输入 −200 到 200 之间的次数"); return; }
             var window = new RunWindow(Clock.Text(DateOnly.FromDateTime(a.Date)), Clock.Text(DateOnly.FromDateTime(b.Date)), target,
                 [Clock.Hm(t1.Hour * 60 + t1.Minute), Clock.Hm(t2.Hour * 60 + t2.Minute)]);
             RunSettings.Update(campus.Preferences, line.Term.Term, rule, s => s with { Window = window, Adjust = credit });
@@ -109,9 +123,9 @@ internal static class RunPanel
         if (campus.Notice is { } notice)
             body.Children.Add(Pair(Kit.TextAction("采用学校安排", () => {
                 start.Date = Date(notice.Start); end.Date = Date(notice.End);
-                from.Text = notice.Time[0]; to.Text = notice.Time[1]; goal.Text = notice.Required.ToString(); error.Text = "";
+                from.Text = notice.Time[0]; to.Text = notice.Time[1]; goal.Text = notice.Required.ToString(); Clear();
             }), save));
         else body.Children.Add(save);
-        App.Window?.Sheet(body, 480);
+        App.Window?.Sheet("早锻炼计划", body, 480);
     }
 }

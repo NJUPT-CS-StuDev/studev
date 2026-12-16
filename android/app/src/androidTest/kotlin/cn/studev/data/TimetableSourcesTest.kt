@@ -64,7 +64,7 @@ class TimetableSourcesTest {
             "exams/$term/index.json" to dataJson.encodeToString(installed.examIndex()),
             "exams/$term/classes/${group.id}.json" to dataJson.encodeToString(ClassExams(exams, emptyList())),
             "exams/$term/exams.json" to dataJson.encodeToString(exams),
-            "calendar.json" to dataJson.encodeToString(CalendarFile(installed.calendar())),
+            "calendar.json" to dataJson.encodeToString(CalendarFile(installed.calendar(), installed.guide, installed.help)),
             "morning-run.json" to dataJson.encodeToString(installed.runs())
         )
         val store = PlanStore(ctx, term)

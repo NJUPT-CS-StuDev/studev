@@ -55,11 +55,11 @@ private fun basis(method: String) = when (method) {
             active = if (it) group else null
         }
         if (group == active) {
-            Plain(when {
-                group.sessions > 1 -> ScheduleCopy.relatedMultiple
-                n > 1 -> ScheduleCopy.relatedRooms
-                else -> ScheduleCopy.relatedOne
-            }, 14.sp, Ink.muted)
+            repo.help[when {
+                group.sessions > 1 -> "relatedMultiple"
+                n > 1 -> "relatedRooms"
+                else -> "relatedOne"
+            }]?.let { Plain(it, 14.sp, Ink.muted) }
             group.options.forEach { row ->
                 KeyRow(null, row.date + " " + row.start + "–" + row.end, row.campus + " " + row.location,
                     trailing = { TextAction(ScheduleCopy.relatedAdd, { confirm(row) }) })

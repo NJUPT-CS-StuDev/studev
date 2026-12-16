@@ -2,7 +2,7 @@ package cn.studev.timetable.personal
 
 import android.content.ContentResolver
 import android.net.Uri
-import cn.studev.world.core
+import cn.studev.world.runSchedule
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -16,17 +16,6 @@ import cn.studev.data.ExamPlaceTime
 import cn.studev.data.ScheduleReads
 import cn.studev.data.ScheduleSource
 import cn.studev.data.dataJson
-
-private inline fun <reified T> runSchedule(request: String, file: ByteArray = byteArrayOf()): T {
-    val header = request.encodeToByteArray()
-    val input = java.nio.ByteBuffer.allocate(4 + header.size + file.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        .putInt(header.size).put(header).put(file).array()
-    val output = core.studev_run(input, input.size) ?: error("未能读取本人文件。")
-    val length = output.getInt(0)
-    val result = try { output.getByteArray(4, length).decodeToString() } finally { core.studev_free(output, length + 4) }
-    if (result.startsWith("{\"error\":")) error(dataJson.parseToJsonElement(result).jsonObject.getValue("error").jsonPrimitive.content)
-    return dataJson.decodeFromString<T>(result)
-}
 
 suspend fun parse(resolver: ContentResolver, uri: Uri, exams: Boolean, term: String, before: Plan): ImportDraft = withContext(Dispatchers.IO) {
     val file = ByteArrayOutputStream()

@@ -43,11 +43,11 @@ internal static class CalendarSheet
             }
             void Kind(string key, string label)
             {
-                body.Children.Add(Kit.Row("", ProfileMenu.Switched(label, null, kinds.Contains(key), on =>
+                body.Children.Add(ProfileMenu.Switched(label, null, kinds.Contains(key), on =>
                 {
                     if (on) kinds.Add(key); else kinds.Remove(key);
                     Update();
-                })));
+                }));
             }
             Kind("lessons", "课程");
             Kind("exams", "考试");
@@ -74,6 +74,7 @@ internal static class CalendarSheet
                 try
                 {
                     var name = $"StuDev {term}";
+                    var content = Agenda.File(name, entries, DateTimeOffset.UtcNow);
                     var picker = new FileSavePicker(window.AppWindow.Id)
                     {
                         Title = "导出到日历", SuggestedFileName = name, DefaultFileExtension = ".ics",
@@ -81,8 +82,13 @@ internal static class CalendarSheet
                     picker.FileTypeChoices.Add("iCalendar", new List<string> { ".ics" });
                     if (await picker.PickSaveFileAsync() is not { } file || !body.IsLoaded ||
                         owner != campus.Preferences.Owner || term != campus.Term?.Term) return;
-                    await File.WriteAllTextAsync(file.Path, Agenda.File(name, entries, DateTimeOffset.UtcNow));
+                    await File.WriteAllTextAsync(file.Path, content);
                     message.Text = "已保存日历文件。";
+                    message.Visibility = Visibility.Visible;
+                }
+                catch (InvalidDataException error)
+                {
+                    message.Text = error.Message;
                     message.Visibility = Visibility.Visible;
                 }
                 catch (Exception)

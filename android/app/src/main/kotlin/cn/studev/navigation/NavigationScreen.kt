@@ -1,5 +1,15 @@
 package cn.studev.navigation
 
+import dev.linen.ui.Chip
+import dev.linen.ui.Choice
+import dev.linen.ui.PlainSheet
+import dev.linen.ui.ChoiceOption
+import dev.linen.ui.CommandMenu
+import dev.linen.ui.MenuCommand
+import dev.linen.ui.ConfirmDialog
+import dev.linen.ui.ToggleRow
+import dev.linen.ui.ProgressLine
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -12,10 +22,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.linen.ui.ActionButton
+import dev.linen.ui.TextAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
-import androidx.compose.material.icons.automirrored.outlined.DirectionsBike
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.*
@@ -86,7 +96,6 @@ internal fun ManeuverIcon(kind: String, modifier: String, size: Int = 40) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, controller: CampusMapController,
                               locationGranted: Boolean, requestLocation: () -> Unit, pick: (Boolean) -> Unit,
@@ -95,7 +104,6 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
     val indoor = state.destination?.takeIf { !roomArrival && Routing.inBuilding(it, places) }
     val entrance = indoor?.let { Routing.name(Routing.building(it, places), places) + "入口" }
     var steps by rememberSaveable { mutableStateOf(false) }
-    var debug by remember { mutableStateOf(false) }
     var exit by remember { mutableStateOf(false) }
     var pendingSimulation by remember { mutableStateOf(false) }
     var pendingSpeed by remember { mutableDoubleStateOf(1.0) }
@@ -116,10 +124,8 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
         else runtime.start(simulate, speed)
     }
     BackHandler { if (steps) steps = false else if (state.active) exit = true else runtime.stop(close = true) }
-    if (exit) AlertDialog(onDismissRequest = { exit = false }, title = { Text("退出导航？") },
-        text = { Text("位置跟随与语音指引将停止。") },
-        confirmButton = { TextButton(onClick = { exit = false; runtime.stop() }) { Text("退出导航") } },
-        dismissButton = { TextButton(onClick = { exit = false }) { Text("继续导航") } })
+    if (exit) ConfirmDialog("退出导航？", "位置跟随与语音指引将停止。", "退出导航", "继续导航",
+        onCancel = { exit = false }) { exit = false; runtime.stop() }
 
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
         if (state.active) {
@@ -161,19 +167,16 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
                 }
             }
             Column(Modifier.align(Alignment.BottomEnd).padding(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
-                if (BuildConfig.DEBUG && state.simulating) Box {
-                    FilledTonalIconButton(onClick = { debug = true }, Modifier.size(48.dp)) { Icon(Icons.Outlined.MoreHoriz, "模拟选项") }
-                    DropdownMenu(debug, { debug = false }) {
-                        DropdownMenuItem(text = { Text("暂停 / 继续模拟") }, onClick = { debug = false; runtime.debugCommand("pause") })
-                        DropdownMenuItem(text = { Text("模拟偏航") }, onClick = { debug = false; runtime.debugCommand("detour") })
-                        DropdownMenuItem(text = { Text("模拟到达") }, onClick = { debug = false; runtime.debugCommand("arrive") })
-                    }
-                }
+                if (BuildConfig.DEBUG && state.simulating) CommandMenu("模拟选项", listOf(
+                    MenuCommand("暂停 / 继续模拟") { runtime.debugCommand("pause") },
+                    MenuCommand("模拟偏航") { runtime.debugCommand("detour") },
+                    MenuCommand("模拟到达") { runtime.debugCommand("arrive") },
+                ))
                 FilledTonalIconButton(onClick = runtime::mute, Modifier.size(48.dp)) {
                     Icon(if (state.muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp, if (state.muted) "开启语音" else "静音")
                 }
-                if (!controller.navigationFollowing) FilledTonalButton(onClick = { controller.navigationFollowing = true }) {
-                    Icon(Icons.Outlined.MyLocation, null); Spacer(Modifier.width(6.dp)); Text("回到当前位置")
+                if (!controller.navigationFollowing) Chip("回到当前位置", { controller.navigationFollowing = true }) {
+                    Icon(Icons.Outlined.MyLocation, null)
                 }
             }
             Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = RoundedCornerShape(10.dp), shadowElevation = 1.dp) {
@@ -185,7 +188,7 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
                             val eta = CampusDay.now().toLocalTime().plusSeconds((update?.eta_s ?: state.route!!.duration_s).toLong()).format(DateTimeFormatter.ofPattern("HH:mm"))
                             Text("${metres(update?.distance_remaining_m ?: state.route!!.distance_m)} · $eta 到达", style = MaterialTheme.typography.bodyMedium)
                         }
-                        OutlinedButton(onClick = { runtime.stop() }, shape = RoundedCornerShape(8.dp)) { Text("退出") }
+                        ActionButton("退出") { runtime.stop() }
                     }
                     if (state.simulating) Text("模拟导航 · ${if (state.mode == "bike") "骑行" else "步行"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -195,8 +198,8 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("已到达 ${entrance ?: state.destinationName}", style = MaterialTheme.typography.headlineMedium)
                     Text(state.route?.maneuvers?.lastOrNull()?.instruction?.let(::visibleRouteText) ?: "已到达目的地附近")
-                    indoor?.let { Text(Routing.inside(it, places), style = MaterialTheme.typography.titleMedium); TextButton(onClick = { viewFloor(it) }) { Text("查看楼层") } }
-                    Button(onClick = { runtime.stop(close = true) }, Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(8.dp)) { Text("完成") }
+                    indoor?.let { Text(Routing.inside(it, places), style = MaterialTheme.typography.titleMedium); TextAction("查看楼层", { viewFloor(it) }) }
+                    ActionButton("完成", go = true, modifier = Modifier.fillMaxWidth()) { runtime.stop(close = true) }
                 }
             }
         } else {
@@ -214,23 +217,20 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
                         }
                         IconButton(onClick = runtime::swap) { Icon(Icons.Outlined.SwapVert, "交换起终点") }
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val modeColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.primary, selectedLeadingIconColor = MaterialTheme.colorScheme.primary)
-                        FilterChip(state.mode == "walk", { runtime.mode("walk") }, { Text("步行") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DirectionsWalk, null, Modifier.size(18.dp)) }, modifier = Modifier.weight(1f), colors = modeColors)
-                        FilterChip(state.mode == "bike", { runtime.mode("bike") }, { Text("骑行") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DirectionsBike, null, Modifier.size(18.dp)) }, modifier = Modifier.weight(1f), colors = modeColors)
-                        if (BuildConfig.DEBUG) Box {
-                            IconButton(onClick = { debug = true }) { Icon(Icons.Outlined.MoreHoriz, "模拟选项") }
-                            DropdownMenu(debug, { debug = false }) {
-                                DropdownMenuItem(text = { Text("模拟走一遍") }, onClick = { debug = false; start(true) }, enabled = state.route != null)
-                                DropdownMenuItem(text = { Text("模拟走一遍 · 20 倍速") }, onClick = { debug = false; start(true, 20.0) }, enabled = state.route != null)
-                                DropdownMenuItem(text = { Text("导出路线供 adb 回放") }, onClick = { debug = false; runtime.exportRoute() }, enabled = state.route != null)
-                            }
+                    if (state.positionOnly?.canWalk != false) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Choice("出行方式", listOf(ChoiceOption("walk", "步行"), ChoiceOption("bike", "骑行")),
+                            state.mode, Modifier.weight(1f), onSelect = { runtime.mode(it) })
+                        if (BuildConfig.DEBUG && state.positionOnly == null) {
+                            val pending = "请先规划路线".takeIf { state.route == null }
+                            CommandMenu("模拟选项", listOf(
+                                MenuCommand("模拟走一遍", disabledReason = pending) { start(true) },
+                                MenuCommand("模拟走一遍 · 20 倍速", disabledReason = pending) { start(true, 20.0) },
+                                MenuCommand("导出路线供 adb 回放", disabledReason = pending) { runtime.exportRoute() },
+                            ))
                         }
                     }
-                    if (state.mode == "walk") Row(Modifier.fillMaxWidth().height(36.dp).clickable { runtime.avoidSteps(!state.avoidSteps) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(state.avoidSteps, null, Modifier.size(24.dp)); Spacer(Modifier.width(8.dp))
-                        Text("避开楼梯", style = MaterialTheme.typography.bodyMedium)
+                    if (state.mode == "walk" && state.positionOnly == null) ToggleRow("避开楼梯", state.avoidSteps, Modifier.padding(horizontal = 14.dp)) {
+                        runtime.avoidSteps(it)
                     }
                 }
             }
@@ -239,27 +239,33 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
             }, shape = RoundedCornerShape(10.dp), shadowElevation = 1.dp) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when {
-                        state.sameAccess -> {
-                            Text("同在${Routing.name(Routing.building(state.destination!!, places), places)}", style = MaterialTheme.typography.titleLarge)
-                            Text("起点：${Routing.location(state.origin!!, places)}")
-                            Text("目的地：${Routing.location(state.destination!!, places)}")
-                            Button(onClick = { viewFloor(state.destination!!) }, Modifier.fillMaxWidth()) { Text("查看楼层") }
+                        state.positionOnly != null -> {
+                            val local = state.positionOnly
+                            val destination = requireNotNull(state.destination)
+                            if (state.origin?.id == destination.id) {
+                                Text(Routing.SAME_PLACE, style = MaterialTheme.typography.titleLarge)
+                                Text(Routing.location(destination, places))
+                            } else {
+                                Text("同在${local.building}", style = MaterialTheme.typography.titleLarge)
+                                local.steps.forEach { Text(it) }
+                            }
+                            if (local.building != null) {
+                                ActionButton("查看楼层", go = true, modifier = Modifier.fillMaxWidth()) { viewFloor(destination) }
+                            }
                         }
-                        state.busy -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            CircularProgressIndicator(Modifier.size(24.dp)); Text("正在规划路线")
-                        }
+                        state.busy -> ProgressLine("正在规划路线", Modifier.padding(16.dp))
                         state.error != null -> {
                             Text(state.error, style = MaterialTheme.typography.bodyLarge)
                             Row {
-                                TextButton(onClick = { pick(!state.destinationIsMyPosition) }) { Text(if (state.destinationIsMyPosition) "选择终点" else "选择起点") }
-                                TextButton(onClick = { if (!locationGranted) requestLocation() else runtime.plan() }) { Text(if (!locationGranted) "开启定位" else "重试") }
+                                TextAction(if (state.destinationIsMyPosition) "选择终点" else "选择起点", { pick(!state.destinationIsMyPosition) })
+                                TextAction(if (!locationGranted) "开启定位" else "重试", { if (!locationGranted) requestLocation() else runtime.plan() }, refresh = locationGranted)
                             }
                         }
                         state.route != null -> {
-                            if (indoor != null) { Text("先到$entrance", style = MaterialTheme.typography.titleMedium); Text(Routing.inside(indoor, places)); TextButton(onClick = { viewFloor(indoor) }) { Text("查看楼层") } }
+                            if (indoor != null) { Text("先到$entrance", style = MaterialTheme.typography.titleMedium); Text(Routing.inside(indoor, places)); TextAction("查看楼层", { viewFloor(indoor) }) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (state.routes.size > 1) "${state.routes.size} 条可选路线" else "推荐路线", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                TextButton(onClick = { steps = true }) { Text("路线详情"); Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp)) }
+                                TextAction("路线详情", { steps = true })
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 state.routes.forEachIndexed { index, route ->
@@ -275,9 +281,7 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
                                     }
                                 }
                             }
-                            Button(onClick = { start() }, Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(8.dp)) {
-                                Text("开始导航")
-                            }
+                            ActionButton("开始导航", go = true, modifier = Modifier.fillMaxWidth()) { start() }
                         }
                     }
                 }
@@ -294,21 +298,24 @@ internal fun NavigationScreen(state: PlannerState, runtime: NavigationRuntime, c
             LaunchedEffect(notice) { if (notice == "重新规划路线") { kotlinx.coroutines.delay(3500); if (runtime.state.value.notice == notice) runtime.notice(null) } }
         }
     }
-    val stepRoute = state.route
+    if (steps) state.route?.let { RouteDetails(it, state.originName, state.destinationName) { steps = false } }
+}
+
+@Composable internal fun RouteDetails(stepRoute: CampusRoute, origin: String, destination: String, close: () -> Unit) {
     // Size against the Activity window, not the sheet's inset-adjusted constraints.
     // Fractional content height otherwise feeds its changing anchor back into top insets.
     val detailsHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() * .90f }
-    if (steps && stepRoute != null) ModalBottomSheet(onDismissRequest = { steps = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
-        Column(Modifier.fillMaxWidth().height(detailsHeight).navigationBarsPadding().testTag("route-steps")) {
-            Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("${state.originName} → ${state.destinationName}", style = MaterialTheme.typography.titleLarge)
-                    Text("${Routing.duration(stepRoute.duration_s)} · ${metres(stepRoute.distance_m)} · ${if (state.mode == "bike") "骑行" else "步行"}", Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onClick = { steps = false }) { Icon(Icons.Outlined.Close, "关闭路线详情") }
+    PlainSheet("", close) {
+        Column(Modifier.fillMaxWidth().height(detailsHeight).testTag("route-steps")) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("路线详情", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = close) { Icon(Icons.Outlined.Close, "关闭路线详情") }
             }
-            LazyColumn(Modifier.weight(1f).testTag("route-steps-list"), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)) {
+            LazyColumn(Modifier.weight(1f).testTag("route-steps-list")) {
+                item {
+                    Text("$origin → $destination", style = MaterialTheme.typography.titleMedium)
+                    Text("${Routing.duration(stepRoute.duration_s)} · ${metres(stepRoute.distance_m)} · ${if (stepRoute.mode == "bike") "骑行" else "步行"}", Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 itemsIndexed(stepRoute.maneuvers) { index, maneuver ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) { Box(Modifier.padding(10.dp)) { ManeuverIcon(maneuver.type, maneuver.modifier, 28) } }

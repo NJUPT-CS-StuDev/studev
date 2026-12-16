@@ -123,6 +123,7 @@ public sealed partial class MapScreen : Screen
 
     public override void Shown(object? argument)
     {
+        if (argument is not null) { routes = []; chosen = 0; notice = null; }
         switch (argument)
         {
             case Uri address:
@@ -145,7 +146,7 @@ public sealed partial class MapScreen : Screen
     private async Task Load()
     {
         if (loading || campus.Repository is not { } repo) return;
-        if (snapshot?.Release == repo.Release) return;
+        if (!mapLoadFailed && snapshot?.Release == repo.Release) return;
         loading = true;
         mapLoadFailed = false;
         Draw();
@@ -746,24 +747,24 @@ public sealed partial class MapScreen : Screen
         if (!styled) return Task.CompletedTask;
         if (navId is not null && space?.ById.GetValueOrDefault(navId) is { } destination && router is not null)
         {
-            if (origin is not null && !space.ById.ContainsKey(origin)) { notice = "没有找到出发地。"; UploadRoutes(); Draw(); return Task.CompletedTask; }
-            JsonNode? from = origin is not null ? Routing.Endpoint(space.ById[origin], mode, space.ById) : me is not null ? new JsonObject { ["type"] = "position", ["position"] = new JsonArray(me[0], me[1]), ["level"] = 0 } : null;
-            if (from is null)
+            var source = origin is null ? null : space.ById.GetValueOrDefault(origin);
+            if (origin is not null && source is null) notice = "没有找到出发地。";
+            else if (source is null ? me is null : !Routing.Context(source, destination, mode, space.ById).NeedsRoute)
             {
-                notice = "请输入出发地，或点击定位按钮使用当前位置。";
+                notice = source is null ? "请输入出发地，或点击定位按钮使用当前位置。" : null;
                 var at = destination.Centre ?? (BuildingOf(destination) is { } b && model!.Buildings.FirstOrDefault(x => x.Id == b.Id) is { } shape ? Centre(shape.Geometry) : null);
                 if (at is not null)
-                    surface.Move(new CameraOptions { Center = [at[0], at[1]], Zoom = 16.6, Pitch = 45 }, CameraUpdateMode.Fly, 900);
+                    surface.Move(new CameraOptions { Center = [at[0], at[1]], Zoom = source is null ? 16.6 : 17.4, Pitch = 45 }, CameraUpdateMode.Fly, 900);
             }
             else
             {
-                if (origin is not null && space.ById.GetValueOrDefault(origin) is { } source && (source.Id == destination.Id || Routing.SameBuilding(source, destination, space.ById))) { notice = null; UploadRoutes(); Draw(); return Task.CompletedTask; }
-                var request = new JsonObject { ["origin"] = from, ["destination"] = Routing.Endpoint(destination, mode, space.ById), ["mode"] = mode, ["avoid_steps"] = false, ["max_snap_distance_m"] = 100, ["alternatives"] = 3 };
-                try { routes = JsonNode.Parse(router.Route(request.ToJsonString()))!["routes"]!.AsArray().Select(r => r!).ToList(); notice = routes.Count > 0 ? null : "没有找到路线。"; }
+                var from = source is not null ? Routing.Endpoint(source, mode, space.ById)
+                    : new JsonObject { ["type"] = "position", ["position"] = new JsonArray(me![0], me[1]), ["level"] = 0 };
+                try { routes = Routing.Routes(router, from, destination, mode, space.ById, 3).Select(r => r!).ToList(); notice = routes.Count > 0 ? null : "没有找到路线。"; }
                 catch (Exception error) when (error is not OutOfMemoryException) { notice = origin is not null ? "没有找到路线。" : "当前位置离校园道路较远，请选择出发地。"; }
-                chosen = Math.Min(chosen, Math.Max(0, routes.Count - 1));
             }
         }
+        chosen = Math.Min(chosen, Math.Max(0, routes.Count - 1));
         UploadRoutes();
         if (routes.Count > 0)
         {
@@ -845,11 +846,10 @@ public sealed partial class MapScreen : Screen
         sheet.Children.Add(body);
         if (mapLoadFailed)
         {
-            body.Children.Add(Kit.Text(styled ? "地图更新未完成。" : "地图暂时无法加载。", Role.Label, "muted"));
-            body.Children.Add(Kit.TextAction("重试", () => _ = Load(), Icons.Again));
+            body.Children.Add(Pages.Feedback(styled ? "地图更新未完成。" : "地图暂时无法加载。", () => _ = Load()));
             if (!styled) return;
         }
-        if (!styled || space is null || model is null) { body.Children.Add(Kit.Text("正在加载地图…", Role.Label, "muted")); return; }
+        if (!styled || space is null || model is null) { body.Children.Add(Pages.Feedback("正在加载地图…")); return; }
         void Row(string key, UIElement value, Action? open = null) => body.Children.Add(Kit.Row(key, value, open));
         UIElement Value(string text, string? small = null) { var v = Kit.Column(2, Kit.Text(text, Role.Label, wrap: true)); ((TextBlock)v.Children[0]).FontSize = 14; if (small is not null) v.Children.Add(Kit.Text(small, Role.Caption, "muted", wrap: true)); return v; }
         void Title(string text) { var t = Pages.SheetTitle(text); t.Margin = new Thickness(0, 10, 0, 4); body.Children.Add(t); }
@@ -863,28 +863,36 @@ public sealed partial class MapScreen : Screen
         var selected = placeId is not null ? space.ById.GetValueOrDefault(placeId) : null;
         var building = BuildingOf(selected);
         var picked = selected?.Kind == "room" ? selected : null;
-        string Metres(double m) => m < 1000 ? $"{Math.Round(m / 10) * 10} 米" : $"{m / 1000:0.0} 公里";
+        string Metres(double m) => m < 1 ? "不到 1 米" : m < 10 ? $"{Math.Round(m)} 米"
+            : m < 1000 ? $"{Math.Round(m / 10) * 10} 米" : $"{m / 1000:0.0} 公里";
 
         if (navId is not null && space.ById.GetValueOrDefault(navId) is { } destination)
         {
             var name = destination.Kind == "room" ? Names.Room(destination.Id) : Places.DisplayName(destination, space.ById);
-            var route = routes.Count > chosen ? routes[chosen] : null;
-            var sameAccess = origin is not null && space.ById.GetValueOrDefault(origin) is { } source && (source.Id == destination.Id || Routing.SameBuilding(source, destination, space.ById));
-            if (sameAccess)
+            var source = origin is null ? null : space.ById.GetValueOrDefault(origin);
+            var context = Routing.Context(source, destination, mode, space.ById);
+            var route = context.NeedsRoute && routes.Count > chosen ? routes[chosen] : null;
+            var entry = route is not null && Routing.EntersOnFoot(destination, route, space.ById);
+            var entrance = context.Entrance(entry);
+            if (context.WithinBuilding)
             {
-                Title($"同在{Routing.Name(Routing.Building(destination, space.ById), space.ById)}");
-                Meta($"起点：{Routing.Location(space.ById[origin!], space.ById)}");
-                Meta($"目的地：{Routing.Location(destination, space.ById)}");
+                Title($"同在{context.Building}");
+                Meta($"起点：{context.FromLocation}");
+                Meta($"目的地：{context.Location}");
+            }
+            else if (context.SamePlace)
+            {
+                Title("起点和终点相同");
+                Meta(context.Location);
             }
             else
             {
                 Title(route is not null ? $"{(mode == "walk" ? "步行" : "骑行")} {Routing.Duration((double)route["duration_s"]!)} · {Metres((double)route["distance_m"]!)}" : name);
-                var entry = Routing.EntersOnFoot(destination, route, space.ById);
-                Meta(entry || destination.Kind == "building" ? $"路线终点为{Routing.Name(Routing.Building(destination, space.ById), space.ById)}入口" : $"到 {name}");
+                Meta(entrance is not null ? $"路线终点为{entrance}" : $"到 {name}");
                 if (entry) Meta(Routing.Inside(destination, space.ById));
             }
             // Where from: one's position, or a place typed and picked, found as every place is found (Find.Places).
-            var fromName = origin is not null && space.ById.GetValueOrDefault(origin) is { } start ? Routing.Name(start, space.ById) : null;
+            var fromName = source is null ? null : Routing.Name(source, space.ById);
             var fromBox = Kit.Field(fromName ?? "", "从我的位置出发，或输入出发地", "出发地");
             var found = new StackPanel { Margin = new Thickness(0, 4, 0, 6) };
             fromBox.TextChanged += (_, _) =>
@@ -901,9 +909,13 @@ public sealed partial class MapScreen : Screen
             body.Children.Add(fromBox);
             body.Children.Add(found);
             if (origin is not null) { var mine = new Tap { Content = Kit.Text("从当前位置出发", Role.Label, "brand"), Margin = new Thickness(0, 0, 0, 10) }; mine.Click += (_, _) => { origin = null; _ = Routes(); }; body.Children.Add(mine); }
-            var modes = Kit.Choice([("walk", "步行"), ("bike", "骑行")], mode, m => { mode = m; _ = Routes(); }); modes.Margin = new Thickness(0, 0, 0, 10);
-            body.Children.Add(modes);
-            if (routes.Count > 1)
+            if (context.NeedsRoute || context.IndoorWalk)
+            {
+                var modes = Kit.Choice([("walk", "步行"), ("bike", "骑行")], mode, m => { mode = m; chosen = 0; _ = Routes(); });
+                modes.Margin = new Thickness(0, 0, 0, 10);
+                body.Children.Add(modes);
+            }
+            if (route is not null && routes.Count > 1)
                 for (var i = 0; i < routes.Count; i++)
                 {
                     var r = routes[i]; var index = i;
@@ -913,16 +925,17 @@ public sealed partial class MapScreen : Screen
             {
                 var steps = new StackPanel { Spacing = 6, Margin = new Thickness(0, 10, 0, 0) };
                 var n = 1;
-                foreach (var step in route["maneuvers"]!.AsArray())
+                foreach (var step in Routing.Instructions(route, entrance))
                 {
                     var line = new Grid { ColumnSpacing = 10 }; line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) }); line.ColumnDefinitions.Add(new ColumnDefinition());
                     line.Children.Add(Kit.Text($"{n++}", Role.Caption, "faint"));
-                    var t = Kit.Text(Places.RouteText((string)step!["instruction"]!), Role.Label, wrap: true); Grid.SetColumn(t, 1); line.Children.Add(t);
+                    var t = Kit.Text(Places.RouteText(step), Role.Label, wrap: true); Grid.SetColumn(t, 1); line.Children.Add(t);
                     steps.Children.Add(line);
                 }
                 body.Children.Add(steps);
             }
-            if (Routing.InBuilding(destination, space.ById)) Buttons(("查看楼层", () => { navId = null; routes = []; placeId = destination.Id; floor = Routing.Floor(destination) is { } level && int.TryParse(level, out var number) ? number : null; _ = Scene(); Draw(); }, true));
+            if (Routing.InBuilding(destination, space.ById) || (context.WithinBuilding && HasFloors(destination.Id)))
+                Buttons(("查看楼层", () => { navId = null; routes = []; placeId = destination.Id; floor = Routing.Floor(destination) is { } level && int.TryParse(level, out var number) ? number : null; _ = Scene(); Draw(); }, true));
             Buttons(("结束导航", () => { navId = null; routes = []; _ = Routes(); Draw(); }, false));
         }
         else if (picked is not null && building is not null)

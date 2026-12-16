@@ -22,27 +22,18 @@ internal static class PersonalSheet
         : (plan.Courses?.Rows ?? []).Select(x => $"{x.Name} · {Clock.Weekdays[x.Weekday]} {string.Join("–", x.Periods)} 节 · {x.Location} · 第 {string.Join("、", x.Weeks)} 周 · {x.Teacher}");
 
     private static TextBlock Note(string text, string colour = "muted") => Kit.Text(text, Role.Label, colour, wrap: true);
-    internal static StackPanel Card(string title)
+    internal static async void Confirm(string title, string text, Action apply)
     {
-        var body = Kit.Column(12, Pages.SheetHead(Kit.Text(title, Role.Heading, wrap: true), () => App.Window?.Close()));
-        body.Padding = new Thickness(24);
-        return body;
-    }
-
-    internal static void Confirm(string title, string text, Action apply)
-    {
-        var body = Card(title);
-        body.Children.Add(Note(text));
-        body.Children.Add(Kit.Line(16, Kit.TextAction("取消", () => App.Window?.Close()), Kit.Action("确认", apply, true)));
-        App.Window?.Sheet(body, 480);
+        if (App.Window?.Content is { XamlRoot: { } root } && await Kit.Confirm(root, title, text, "确认", "取消", destructive: true))
+            apply();
     }
 
     internal static void Error(Exception e)
     {
-        var body = Card("操作未完成");
+        var body = Kit.Column(12);
         body.Children.Add(Note(e is InvalidDataException or PlatformFailure or InvalidOperationException ? e.Message : "请检查文件、网络与本机存储，然后重试。", "danger"));
         body.Children.Add(Kit.TextAction("返回日程管理", Open));
-        App.Window?.Sheet(body);
+        App.Window?.Sheet("操作未完成", body);
     }
 
     private static void Done() { App.Window?.Close(); Campus.Shared.ReloadPersonal(); }
@@ -128,7 +119,8 @@ internal static class PersonalSheet
                 ["sync"] = new(() => Show("sync"), Detail: status),
             });
         }
-        else if (page is "courses" or "exams")
+        var progress = new StatusView();
+        if (page is "courses" or "exams")
         {
             if (exams)
             {
@@ -140,6 +132,7 @@ internal static class PersonalSheet
             var steps = exams ? line.Guide.Exams : line.Guide.Courses;
             for (int i = 0; i < steps.Length; i++) body.Children.Add(Note($"{i + 1}　{steps[i]}", "ink"));
             body.Children.Add(Note(Copy.Schedule("local")));
+            body.Children.Add(progress);
             body.Children.Add(Kit.Action((stamp == null ? "选择" : "重新导入") + kind, () => Pick(exams), true));
             if (exams) body.Children.Add(Kit.TextAction(Copy.Schedule("addExam"), () => ManualExam.Open(term.Term, selection)));
             if (stamp != null) body.Children.Add(Kit.TextAction("清除" + kind, () =>
@@ -161,11 +154,12 @@ internal static class PersonalSheet
                     picker.FileTypeFilter.Add(".dbf");
                 }
                 else picker.FileTypeFilter.Add(".pdf");
-                if (await picker.PickSingleFileAsync() is not { } file) return;
+                if (await picker.PickSingleFileAsync() is not { } file || !body.IsLoaded) return;
+                progress.Show(MessageKind.Progress, $"正在读取{kind}…");
                 var draft = await Reader.Open(file.Path, exams, term.Term, plan);
                 var before = Labels(plan, exams).ToList();
                 var prior = plan.Exams?.Seats.ToList();
-                var preview = Card("核对导入内容");
+                var preview = Kit.Column(12);
                 var content = Kit.Column(10);
                 preview.Children.Add(content);
                 var rows = await Reader.Project(repo.Stored, draft.Next, new Data.ScheduleReads());
@@ -174,8 +168,9 @@ internal static class PersonalSheet
                 {
                     Courses = draft.Next.Courses! with { Rows = rows.Resolved! }
                 };
+                progress.Clear();
                 ShowDraft(next, rows);
-                window.Sheet(preview, 600);
+                window.Sheet("核对导入内容", preview, 600);
 
                 async void Review(Plan next)
                 {
@@ -199,7 +194,7 @@ internal static class PersonalSheet
                         if (projection.Matched.Count > 0) content.Children.Add(Note(projection.Matched.Count + " " + Copy.Schedule("reviewMatched")));
                         var pending = projection.Pending;
                         if (pending > 0) content.Children.Add(Note(pending + " " + Copy.Schedule("reviewPending") + "。" + Copy.Schedule("reviewLater"), "ink"));
-                        ExamReviews.Append(content, line.Guide, term.Term, next, projection, Review);
+                        ExamReviews.Append(content, line.Calendar, term.Term, next, projection, Review);
                     }
                     else content.Children.Add(Note($"个人课表 {after.Count} 行 · {projection.Local} 条只按个人记录显示。原有课程调整和结课标记保留。"));
                     if (before.Count > 0) content.Children.Add(Note(Copy.Schedule(exams ? "examReplace" : "courseReplace")));
@@ -216,7 +211,11 @@ internal static class PersonalSheet
                         Kit.Action(exams ? "确认导入个人考表" : "确认导入个人课表", () => { if (content.IsHitTestVisible) Save(selection, next); }, true)));
                 }
             }
-            catch (Exception e) { Error(e); }
+            catch (Exception e)
+            {
+                if (!body.IsLoaded) return;
+                progress.Show(MessageKind.Error, e is InvalidDataException ? e.Message : $"无法读取{kind}，请检查文件。", "重新选择", () => Pick(exams));
+            }
         }
     }
 }

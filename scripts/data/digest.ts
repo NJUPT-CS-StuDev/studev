@@ -673,7 +673,9 @@ async function main() {
     // The product release versions the packaging code; upstream releases version its inputs.
     const knowledge = await locateKnowledge();
     const knowledgeIndex = await read<KnowledgeIndex>(join(knowledge.dir, 'knowledge.json'));
-    const version = `${V5_PATH_PREFIX}r${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}`;
+    // Order publications by when this snapshot was built. Facts may be unchanged or intentionally rolled back.
+    const built_at = new Date().toISOString();
+    const version = `${V5_PATH_PREFIX}r${built_at.replace(/\D/g, '').slice(0, 17)}`;
     const knowledgeLeaf = knowledge.version === 'local' ? version + '-knowledge' : V5_PATH_PREFIX + knowledge.version;
     const outRoot = join(root, 'public', 'data');
     const out = join(outRoot, version);
@@ -775,7 +777,7 @@ async function main() {
         texts_base: `/texts/${searchVersion}`,
         version,
         base: `/data/${version}`,
-        built_at: data.index.built_at,
+        built_at,
         teaching: terms.teaching, exams: terms.exams ?? null, labs: terms.labs ?? null, rooms: terms.rooms,
     });
     console.log(`digested ${map.version} + ${data.version} (${version})`);

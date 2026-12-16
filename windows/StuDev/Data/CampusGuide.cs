@@ -1,28 +1,24 @@
-using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace StuDev.Data;
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SchoolLink(string Label, string Url);
 
-/** A guide belongs to one snapshot. A published edition replaces the entire offline seed. */
+/** Campus guidance and its links belong to one published academic year. */
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CampusGuide(
     SchoolLink Registrar, SchoolLink Bulletin, Dictionary<string, string[]> Notices,
     string Title, string Check, string Personal, string Official, string Assistant, string Missing, string Review, string Related,
     string[] Exams, string[] Courses, Dictionary<string, string> ShortCourses)
 {
-    private static readonly Lazy<CampusGuide> Seed = new(() =>
-    {
-        var file = Path.Combine(AppContext.BaseDirectory, "campus", "guide.json");
-        return JsonSerializer.Deserialize(File.ReadAllBytes(file), FactsJson.Default.CampusGuide) is { } guide && guide.Valid()
-            ? guide : throw new InvalidDataException("校园指引无法读取");
-    });
-    public static CampusGuide Bundled => Seed.Value;
+    internal static bool Text(string? value) => !string.IsNullOrWhiteSpace(value)
+        && !Regex.IsMatch(value, @"[\p{Cc}\p{Zl}\p{Zp}]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]");
 
     internal bool Valid()
     {
-        static bool Text(string? value) => !string.IsNullOrWhiteSpace(value) && !value.Contains('\n') && !value.Contains('\r');
-        static bool Link(SchoolLink? link) => link?.Url is { } url && Text(link.Label)
+        static bool Link(SchoolLink? link) => link?.Url is { } url && Text(url) && Text(link.Label)
             && Regex.IsMatch(url, @"\Ahttps?://(?:[a-z0-9-]+\.)*njupt\.edu\.cn/[^\s\\]*\z");
         static bool Lines(string[]? lines) => lines is { Length: > 0 } && lines.All(Text);
         static bool Term(string id) => Regex.IsMatch(id, @"\A[0-9]{4}-[0-9]{4}-[12]\z")

@@ -3,6 +3,8 @@ package cn.studev.map
 import cn.studev.design.WorldCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Choice
+import dev.linen.ui.Field
+import dev.linen.ui.ChoiceOption
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
@@ -19,9 +21,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.linen.ui.LineIcon
+import dev.linen.ui.Linen
+import dev.linen.ui.TextAction
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import dev.linen.ui.Chevron
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,9 +54,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
+import dev.linen.ui.ProgressLine
 import cn.studev.data.TwinFiles
 import cn.studev.BuildConfig
 import cn.studev.app.*
@@ -72,21 +81,52 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     return collectionLink(BuildConfig.FORM_PLACE, fill)
 }
 
+/** Let labels set the row height before stretching the divider, leaving the map available for gestures. */
+@Composable internal fun PlaceSearchBar(modifier: Modifier, choose: () -> Unit, search: () -> Unit) {
+    val shape = RoundedCornerShape(Linen.Radius.tile.dp)
+    val name = "搜地点或教室"
+    BoxWithConstraints(modifier.fillMaxWidth().clip(shape).background(Ink.paper).border(1.dp, Ink.line, shape)) {
+        val compact = maxWidth < with(LocalDensity.current) { (13.sp.toDp() * 2 + 14.sp.toDp() * name.length) } + 52.dp
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.widthIn(min = Linen.Size.target.dp).heightIn(min = Linen.Size.target.dp)
+                .clickable(role = Role.Button, onClick = choose).padding(horizontal = Linen.Space.s.dp),
+                contentAlignment = Alignment.Center) { Plain("仙林", 13.sp, weight = FontWeight.SemiBold) }
+            Box(Modifier.fillMaxHeight().width(1.dp).background(Ink.line))
+            Box(Modifier.weight(1f).heightIn(min = Linen.Size.target.dp)
+                .clickable(role = Role.Button, onClick = search).semantics { contentDescription = name }
+                .padding(horizontal = Linen.Space.s.dp), contentAlignment = Alignment.CenterStart) {
+                Plain(if (compact) "搜索" else name, 14.sp, Ink.muted)
+            }
+        }
+    }
+}
+
 /** Pick a moment, unfold campus, building, floor and room. */
 @Composable fun MapScreen(route: Route, state: AcademicState, settings: PersonalSettings, campus: CampusPackage, now: Moment, runtime: NavigationRuntime, onPick: () -> Unit, onHinted: () -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val dark = isSystemInDarkTheme()
     val navigation by runtime.state.collectAsStateWithLifecycle()
+    var failed by remember(campus.repository) { mutableStateOf(false) }
+    if (failed) {
+        CampusStatus("正在打开校园地图…", "暂时打不开校园地图") { failed = false }
+        return
+    }
+    fun fail(cause: Throwable) {
+        if (cause is kotlinx.coroutines.CancellationException) throw cause
+        android.util.Log.e("CampusMap", "Could not open the campus map", cause)
+        failed = true
+    }
     val controller = remember(campus.repository.release.map_base) { CampusMapController() }
     val model by produceState<CampusModel?>(null, campus.repository.release.map_base) {
-        value = withContext(Dispatchers.IO) { Json { ignoreUnknownKeys = true }.decodeFromString<CampusModel>(campus.repository.bytes("space/仙林/model.json").decodeToString()) }
+        try {
+            value = campus.repository.read<CampusModel>("space/仙林/model.json")
+        } catch (error: Exception) { fail(error) }
     }
     var scene by remember(controller) { mutableStateOf<Scene?>(null) }
     val files by produceState<ScenePackage?>(null, campus.repository) {
         try { value = ScenePackage(campus.repository, campus.repository.twinFiles()) }
-        catch (error: kotlinx.coroutines.CancellationException) { throw error }
-        catch (error: Exception) { android.util.Log.e("CampusMap", "Map files could not be opened", error) }
+        catch (error: Exception) { fail(error) }
     }
     var snap by remember { mutableIntStateOf(0) }
     var closed by remember { mutableStateOf(false) }
@@ -128,11 +168,8 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     val isNow = route.moment == null
     val rooms = state.rooms
     val reader = remember(state.periods) { if (state.periods.isEmpty()) null else RoomReader(state.periods) }
-    // The previous date's occupancy must not remain visible while the next date loads.
-    var day by remember(moment.date, state.repository, rooms) { mutableStateOf<RoomDay?>(null) }
-    LaunchedEffect(moment.date, state.repository, rooms) {
-        day = rooms?.let { state.repository?.let { repo -> runCatching { repo.roomDay(moment.date.toString()) }.getOrNull() } }
-    }
+    val schedule = rememberRoomSchedule(moment.date, state.repository.takeIf { rooms != null })
+    val day = schedule.day
     val classrooms = remember(rooms) { rooms?.rooms.orEmpty().filter { Names.placed(it.id) && RoomReader.classroom(it) } }
     val teachingRooms = remember(classrooms) { classrooms.mapTo(HashSet()) { it.id } }
     val roomById = remember(rooms) { rooms?.rooms.orEmpty().associateBy { it.id } }
@@ -277,8 +314,13 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                         }
                     },
                     onLongPress = { draft = it },
-                    onFailure = { android.util.Log.e("CampusMap","Map surface failed",it) },
+                    onFailure = ::fail,
                     routeState = navigation, onRoute = runtime::choose, modifier = Modifier.fillMaxSize())
+            }
+            if (controller.surface == null) {
+                Box(Modifier.matchParentSize().background(Ink.sunken), contentAlignment = Alignment.Center) {
+                    ProgressLine("正在打开校园地图…", Modifier.padding(horizontal = Linen.Space.xl.dp))
+                }
             }
             val visible = remember(events, route.event, now.date) {
                 (events + listOfNotNull(route.event?.takeIf { e -> events.none { it.id == e.id } })).filter { !it.over(now.date) }
@@ -289,9 +331,9 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             }
             val active = scene
             val open = active?.let { s -> s.openBuilding?.let(s::hasFloors) } == true
-            val rows = if (open && floor != null) active!!.roomsOf(active.openBuilding!!, floor) else emptyList()
-            val cores = if (open && floor != null) active!!.coresOf(active.openBuilding!!, floor) else emptyList()
-            val flatten = if (open) active!!.flatten else 1f
+            val rows = if (open && floor != null) active.roomsOf(active.openBuilding!!, floor) else emptyList()
+            val cores = if (open && floor != null) active.coresOf(active.openBuilding!!, floor) else emptyList()
+            val flatten = if (open) active.flatten else 1f
             val watched = remember(labels, ground, visible, rows, cores, flatten) {
                 buildMap {
                     for (label in labels) put("label/"+label.id, MapAnchor(label.at.toList(),
@@ -356,13 +398,10 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             NavigationScreen(navigation, runtime, controller, access.granted, requestLocation, pick = { origin -> picker = origin }, places = if (navigation.active) runtime.places() else campus.byId,
                 viewFloor = { place -> runtime.stop(close = true); route.place = place.id; route.floor = Routing.floor(place)?.toIntOrNull() })
         } else {
-            Row(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 12.dp, end = 68.dp).height(40.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Ink.paper).border(1.dp, Ink.line, RoundedCornerShape(8.dp)), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(46.dp).fillMaxHeight().clickable { campusOpen = true }, contentAlignment = Alignment.Center) { Plain("仙林", 13.sp, weight = FontWeight.SemiBold) }
-                Box(Modifier.fillMaxHeight().width(1.dp).background(Ink.line))
-                Box(Modifier.weight(1f).fillMaxHeight().clickable {
-                    route.open("/search/?scope=place", BuildConfig.SITE_ORIGIN)
-                    route.searchFocus = true
-                }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { Plain("搜地点或教室", 14.sp, Ink.faint) }
+            PlaceSearchBar(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 12.dp, end = 68.dp),
+                choose = { campusOpen = true }) {
+                route.open("/search/?scope=place", BuildConfig.SITE_ORIGIN)
+                route.searchFocus = true
             }
             if (hinting) Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 64.dp, end = 12.dp).clip(RoundedCornerShape(8.dp)).background(Ink.text).padding(horizontal = 10.dp, vertical = 6.dp)) {
                 Column { Plain("拖动小球旋转视角 · 点按回正", 12.5.sp, Ink.paper); Plain("双指也能旋转，上下滑动调俯仰", 12.5.sp, Ink.paper) }
@@ -373,28 +412,29 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                 val faint = Ink.faint
                 val pitch = controller.pose.pitch
                 MapBall(bearing, pitch, turning || hinting, Ink.paper, Ink.text, faint.copy(alpha = .8f), Ink.muted, needle, Modifier.size(58.dp).pointerInput(Unit) { detectDragGestures(onDragStart = { turning = true }, onDragEnd = { turning = false }, onDragCancel = { turning = false }) { _, drag -> scene?.steer(drag.x / density * .9, -drag.y / density * .5) } }.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { scene?.square() }.testTag("tilt"))
-                if (!navigation.active) Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Ink.paper)
+                if (!navigation.active) Box(Modifier.sizeIn(minWidth = Linen.Size.target.dp, minHeight = Linen.Size.target.dp).clip(RoundedCornerShape(10.dp)).background(Ink.paper)
                     .border(1.dp, Ink.line, RoundedCornerShape(10.dp)).clickable { viewsOpen = true }.testTag("world-views"),
                     contentAlignment = Alignment.Center) { Plain("视图", 13.sp, Ink.text, FontWeight.Medium) }
-                if (floors.isNotEmpty()) Column(Modifier.clip(RoundedCornerShape(8.dp)).background(Ink.paper).border(1.dp, Ink.line, RoundedCornerShape(8.dp))) {
+                if (floors.isNotEmpty()) Column(Modifier.heightIn(max = (screenDp.dp * .35f)).clip(RoundedCornerShape(8.dp)).background(Ink.paper).border(1.dp, Ink.line, RoundedCornerShape(8.dp)).verticalScroll(rememberScrollState())) {
                     floors.reversed().forEach { level ->
                         val on = level == floor
                         val free = inBuilding.any { it.floor.toIntOrNull() == level && day != null && reader?.at(day, it.id, moment.min)?.busy == false }
-                        Box(Modifier.size(36.dp, 34.dp).background(if (on) Ink.text else Color.Transparent).clickable {
+                        Box(Modifier.size(Linen.Size.target.dp).background(if (on) Ink.brand else Color.Transparent)
+                            .semantics { contentDescription = "${level} 层" }.selectable(on, role = Role.RadioButton) {
                             if (!controller.selectWalkingFloor(buildingId, level)) {
                                 route.place = buildingId; route.floor = level
                             }
                         }, contentAlignment = Alignment.Center) {
-                            Plain(level.toString(), 13.sp, if (on) Ink.paper else Ink.muted, if (on) FontWeight.SemiBold else FontWeight.Normal)
+                            Plain(level.toString(), 13.sp, if (on) Ink.onBrand else Ink.muted, if (on) FontWeight.SemiBold else FontWeight.Normal)
                             if (free && !on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(4.dp).clip(RoundedCornerShape(2.dp)).background(marks().free))
                         }
                     }
                 }
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(Ink.paper).border(1.dp, Ink.line, RoundedCornerShape(8.dp)).clickable { if (access.granted) controller.cycleFollow() else requestLocation() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(Linen.Size.target.dp).semantics { contentDescription = "定位" }.clip(RoundedCornerShape(8.dp)).background(Ink.paper).border(1.dp, Ink.line, RoundedCornerShape(8.dp)).clickable { if (access.granted) controller.cycleFollow() else requestLocation() }, contentAlignment = Alignment.Center) {
                     Plain("◎", 18.sp, if (controller.follow != FollowMode.None) Ink.brand else Ink.text)
                 }
             }
-            if (closed) Row(Modifier.align(Alignment.BottomStart).padding(12.dp).height(36.dp).clip(RoundedCornerShape(8.dp)).background(Ink.paper).border(1.dp, Ink.line, RoundedCornerShape(8.dp)).clickable { closed = false; snap = 0 }.padding(horizontal = 12.dp).testTag("open-sheet"), verticalAlignment = Alignment.CenterVertically) {
+            if (closed) Row(Modifier.align(Alignment.BottomStart).padding(12.dp).heightIn(min = Linen.Size.target.dp).clip(RoundedCornerShape(8.dp)).background(Ink.paper).border(1.dp, Ink.line, RoundedCornerShape(8.dp)).clickable { closed = false; snap = 0 }.padding(horizontal = 12.dp).testTag("open-sheet"), verticalAlignment = Alignment.CenterVertically) {
                 Plain(hm(moment.min), 14.sp, weight = FontWeight.SemiBold)
             } else BoxWithConstraints(Modifier.fillMaxSize()) {
                 val full = (maxHeight - 90.dp).coerceAtLeast(0.dp)
@@ -422,17 +462,21 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
                             Plain(hm(moment.min), 19.sp, weight = FontWeight.SemiBold)
-                            Plain("‹", 15.sp, Ink.faint, modifier = Modifier.clickable { route.moment = moment.date.minusDays(1) to moment.min }.padding(horizontal = 6.dp))
-                            Plain((if (moment.date == now.date) "今天" else WEEKDAYS[moment.date.dayOfWeek.value]) + " " + dateLabel(moment.date) + (state.holidays[moment.date]?.let { " · $it" } ?: ""), 13.sp, Ink.muted, maxLines = 1)
-                            Plain("›", 15.sp, Ink.faint, modifier = Modifier.clickable { route.moment = moment.date.plusDays(1) to moment.min }.padding(horizontal = 6.dp))
-                            Spacer(Modifier.weight(1f))
-                            Plain(if (isNow) "现在" else "回到现在", 12.5.sp, if (isNow) Ink.muted else Ink.brand, modifier = Modifier.clickable { route.moment = null })
-                            Plain("✕", 15.sp, Ink.faint, modifier = Modifier.clickable { route.place = null; route.floor = null; snap = 0; closed = true }.padding(start = 10.dp, top = 4.dp, bottom = 4.dp).testTag("close-sheet"))
+                            DateStep("前一天", previous = true) { route.moment = moment.date.minusDays(1) to moment.min }
+                            Plain((if (moment.date == now.date) "今天" else WEEKDAYS[moment.date.dayOfWeek.value]) +
+                                " " + dateLabel(moment.date) + (state.holidays[moment.date]?.let { " · $it" } ?: ""),
+                                13.sp, Ink.muted, modifier = Modifier.weight(1f), maxLines = 2)
+                            DateStep("后一天", previous = false) { route.moment = moment.date.plusDays(1) to moment.min }
+                            TextAction("现在", { route.moment = null }, muted = isNow)
+                            IconButton({ route.place = null; route.floor = null; snap = 0; closed = true },
+                                Modifier.size(Linen.Size.target.dp).testTag("close-sheet")) {
+                                Icon(Icons.Outlined.Close, "关闭面板", Modifier.size(18.dp), tint = Ink.muted)
+                            }
                         }
                         Ruler(state.periods, moment, now) { route.moment = moment.date to it }
                     }
                     Box(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                        Panel(route, state, campus, selected, openBuilding, picked, floor, floors, inBuilding, classrooms, roomById, day, moment, reader, freeBy, runtime, scene,
+                        Panel(route, state, campus, selected, openBuilding, picked, floor, floors, inBuilding, classrooms, roomById, schedule, moment, reader, freeBy, runtime, scene,
                             events.filter { !it.over(now.date) }.sortedBy { it.at ?: "~" }, onEvent = { event -> openEvent = event; controller.move(listOf(event.lng,event.lat), 17.5, duration = 900.0) }) { snap = it }
                     }
                 }
@@ -442,7 +486,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     picker?.let { origin ->
         var query by remember { mutableStateOf("") }
         PlainSheet(if (origin) "从哪里出发" else "到哪里", { picker = null }) {
-            cn.studev.timetable.SearchField(query, "搜地点或教室", Modifier.padding(vertical = 8.dp)) { query = it }
+            SearchField(query, "搜地点或教室", Modifier.padding(vertical = 8.dp)) { query = it }
             // Found by what a row says (a room as 教1-101, a place by its names), never by its id, which no one reads.
             val hits = remember(query) { if (query.isBlank()) emptyList() else campus.places.filter { place -> place.kind != "floor" && place.kind != "campus" && ((if (place.kind == "room") listOf(Names.room(place.id)) else emptyList()) + place.names).any { it.contains(query.trim(), true) } }.take(40) }
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
@@ -459,12 +503,12 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
         var clock by remember(at) { mutableStateOf("19:00") }
         PlainSheet("标记校园活动", { draft = null }) {
             Plain(near?.let { "位置：${it.displayName(campus.byId)} 附近" } ?: "位置：地图上长按的地方", 13.5.sp, Ink.muted, modifier = Modifier.padding(bottom = 10.dp))
-            cn.studev.timetable.Field(title, "活动名称，如：人工智能前沿讲座", Modifier.padding(bottom = 10.dp), big = true) { title = it }
+            Field(title, "活动名称", { title = it }, Modifier.padding(bottom = 10.dp), hint = "如人工智能前沿讲座")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                Choice(listOf("0" to "今天", "1" to "明天", "2" to "后天", "-1" to "不定"), dayOffset.toString()) { dayOffset = it.toInt() }
-                if (dayOffset >= 0) cn.studev.timetable.Field(clock, "19:00", Modifier.width(96.dp)) { clock = it.filter { c -> c.isDigit() || c == ':' }.take(5) }
+                Choice("活动日期", listOf(ChoiceOption("0", "今天"), ChoiceOption("1", "明天"), ChoiceOption("2", "后天"), ChoiceOption("-1", "不定")), dayOffset.toString(), Modifier.weight(1f)) { dayOffset = it.toInt() }
+                if (dayOffset >= 0) Field(clock, "开始时间", { clock = it.filter { c -> c.isDigit() || c == ':' }.take(5) }, Modifier.width(106.dp), hint = "19:00")
             }
-            cn.studev.timetable.Field(note, "说明（可选）：报告人、主办方、需要带什么", Modifier.padding(bottom = 14.dp), single = false) { note = it }
+            Field(note, "说明（选填）", { note = it }, Modifier.padding(bottom = 14.dp), hint = "报告人、主办方、需要带什么", minLines = 2, maxLines = 5)
             val time = if (dayOffset < 0) null else Regex("^(\\d{1,2}):(\\d{2})$").find(clock)?.destructured?.let { (h, m) -> h.toInt().takeIf { it < 24 }?.let { hour -> m.toInt().takeIf { it < 60 }?.let { minute -> now.date.plusDays(dayOffset.toLong()).atTime(hour, minute) } } }
             ActionButton("标记在地图上", go = true, enabled = title.isNotBlank() && (dayOffset < 0 || time != null), modifier = Modifier.fillMaxWidth()) {
                 val event = CampusEvent(java.util.UUID.randomUUID().toString(), title.trim().take(40), at.longitude, at.latitude, near?.id, time?.toString(), note.trim().take(200))
@@ -565,10 +609,11 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
 }
 
 @Composable private fun Panel(route: Route, state: AcademicState, campus: CampusPackage, selected: Place?, building: Place?, picked: Place?, floor: Int?, floors: List<Int>, inBuilding: List<Room>, classrooms: List<Room>, roomById: Map<String, Room>,
-                              day: RoomDay?, moment: Moment, reader: RoomReader?, freeBy: Map<String, Pair<Int, Int>>, runtime: NavigationRuntime, scene: Scene?,
+                              schedule: RoomSchedule, moment: Moment, reader: RoomReader?, freeBy: Map<String, Pair<Int, Int>>, runtime: NavigationRuntime, scene: Scene?,
                               events: List<CampusEvent>, onEvent: (CampusEvent) -> Unit, onSnap: (Int) -> Unit) {
     val browser = LocalUriHandler.current
     val mark = marks()
+    val day = schedule.day
     fun openRoom(id: String) { route.place = id; route.floor = null; onSnap(1) }
     if (reader == null) return
     if (picked != null && building != null) {
@@ -581,7 +626,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                 }
                 Plain(listOfNotNull("${building.names.firstOrNull().orEmpty()} $floor 层", room?.seats?.let { "$it 座" }, room?.kinds?.firstOrNull()?.removePrefix("仙林")).joinToString(" · "), 13.5.sp, Ink.muted)
                 if (current != null) {
-                    if (day == null) Plain("暂无这一天的排课数据", 14.sp, Ink.muted, modifier = Modifier.padding(vertical = 12.dp))
+                    if (day == null) schedule.Status()
                     else if (current.busy) Plain((if (current.current != null) "上课中" else "有人用") + "，到 ${hm(current.until)}", 14.sp, Ink.text, modifier = Modifier.padding(vertical = 12.dp))
                     else Plain(if (current.minutes > 0) "空闲，到 ${hm(current.until)}，还能待 ${durationText(current.minutes)}" else "空闲，今天没课了", 14.sp, mark.free, FontWeight.Medium, modifier = Modifier.padding(vertical = 12.dp))
                     if (day != null) PeriodStrip(state.periods, current, moment.min)
@@ -613,7 +658,8 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                 Row(Modifier.padding(top = 8.dp)) {
                     Plain(building.names.firstOrNull().orEmpty() + (floor?.let { " $it 层" } ?: ""), 20.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
-                Plain(if (inFloor.isNotEmpty()) if (day == null) "暂无这一天的排课数据" else "${free.size} / ${inFloor.size} 间空闲" + (if (floor != null) " · 全楼 ${freeBy[building.id]?.first ?: 0} 间" else "") else "楼层布局", 13.5.sp, Ink.muted, modifier = Modifier.padding(vertical = 10.dp))
+                if (inFloor.isNotEmpty() && day == null) schedule.Status()
+                else Plain(if (inFloor.isNotEmpty()) "${free.size} / ${inFloor.size} 间空闲" + (if (floor != null) " · 全楼 ${freeBy[building.id]?.first ?: 0} 间" else "") else "楼层布局", 13.5.sp, Ink.muted, modifier = Modifier.padding(vertical = 10.dp))
             }
             // A building with opening hours (the library) says whether it is open, and can be gone to, as any place can.
             building.hours?.let { hours ->
@@ -676,7 +722,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                 .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Ink.sunken), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Place, null, Modifier.size(18.dp), tint = Ink.muted)
+                    LineIcon(Navigation.entries.getValue("map").icon)
                 }
                 Column(Modifier.weight(1f)) {
                     Plain(spot.place.displayName(campus.byId), 14.5.sp, weight = FontWeight.Medium)
@@ -688,11 +734,11 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                         spot.place.category?.let { Plain(it, 12.5.sp, Ink.muted) }
                     }
                 }
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(16.dp), tint = Ink.faint)
+                Chevron(color = Ink.faint)
             }
         }
-        if (free != null) item { KeyRow(null, "$free 间空教室", chevron = true, onClick = { route.search(scope = "room") }) }
-        else item { Plain("暂无这一天的排课数据", 13.5.sp, Ink.muted, modifier = Modifier.padding(vertical = 10.dp)) }
+        if (free != null) item { KeyRow(null, "$free 间空教室", chevron = true, onClick = { route.rooms(moment.date to moment.min) }) }
+        else item { schedule.Status() }
         item { Plain(if (events.isEmpty()) "校园活动 · 长按地图任意位置，标记讲座、社团活动的地点" else "校园活动", 13.5.sp, Ink.muted, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp)) }
         items(events, key = { "event-" + it.id }) { event ->
             KeyRow(null, event.title, listOfNotNull(event.time?.let(::eventTime), event.near?.let(campus.byId::get)?.displayName(campus.byId)?.let { "$it 附近" }).joinToString(" · ").ifEmpty { null }, chevron = true, onClick = { onEvent(event) })

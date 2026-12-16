@@ -1,24 +1,24 @@
 {
   "primary": [
-    [["timetable", "日程"]],
-    [["search", "搜索"], ["knowledge", "知识"], ["map", "世界"], ["ai", "AI"]],
-    [["forms", "收集"], ["club", "学生发展中心"]]
+    [["timetable", "日程", "CalendarDays"]],
+    [["search", "搜索", "Search"], ["knowledge", "知识", "BookOpen"], ["map", "世界", "MapPin"], ["ai", "AI", "MessageSparkles"]],
+    [["forms", "收集", "ClipboardList"], ["club", "学生发展中心", "GraduationCap"]]
   ],
   "profile": [
-    [["schedule", "日程管理"]],
-    [["appearance", "外观"], ["permissions", "提醒与权限"], ["reminders", "上课和考试提醒"], ["widgets", "桌面小组件"], ["background", "托盘与开机启动"]],
-    [["forms", "收集"], ["members", "成员"], ["club", "学生发展中心"]],
-    [["share", "分享 StuDev"], ["download", "下载客户端"], ["updates", "检查更新"], ["about", "关于 StuDev"]]
+    [["schedule", "日程管理", "CalendarDays"]],
+    [["appearance", "外观", "SunMoon"], ["permissions", "提醒与权限", "Bell"], ["reminders", "上课和考试提醒", "Bell"], ["widgets", "桌面小组件", "Panels"], ["background", "托盘与开机启动", "Monitor"]],
+    [["forms", "收集", "ClipboardList"], ["members", "成员", "Users"], ["club", "学生发展中心", "GraduationCap"]],
+    [["share", "分享 StuDev", "Share"], ["download", "下载客户端", "Download"], ["updates", "检查更新", "Refresh"], ["about", "关于 StuDev", "Info"]]
   ],
   "schedule": [
-    [["class", "班级"], ["lessons", "课程"], ["labs", "实验安排"], ["run", "早锻炼"]],
-    [["courses", "导入课表"], ["exams", "导入考表"]],
-    [["layers", "日程图层"], ["calendar", "导出到日历"], ["sync", "日程同步"]]
+    [["class", "班级", "Users"], ["lessons", "课程", "BookOpen"], ["labs", "实验安排", "Flask"], ["run", "早锻炼", "Footprints"]],
+    [["courses", "导入课表", "CalendarDays"], ["exams", "导入考表", "FileSpreadsheet"]],
+    [["layers", "日程图层", "Layers"], ["calendar", "导出到日历", "CalendarArrowDown"], ["sync", "日程同步", "Cloud"]]
   ],
   "add": [
-    [["catalog", "搜索全校课程"], ["custom", "手动添加课程"]]
+    [["catalog", "搜索全校课程", "Search"], ["custom", "手动添加课程", "Plus"]]
   ],
   "about": [
-    [["intro", "产品介绍"], ["privacy", "隐私政策"], ["terms", "用户协议"], ["credits", "数据来源与许可"]]
+    [["intro", "产品介绍", "Info"], ["privacy", "隐私政策", "ShieldCheck"], ["terms", "用户协议", "ScrollText"], ["credits", "数据来源与许可", "BookOpen"]]
   ]
 }

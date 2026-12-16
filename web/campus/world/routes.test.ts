@@ -32,6 +32,20 @@ it('keeps cross-building road arrival at the entrance and continues with the act
     expect(routeContext(first, second, byId)).toMatchObject({ withinBuilding: false, arrival: '教2入口' });
 });
 
+it('keeps real indoor walks and never sends a traveller back to the same entrance', () => {
+    const door1 = place(room101.id, 'room', room101.id, first.id, '1');
+    const door2 = place(room201.id, 'room', room201.id, floor.id, '2');
+    const doors = new Map([...byId, [door1.id, door1], [door2.id, door2]] as [string, Place][]);
+    expect(routeContext(door1, door2, doors)).toMatchObject({ building: '教1', arrival: '教1-201', needsRoute: true, indoorWalk: true });
+    expect(routeContext(door1, door2, doors, 'bike')).toMatchObject({ withinBuilding: true, indoorWalk: true, needsRoute: false });
+    expect(routeContext(first, door2, doors).needsRoute).toBe(true);
+    for (const source of [door2, floor, room102]) {
+        expect(routeContext(source, door2, doors)).toMatchObject({ withinBuilding: true, needsRoute: false });
+    }
+    expect(routeContext(door1, otherRoom, doors, 'bike').needsRoute).toBe(true);
+    expect(routeContext(outside, outside, doors)).toMatchObject({ samePlace: true, withinBuilding: false, needsRoute: false });
+});
+
 it('does not invent a target or an indoor minute when the map or travel time does not supply one', () => {
     expect(() => routingPlace(place('仙林/未知-101', 'room', '仙林/不存在'), byId)).toThrow('缺少导航接入点');
     expect([0, 30, 60, 61].map(routeDuration)).toEqual(['不到 1 分钟', '不到 1 分钟', '1 分钟', '2 分钟']);

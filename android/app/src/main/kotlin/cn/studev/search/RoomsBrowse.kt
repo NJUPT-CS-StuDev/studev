@@ -1,17 +1,23 @@
 package cn.studev.search
 
 import dev.linen.ui.Chip
+import dev.linen.ui.EmptyState
+import dev.linen.ui.ErrorNotice
+import dev.linen.ui.ProgressLine
 import dev.linen.ui.Ink
 import dev.linen.ui.Plain
 import dev.linen.ui.bottomHairline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import dev.linen.ui.Choice
+import dev.linen.ui.ChoiceOption
+import dev.linen.ui.PickerSearch
+import dev.linen.ui.SelectionField
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,30 +29,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.studev.app.*
 import cn.studev.data.Room
-import cn.studev.data.RoomDay
 import cn.studev.world.*
 import java.time.LocalDate
 
 private val naturally = compareBy<String>({ it.takeWhile { c -> !c.isDigit() } }, { it.dropWhile { c -> !c.isDigit() }.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }, { it })
 
 /** Every classroom at a moment: with no words, the rooms dimension of search lists them all, and being complete it falls into buildings and floors by itself. */
-@Composable fun RoomsBrowse(state: AcademicState, route: Route, modifier: Modifier = Modifier) {
+@Composable fun RoomsBrowse(state: AcademicState, route: Route, modifier: Modifier = Modifier, onReload: () -> Unit) {
     val now = remember { Moment.of(CampusDay.now()) }
     var date by remember(route.moment) { mutableStateOf(route.moment?.first ?: now.date) }
     var minute by remember(route.moment) { mutableIntStateOf(route.moment?.second ?: now.min) }
     var campus by remember { mutableStateOf("仙林") }
     var building by remember { mutableStateOf<String?>(null) }
     var everything by remember { mutableStateOf(false) }
-    var day by remember { mutableStateOf<RoomDay?>(null) }
     val index = state.rooms
-    LaunchedEffect(date, index, state.repository) {
-        day = index?.let { state.repository?.let { repo -> runCatching { repo.roomDay(date.toString()) }.getOrNull() } }
+    val repository = state.repository
+    if (index == null || repository == null || state.periods.isEmpty()) {
+        if (state.busy && state.error == null) ProgressLine("正在读取教室…")
+        else ErrorNotice(state.error ?: "暂时无法读取教室", "重试", onReload)
+        return
     }
-    if (index == null || state.periods.isEmpty()) return
+    val schedule = rememberRoomSchedule(date, repository)
+    val day = schedule.day
     val reader = remember(state.periods) { RoomReader(state.periods) }
     val free = marks().free
     val rooms = remember(index) { index.rooms.filter(RoomReader::classroom) }
-    val groups = remember(rooms, day, minute, campus) {
+    val groups = remember(reader, rooms, day, minute, campus) {
+        if (day == null) return@remember emptyList()
         rooms.filter { it.campus == campus }.groupBy { it.building }.toSortedMap(naturally).map { (name, inside) ->
             val floors = inside.groupBy { it.floor }.toSortedMap(naturally).map { (floor, list) -> floor to list.sortedWith(compareBy(naturally) { it.number }).map { it to reader.at(day, it.id, minute) } }
             Triple(name, floors, inside.count { !reader.at(day, it.id, minute).busy } to inside.size)
@@ -54,55 +63,68 @@ private val naturally = compareBy<String>({ it.takeWhile { c -> !c.isDigit() } }
     }
     val running = state.periods.firstOrNull { clock(it.start) <= minute && minute < clock(it.end) }?.period
     val shown = groups.filter { building == null || it.first == building }
-    Column(modifier.padding(top = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip("‹", { date = date.minusDays(1) })
-            Plain(hm(minute), 24.sp, weight = FontWeight.SemiBold)
-            Plain((if (date == now.date) "今天" else WEEKDAYS[date.dayOfWeek.value]) + " " + dateLabel(date), 13.5.sp, Ink.muted, modifier = Modifier.weight(1f))
-            if (date != now.date || minute != now.min) Chip("现在", { date = now.date; minute = now.min })
-            Chip("›", { date = date.plusDays(1) })
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            state.periods.sortedBy { it.period }.forEach { period ->
-                val on = running == period.period
-                Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Ink.text else Ink.sunken).clickable { minute = clock(period.start) }, contentAlignment = Alignment.Center) {
-                    Plain(period.period.toString(), 11.5.sp, if (on) Ink.paper else Ink.muted, if (on) FontWeight.SemiBold else FontWeight.Normal)
+    LazyColumn(modifier.padding(top = 12.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Plain(hm(minute), 22.sp, weight = FontWeight.SemiBold)
+                        Plain((if (date == now.date) "今天" else WEEKDAYS[date.dayOfWeek.value]) + " " + dateLabel(date), 13.5.sp, Ink.muted)
+                    }
+                    if (date != now.date || minute != now.min) Chip("现在", { date = now.date; minute = now.min })
                 }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("前一天", { date = date.minusDays(1) })
+                    Chip("后一天", { date = date.plusDays(1) })
+                }
+                val periods = state.periods.sortedBy { it.period }.map {
+                    ChoiceOption<Int?>(it.period, "第 ${it.period} 节", "${it.start}–${it.end}")
+                }
+                SelectionField("节次", running, periods, placeholder = "选择节次") { value ->
+                    state.periods.find { it.period == value }?.let { minute = clock(it.start) }
+                }
+                Choice("校区", listOf("仙林", "三牌楼", "锁金").map { ChoiceOption(it, it) }, campus) {
+                    campus = it; building = null
+                }
+                if (groups.isNotEmpty()) {
+                    val options = listOf(ChoiceOption<String?>(null, "全部教学楼")) +
+                        groups.map { (name, _, count) -> ChoiceOption<String?>(name, name, "${count.first} / ${count.second} 间空闲") }
+                    SelectionField("教学楼", building, options, search = PickerSearch("搜索教学楼", "没有匹配的楼")) { building = it }
+                }
+                Choice("教室状态", listOf(ChoiceOption(false, "只看空教室"), ChoiceOption(true, "全部教室")), everything) { everything = it }
             }
         }
-        Row(Modifier.padding(top = 12.dp, bottom = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            @Composable fun option(label: String, on: Boolean, tap: () -> Unit) = Plain(label, 13.sp, if (on) Ink.text else Ink.muted, if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.clickable(onClick = tap))
-            listOf("仙林", "三牌楼", "锁金").forEach { name -> option(name, campus == name) { campus = name; building = null } }
-            Spacer(Modifier.width(6.dp))
-            option("全部的楼", building == null) { building = null }
-            groups.forEach { (name) -> option(name, building == name) { building = name } }
-            option(if (everything) "显示全部" else "只看空的", false) { everything = !everything }
-        }
-        if (day == null) { Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain("这一天没有排课数据", 14.sp, Ink.faint) }; return@Column }
-        LazyColumn(Modifier.weight(1f)) {
-            items(shown, key = { it.first }) { (name, floors, count) ->
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp).bottomHairline(Ink.line).padding(bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-                    Plain(name, 17.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (shown.isEmpty()) item {
+            if (day == null) schedule.Status() else EmptyState("这个校区暂无教室安排")
+        } else items(shown, key = { it.first }) { (name, floors, count) ->
+            FlowRow(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp).bottomHairline(Ink.line).padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Plain(name, 17.sp, weight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.Bottom) {
                     Plain(count.first.toString(), 12.5.sp, free, FontWeight.SemiBold)
                     Plain(" / ${count.second} 间空闲", 12.5.sp, Ink.muted)
                 }
-                floors.forEach { (floor, rows) ->
-                    val visible = if (everything) rows else rows.filter { !it.second.busy }
-                    if (visible.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp)) {
-                        Plain(floor, 12.sp, Ink.faint, modifier = Modifier.width(26.dp).padding(top = 8.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            visible.chunked(4).forEach { line ->
+            }
+            floors.forEach { (floor, rows) ->
+                val visible = if (everything) rows else rows.filter { !it.second.busy }
+                if (visible.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp)) {
+                    Plain(floor, 12.sp, Ink.faint, modifier = Modifier.width(26.dp).padding(top = 8.dp))
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                        val width = with(LocalDensity.current) { 44.sp.toDp() } + 24.dp
+                        val columns = (maxWidth / width).toInt().coerceIn(1, 6)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            visible.chunked(columns).forEach { line ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     line.forEach { (room, status) -> RoomTile(room, status, free, Modifier.weight(1f)) { if (Names.placed(room.id)) route.map(room.id, date to minute) else route.timetable("room", room.id, "day", date) } }
-                                    repeat(4 - line.size) { Spacer(Modifier.weight(1f)) }
+                                    repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
                     }
                 }
             }
-            item { Spacer(Modifier.height(16.dp)) }
         }
+        item { Spacer(Modifier.height(16.dp)) }
     }
 }
 

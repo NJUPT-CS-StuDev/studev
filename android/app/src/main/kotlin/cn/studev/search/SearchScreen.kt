@@ -1,9 +1,17 @@
 package cn.studev.search
 
 import dev.linen.ui.Chip
+import dev.linen.ui.Chevron
+import dev.linen.ui.Choice
+import dev.linen.ui.EmptyState
+import dev.linen.ui.ErrorNotice
+import dev.linen.ui.ProgressLine
+import dev.linen.ui.TextAction
+import dev.linen.ui.ChoiceOption
+import dev.linen.ui.SelectionField
+import dev.linen.ui.PickerSearch
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
-import dev.linen.ui.Linen
 import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextTabs
@@ -16,13 +24,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -30,11 +36,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -52,11 +55,9 @@ import cn.studev.account.PLATFORM_ORIGIN
 import cn.studev.R
 import cn.studev.app.*
 import cn.studev.app.AcademicState
-import cn.studev.app.CampusModel
 import top.hicancan.search.SearchException
 import cn.studev.data.DataCorruptionException
 import cn.studev.data.TeachingMeeting
-import cn.studev.timetable.SearchField
 import cn.studev.world.Names
 import cn.studev.world.WEEKDAYS
 import cn.studev.world.Channel
@@ -110,7 +111,7 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun SearchScreen(route: Route, state: AcademicState, model: CampusModel) {
+@Composable fun SearchScreen(route: Route, state: AcademicState, onReload: () -> Unit) {
     val context = LocalContext.current
     val channels = remember(context) { Channel.load(context) }
     val repository = state.repository
@@ -137,7 +138,8 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
     val browsing = query.isEmpty()
     val live = channel.id == "room" && browsing && route.within == null
     val key = listOf(query, channel.id, source, since, byDate, category, page, route.within, engine.hashCode()).toString()
-    LaunchedEffect(key) {
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(key, attempt) {
         failure = null
         if (query.length == 1 || live || engine == null) { answer = null; return@LaunchedEffect }
         delay(120)
@@ -189,46 +191,65 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
         if (!route.open(link, PLATFORM_ORIGIN)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(cn.studev.app.absolute(link, PLATFORM_ORIGIN)))) }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        CampusHeader {
-            SearchField(route.query, "搜索课程、老师、地点、通知、资料", Modifier.focusRequester(searchFocus), height = Linen.Size.search.dp) { route.query = it; route.searchPage = 1 }
-        }
-        Spacer(Modifier.height(6.dp))
-        route.within?.let { place -> Box(Modifier.padding(bottom = 8.dp)) { Chip(if (place.startsWith("term/")) (if (place.endsWith("-1")) "第一学期 ×" else "第二学期 ×") else "在 ${Names.room(place)} 里 ×", { route.within = null; route.searchPage = 1 }) } }
-        TextTabs(channels.map { it.id to it.label }, channel.id, gap = 12.dp) { next ->
-            if (route.within?.startsWith("term/") == true && next != "academic") route.within = null
-            route.scope = next; route.searchSource = null; route.searchType = null; route.searchByDate = false; route.searchPage = 1
-            if (next != "all" && channels.first { it.id == next }.dated != true) route.searchSince = ""
-        }
-        if (live) { RoomsBrowse(state, route, Modifier.weight(1f)); return@Column }
-        if (channel.dated || channel.id == "all") Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            SINCE.forEach { (value, label) -> Plain(label, 13.sp, if (since == value) Ink.text else Ink.muted, if (since == value) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.clickable { route.searchSince = value; route.searchPage = 1 }) }
-        }
-        val sources = when {
-            channel.sources.size > 1 -> channel.sources.mapNotNull { id -> (LABELS[id] ?: facets?.sources?.get(id))?.let { id to it } }
-            channel.dated -> facets?.sources.orEmpty().filterKeys { it !in channel.excluded }.toList()
-            else -> emptyList()
-        }
-        val categories = channel.categories.filterKeys { it in facets?.categories.orEmpty() }.toList()
-        if (sources.isNotEmpty() || categories.isNotEmpty() || (channel.dated && !browsing))
-            Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (sources.isNotEmpty()) SelectionField(null, source, listOf<Pair<String?, String>>(null to "全部来源") + sources) {
-                    route.searchSource = it; route.searchPage = 1
-                }
-                if (categories.isNotEmpty()) SelectionField(null, category, listOf<Pair<String?, String>>(null to "全部类型") + categories) {
-                    route.searchType = it; route.searchPage = 1
-                }
-                if (channel.dated && !browsing) SelectionField(null, byDate, listOf(false to "按相关性", true to "按时间")) {
-                    route.searchByDate = it; route.searchPage = 1
+        CampusControls {
+            CampusHeader {
+                SearchField(route.query, "搜索课程、老师、地点、通知、资料", Modifier.focusRequester(searchFocus)) { route.query = it; route.searchPage = 1 }
+            }
+            Spacer(Modifier.height(6.dp))
+            route.within?.let { place -> Box(Modifier.padding(bottom = 8.dp)) { Chip(if (place.startsWith("term/")) (if (place.endsWith("-1")) "第一学期 ×" else "第二学期 ×") else "在 ${Names.room(place)} 里 ×", { route.within = null; route.searchPage = 1 }) } }
+            TextTabs(channels.map { it.id to it.label }, channel.id, gap = 12.dp) { next ->
+                if (route.within?.startsWith("term/") == true && next != "academic") route.within = null
+                route.scope = next; route.searchSource = null; route.searchType = null; route.searchByDate = false; route.searchPage = 1
+                if (next != "all" && channels.first { it.id == next }.dated != true) route.searchSince = ""
+            }
+            if (live) return@CampusControls
+            if (channel.dated || channel.id == "all") {
+                Choice("时间范围", SINCE.map { ChoiceOption(it.first, it.second) }, since, Modifier.padding(top = 10.dp)) {
+                    route.searchSince = it
+                    route.searchPage = 1
                 }
             }
-        if (query.length == 1) { Plain("再多输入一个字", 14.sp, Ink.faint, modifier = Modifier.padding(vertical = 32.dp)); return@Column }
+            val sources = when {
+                channel.sources.size > 1 -> channel.sources.mapNotNull { id -> (LABELS[id] ?: facets?.sources?.get(id))?.let { id to it } }
+                channel.dated -> facets?.sources.orEmpty().filterKeys { it !in channel.excluded }.toList()
+                else -> emptyList()
+            }
+            val categories = channel.categories.filterKeys { it in facets?.categories.orEmpty() }.toList()
+            if (sources.isNotEmpty() || categories.isNotEmpty() || (channel.dated && !browsing))
+                FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (sources.isNotEmpty()) SelectionField("搜索来源", source, listOf(ChoiceOption<String?>(null, "全部来源")) + sources.map { ChoiceOption<String?>(it.first, it.second) }, search = PickerSearch("搜索来源", "没有匹配的来源")) {
+                        route.searchSource = it; route.searchPage = 1
+                    }
+                    if (categories.isNotEmpty()) SelectionField("搜索类型", category, listOf(ChoiceOption<String?>(null, "全部类型")) + categories.map { ChoiceOption<String?>(it.first, it.second) }) {
+                        route.searchType = it; route.searchPage = 1
+                    }
+                    if (channel.dated && !browsing) SelectionField("排序方式", byDate, listOf(ChoiceOption(false, "按相关性"), ChoiceOption(true, "按时间"))) {
+                        route.searchByDate = it; route.searchPage = 1
+                    }
+                }
+        }
+        if (live) { RoomsBrowse(state, route, Modifier.weight(1f), onReload); return@Column }
+        if (query.length == 1) { EmptyState("再多输入一个字"); return@Column }
         LazyColumn(Modifier.weight(1f), state = list) {
             currentAnswer?.takeIf { it.total > 0 }?.let { current ->
                 item { Plain((if (browsing) "${current.total} 条" else (if (current.total >= 1000) "超过 1000" else "约 ${current.total}") + " 条结果") + "（${"%.2f".format(current.seconds)} 秒）" + (if (page > 1) " · 第 $page 页" else ""), 12.5.sp, Ink.faint, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
             }
             items(hits, key = { it.id }) { hit -> if (hit.source in ENTITIES) EntityRow(hit) { if (hit.source == "courses") courseSheet = hit else open(hit.url) } else DocumentRow(hit, ::open) }
-            currentAnswer?.takeIf { it.total == 0 }?.let { item { Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain(if (browsing) "这段时间没有结果，试试扩大时间范围。" else "没有找到“$query”" + if (channel.id != "all") "，试试切换到“全部”。" else "，试试更短的关键词。", 14.sp, Ink.faint) } } }
-            failure?.takeIf { it.first == key }?.let { (_, message) -> item { Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { Plain(message, 14.sp, Ink.faint) } } }
+            if (currentAnswer?.total == 0) item {
+                EmptyState(if (browsing) "这段时间没有结果" else "没有找到“$query”",
+                    detail = when {
+                        browsing -> "试试扩大时间范围。"
+                        channel.id != "all" -> "试试切换到“全部”。"
+                        else -> "试试更短的关键词。"
+                    })
+            }
+            val issue = failure?.takeIf { it.first == key }?.second ?: state.error?.takeIf { engine == null }
+            if (issue != null) item {
+                ErrorNotice(issue, "重试") { if (engine == null) onReload() else attempt++ }
+            } else if (currentAnswer == null) item {
+                ProgressLine("正在搜索…", Modifier.padding(top = 12.dp))
+            }
             currentAnswer?.let { current -> item { Pages(page, current.total) { route.searchPage = it } } }
         }
     }
@@ -247,7 +268,7 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
             }
             hit.snippet?.takeIf { hit.source != "places" && it != hit.title }?.let { Text(marked(it, hit.ranges("snippetHighlights"), SpanStyle(color = text)), style = TextStyle(fontSize = 12.5.sp, color = Ink.muted), maxLines = 1) }
         }
-        Plain("›", 15.sp, Ink.faint)
+        Chevron(color = Ink.faint)
     }
 }
 
@@ -330,16 +351,11 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
     if (last <= 1) return
     val from = maxOf(1, minOf(page - 2, last - 4))
     val to = minOf(last, from + 4)
-    val ink = Ink.text
-    Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.clickable(enabled = page > 1) { onPage(page - 1) }.padding(horizontal = 8.dp, vertical = 8.dp)) { Plain("‹ 上一页", 13.5.sp, if (page > 1) Ink.muted else Ink.line) }
-        (from..to).forEach { number ->
-            val on = number == page
-            Box(Modifier.widthIn(min = 34.dp).clickable { onPage(number) }.drawBehind { if (on) drawRect(ink, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Plain(number.toString(), 13.5.sp, if (on) Ink.text else Ink.muted, if (on) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-        Box(Modifier.clickable(enabled = page < last) { onPage(page + 1) }.padding(horizontal = 8.dp, vertical = 8.dp)) { Plain("下一页 ›", 13.5.sp, if (page < last) Ink.muted else Ink.line) }
+    Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextAction("上一页", { onPage(page - 1) }, enabled = page > 1)
+        Choice("页码", (from..to).map { ChoiceOption(it, it.toString()) }, page, Modifier.weight(1f), onSelect = onPage)
+        TextAction("下一页", { onPage(page + 1) }, enabled = page < last)
     }
 }
 
@@ -352,8 +368,10 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
     var groups by remember(hit, source) { mutableStateOf<List<List<TeachingMeeting>>?>(null) }
     var weeks by remember(hit, source) { mutableStateOf(emptyList<cn.studev.data.TeachingWeek>()) }
     var failed by remember(hit, source) { mutableStateOf(false) }
-    LaunchedEffect(hit, source) {
+    var attempts by remember(hit, source) { mutableIntStateOf(0) }
+    LaunchedEffect(hit, source, attempts) {
         if (source == null) return@LaunchedEffect
+        failed = false
         try {
             weeks = source.term().weeks
             groups = source.meetings().filter { Names.course(it.course.name) == name }
@@ -363,7 +381,13 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
     }
     PlainSheet(name, onClose) {
         val semester = selected?.let { if (it.number == 1) "第一学期 · " else "第二学期 · " }.orEmpty()
-        Plain(semester + if (failed) "教学班暂时无法加载" else groups?.let { "${it.size} 个教学班，点选即可预览" } ?: "正在读取…", 13.5.sp, Ink.muted)
+        when {
+            failed -> ErrorNotice(semester + "教学班暂时无法加载", "重试") { attempts++ }
+            source == null && state.error != null -> EmptyState(semester + state.error)
+            groups == null -> ProgressLine(semester + "正在读取教学班…")
+            groups.isNullOrEmpty() -> EmptyState(semester + "暂无教学班")
+            else -> Plain(semester + "${groups!!.size} 个教学班，点选即可预览", 13.5.sp, Ink.muted)
+        }
         KeyRow(null, "这门课的全部时段", chevron = true, onClick = { onClose(); route.timetable("course", name, at = date) })
         LazyColumn(Modifier.heightIn(max = 460.dp)) {
             items(groups.orEmpty(), key = { it.first().teaching_class.id }) { rows ->

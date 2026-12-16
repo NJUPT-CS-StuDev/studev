@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import guide from '../../../campus/guide.json';
 import { validGuide } from './guide';
-import { SEMESTER } from './config';
-import { validSemester } from './semester';
+import { SEMESTER, DATA_RELEASE, SCHOOL_YEAR, SCHOOL_CALENDAR, guide } from './config';
+import { academicYear, validYear, validSemester } from './semester';
 
 describe('packaged semester', () => {
     const id = SEMESTER.term.term;
@@ -22,6 +21,19 @@ describe('packaged semester', () => {
         expect(validGuide({ ...guide, title: '📅 考表' })).toBe(true);
         expect(validGuide({ ...guide, courses: [] })).toBe(false);
         expect(validGuide({ ...guide, short_courses: { 课程: null } })).toBe(false);
+    });
+
+    it('binds optional explanations to the same release as its notices, including withdrawal', () => {
+        const input = { terms: SCHOOL_CALENDAR, guide };
+        const current = academicYear({ ...input, help: { graph: '覆盖稿' } }, SCHOOL_YEAR);
+        expect(validYear(current, DATA_RELEASE)).toBe(true);
+        const removed = academicYear(input, SCHOOL_YEAR);
+        expect(removed.help).toEqual({});
+        expect(validYear(removed, DATA_RELEASE)).toBe(true);
+        expect(validYear({ ...removed, guide: undefined }, DATA_RELEASE)).toBe(false);
+        expect(validYear({ ...removed, help: { newTopic: '新功能' } }, DATA_RELEASE)).toBe(true);
+        for (const help of [undefined, null, [], { Graph: '稿件' }, { graph: false }, { graph: '   ' }, { graph: '坏\u0085稿' }])
+            expect(validYear({ ...current, help }, DATA_RELEASE)).toBe(false);
     });
 
     it('has its own usable clock, independent of access to the campus catalogue', () => {

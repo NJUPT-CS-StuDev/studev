@@ -102,6 +102,18 @@ export async function listenStatic(directory, data, served) {
         close: () => new Promise(ok => { server.close(ok); server.closeAllConnections(); }) };
 }
 
+/** Use the exact published bytes in both the map and application browser scenarios. */
+export async function serveSnapshot(repo, version) {
+    const data = await authenticData(repo, process.env.STUDEV_MAP_SMOKE_DATA_DIR);
+    assert.equal(data.snapshot.version, version);
+    const site = await listenStatic(data.directory, data);
+    return { close: site.close, async route(route) {
+        const { pathname, search } = new URL(route.request().url());
+        const response = await route.fetch({ url: site.origin + pathname + search });
+        await route.fulfill({ response });
+    } };
+}
+
 export async function authenticData(repo, staged) {
     const directory = await realpath(staged ? resolve(staged) : join(repo, 'public'));
     const releaseFile = staged ? join(directory, CAMPUS_RELEASE_V5_PATH.slice(1)) :

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { clusters, dueOn, eventsOn, examDays, layers, nextEvent, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
-import { toggleDone, type Task } from '@/world/tasks';
+import { TASK_NOT_SAVED, toggleDone, type Task } from '@/world/tasks';
 import type { ExamRecord } from '@/world/data';
 import { examAgenda, wasChanged } from '@/world/exams';
 import { buildingOf, courseName, roomLabel, unplaced } from '@/world/names';
@@ -63,6 +63,7 @@ function DayMarks({ line, date }: { line: Timeline; date: string }) {
 
 export function DayView({ line, attending, day, now, isMe, record, order, onPick, onOpen, onTask }: { line: Timeline; attending: Timeline; day: string; now: Moment; isMe: boolean; record: ExamRecord | null; order: readonly EventKind[]; onTask: (task: Task) => void; onPick: (date: string) => void; onOpen: (event: CampusEvent) => void }) {
     const monday = startOfWeek(day);
+    const [failed, setFailed] = useState(false);
     const today = day === now.date;
     const events = eventsOn(line, day);
     const tones = timelineTones(attending);
@@ -80,9 +81,10 @@ export function DayView({ line, attending, day, now, isMe, record, order, onPick
     // What is due by the end of the day, with no time of its own, is listed above the day's hours.
     const due = dueOn(line, day);
     const dues = due.length > 0 && <div className="dues">
+        {failed && <p role="alert">{TASK_NOT_SAVED}</p>}
         <h3 className="sh">{day === now.date ? '今天' : dateLabel(day)}截止</h3>
         {due.map(task => <div key={task.id} className={`trow-i p${task.priority ?? 0}`}>
-            <button className={`tcheck ${task.done ? 'on' : ''}`} aria-label={task.done ? '标为未完成' : '完成'} onClick={() => toggleDone(task)} />
+            <button className={`tcheck ${task.done ? 'on' : ''}`} aria-label={task.done ? '标为未完成' : '完成'} onClick={() => setFailed(!toggleDone(task))} />
             <button className="tmain" onClick={() => onTask(task)}><b className={task.done ? 'task-done' : ''}>{task.title}</b><small>{task.due?.time !== undefined ? hm(task.due.time) : '当天结束'}</small></button>
         </div>)}
     </div>;

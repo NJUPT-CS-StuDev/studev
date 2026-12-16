@@ -42,7 +42,7 @@ class ExperienceTest {
             }
         })
         compose.runOnUiThread { compose.activity.setContent { StuDevTheme { AccountScreen(client, onBack = {}) } } }
-        fun field(label: String) = compose.onNode(hasText(label) and hasSetTextAction())
+        fun field(label: String) = compose.onNode(hasContentDescription(label) and hasSetTextAction())
         fun submit() = compose.onNodeWithTag("account-submit").performScrollTo().performClick()
         field("学号").performTextInput("TEST123456")
         field("密码").performTextInput("test-password")

@@ -13,6 +13,24 @@ namespace StuDev.Me;
 
 public sealed class PlatformFailure(int status, string code, string message) : Exception(message) { public int Status => status; public string Code => code; }
 
+// Only the length rules apply locally, and only to a new password. The platform decides strength.
+internal static class NewPassword
+{
+    private static readonly JsonElement Rules = JsonElement.Parse(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "world", "password.json")));
+    internal static readonly int Min = Rules.GetProperty("min").GetInt32();
+    internal static readonly int NumericMin = Rules.GetProperty("numericMin").GetInt32();
+    internal static readonly int Max = Rules.GetProperty("max").GetInt32();
+    internal static string Help => $"密码需 {Min}–{Max} 位，纯数字至少 {NumericMin} 位。请勿使用学校统一身份认证密码。";
+    internal static string? Problem(string text)
+    {
+        if (text.Length < Min) return $"密码至少需要 {Min} 位。";
+        if (text.Length > Max) return $"密码最多 {Max} 位。";
+        if (text.Length < NumericMin && text.All(char.IsAsciiDigit)) return $"纯数字密码至少需要 {NumericMin} 位。";
+        return null;
+    }
+}
+
 public sealed record AccountUser(string Id, string Nickname, string StudentId = "", bool TotpEnabled = false, string RealName = "", string Qq = "", string Role = "user", int Revision = 0,
     string Signature = "", string Email = "", string Status = "active", bool ProfileComplete = true, List<AccountMembership>? Memberships = null)
 {

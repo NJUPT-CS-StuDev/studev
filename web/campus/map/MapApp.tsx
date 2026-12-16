@@ -1,3 +1,4 @@
+import { Picker } from '@hicancan/linen-ui';
 import { world as view } from '../../../design/strings.json';
 // The map: pick a moment, unfold campus > building > floor > room. Free rooms, places and
 // walking routes all live here; the address always says what is shown.
@@ -268,8 +269,8 @@ export default function MapApp() {
 
     /* Routes. */
     const destination = navId ? world?.space.byId.get(navId) : undefined;
-    const routeInfo = useMemo(() => world && destination ? routeContext(origin ? world.space.byId.get(origin) : undefined, destination, world.space.byId) : null, [destination, origin, world]);
-    const routeSpace = routeInfo && !routeInfo.withinBuilding ? world?.space : undefined;
+    const routeInfo = useMemo(() => world && destination ? routeContext(origin ? world.space.byId.get(origin) : undefined, destination, world.space.byId, mode) : null, [destination, origin, world, mode]);
+    const routeSpace = routeInfo?.needsRoute ? world?.space : undefined;
     const [routing, setRouting] = useState<Router | 'unavailable' | null>(null);
     useEffect(() => {
         if (!routeSpace) return;
@@ -283,7 +284,7 @@ export default function MapApp() {
         return () => { active = false; router?.free(); setRouting(null); };
     }, [routeSpace]);
     const planned = useMemo<{ routes: Route[]; notice: string | null }>(() => {
-        if (!destination || !world || routeInfo?.withinBuilding) return { routes: [], notice: null };
+        if (!destination || !world || !routeInfo?.needsRoute) return { routes: [], notice: null };
         const start = origin ? world.space.byId.get(origin) : undefined;
         const from = start ? routeEndpoint(start, mode, world.space.byId) : origin ? undefined : me ? { position: me as [number, number], level: 0 } : null;
         if (!from) return { routes: [], notice: origin ? '没有找到出发地。' : null };
@@ -378,23 +379,27 @@ export default function MapApp() {
         const entry = route ? entersOnFoot(routeInfo, route) : routeInfo.indoorDestination && routeInfo.access.kind === 'building';
         const arrival = entry ? routeInfo.entrance! : routeInfo.arrival;
         body = <>
-            <div className="card-h top"><h2>{routeInfo.withinBuilding ? `同在${routeInfo.building}` : route ? `${mode === 'walk' ? '步行' : '骑行'} ${routeDuration(route.duration_s)} · ${metres(route.distance_m)}` : name}</h2></div>
-            <div className="meta">{routeInfo.withinBuilding ? `${routeInfo.fromLocation} → ${routeInfo.location}` : `到 ${arrival}`}</div>
-            {!routeInfo.withinBuilding && routeInfo.indoorDestination && <div className="meta">目的地：{routeInfo.location}</div>}
-            <label className="from">从
-                <select value={origin} onChange={event => set({ from: event.target.value || null })}>
-                    <option value="">我的位置</option>
-                    {origin && world.space.byId.get(origin) && !['building', 'place'].includes(world.space.byId.get(origin)!.kind) && <option value={origin}>{routeInfo.fromLocation}</option>}
-                    {world.space.places.filter(place => (place.kind === 'building' || place.kind === 'place') && place.id !== destination.id && place.names[0]).map(place => <option key={place.id} value={place.id}>{place.names[0]}</option>)}
-                </select>
-            </label>
-            {!routeInfo.withinBuilding && <div className="tabs slim">{(['walk', 'bike'] as const).map(item => <button key={item} aria-pressed={mode === item} className={mode === item ? 'on' : ''} onClick={() => set({ mode: item === 'bike' ? item : null })}>{item === 'walk' ? '步行' : '骑行'}</button>)}</div>}
-            {!routeInfo.withinBuilding && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {item.via}</small></span></button>)}
-            {!routeInfo.withinBuilding && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && (entry || routeInfo.access.kind === 'building') ? `到达${arrival}` : step.instruction}</li>)}{entry && <li>{routeInfo.continuation}</li>}</ol>}
+            <div className="card-h top"><h2>{routeInfo.samePlace ? '起点和终点相同' : routeInfo.withinBuilding ? `同在${routeInfo.building}` : route ? `${mode === 'walk' ? '步行' : '骑行'} ${routeDuration(route.duration_s)} · ${metres(route.distance_m)}` : name}</h2></div>
+            <div className="meta">{routeInfo.samePlace ? routeInfo.location : routeInfo.withinBuilding ? `${routeInfo.fromLocation} → ${routeInfo.location}` : `到 ${arrival}`}</div>
+            {routeInfo.needsRoute && routeInfo.indoorDestination && <div className="meta">目的地：{routeInfo.location}</div>}
+            <div className="from">从
+                <Picker name="origin" label="出发地" selected={origin} searchLabel="搜索出发地" empty="没有匹配的地点" closeLabel="关闭"
+                    options={[
+                        { key: '', label: '我的位置' },
+                        ...(origin && world.space.byId.get(origin) && !['building', 'place'].includes(world.space.byId.get(origin)!.kind)
+                            ? [{ key: origin, label: routeInfo.fromLocation ?? roomLabel(origin) }] : []),
+                        ...world.space.places.filter(place => (place.kind === 'building' || place.kind === 'place') && place.id !== destination.id && place.names[0])
+                            .map(place => ({ key: place.id, label: place.names[0]!, keywords: place.names.join(' ') })),
+                    ]}
+                    onSelect={from => set({ from: from || null }, { push: true })} />
+            </div>
+            {(routeInfo.needsRoute || routeInfo.indoorWalk) && <div className="tabs slim">{(['walk', 'bike'] as const).map(item => <button key={item} aria-pressed={mode === item} className={mode === item ? 'on' : ''} onClick={() => set({ mode: item === 'bike' ? item : null })}>{item === 'walk' ? '步行' : '骑行'}</button>)}</div>}
+            {routeInfo.needsRoute && routes.length > 1 && routes.map((item, index) => <button key={index} className={`occ ${index === chosen ? 'cur' : ''}`} onClick={() => setChosen(index)}><span className="tm">{routeDuration(item.duration_s)}</span><span className="nm">{metres(item.distance_m)}<small>经 {item.via}</small></span></button>)}
+            {routeInfo.needsRoute && route && <ol className="steps">{route.maneuvers.map((step, index) => <li key={index}>{step.type === 'arrive' && (entry || routeInfo.access.kind === 'building') ? `到达${arrival}` : step.instruction}</li>)}{entry && <li>{routeInfo.continuation}</li>}</ol>}
             {(routeInfo.withinBuilding || routeInfo.indoorDestination) && <div className="btns">
                 <button className="btn" onClick={() => set({ nav: null, from: null, place: destination.id, f: routeInfo.floor ?? null }, { push: true })}>查看楼层</button>
             </div>}
-            {!routeInfo.withinBuilding && !route && !notice && <p className="msum">{origin || me ? '正在规划路线…' : '正在找你的位置…'}</p>}
+            {routeInfo.needsRoute && !route && !notice && <p className="msum">{origin || me ? '正在规划路线…' : '正在找你的位置…'}</p>}
         </>;
     } else if (world && pickedRoom && bId) {
         const room = world.roomById.get(pickedRoom.id);

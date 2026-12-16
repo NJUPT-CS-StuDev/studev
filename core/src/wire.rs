@@ -94,6 +94,7 @@ query!(studev_layers, crate::layers::arrange);
 query!(studev_calendar_layers, crate::layers::calendar);
 query!(studev_class_exam, crate::exams::class_key);
 query!(studev_exam_agenda, crate::exams::agenda);
+query!(studev_slots, crate::planning::query);
 query!(studev_visits, crate::changes::visits);
 query!(studev_history, crate::changes::history);
 query!(studev_reminders, crate::changes::reminders);

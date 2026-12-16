@@ -9,7 +9,7 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
+import dev.linen.ui.ConfirmDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,25 +66,20 @@ fun rememberLocationPermission(onGranted: () -> Unit): Pair<LocationAccess, () -
     val permanentlyDenied = asked && !access.granted &&
         !ActivityCompat.shouldShowRequestPermissionRationale(context.activity(), Manifest.permission.ACCESS_COARSE_LOCATION)
     if (rationale) {
-        AlertDialog(
-            onDismissRequest = { rationale = false },
-            title = { Text(stringResource(R.string.location_title)) },
-            text = { Text(stringResource(if (permanentlyDenied) R.string.location_settings_rationale else R.string.location_rationale)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    rationale = false
-                    if (permanentlyDenied) {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
-                    } else {
-                        asked = true
-                        launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                    }
-                }) { Text(stringResource(if (permanentlyDenied) R.string.open_settings else R.string.continue_label)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { rationale = false }) { Text(stringResource(R.string.not_now)) }
-            },
-        )
+        ConfirmDialog(
+            stringResource(R.string.location_title),
+            stringResource(if (permanentlyDenied) R.string.location_settings_rationale else R.string.location_rationale),
+            stringResource(if (permanentlyDenied) R.string.open_settings else R.string.continue_label),
+            stringResource(R.string.not_now), onCancel = { rationale = false },
+        ) {
+            rationale = false
+            if (permanentlyDenied) {
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
+            } else {
+                asked = true
+                launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+        }
     }
     return access to { if (access.granted) grantedCallback() else rationale = true }
 }

@@ -1,3 +1,4 @@
+import { Input, Select, Textarea } from '@hicancan/linen-ui';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2, Download, FileText, Pencil, Send } from 'lucide-react';
 import { api, bytes, errorText, PlatformError } from '../api';
@@ -75,9 +76,9 @@ function AnswerFields({ fields, answers, disabled, files, kept, onAnswer, onFile
                 {picked.length > 1 && <p className="cw-muted">{picked.map(file => file.name).join('、')}</p>}
             </div>;
         }
-        const input = field.type === 'textarea' ? <textarea {...common} rows={4} maxLength={field.maxLength} value={stringValue(value)} onChange={event => onAnswer(field.id, event.target.value)} />
-            : field.type === 'select' ? <select {...common} value={stringValue(value)} onChange={event => onAnswer(field.id, event.target.value)}><option value="">请选择</option>{field.options?.map(option => <option key={option}>{option}</option>)}</select>
-                : <input {...common} type={field.type} min={field.min} max={field.max} step={field.type === 'number' ? 'any' : undefined} maxLength={field.maxLength} value={stringValue(value)} onChange={event => onAnswer(field.id, field.type === 'number' ? event.target.value === '' ? null : event.target.valueAsNumber : event.target.value)} />;
+        const input = field.type === 'textarea' ? <Textarea {...common} rows={4} maxLength={field.maxLength} value={stringValue(value)} onChange={event => onAnswer(field.id, event.target.value)} />
+            : field.type === 'select' ? <Select {...common} value={stringValue(value)} onChange={event => onAnswer(field.id, event.target.value)}><option value="">请选择</option>{field.options?.map(option => <option key={option}>{option}</option>)}</Select>
+                : <Input {...common} type={field.type} min={field.min} max={field.max} step={field.type === 'number' ? 'any' : undefined} maxLength={field.maxLength} value={stringValue(value)} onChange={event => onAnswer(field.id, field.type === 'number' ? event.target.value === '' ? null : event.target.valueAsNumber : event.target.value)} />;
         return <div className="cw-answer-field" key={field.id}><label htmlFor={id}>{title}</label>{field.description && <p className="cw-muted" id={descriptionId}>{field.description}</p>}{input}</div>;
     })}</>;
 }
@@ -265,7 +266,7 @@ function ReceiptEditor({ submission, review, authorize, onClose, onSaved }: {
     }
     return <Dialog title={review ? '审核提交' : '修改已填内容'} busy={busy} onClose={onClose}>
         <form className="cw-dialog-form" onSubmit={save}>
-            {review ? <label>审核意见<textarea rows={4} value={comment} maxLength={1000} onChange={event => setComment(event.target.value)} /></label>
+            {review ? <label>审核意见<Textarea rows={4} value={comment} maxLength={1000} onChange={event => setComment(event.target.value)} /></label>
                 : <AnswerFields fields={submission.fields} answers={answers} disabled={busy} onAnswer={(id, value) => setAnswers(previous => ({ ...previous, [id]: value }))} />}
             {failure && <p role="alert" className="cw-failure">{failure}</p>}
             <div className="cw-dialog-actions">

@@ -1,4 +1,5 @@
-import { guide } from '@/world/edition';
+import { requestConfirmation } from '@hicancan/linen-ui';
+import { guide, help } from '@/world/config';
 import { useCallback, useState } from 'react';
 import { schedule as words } from '../../../../design/strings.json';
 import { academicData } from '@/world/data';
@@ -34,7 +35,10 @@ export function AddSitting({ term, personal, seat }: { term: string; personal: P
     const [busy, setBusy] = useState(false);
     const [issue, setIssue] = useState('');
     return <><button className="text-action" disabled={busy} onClick={async () => {
-        if (!window.confirm([words.relatedConfirm, seat.name, seat.date + ' ' + seat.start + '–' + seat.end, seat.campus + ' ' + seat.location].join('\n'))) return;
+        if (!await requestConfirmation({
+            title: words.relatedConfirm, detail: [seat.name, seat.date + ' ' + seat.start + '–' + seat.end, seat.campus + ' ' + seat.location].join('\n'),
+            accept: '确认加入', cancel: '取消',
+        })) return;
         setBusy(true);
         try { personal.save(await manual(term, personal.plan, undefined, seat)); }
         catch (e) { setIssue(e instanceof Error ? e.message : '未能保存，请重试。'); }
@@ -53,15 +57,17 @@ export function RelatedExams({ courses, exams, term, personal }: {
     return <details className="related-exams">
         <summary>{words.relatedTitle} · {groups.length} 门</summary>
         <p className="fine">{guide.related}</p>
-        {groups.map(({ name, code, campus, basis: method, sessions, options }) =>
-            <details key={[code, campus, name].join('/')}>
+        {groups.map(({ name, code, campus, basis: method, sessions, options }) => {
+            const note = sessions > 1 ? help.relatedMultiple : options.length > 1 ? help.relatedRooms : help.relatedOne;
+            return <details key={[code, campus, name].join('/')}>
                 <summary>{name} · {sessions > 1 ? sessions + ' 个时间' : options.length + ' 个考场'}</summary>
                 <p className="fine">{[basis(method), code, campus].filter(Boolean).join(' · ')}</p>
-                <p>{sessions > 1 ? words.relatedMultiple : options.length > 1 ? words.relatedRooms : words.relatedOne}</p>
+                {note && <p>{note}</p>}
                 {options.map(row => <div className="kv" key={JSON.stringify(row)}>
                     <span className="v">{row.date} {row.start}–{row.end}<small>{row.campus} {row.location}</small></span>
                     <AddSitting term={term} seat={row} personal={personal} />
                 </div>)}
-            </details>)}
+            </details>;
+        })}
     </details>;
 }

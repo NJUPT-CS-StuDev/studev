@@ -12,6 +12,9 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import dev.linen.ui.SegmentedBar
+import dev.linen.ui.ProgressSegment
+import dev.linen.ui.Field
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -36,11 +39,8 @@ import java.time.LocalDate
         Plain(if (left == 0) "已达目标" else "还要跑 $left 次", 19.sp, weight = FontWeight.SemiBold)
         Plain("目标 ${plan.rule.required} 次", 13.sp, Ink.muted)
     }
-    Row(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(11.dp).clip(RoundedCornerShape(6.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        tally.segments.forEachIndexed { index, count ->
-            if (count > 0) Box(Modifier.weight(count.toFloat()).fillMaxHeight().background(colors[index]))
-        }
-    }
+    SegmentedBar(tally.segments.mapIndexed { i, count -> ProgressSegment(count, colors[i], labels[i]) },
+        Modifier.padding(vertical = 12.dp))
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         labels.forEachIndexed { index, label ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -105,8 +105,8 @@ import java.time.LocalDate
             KeyRow("结束日期", draft.end, chevron = true, onClick = { date(draft.end) { draft = draft.copy(end = it) } })
             KeyRow("开始时间", draft.time[0], chevron = true, onClick = { time(0) })
             KeyRow("结束时间", draft.time[1], chevron = true, onClick = { time(1) })
-            Plain("目标次数", 14.sp, Ink.muted)
-            Field(goal, "目标次数") { goal = it.filter { c -> c in '0'..'9' }.take(3) }
+            Field(goal, "目标次数", { goal = it.filter { c -> c in '0'..'9' }.take(3) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
             KeyRow(null, "奖励与扣减", trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Chip("−", { if (adjustment > -200) adjustment-- })

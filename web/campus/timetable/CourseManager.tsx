@@ -1,4 +1,4 @@
-import { Choice } from '@hicancan/linen-ui';
+import { Choice, Input } from '@hicancan/linen-ui';
 import { useMemo, useState } from 'react';
 import { useTimeline, type Loaded } from './useTimeline';
 import { usePreferences } from '@/app/usePreferences';
@@ -94,7 +94,7 @@ function Courses({ schedule, personal, prefs, onBack, onClose }: Props & { sched
             {linkedLabs.length > 0 && <><h3 className="sh">关联实验 · {linkedLabs.length} 次</h3>{linkedLabs.map(lab => <div className="kv" key={lab.id}><span className="v">{lab.project}<small>{dateLabel(lab.date)} {lab.start}–{lab.end} · {lab.room ? roomLabel(lab.room) : lab.place}</small></span></div>)}<button className="kv" data-action="labs" onClick={() => show('labs')}><span className="v">管理实验安排</span><Chevron /></button></>}
             {picked.custom ? <button className="btn wide" onClick={() => setEditing(picked.custom!)}>编辑课程</button> : naming === null
                 ? <button className="kv" onClick={() => setNaming(titleOf(picked))}><span className="v">编辑名称</span><Chevron /></button>
-                : <><div className="kv rename"><input className="tf" aria-label="课程显示名称" maxLength={60} value={naming} onChange={event => setNaming(event.target.value)} /><TextAction disabled={!naming.trim() || naming.trim() === titleOf(picked)} onClick={() => changeName(naming)}>保存名称</TextAction></div><TextAction muted onClick={() => setNaming(null)}>取消</TextAction>{edits.names?.[courseIdentity(first)] && <TextAction muted onClick={() => changeName(null)}>恢复原名</TextAction>}</>}
+                : <><div className="kv rename"><Input aria-label="课程显示名称" maxLength={60} value={naming} onChange={event => setNaming(event.target.value)} /><TextAction disabled={!naming.trim() || naming.trim() === titleOf(picked)} onClick={() => changeName(naming)}>保存名称</TextAction></div><TextAction muted onClick={() => setNaming(null)}>取消</TextAction>{edits.names?.[courseIdentity(first)] && <TextAction muted onClick={() => changeName(null)}>恢复原名</TextAction>}</>}
             {picked.hidden ? <button className="btn wide" onClick={() => { updateTimetableEdits(term.term, current => ({ ...current, hidden: current.hidden.filter(id => id !== picked.id) })); leaveDetail(); }}>恢复到课表</button>
                 : <button className="kv" onClick={remove}><span className="v danger">{picked.source === 'class' ? '从我的课表隐藏' : '移除这门课'}</span></button>}
         </Sheet>;
@@ -107,7 +107,7 @@ function Courses({ schedule, personal, prefs, onBack, onClose }: Props & { sched
             <button className="text-action" data-action="add" onClick={() => show('add')}>{words.addLesson}</button>
             <button className="text-action" data-action="last" onClick={() => show('last')}>提前结课{ends.length > 0 && ' · ' + ends.length}</button>
         </div>
-        <input className="tf" type="search" value={query} onChange={e => search(e.target.value)}
+        <Input type="search" value={query} onChange={e => search(e.target.value)}
             placeholder="搜索课程、代码或教师" aria-label="搜索课程、代码或教师" />
         <Choice className="course-filter" label="课程显示状态" selected={hidden ? 'hidden' : 'visible'}
             items={[{ key: 'visible', label: '已显示' }, { key: 'hidden', label: '已隐藏' }]}

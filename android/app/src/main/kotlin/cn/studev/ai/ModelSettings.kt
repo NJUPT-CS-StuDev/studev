@@ -7,7 +7,10 @@ import dev.linen.ui.Linen
 import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
-import dev.linen.ui.Toggle
+import dev.linen.ui.ToggleRow
+import dev.linen.ui.ConfirmDialog
+import dev.linen.ui.Field
+import dev.linen.ui.ProgressLine
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -112,38 +115,36 @@ import java.util.UUID
     }
     PlainSheet(if (existing) "编辑服务商" else "添加服务商", onBack, back = onBack, backLabel = "返回") {
         LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 6.dp, bottom = 8.dp)) {
-            item { ServiceField(service.name, { service = service.copy(name = it) }, "服务商名称") }
+            item { Field(service.name, "服务商名称", { service = service.copy(name = it) }) }
             item {
-                ServiceField(service.base, { service = service.copy(base = it); result = "" }, "HTTPS 接口地址", enabled = !loading, invalid = addressError != null)
-                addressError?.let { Plain(it, 12.sp, marks().danger) }
+                Field(service.base, "HTTPS 接口地址", { service = service.copy(base = it); result = "" }, enabled = !loading, problem = addressError)
             }
             item {
-                ServiceField(service.key, { service = service.copy(key = it); result = "" }, "API Key", enabled = !loading, password = true)
+                Field(service.key, "API Key", { service = service.copy(key = it); result = "" }, enabled = !loading, password = true)
                 Plain("密钥只存在这台设备。对话内容会直接发给这个服务商。", 12.sp, Ink.muted, modifier = Modifier.padding(top = 4.dp))
             }
-            item { KeyRow(null, "启用服务商", trailing = { Toggle(service.enabled) { service = service.copy(enabled = it) } }) }
+            item { ToggleRow("启用服务商", service.enabled) { service = service.copy(enabled = it) } }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Plain("模型", 15.sp, weight = FontWeight.SemiBold)
                     TextAction(if (loading) "拉取中…" else "拉取模型列表", ::discover, enabled = canConnect && !loading)
                 }
-                if (result.isNotEmpty()) Plain(result, 12.sp, Ink.muted)
+                if (loading) ProgressLine("正在读取模型列表…")
+                else if (result.isNotEmpty()) Plain(result, 12.sp, Ink.muted)
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ServiceField(customModel, { customModel = it }, "手动填写模型名", Modifier.weight(1f))
+                    Field(customModel, "手动填写模型名", { customModel = it }, Modifier.weight(1f))
                     ActionButton("添加", enabled = customModel.isNotBlank(), onClick = ::addModel)
                 }
             }
             if (service.models.size > 8) {
-                item { ServiceField(modelFilter, { modelFilter = it }, "筛选模型") }
+                item { Field(modelFilter, "筛选模型", { modelFilter = it }) }
             }
             items(service.models.filter { it.id.contains(modelFilter.trim(), ignoreCase = true) }, key = { it.id }) { model ->
-                KeyRow(null, model.id, trailing = {
-                    Toggle(model.enabled) { enabled ->
-                        service = service.copy(models = service.models.map { if (it.id == model.id) it.copy(enabled = enabled) else it })
-                    }
-                })
+                ToggleRow(model.id, model.enabled) { enabled ->
+                    service = service.copy(models = service.models.map { if (it.id == model.id) it.copy(enabled = enabled) else it })
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
@@ -153,13 +154,6 @@ import java.util.UUID
             }
         }
     }
-    if (removing) AlertDialog(onDismissRequest = { removing = false }, containerColor = Ink.paper,
-        title = { Text("删除服务商？") }, text = { Text("已选用 ${service.name} 的对话会保留，下次发消息前，请另选一个模型。") },
-        confirmButton = { TextButton(onRemove) { Text("删除", color = marks().danger) } },
-        dismissButton = { TextButton({ removing = false }) { Text("取消") } })
-}
-
-@Composable private fun ServiceField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, invalid: Boolean = false, password: Boolean = false) {
-    OutlinedTextField(value, onChange, modifier.fillMaxWidth(), enabled = enabled, isError = invalid, label = { Text(label) },
-        singleLine = true, shape = RoundedCornerShape(Linen.Radius.control.dp), visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None)
+    if (removing) ConfirmDialog("删除服务商？", "已选用 ${service.name} 的对话会保留，下次发消息前，请另选一个模型。",
+        "删除", "取消", onCancel = { removing = false }, destructive = true, onAccept = onRemove)
 }

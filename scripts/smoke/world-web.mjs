@@ -133,35 +133,33 @@ try {
       assert.ok(scenario.walk.horizontalNodes>=1,'only vertical motion or collision');
       await snapshot('walk');await write();
       // Wait for a later join on the *same* context/origin to prove that real volume writes survive navigation.
-      if(!mobile){
-        const volume=await page.evaluate(async()=>{const dir=await navigator.storage.getDirectory();
-          return (await (await dir.getFileHandle('luanti.vol')).getFile()).size;});
-        assert.ok(volume>0,'empty persistent volume');scenario.volumeBytes=volume;
-        await page.waitForTimeout(Number(env.WORLD_SAVE_WAIT_MS||10000));
-        // Key-up isn't the position saved: physics can coast or the final server update
-        // can arrive afterwards. Compare the last actual position before navigation.
-        const settled=(await logs()).events.filter(pos).at(-1).position;
-        const certainty=(await logs()).events.filter(pos).at(-1).t;
-        assert.ok((await page.evaluate(()=>performance.now()))-certainty>=1000,'player still moving at save check');
-        await page.goto('about:blank');await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});
-        const restored=await waitFor('join');
-        scenario.restored={beforeUnload:settled,position:restored.position,
-          deltaNodes:Math.hypot(...settled.map((v,i)=>v-restored.position[i]))};
-        assert.ok(scenario.restored.deltaNodes<=1 && distance(before,restored.position)>=1,'walked position was not restored');
-        await page.goto('about:blank');url.searchParams.set('at',place);
-        await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});await waitFor('first-frame');
-        const got=await waitFor('teleport');await waitFor('world-frame');await waitFor('player-ready');
-        assert.ok(distance(target,before)>2,'deep-link target must not coincide with spawn');
-        const error=Math.hypot(...target.map((v,i)=>v-got.position[i]));
-        scenario.teleport={actual:got.position,errorNodes:error};
-        assert.ok(error<=.25,'native teleport position differs from independently authored anchor'); await snapshot('teleport');
-        // Secondary observation after physics has had time to run; never replace the
-        // engine's immediate three-axis anchor assertion with a relaxed settled one.
-        await page.waitForTimeout(2500);
-        const settledTeleport=(await logs()).events.filter(pos).at(-1);
-        scenario.teleport.afterWorldLoad={position:settledTeleport.position,observedMs:settledTeleport.t,
-          horizontalDelta:distance(target,settledTeleport.position),heightDelta:settledTeleport.position[1]-target[1]};
-      }
+      const volume=await page.evaluate(async()=>{const dir=await navigator.storage.getDirectory();
+        return (await (await dir.getFileHandle('luanti.vol')).getFile()).size;});
+      assert.ok(volume>0,'empty persistent volume');scenario.volumeBytes=volume;
+      await page.waitForTimeout(Number(env.WORLD_SAVE_WAIT_MS||10000));
+      // Key-up isn't the position saved: physics can coast or the final server update
+      // can arrive afterwards. Compare the last actual position before navigation.
+      const settled=(await logs()).events.filter(pos).at(-1).position;
+      const certainty=(await logs()).events.filter(pos).at(-1).t;
+      assert.ok((await page.evaluate(()=>performance.now()))-certainty>=1000,'player still moving at save check');
+      await page.goto('about:blank');await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});
+      const restored=await waitFor('join');
+      scenario.restored={beforeUnload:settled,position:restored.position,
+        deltaNodes:Math.hypot(...settled.map((v,i)=>v-restored.position[i]))};
+      assert.ok(scenario.restored.deltaNodes<=1 && distance(before,restored.position)>=1,'walked position was not restored');
+      await page.goto('about:blank');url.searchParams.set('at',place);
+      await page.goto(url.href,{waitUntil:'domcontentloaded',timeout});await waitFor('first-frame');
+      const got=await waitFor('teleport');await waitFor('world-frame');await waitFor('player-ready');
+      assert.ok(distance(target,before)>2,'deep-link target must not coincide with spawn');
+      const error=Math.hypot(...target.map((v,i)=>v-got.position[i]));
+      scenario.teleport={actual:got.position,errorNodes:error};
+      assert.ok(error<=.25,'native teleport position differs from independently authored anchor'); await snapshot('teleport');
+      // Secondary observation after physics has had time to run; never replace the
+      // engine's immediate three-axis anchor assertion with a relaxed settled one.
+      await page.waitForTimeout(2500);
+      const settledTeleport=(await logs()).events.filter(pos).at(-1);
+      scenario.teleport.afterWorldLoad={position:settledTeleport.position,observedMs:settledTeleport.t,
+        horizontalDelta:distance(target,settledTeleport.position),heightDelta:settledTeleport.position[1]-target[1]};
       scenario.status='pass';
     } catch(e) { scenario.status='failed';scenario.reason=String(e);scenario.lastEvents=await logs().catch(()=>null);
       await snapshot('failure',false).catch(()=>{});throw e;

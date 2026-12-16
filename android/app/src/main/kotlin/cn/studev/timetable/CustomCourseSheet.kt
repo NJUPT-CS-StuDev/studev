@@ -1,6 +1,11 @@
 package cn.studev.timetable
 
 import dev.linen.ui.ActionButton
+import dev.linen.ui.ChoiceOption
+import dev.linen.ui.Field
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import dev.linen.ui.Ink
 import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
@@ -37,24 +42,21 @@ import cn.studev.world.*
         model.saveCustomCourse(CustomCourse(course?.id ?: java.util.UUID.randomUUID().toString(), name.trim(), days.sorted(), listOf(from, to), parsed!!, room.trim().ifEmpty { null }, teacher.trim().ifEmpty { null }))
         (saved ?: onClose)()
     }
-    PlainSheet(if (course == null) "添加自定义课程" else "编辑课程", onClose) {
+    PlainSheet(if (course == null) "添加自定义课程" else "编辑课程", onClose, back = onClose, backLabel = "返回") {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Plain("记录课表里没有的课程或实习，按所选的教学周和节次显示。", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 12.dp))
-            Plain("课程名称", 13.sp, Ink.muted)
-            Field(name, "课名，如：金工实习", Modifier.padding(bottom = 8.dp).semantics { contentDescription = "课程名称" }) { name = it.take(60) }
-            Picks((1..7).map { it to WEEKDAYS[it] }, { it in days }) { day -> days = if (day in days) days - day else days + day }
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SelectionField("开始节次", from, (1..periods).map { it to "第 $it 节" }, Modifier.weight(1f)) { from = it; if (to < it) to = it }
-                SelectionField("结束节次", to, (from..periods).map { it to "第 $it 节" }, Modifier.weight(1f)) { to = it }
+            Field(name, "课程名称", { name = it.take(60) }, Modifier.padding(bottom = 8.dp), hint = "如金工实习")
+            MultiChoice((1..7).map { it to WEEKDAYS[it] }, { it in days }) { day -> days = if (day in days) days - day else days + day }
+            PickerGrid(Modifier.padding(vertical = 8.dp)) { cell ->
+                FormPicker("开始节次", from, (1..periods).map { ChoiceOption(it, "第 $it 节") }, cell) { from = it; if (to < it) to = it }
+                FormPicker("结束节次", to, (from..periods).map { ChoiceOption(it, "第 $it 节") }, cell) { to = it }
             }
-            Plain("周次（如 1-16、单1-15、3,5,7）", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 4.dp))
-            Field(weekText, "1-$weeks", Modifier.padding(bottom = 8.dp).semantics { contentDescription = "教学周" }) { weekText = it.take(120) }
-            if (parsed == null) Plain("请填写有效周次，例如 1-$weeks。", 13.sp, marks().danger, modifier = Modifier.padding(bottom = 8.dp))
-            Plain("地点（可不填）", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 4.dp))
-            Field(room, "如：工程训练中心", Modifier.padding(bottom = 8.dp).semantics { contentDescription = "地点" }) { room = it.take(60) }
-            Plain("教师（可不填）", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 4.dp))
-            Field(teacher, "教师姓名", Modifier.padding(bottom = 12.dp).semantics { contentDescription = "教师" }, onDone = ::add) { teacher = it.take(40) }
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.End), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Field(weekText, "教学周", { weekText = it.take(120) }, Modifier.padding(bottom = 8.dp), hint = "1-$weeks",
+                help = "可填 1-16、单1-15 或 3,5,7", problem = if (parsed == null) "请填写有效周次，例如 1-$weeks。" else null)
+            Field(room, "地点", { room = it.take(60) }, Modifier.padding(bottom = 8.dp), hint = "选填，如工程训练中心")
+            Field(teacher, "教师", { teacher = it.take(40) }, Modifier.padding(bottom = 12.dp), hint = "选填",
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }))
+            FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextAction("取消", onClose, muted = true)
                 ActionButton(if (course == null) "添加课程" else "保存修改", go = true, enabled = ready) { add() }
             }

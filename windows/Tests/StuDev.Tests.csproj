@@ -11,11 +11,11 @@
     <Compile Include="../StuDev/Timetable/Personal/Schedule.cs;../StuDev/Timetable/Personal/Reader.cs;../StuDev/Timetable/Personal/PlanStore.cs" Link="Timetable/Personal/%(Filename)%(Extension)" />
     <Compile Include="../StuDev/Design/Copy.cs" Link="Design/Copy.cs" />
     <Content Include="../../design/strings.json" Link="design/strings.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../campus/guide.json" Link="campus/guide.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../StuDev/Data/*.cs" Link="Data/%(Filename)%(Extension)" />
     <Compile Include="../StuDev/Me/Preferences.cs;../StuDev/Me/Choices.cs;../StuDev/Me/Courses.cs;../StuDev/Me/Account.cs;../StuDev/Me/AvatarCache.cs" Link="Me/%(Filename)%(Extension)" />
     <Compile Include="../StuDev/Map/MapData.cs;../StuDev/Map/Find.cs;../StuDev/Map/Labels.cs;../StuDev/Map/Hours.cs;../StuDev/Map/Places.cs;../StuDev/Map/Routing.cs;../StuDev/Map/TwinAssets.cs" Link="Map/%(Filename)%(Extension)" />
-    <Compile Include="../StuDev/Ai/Assistant.cs;../StuDev/Ai/Steps.cs;../StuDev/Ai/Thread.cs;../StuDev/Ai/Answers.cs;../StuDev/Ai/ToolMenu.cs;../StuDev/Ai/ToolAccess.cs;../StuDev/Ai/ExternalMcp.cs" Link="Ai/%(Filename)%(Extension)" />
+    <Compile Include="../StuDev/Ai/PlaceTools.cs" Link="Ai/PlaceTools.cs" />
+    <Compile Include="../StuDev/Ai/Assistant.cs;../StuDev/Ai/TaskTools.cs;../StuDev/Ai/ScheduleTools.cs;../StuDev/Ai/Steps.cs;../StuDev/Ai/Thread.cs;../StuDev/Ai/Answers.cs;../StuDev/Ai/ToolMenu.cs;../StuDev/Ai/ToolAccess.cs;../StuDev/Ai/ExternalMcp.cs" Link="Ai/%(Filename)%(Extension)" />
     <Compile Include="../kernels/bindings/wayfind_native.cs" Link="Kernels/wayfind_native.cs" />
     <None Include="../kernels/studev_core.dll" Link="studev_core.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../kernels/wayfind_native.dll" Link="wayfind_native.dll" CopyToOutputDirectory="PreserveNewest" />
@@ -23,8 +23,9 @@
     <None Include="../kernels/wasm_search_native.dll" Link="wasm_search_native.dll" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../StuDev/World/*.cs" Exclude="../StuDev/World/Campus.cs;../StuDev/World/WorldGameScreen.cs" Link="World/%(Filename)%(Extension)" />
     <Compile Include="../StuDev/App/Product.cs" Link="App/Product.cs" />
+    <Compile Include="../StuDev/App/Reminder.cs" Link="App/Reminder.cs" />
     <Content Include="..\..\product.json" Link="product.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\server\contract\tools.json;..\..\design\tool-menu.json;..\..\design\permission-modes.json;..\..\server\contract\assistant.json;..\..\design\channels.json" Link="world\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\server\contract\tools.json;..\..\server\contract\password.json;..\..\design\tool-menu.json;..\..\design\permission-modes.json;..\..\server\contract\assistant.json;..\..\design\channels.json" Link="world\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/parity/golden.json" Link="golden.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

@@ -44,7 +44,7 @@ public static class Tiles
         var title = new TextBlock
         {
             Text = name, FontSize = nameSize, FontWeight = FontWeights.SemiBold, Foreground = look.Words, TextWrapping = TextWrapping.WrapWholeWords, TextAlignment = agenda ? TextAlignment.Left : TextAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 3, LineHeight = nameSize * 1.3, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 3, LineHeight = nameSize * 1.3,
             TextDecorations = look.Struck ? TextDecorations.Strikethrough : TextDecorations.None,
         };
         TextBlock? small = null;
@@ -74,18 +74,21 @@ public static class Tiles
     }
 }
 
-/** In the visible part of a meeting, spend a line on the room only if it fits below the name. */
+/** The course or period number has priority. Keep its room or time only when it fits. */
 internal sealed partial class WeekLabel : Panel
 {
-    public WeekLabel(TextBlock name, TextBlock? note)
+    private readonly bool inline;
+    public WeekLabel(TextBlock name, TextBlock? note, bool inline = false)
     {
+        this.inline = inline;
         Children.Add(name);
         if (note is not null) Children.Add(note);
     }
 
     protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
     {
-        foreach (var word in Children) word.Measure(new(available.Width, double.PositiveInfinity));
+        foreach (TextBlock word in Children)
+            word.Measure(new(word.TextWrapping == TextWrapping.NoWrap ? double.PositiveInfinity : available.Width, double.PositiveInfinity));
         return new(available.Width, Math.Min(available.Height, Children.Sum(child => child.DesiredSize.Height)));
     }
 
@@ -93,9 +96,16 @@ internal sealed partial class WeekLabel : Panel
     {
         var name = Children[0];
         var note = Children.Count > 1 ? Children[1] : null;
+        if (inline && note is not null && name.DesiredSize.Width + 6 + note.DesiredSize.Width <= final.Width)
+        {
+            var x = (final.Width - name.DesiredSize.Width - 6 - note.DesiredSize.Width) / 2;
+            name.Arrange(new(x, 0, name.DesiredSize.Width, final.Height));
+            note.Arrange(new(x + name.DesiredSize.Width + 6, 0, note.DesiredSize.Width, final.Height));
+            return final;
+        }
         var a = name.DesiredSize.Height;
         var b = note?.DesiredSize.Height ?? 0;
-        if (a + b > final.Height) b = 0;
+        if (a + b > final.Height || note?.DesiredSize.Width > final.Width) b = 0;
         var y = Math.Max(0, (final.Height - a - b) / 2);
         name.Arrange(new(0, y, final.Width, Math.Min(a, final.Height)));
         note?.Arrange(new(0, y + a, b == 0 ? 0 : final.Width, b));

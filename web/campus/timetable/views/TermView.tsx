@@ -1,6 +1,4 @@
-import { guide } from '@/world/edition';
-import { SemesterChoice } from '../SemesterChoice';
-import { semesterOn } from '@/world/config';
+import { guide } from '@/world/config';
 import { schedule as words } from '../../../../design/strings.json';
 import { useEffect, useMemo, useState } from 'react';
 import { layers as layerWords } from '../../../../design/strings.json';
@@ -38,10 +36,10 @@ const ICONS = {
     practice: <svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h10l-2 4 2 4H6" /></svg>,
 };
 
-export function TermView({ terms, runRule, notice, runLink, onLayers, examScope, display, line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onSemester, onMode, onExams, onPick, onOpen, onExamChoices }: {
+export function TermView({ terms, runRule, notice, runLink, onLayers, examScope, display, line, now, isMe, record, recordFailed, onRecordRetry, practice, examPage, mode, onMode, onExams, onPick, onOpen, onExamChoices }: {
     examScope?: string; display: Timeline; line: Timeline; now: Moment; isMe: boolean; record: ExamRecord | null; practice: Practice[]; examPage: boolean; mode: TermMode;
     onLayers: () => void; runRule: MorningRun; notice?: MorningRun; runLink?: string;
-    terms: CalendarTerm[]; onSemester: (start: string) => void;
+    terms: CalendarTerm[];
     recordFailed: boolean; onRecordRetry: () => void;
     onMode: (mode: TermMode) => void; onExams: () => void; onPick: (date: string) => void; onOpen: (event: CampusEvent) => void;
     /** Takes exams away from one's own line (false) or brings them back (true). */
@@ -188,12 +186,6 @@ export function TermView({ terms, runRule, notice, runLink, onLayers, examScope,
             {legend.length > 0 && <div className="legend">{legend.map(([state, swatch, text]) => <span key={state}><i className={swatch}>{state === 'hol' ? '休' : ''}</i>{text}</span>)}</div>}
         </div>
     );
-    // The year's two terms, in the calendar's order, this one marked; 早锻炼 is a switch on this term's grid, not a page.
-    const active = semesterOn(now.date).term;
-    const tabs = <div className="termbar">
-        <SemesterChoice selected={line.term.weeks[0]!.start} active={active.term} onSelect={onSemester} />
-        {plan && <button className={`runtoggle ${showing === 'run' ? 'on' : ''}`} aria-pressed={showing === 'run'} onClick={() => onMode(showing === 'run' ? 'course' : 'run')}>{showing === 'run' ? '完成' : '排早锻炼'}</button>}
-    </div>;
 
     if (examPage) return (
         <>
@@ -228,7 +220,6 @@ export function TermView({ terms, runRule, notice, runLink, onLayers, examScope,
     );
     return (
         <>
-            {tabs}
             <div className={`termg ${showing === 'run' ? 'running' : ''}`}>
                 {grid}
                 <div>

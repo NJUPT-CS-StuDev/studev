@@ -517,9 +517,7 @@ public sealed partial class AiScreen : Screen
         {
             var proposal = proposals.FirstOrDefault(p => p.Key == key);
             if (proposal is null || proposal.Saved) continue;
-            var now = proposal.Id is null ? null : campus.Tasks.All.FirstOrDefault(t => t.Id == proposal.Id && t.Deleted != true);
-            if (proposal.Id is not null && now?.Modified != proposal.Expected) { error = "待办有变动，请让 AI 重新起草。"; continue; }
-            campus.Tasks.Put(proposal.Task with { Id = proposal.Id ?? TaskRules.NewId(), Done = proposal.Task.Done == "awaiting-confirmation" ? Preferences.Stamp() : proposal.Task.Done });
+            if (!TaskTools.Confirm(campus.Tasks, proposal)) { error = "待办有变动，请让 AI 重新起草。"; continue; }
             proposals = proposals.Select(p => p.Key == key ? p with { Saved = true } : p).ToList();
         }
         Keep(); Draw();
@@ -543,15 +541,6 @@ public sealed partial class AiScreen : Screen
         tap.Click += (_, _) => act();
         return tap;
     }
-    private static Tap Pill(string label, Action act, bool go = false)
-    {
-        var words = Kit.Text(label, Role.Label, go ? "paper" : "ink"); words.FontSize = 14; words.HorizontalAlignment = HorizontalAlignment.Center; words.VerticalAlignment = VerticalAlignment.Center;
-        var tap = new Tap(go ? Paint.Brush("ink") : Paint.Brush("paper"), go ? null : Paint.Brush("surfaceSunken")) { Content = words, Height = 34, Padding = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(17), BorderBrush = go ? Paint.Brush("ink") : Paint.Brush("line"), BorderThickness = new Thickness(1) };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, label);
-        tap.Click += (_, _) => act();
-        return tap;
-    }
-
     private void DrawSide()
     {
         side.Children.Clear(); side.RowDefinitions.Clear();
@@ -559,7 +548,7 @@ public sealed partial class AiScreen : Screen
         var top = new Tap(Paint.Faded("brand", .1), Paint.Faded("brand", .16))
         {
             Content = Kit.Line(8, Kit.Icon(Icons.Compose, 18, "brand", 20), Kit.Text("新对话", Role.Label, "brand", bold: true)),
-            Height = 38, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(10),
+            MinHeight = Paint.Number("size", "control"), Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(10),
             HorizontalAlignment = HorizontalAlignment.Left,
         };
         ((StackPanel)top.Content).VerticalAlignment = VerticalAlignment.Center;
@@ -627,7 +616,7 @@ public sealed partial class AiScreen : Screen
                 var on = chat.Id == current;
                 var title = Kit.Text(Chats.TitleOf(chat.Title, chat.Thread), Role.Label);
                 title.FontSize = 14; title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis;
-                var row = new Tap(on ? Paint.Faded("ink", .08) : Paint.Clear, on ? null : Paint.Brush("surfaceSunken")) { Content = title, Height = 36, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(10) };
+                var row = new Tap(on ? Paint.Faded("ink", .08) : Paint.Clear, on ? null : Paint.Brush("surfaceSunken")) { Content = title, MinHeight = 36, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(10) };
                 AutomationProperties.SetName(row, Chats.TitleOf(chat.Title, chat.Thread));
                 if (conversations.GetValueOrDefault(chat.Id)?.Reply is { } writing)
                 {
@@ -675,7 +664,8 @@ public sealed partial class AiScreen : Screen
         if (visible.Count == 0)
         {
             var empty = !string.IsNullOrWhiteSpace(historyQuery) ? "没有找到对话" : showArchived ? "暂无归档对话" : "暂无对话";
-            var none = Kit.Text(empty, Role.Label, "muted", wrap: true);
+            var none = new StatusView();
+            none.Show(MessageKind.Empty, empty);
             none.Margin = new Thickness(10, 14, 10, 0); list.Children.Add(none);
         }
     }
@@ -684,18 +674,24 @@ public sealed partial class AiScreen : Screen
     {
         var chat = chats.First(c => c.Id == id);
         var box = Kit.Field(Chats.TitleOf(chat.Title, chat.Thread), "对话名称", "对话名称");
-        void Save() { App.Window?.Close(); UpdateChat(chat with { Title = BoundText(box.Text, 60) }); }
+        void Save()
+        {
+            App.Window?.Close();
+            if (chats.FirstOrDefault(c => c.Id == id) is { } latest)
+                UpdateChat(latest with { Title = BoundText(box.Text, 60) });
+        }
         box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Save(); };
-        var column = Kit.Column(14, Pages.SheetHead(Pages.SheetTitle("重命名"), () => App.Window?.Close()), box, Kit.Line(8, Pill("取消", () => App.Window?.Close()), Pill("保存", Save, true)));
-        ((StackPanel)column.Children[2]).HorizontalAlignment = HorizontalAlignment.Right;
-        column.Padding = new Thickness(22, 20, 22, 18);
-        App.Window?.Sheet(column, 420);
+        var actions = Kit.Picks(Kit.TextAction("取消", () => App.Window?.Back(), colour: "muted"), Kit.Action("保存", Save, true));
+        actions.HorizontalAlignment = HorizontalAlignment.Right;
+        App.Window?.Sheet("重命名", Kit.Column(14, new FormField("对话名称", box), actions), 420);
     }
-    private void Remove(string id)
+    private async void Remove(string id)
     {
         if (Running(id)) return;
         var removed = chats.FirstOrDefault(chat => chat.Id == id);
         if (removed is null || Bound(removed.ProjectId)) return;
+        if (!await Kit.Confirm(XamlRoot, "删除对话？", $"删除「{Chats.TitleOf(removed.Title, removed.Thread)}」后无法恢复。", "删除", "取消", destructive: true)) return;
+        if (!IsLoaded || Running(id) || chats.All(c => c.Id != id) || Bound(removed.ProjectId)) return;
         chats = chats.Where(c => c.Id != id).ToList(); keptProposals.Remove(id); conversations.Remove(id);
         if (current == id) Open(null);
         else { WriteChats(); Draw(); }
@@ -737,7 +733,7 @@ public sealed partial class AiScreen : Screen
                 var questions = new WrapRow { Gap = 8, HorizontalAlignment = HorizontalAlignment.Center };
                 foreach (var suggestion in assistant.Suggestions)
                 {
-                    var words = Kit.Line(6, Kit.Icon(CampusStyle.Glyph(suggestion.Entry), 16, "muted", 24, 1.8),
+                    var words = Kit.Line(6, Kit.LineIcon(PersonalMenu.Find("primary", suggestion.Entry).Icon, 16),
                         Kit.Text(suggestion.Label, Role.Caption, "muted"));
                     words.VerticalAlignment = VerticalAlignment.Center;
                     var action = new Tap(Paint.Brush("paper"), Paint.Brush("surfaceSunken"))
@@ -828,60 +824,36 @@ public sealed partial class AiScreen : Screen
         { Content = content, MinHeight = 36, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(10) };
         AutomationProperties.SetName(button, $"选择模型，当前 {selection}");
         AutomationProperties.SetAutomationId(button, "ai-provider");
-        var description = assistant.FreeService.Description;
-        var query = Kit.Field("", "搜索模型或服务商", "搜索模型或服务商");
-        var rows = new StackPanel { Spacing = 2 };
-        var list = new ScrollViewer { Content = rows, MaxHeight = 310, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var menu = new Flyout { Placement = FlyoutPlacementMode.TopEdgeAlignedRight };
-        var settings = Kit.TextAction("添加或管理模型…", () => { menu.Hide(); App.Open("me", "models"); }, colour: "ink");
-        var panel = Kit.Column(6, Kit.SearchField(query), list, settings);
-        panel.Width = compact ? 228 : 292;
-        menu.Content = panel;
-
-        void Update()
+        button.Click += (_, _) =>
         {
-            rows.Children.Clear();
-            var text = query.Text.Trim();
+            var menu = new Flyout { Placement = FlyoutPlacementMode.TopEdgeAlignedRight };
+            var models = new Dictionary<string, ModelChoice>();
+            var options = new List<Option>();
+            string? active = null;
             foreach (var provider in providers.Available)
             {
-                var matches = provider.Models.Where(model => model.Enabled &&
-                    (provider.Name.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-                        provider.ModelName(model.Id).Contains(text, StringComparison.OrdinalIgnoreCase))).ToList();
-                if (matches.Count == 0) continue;
-                var providerName = Kit.Text(provider.Name, Role.Caption, "muted");
-                var header = provider.IsFree ? Kit.Line(6, ModelSettings.FreeAvatar(16), providerName) : Kit.Line(0, providerName);
-                providerName.VerticalAlignment = VerticalAlignment.Center;
-                header.Margin = new Thickness(8, 8, 8, 4);
-                rows.Children.Add(header);
-                foreach (var model in matches)
+                var note = provider.IsFree ? $"{provider.Name} · {assistant.FreeService.Description}" : provider.Name;
+                foreach (var model in provider.Models.Where(m => m.Enabled))
                 {
+                    var key = $"{provider.Id}/{model.Id}";
                     var next = new ModelChoice(provider.Id, model.Id);
-                    var modelName = provider.ModelName(model.Id);
-                    var words = Kit.Column(1, Kit.Text(modelName, Role.Label));
-                    if (provider.IsFree) words.Children.Add(Kit.Text(description, Role.Caption, "muted", wrap: true));
-                    var values = new Grid { ColumnSpacing = 8 };
-                    values.ColumnDefinitions.Add(new ColumnDefinition());
-                    values.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    values.Children.Add(provider.IsFree ? Kit.Line(8, ModelSettings.FreeAvatar(16), words) : words);
-                    if (next == choice)
-                    {
-                        var tick = Kit.Text("✓", Role.Label); tick.VerticalAlignment = VerticalAlignment.Center;
-                        Grid.SetColumn(tick, 1); values.Children.Add(tick);
-                    }
-                    var item = new Tap(next == choice ? Paint.Brush("surfaceSunken") : Paint.Clear, Paint.Brush("surfaceSunken"))
-                    { Content = values, Padding = new Thickness(8, 5, 8, 5), MinHeight = 36, CornerRadius = new CornerRadius(8) };
-                    AutomationProperties.SetName(item, modelName);
-                    AutomationProperties.SetHelpText(item, provider.IsFree ? description : provider.Name);
-                    if (next == choice) AutomationProperties.SetItemStatus(item, "已选择");
-                    item.Click += (_, _) => { menu.Hide(); Choose(next); };
-                    rows.Children.Add(item);
+                    models.Add(key, next);
+                    if (next == choice) active = key;
+                    options.Add(new Option(key, provider.ModelName(model.Id), note));
                 }
             }
-            if (rows.Children.Count == 0) rows.Children.Add(Kit.Text("没有匹配的模型", Role.Caption, "muted"));
-        }
-        query.TextChanged += (_, _) => Update();
-        menu.Opened += (_, _) => query.Focus(FocusState.Programmatic);
-        button.Click += (_, _) => { Update(); menu.ShowAt(button); };
+            var list = new OptionList("模型", options, active, key =>
+            {
+                menu.Hide();
+                Choose(models[key]);
+            }, "搜索模型或服务商", "没有匹配的模型");
+            var settings = Kit.TextAction("添加或管理模型…", () => { menu.Hide(); App.Open("me", "models"); }, colour: "ink");
+            var panel = Kit.Column(6, list, settings);
+            panel.Width = compact ? 250 : 320;
+            menu.Content = panel;
+            menu.Opened += (_, _) => list.Filter.Focus(FocusState.Programmatic);
+            menu.ShowAt(button);
+        };
         return button;
     }
 
@@ -991,7 +963,7 @@ public sealed partial class AiScreen : Screen
             var selections = new WrapRow { Gap = 6 };
             if (draftSkill is { } skill)
             {
-                var clear = Pill($"{skill.Label}  ×", () => { draftSkill = null; RefreshTools(); box.Focus(FocusState.Programmatic); });
+                var clear = Kit.Action($"{skill.Label}  ×", () => { draftSkill = null; RefreshTools(); box.Focus(FocusState.Programmatic); });
                 AutomationProperties.SetName(clear, $"移除已选技能 {skill.Label}");
                 selections.Children.Add(clear);
             }
@@ -1104,8 +1076,8 @@ public sealed partial class AiScreen : Screen
                         AutomationProperties.SetAutomationId(inspect, $"ai-call:{(string)call["id"]!}");
                         inspect.Click += (_, _) =>
                         {
-                            var column = new StackPanel { Padding = new Thickness(20, 18, 20, 22), Spacing = 10 };
-                            column.Children.Add(Pages.SheetHead(Pages.SheetTitle(step.Label), () => App.Window?.Close()));
+                            var column = new StackPanel { Spacing = 10 };
+
                             var arguments = (string?)call["function"]?["arguments"] ?? "";
                             var result = results.GetValueOrDefault((string)call["id"]!);
                             try { arguments = CallText(JsonNode.Parse(arguments)); } catch (JsonException) { }
@@ -1121,7 +1093,7 @@ public sealed partial class AiScreen : Screen
                             }
                             DataBlock("调用参数", arguments, "ai-call-arguments");
                             DataBlock("调用结果", result is null ? "正在等待结果…" : CallText(result), "ai-call-result");
-                            App.Window?.Sheet(column, 620);
+                            App.Window?.Sheet(step.Label, column, 620);
                         };
                         list.Children.Add(inspect);
                     }
@@ -1132,7 +1104,7 @@ public sealed partial class AiScreen : Screen
             {
                 if (running.Approval is { } approval)
                 {
-                    var buttons = Kit.Line(8, Pill("跳过", () => approval.Answer.TrySetResult(false)), Pill("允许本次", () => approval.Answer.TrySetResult(true), true));
+                    var buttons = Kit.Picks(Kit.Action("跳过", () => approval.Answer.TrySetResult(false)), Kit.Action("允许本次", () => approval.Answer.TrySetResult(true), true));
                     var request = Kit.Column(8, Kit.Text(approval.Label, Role.Label, wrap: true), Kit.Text(approval.Detail, Role.Caption, "muted", wrap: true), buttons);
                     turn.Children.Add(request);
                 }
@@ -1144,9 +1116,7 @@ public sealed partial class AiScreen : Screen
             {
                 if (error.Length > 0)
                 {
-                    var feedback = Kit.Text(error, Role.Label, "danger", wrap: true);
-                    var retry = Kit.TextAction("重试", () => { if (!busy) App.Watch(Run(thread, question.Id)); }, Icons.Again);
-                    turn.Children.Add(Kit.Column(4, feedback, retry));
+                    turn.Children.Add(Pages.Feedback(error, () => { if (!busy) App.Watch(Run(thread, question.Id)); }));
                 }
                 answerEnd = new Border { Height = 1, Margin = new Thickness(0, -8, 0, 0) };
                 turn.Children.Add(answerEnd);
@@ -1219,7 +1189,7 @@ public sealed partial class AiScreen : Screen
         void Go() { if (box.Text.Trim().Length > 0) { editing = null; Send(box.Text, parent); } }
         box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Escape) { editing = null; DrawMain(); } };
         box.Loaded += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectionStart = box.Text.Length; };
-        var buttons = Kit.Line(8, Pill("取消", () => { editing = null; DrawMain(); }), Pill("发送", Go, true)); buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        var buttons = Kit.Picks(Kit.Action("取消", () => { editing = null; DrawMain(); }), Kit.Action("发送", Go, true)); buttons.HorizontalAlignment = HorizontalAlignment.Right;
         return new Border { Margin = new Thickness(80, 0, 0, 0), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(22), Background = Paint.Brush("surfaceSunken"), Child = Kit.Column(8, box, buttons) };
     }
 
@@ -1252,11 +1222,16 @@ public sealed partial class AiScreen : Screen
                 }
                 break;
             case "route" when result["url"] is not null:
-                var indoor = (string?)result["scope"] == "within-building";
+                var scope = (string?)result["scope"];
                 var floor = result["to_floor"]?.ToString();
-                var detail = indoor ? Details($"同在{(string?)result["building"]}", floor is null ? null : $"{floor} 层")
-                    : result["duration_s"] is { } duration ? $"{(long)result["distance_m"]!} 米 · {((double)duration < 60 ? "不到 1 分钟" : $"约 {Math.Ceiling((double)duration / 60)} 分钟")}" : "";
-                links.Add(new((string)result["url"]!, $"{(indoor ? "查看" : "导航到")}{(string?)result["to"]}", detail, "map"));
+                var detail = scope switch
+                {
+                    "same-place" => "起点和终点相同",
+                    "within-building" => Details($"同在{(string?)result["building"]}", floor is null ? null : $"{floor} 层"),
+                    _ when result["duration_s"] is { } duration => $"{(long)result["distance_m"]!} 米 · {Map.Routing.Duration((double)duration)}",
+                    _ => ""
+                };
+                links.Add(new((string)result["url"]!, $"{(scope is "within-building" or "same-place" ? "查看" : "导航到")}{(string?)result["to"]}", detail, "map"));
                 break;
             case "read" when result["url"] is not null:
                 links.Add(new((string)result["url"]!, (string)result["title"]!, Details((string?)result["source"], (string?)result["date"]), "knowledge"));
@@ -1287,7 +1262,7 @@ public sealed partial class AiScreen : Screen
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(Kit.Icon(CampusStyle.Glyph(item.Kind), 15, "muted", 24, 1.8));
+            row.Children.Add(Kit.LineIcon(PersonalMenu.Find("primary", item.Kind).Icon, 15));
             Grid.SetColumn(title, 1); row.Children.Add(title);
             Grid.SetColumn(detail, 2); row.Children.Add(detail);
             var arrow = item.Href.StartsWith('/') ? Kit.Icon(Icons.Chevron, 12, "muted") : Kit.Text("↗", Role.Caption, "muted");
@@ -1323,17 +1298,24 @@ public sealed partial class AiScreen : Screen
         var picked = open.Select(d => d.Key).ToHashSet();
         var today = CampusDay.Today();
         var column = new StackPanel();
-        var h = Kit.Text(open.Count > 0 ? $"已起草 {drafts.Count} 项待办" : $"已添加 {drafts.Count} 项待办", Role.Label, "muted", bold: true); h.Margin = new Thickness(0, 0, 0, 6);
+        var h = Kit.Text(open.Count > 0 ? $"已起草 {open.Count} 项待办" : StuDev.Copy.Assistant("draftSaved").Replace("{count}", drafts.Count.ToString()), Role.Label, "muted", bold: true); h.Margin = new Thickness(0, 0, 0, 6);
         column.Children.Add(h);
         Tap? add = null;
-        void Count() { if (add is not null) { ((TextBlock)add.Content).Text = picked.Count == open.Count ? "添加全部待办" : $"添加 {picked.Count} 项待办"; add.IsEnabled = picked.Count > 0; add.Opacity = picked.Count > 0 ? 1 : .5; } }
+        void Count()
+        {
+            if (add is null) return;
+            var label = TaskTools.ActionLabel(open, picked);
+            ((TextBlock)add.Content).Text = label;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(add, label);
+            add.IsEnabled = picked.Count > 0;
+        }
         for (var i = 0; i < drafts.Count; i++)
         {
             var d = drafts[i]; var t = d.Task;
             var row = new Grid { ColumnSpacing = 12, MinHeight = 48, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var check = new CheckBox { IsChecked = true, IsEnabled = !d.Saved, MinWidth = 0 };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(check, (d.Saved ? "已添加 " : "选择待办 ") + t.Title);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(check, (d.Saved ? "已保存 " : "选择待办 ") + t.Title);
             check.Click += (_, _) =>
             {
                 if (check.IsChecked == true) picked.Add(d.Key);
@@ -1342,20 +1324,26 @@ public sealed partial class AiScreen : Screen
             };
             row.Children.Add(check);
             var when = string.Join(" · ", new[] { t.Date is { } date ? $"{Clock.DayWord(date, today)} {Clock.Hm(t.Start!.Value)}{(t.End is { } e ? $"–{Clock.Hm(e)}" : "")}" : null, t.Due is { } due ? $"{Clock.DayWord(due.Date, today)}{(due.Time is { } dt ? $" {Clock.Hm(dt)}" : "")} 截止" : null }.Where(s => s is not null));
-            var main = Kit.Column(1, Kit.Text($"{(d.Id is not null ? "改成 · " : "")}{t.Title}", Role.Body, d.Saved ? "muted" : "ink"), Kit.Text(when, Role.Caption, "muted"));
+            var action = d.Saved ? "已保存" : StuDev.Copy.Assistant(d.Id is null ? "draftNew" : "draftUpdate");
+            var main = Kit.Column(4, Kit.Text($"{action} · {t.Title}", Role.Body, d.Saved ? "muted" : "ink", wrap: true));
+            if (when.Length > 0) main.Children.Add(Kit.Text(when, Role.Caption, "muted", wrap: true));
+            foreach (var change in TaskTools.Changes(d, campus.Tasks))
+                main.Children.Add(Kit.Text(change, Role.Label, "muted", wrap: true));
             main.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(main, 1); row.Children.Add(main);
             if (!d.Saved)
             {
-                var drop = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) { Content = Kit.Icon(Icons.Cross, 12, "faint"), Width = 28, Height = 28, CornerRadius = new CornerRadius(6) };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(drop, "取消选择此待办");
-                var key = d.Key; drop.Click += (_, _) => { proposals = proposals.Where(p => p.Key != key).ToList(); Keep(); DrawTurns(); };
+                var drop = Kit.Button($"移除草稿 · {t.Title}", () =>
+                {
+                    proposals = proposals.Where(p => p.Key != d.Key).ToList();
+                    Keep(); DrawTurns();
+                }, Icons.Cross, iconOnly: true);
                 Grid.SetColumn(drop, 2); row.Children.Add(drop);
             }
             column.Children.Add(row);
         }
         if (open.Count > 0)
         {
-            add = Kit.Action("添加全部待办", () => Confirm(picked), go: true); add.HorizontalAlignment = HorizontalAlignment.Stretch; add.Margin = new Thickness(0, 10, 0, 0);
+            add = Kit.Action(TaskTools.ActionLabel(open, picked), () => Confirm(picked), go: true); add.HorizontalAlignment = HorizontalAlignment.Stretch; add.Margin = new Thickness(0, 10, 0, 0);
             column.Children.Add(add);
         }
         return new Border { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 12, 14, 12), Background = Paint.Brush("paper"), Child = column };
@@ -1375,7 +1363,7 @@ public sealed partial class AiScreen : Screen
             FontSize = 14.5, PlaceholderText = "一行一件，比如：\n回答先给结论，尽量简短\n通信工程专业，在准备考研", BorderThickness = new Thickness(0), Background = Paint.Clear, Padding = new Thickness(14, 12, 14, 4) };
         text.Resources["TextControlBackgroundFocused"] = Paint.Clear; text.Resources["TextControlBorderBrushFocused"] = Paint.Clear; text.Resources["TextControlBackgroundPointerOver"] = Paint.Clear;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(text, label);
-        var column = new StackPanel { Spacing = 14, Padding = new Thickness(22, 20, 22, 18) };
+        var column = new StackPanel { Spacing = 14 };
         var body = new StackPanel();
         void Fill()
         {
@@ -1395,7 +1383,7 @@ public sealed partial class AiScreen : Screen
         var head = new Grid { ColumnSpacing = 16 };
         head.ColumnDefinitions.Add(new ColumnDefinition()); head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var summary = project ? "AI 在这个项目里用这里的记忆。" : "你是谁、希望 AI 怎么回答，一行一件。你写的和 AI 记下的都在这里。";
-        head.Children.Add(Kit.Column(4, Pages.SheetTitle(label), Kit.Text(summary, Role.Label, "muted", wrap: true)));
+        head.Children.Add(Kit.Text(summary, Role.Label, "muted", wrap: true));
         var switchHost = new Border(); Grid.SetColumn(switchHost, 1); head.Children.Add(switchHost);
         void Switch() { switchHost.Child = Kit.Switch(on, next => { on = next; Switch(); Fill(); }, "使用记忆"); }
         Switch();
@@ -1408,10 +1396,10 @@ public sealed partial class AiScreen : Screen
         column.Children.Add(status);
         var buttons = new Grid { ColumnSpacing = 8 };
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); buttons.ColumnDefinitions.Add(new ColumnDefinition()); buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var clear = new Tap { Content = Kit.Text("全部清空", Role.Label, "muted"), VerticalAlignment = VerticalAlignment.Center }; clear.Click += (_, _) => text.Text = "";
+        var clear = Kit.TextAction("全部清空", () => text.Text = "", colour: "muted");
         buttons.Children.Add(clear);
-        var cancel = Pill("取消", () => App.Window?.Close()); Grid.SetColumn(cancel, 2); buttons.Children.Add(cancel);
-        var save = Pill("保存", () =>
+        var cancel = Kit.Action("取消", () => App.Window?.Close()); Grid.SetColumn(cancel, 2); buttons.Children.Add(cancel);
+        var save = Kit.Action("保存", () =>
         {
             var kept = string.Join("\n", text.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => $"- {l}"));
             if (kept.Length > Memory.Limit) { status.Text = "记忆太长，请先删减。"; return; }
@@ -1425,7 +1413,7 @@ public sealed partial class AiScreen : Screen
         }, true);
         Grid.SetColumn(save, 3); buttons.Children.Add(save);
         column.Children.Add(buttons);
-        App.Window?.Sheet(column, 460);
+        App.Window?.Sheet(label, column, 460);
     }
 
     /** Signing in for the free quota; the question waits and is asked once signed in. */

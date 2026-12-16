@@ -35,9 +35,8 @@ public static class TaskSheet
         return said;
     }
 
-    /** The line a task is added with, and what it was read as under it; Enter adds it. */
-    /** The one-line adder; with `course` given, a task said without a course is that course's. */
-    public static FrameworkElement Adder(Campus campus, CampusLine line, Moment now, Action<PersonalTask> added, bool examples = true, string? course = null,
+    /** Show the parsed schedule while typing. Enter alone confirms it. */
+    public static FrameworkElement Adder(Campus campus, CampusLine line, Moment now, Action<PersonalTask> added, string? course = null,
         string draft = "", Action<string>? draftChanged = null)
     {
         var courses = CourseNames(line); var quick = QuickCourses(line);
@@ -57,6 +56,8 @@ public static class TaskSheet
             if (parsed.Title.Length == 0) return;
             // A task just added goes first in its group, where it is seen.
             var task = new PersonalTask { Id = TaskRules.NewId(), Title = parsed.Title, Modified = "", Date = parsed.Date, Start = parsed.Start, End = parsed.End, Due = parsed.Due, Priority = parsed.Priority, Course = parsed.Course ?? course, Order = -DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+            // Put redraws the page before WinUI necessarily delivers TextChanged.
+            draftChanged?.Invoke("");
             box.Text = "";
             campus.Tasks.Put(task);
             added(campus.Tasks.All.First(t => t.Id == task.Id));
@@ -67,15 +68,17 @@ public static class TaskSheet
             read.Children.Clear();
             var text = box.Text.Trim();
             add.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (text.Length == 0)
-            {
-                if (examples) foreach (var example in TaskRules.Examples) read.Children.Add(Chip(example, "muted", () => { box.Text = example; box.SelectionStart = example.Length; box.Focus(FocusState.Programmatic); }));
-                return;
-            }
+            read.Visibility = add.Visibility;
+            if (text.Length == 0) return;
             var parsed = QuickTasks.Parse(text, now, quick);
             var said = ReadBack(line, parsed, now, courses);
             if (said.Count == 0) { read.Children.Add(Kit.Text("未识别到日期，将放入「未安排」", Role.Caption, "faint")); return; }
-            foreach (var item in said) read.Children.Add(Chip(item, "brand", null));
+            foreach (var item in said) read.Children.Add(new Border
+            {
+                Child = Kit.Text(item, Role.Caption, "brand", wrap: true),
+                Background = Paint.Faded("brand", .1),
+                CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 4)
+            });
             var title = Kit.Text(parsed.Title, Role.Label, bold: true); title.VerticalAlignment = VerticalAlignment.Center; title.Margin = new Thickness(2, 0, 0, 0);
             read.Children.Add(title);
         }
@@ -85,37 +88,27 @@ public static class TaskSheet
         return column;
     }
 
-    private static FrameworkElement Chip(string text, string colour, Action? act)
-    {
-        var words = Kit.Text(text, Role.Caption, colour); words.FontSize = 12.5;
-        var ground = colour == "brand" ? Paint.Faded("brand", .1) : Paint.Brush("surfaceSunken");
-        if (act is null) return new Border { Child = words, Background = ground, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 4) };
-        var tap = new Tap(ground, Paint.Brush("line")) { Content = words, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 4) };
-        tap.Click += (_, _) => act();
-        return tap;
-    }
-
     /** A new task: one line, then its own sheet. */
     public static void New(Campus campus, Moment now)
     {
         if (campus.Line is not { } line) return;
-        var column = new StackPanel { Padding = new Thickness(20, 18, 16, 20), Spacing = 14 };
-        column.Children.Add(Pages.SheetHead(Pages.SheetTitle(Copy.Schedule("newTodo")), () => App.Window?.Close()));
+        var column = new StackPanel { Spacing = 14 };
+
         var adder = Adder(campus, line, now, task => Open(campus, task.Id, now));
         adder.Margin = new Thickness(0, 0, 4, 0);
         column.Children.Add(adder);
         var hint = Kit.Text("输入日期和时间可安排待办。用“前”标明截止时间，用 # 关联课程，用 ! 设置优先级。", Role.Caption, "faint", wrap: true); hint.Margin = new Thickness(0, 0, 4, 0);
         column.Children.Add(hint);
-        App.Window?.Sheet(column, 520);
+        App.Window?.Sheet(Copy.Schedule("newTodo"), column, 520);
     }
 
     /** Where a task is shown: a sheet over the page, or the panel beside the list. */
-    private sealed record Host(Action<FrameworkElement> Show, Action Close, Action<string?> Keep);
+    private sealed record Host(Action<FrameworkElement> Show, Action Close, Action<string?> Keep, bool Beside = false);
 
     public static void Open(Campus campus, string id, Moment now)
     {
-        var host = new Host(element => App.Window?.Sheet(element, 480), () => App.Window?.Close(), _ => { });
-        host.Show(Make(campus, id, now, null, host));
+        var host = new Host(element => App.Window?.RefreshSheet(element), () => App.Window?.Close(), _ => { });
+        App.Window?.Sheet("待办详情", Make(campus, id, now, null, host), 480);
     }
 
     /**
@@ -125,7 +118,7 @@ public static class TaskSheet
     public static FrameworkElement Beside(Campus campus, string id, Moment now, string? open, Action<string?> keep, Action close)
     {
         var holder = new Border();
-        var host = new Host(element => holder.Child = element, close, keep);
+        var host = new Host(element => holder.Child = element, close, keep, true);
         holder.Child = Make(campus, id, now, open, host);
         return holder;
     }
@@ -147,18 +140,25 @@ public static class TaskSheet
         }) is { } strip) root.Children.Add(strip);
         var titleRow = new Grid { ColumnSpacing = 10 };
         titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); titleRow.ColumnDefinitions.Add(new ColumnDefinition());
-        titleRow.Children.Add(TaskMark.Create(task.Done is not null, task.Priority ?? 0, () => { campus.Tasks.Toggle(task); Redraw(panel); }));
+        titleRow.Children.Add(TaskMark.Create(task, () => { campus.Tasks.Toggle(task); Redraw(panel); }));
         var title = new TextBox { Text = task.Title, FontSize = 20, FontWeight = FontWeights.SemiBold, BorderThickness = new Thickness(0), Background = Paint.Clear, Padding = new Thickness(0, 2, 0, 2), TextWrapping = TextWrapping.Wrap };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(title, Copy.Schedule("todo"));
         title.Resources["TextControlBackgroundFocused"] = Paint.Clear; title.Resources["TextControlBackgroundPointerOver"] = Paint.Clear; title.Resources["TextControlBorderBrushFocused"] = Paint.Clear;
-        void Rename() { var text = title.Text.Trim(); if (text.Length > 0 && text != task.Title) campus.Tasks.Put(campus.Tasks.All.First(t => t.Id == id) with { Title = text }); else title.Text = task.Title; }
+        void Rename()
+        {
+            var text = title.Text.Trim();
+            if (text.Length == 0) { title.Text = task.Title; return; }
+            if (text == task.Title || campus.Tasks.Live.FirstOrDefault(t => t.Id == id) is not { } current) return;
+            task = current with { Title = text };
+            campus.Tasks.Put(task);
+        }
         title.LostFocus += (_, _) => Rename();
         title.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Rename(); e.Handled = true; } };
         Grid.SetColumn(title, 1); titleRow.Children.Add(title);
-        var head = new Border { Padding = new Thickness(16, 16, 16, 14), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1), Child = Pages.SheetHead(titleRow, host.Close) };
+        var head = new Border { Padding = host.Beside ? new Thickness(16, 16, 16, 14) : new Thickness(8, 0, 0, 8), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1), Child = host.Beside ? Pages.SheetHead(titleRow, host.Close) : titleRow };
         var edge = new Grid(); edge.Children.Add(head); edge.Children.Add(new Border { Width = 3, Background = Paint.Brush("brand"), HorizontalAlignment = HorizontalAlignment.Left });
         root.Children.Add(edge);
-        var body = new StackPanel { Padding = new Thickness(20, 14, 20, 20) };
+        var body = new StackPanel { Padding = host.Beside ? new Thickness(20, 14, 20, 20) : new Thickness(0, 14, 0, 0) };
         root.Children.Add(body);
 
         // The four things a task can say of itself, each a chip opening its choices.
@@ -170,11 +170,8 @@ public static class TaskSheet
         void Chip(string key, string text, bool set, string? colour = null)
         {
             var open = panel == key;
-            var words = Kit.Text(text, Role.Label, open ? "brand" : colour ?? (set ? "ink" : "muted")); words.FontSize = 13.5;
-            var tap = new Tap(Paint.Brush("paper"), Paint.Brush("surfaceSunken")) { Content = words, Padding = new Thickness(12, 5, 12, 6), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1),
-                BorderBrush = open ? Paint.Brush("brand") : colour == "danger" ? Paint.Brush("danger") : set ? Paint.Faded("ink", .3) : Paint.Brush("line") };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, text);
-            tap.Click += (_, _) => Redraw(open ? null : key);
+            var tap = Kit.Pick(text, open, () => Redraw(open ? null : key));
+            if (!open && set) tap.BorderBrush = colour is null ? Paint.Faded("ink", .3) : Paint.Brush(colour);
             chips.Children.Add(tap);
         }
         Chip("plan", plan, task.Date is not null);
@@ -200,12 +197,10 @@ public static class TaskSheet
                 times.ColumnDefinitions.Add(new ColumnDefinition()); times.ColumnDefinitions.Add(new ColumnDefinition());
                 var start = TimeField(task.Start!.Value, "开始", minutes => Save(task with { Start = minutes!.Value, End = Math.Min(1440, minutes.Value + duration) }, "plan"));
                 times.Children.Add(Kit.Column(4, Label("开始"), start));
-                var lengths = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 40 };
-                var options = Durations.Append(duration).Distinct().Order().ToList();
-                foreach (var minutes in options) lengths.Items.Add(minutes < 60 ? $"{minutes} 分钟" : $"{minutes / 60.0:0.#} 小时");
-                lengths.SelectedIndex = options.IndexOf(duration);
-                lengths.SelectionChanged += (_, _) => Save(task with { End = Math.Min(1440, task.Start!.Value + options[lengths.SelectedIndex]) }, "plan");
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(lengths, "用时");
+                var options = Durations.Append(duration).Distinct().Order()
+                    .Select(minutes => (minutes.ToString(), minutes < 60 ? $"{minutes} 分钟" : $"{minutes / 60.0:0.#} 小时"));
+                var lengths = Pages.Picker("用时", options, duration.ToString(), value =>
+                    Save(task with { End = Math.Min(1440, task.Start!.Value + int.Parse(value)) }, "plan"));
                 var right = Kit.Column(4, Label("用时"), lengths); Grid.SetColumn(right, 1); times.Children.Add(right);
                 p.Children.Add(times);
                 p.Children.Add(Label("提醒"));
@@ -215,11 +210,12 @@ public static class TaskSheet
             var actions = new List<UIElement> { Kit.Pick("找一段空闲", false, () =>
             {
                 slots.Children.Clear();
-                var found = Planning.Available(line, new SlotRequest(Clock.Text(now.Date), Clock.Text(now.Date.AddDays(6)), duration, Exclude: task.Id, Due: task.Due), now).Take(6).ToList();
-                if (found.Count == 0) slots.Children.Add(Kit.Text("截止前 7 天内没有合适的空闲时段，可尝试缩短用时。", Role.Caption, "muted", wrap: true));
+                var found = Planning.Available(line, new SlotRequest(Clock.Text(now.Date), Clock.Text(now.Date.AddDays(6)), duration, Exclude: task.Id, Due: task.Due), now, 6);
+                if (found.Count == 0) slots.Children.Add(Pages.Empty(task.Due is null ? "接下来 7 天内没有合适的时段" : "截止前没有合适的时段"));
                 foreach (var slot in found)
-                    slots.Children.Add(Kit.Row("", Kit.Column(2, Kit.Text($"{Clock.DayWord(slot.Date, now.Date)} {Clock.Hm(slot.Start)}–{Clock.Hm(slot.End)}", Role.Label),
-                        Kit.Text(slot.Penalty > 0 ? $"与 {slot.Clashes.Count} 项“尽量避开”的安排重叠" : "这段时间没有别的安排", Role.Caption, "muted")), () => Save(task with { Date = slot.Date, Start = slot.Start, End = slot.End }, null)));
+                    slots.Children.Add(Kit.ListRow($"{Clock.DayWord(slot.Date, now.Date)} {Clock.Hm(slot.Start)}–{Clock.Hm(slot.End)}",
+                        slot.Clashes.Count > 0 ? $"与 {slot.Clashes.Count} 项「尽量避开」的安排重叠" : "没有需要避开的安排",
+                        open: () => Save(task with { Date = slot.Date, Start = slot.Start, End = slot.End }, null)));
             }) };
             if (task.Date is not null) actions.Add(Kit.Pick("不安排时间", false, () => Save(task with { Date = null, Start = null, End = null, Remind = null }, "plan")));
             p.Children.Add(Kit.Picks([.. actions]));
@@ -246,8 +242,8 @@ public static class TaskSheet
             {
                 var time = TimeField(dueSet.Time, "时间", minutes => Save(task with { Due = dueSet with { Time = minutes, Remind = null } }, "due"), true);
                 time.Width = 120;
-                var small = Kit.Text("留空则在当天结束时截止", Role.Caption, "faint"); small.VerticalAlignment = VerticalAlignment.Center;
-                p.Children.Add(Kit.Line(8, Label("时间"), time, small));
+                var small = Kit.Text("留空则在当天结束时截止", Role.Caption, "faint", wrap: true);
+                p.Children.Add(Kit.Picks(Label("时间"), time, small));
                 p.Children.Add(Label("提醒"));
                 var options = dueSet.Time is not null ? TaskRules.TimedReminders : TaskRules.DayReminders;
                 p.Children.Add(Kit.Picks([.. options.Select(r => (UIElement)Kit.Pick(r.Name, dueSet.Remind?.Contains(r.Minutes) == true, () => Save(task with { Due = dueSet with { Remind = Toggle(dueSet.Remind, r.Minutes) } }, "due")))]));
@@ -266,8 +262,8 @@ public static class TaskSheet
             var row = new Grid { ColumnSpacing = 10, MinHeight = 40, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var item = step;
-            row.Children.Add(TaskMark.Create(step.Done is not null, 0, () => { campus.Tasks.Toggle(item); Redraw(panel); }));
-            var words = Kit.Text(step.Title, Role.Body, step.Done is null ? "ink" : "faint"); words.VerticalAlignment = VerticalAlignment.Center; if (step.Done is not null) words.TextDecorations = TextDecorations.Strikethrough;
+            row.Children.Add(TaskMark.Create(item, () => { campus.Tasks.Toggle(item); Redraw(panel); }));
+            var words = Kit.Text(step.Title, Role.Body, step.Done is null ? "ink" : "faint", wrap: true); words.VerticalAlignment = VerticalAlignment.Center; if (step.Done is not null) words.TextDecorations = TextDecorations.Strikethrough;
             Grid.SetColumn(words, 1); row.Children.Add(words);
             var drop = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) { Content = Kit.Icon(Icons.Cross, 12, "faint"), Width = 26, Height = 26, CornerRadius = new CornerRadius(6) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(drop, "删除步骤");
@@ -280,12 +276,24 @@ public static class TaskSheet
         body.Children.Add(next);
         if (planned is not null) body.Children.Add(EventChoices.Make(campus, line, planned, dayLayout!));
         var note = Bare("备注", "备注"); note.Text = task.Note ?? ""; note.AcceptsReturn = true; note.TextWrapping = TextWrapping.Wrap; note.MinHeight = 72;
-        note.LostFocus += (_, _) => { var text = note.Text.Trim(); if (text != (task.Note ?? "")) campus.Tasks.Put(campus.Tasks.All.First(t => t.Id == id) with { Note = text.Length > 0 ? text : null }); };
+        note.LostFocus += (_, _) =>
+        {
+            var text = note.Text.Trim();
+            if (text == (task.Note ?? "") || campus.Tasks.Live.FirstOrDefault(t => t.Id == id) is not { } current) return;
+            task = current with { Note = text.Length > 0 ? text : null };
+            campus.Tasks.Put(task);
+        };
         body.Children.Add(new Border { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0), Child = note, Margin = new Thickness(0, 4, 0, 12) });
 
         var buttons = new Grid { ColumnSpacing = 8 };
         buttons.ColumnDefinitions.Add(new ColumnDefinition()); buttons.ColumnDefinitions.Add(new ColumnDefinition());
-        var delete = Kit.Action("删除", () => { campus.Tasks.Delete(id); host.Close(); }, colour: "danger"); delete.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var delete = Kit.Action("删除", async () =>
+        {
+            if (!await Kit.Confirm(root.XamlRoot, "删除待办？", $"「{task.Title}」和它的子项将一起删除。", "删除", "取消", destructive: true)) return;
+            if (!root.IsLoaded || !campus.Tasks.Live.Any(t => t.Id == id)) return;
+            campus.Tasks.Delete(id);
+            host.Close();
+        }, colour: "danger"); delete.HorizontalAlignment = HorizontalAlignment.Stretch;
         var done = Kit.Action(task.Done is not null ? "标为未完成" : "完成", () => { campus.Tasks.Toggle(task); if (task.Done is null) host.Close(); else Redraw(panel); }, go: true); done.HorizontalAlignment = HorizontalAlignment.Stretch;
         Grid.SetColumn(done, 1);
         buttons.Children.Add(delete); buttons.Children.Add(done);

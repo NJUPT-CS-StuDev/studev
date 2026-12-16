@@ -115,6 +115,14 @@ class TimetableCalendar(private val account: String) {
             }
             write(context, runs, rows)
         } else if (!settings.calendarRun || cn.studev.data.ScheduleSource.Runs !in facts.missing) remove(context, runs)
+        syncTasks(context, settings, ownTasks)
+    }
+    /** A campus outage cannot prevent editing or removing appointments from the task calendar. */
+    internal suspend fun syncTasks(context: Context, settings: PersonalSettings, ownTasks: List<Task>): Unit = withContext(Dispatchers.IO) {
+        if (!settings.calendarTasks) {
+            remove(context, tasks)
+            return@withContext
+        }
         val taskRows = ownTasks.filter { it.parent == null && it.done == null && it.deleted != true }.flatMap { task -> buildList {
             fun at(date: String, minute: Int) = LocalDate.parse(date).atStartOfDay(CampusDay.zone).plusMinutes(minute.toLong()).toInstant().toEpochMilli()
             if (task.date != null && task.start != null) add(Entry("task:${task.id}:plan", task.title, at(task.date, task.start), at(task.date, task.end ?: minOf(1440, task.start + Tasks.MINUTES)), "", task.note.orEmpty(), false, task.remind.orEmpty()))
@@ -124,6 +132,6 @@ class TimetableCalendar(private val account: String) {
                 add(Entry("task:${task.id}:due", "截止 · ${task.title}", start, end, "", task.note.orEmpty(), due.time == null, if (due.time == null) emptyList() else due.remind.orEmpty(), true))
             }
         } }
-        if (settings.calendarTasks) write(context, tasks, taskRows) else remove(context, tasks)
+        write(context, tasks, taskRows)
     }
 }

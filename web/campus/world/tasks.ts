@@ -79,11 +79,17 @@ export function readTasks(account = accountId()): Task[] {
         return list.map(sanitizeTask).filter((task): task is Task => task !== null);
     } catch { return []; }
 }
-export function writeTasks(change: (tasks: Task[]) => Task[], account = accountId()): Task[] {
+export const TASK_NOT_SAVED = '待办未保存，请检查浏览器的存储空间和权限。';
+
+/** Notify subscribers only once the new record is durable. A failed write leaves drafts editable. */
+export function writeTasks(change: (tasks: Task[]) => Task[], account = accountId()): boolean {
+    const store = storage();
+    if (!store) return false;
     const next = change(readTasks(account));
-    try { storage()?.setItem(localKey(KEY, account), JSON.stringify(next)); } catch { /* Full or blocked storage: the change lasts for this page only. */ }
+    try { store.setItem(localKey(KEY, account), JSON.stringify(next)); }
+    catch { return false; }
     window.dispatchEvent(new CustomEvent(EVENT));
-    return next;
+    return true;
 }
 export const subscribeTasks = (listener: () => void) => subscribeRecord(KEY, EVENT, listener);
 const stamp = () => new Date().toISOString();

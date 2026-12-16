@@ -1,22 +1,12 @@
 .sd {
-  .personal-menu { font-size:14px; }
-  .menu-group { padding-block:6px; border-top:1px solid var(--line); }
-  .menu-group:last-child { padding-bottom:0; }
-  .menu-row,.account-link { display:flex; align-items:center; gap:11px; width:100%; padding:8px 6px; min-height:40px; border-radius:9px; color:var(--ink); text-align:left; }
-  :is(button,a).menu-row:hover,.account-link:hover { background:var(--surface-sunken); }
-  .menu-row>svg { flex:none; color:var(--muted); }
-  .menu-row>svg:last-child { width:14px; height:14px; color:var(--faint); }
-  .menu-item { flex:1; min-width:0; font-weight:500; }
-  .menu-item small,.account-link small { display:block; margin-top:3px; color:var(--muted); font-size:13px; font-weight:400; }
+  .account-link { display:flex; align-items:center; gap:11px; width:100%; padding:8px 6px; min-height:40px; border-radius:9px; color:var(--ink); text-align:left; }
+  .account-link:hover { background:var(--surface-sunken); }
+  .account-link small { display:block; margin-top:3px; color:var(--muted); font-size:13px; font-weight:400; }
   .menu-detail,.menu-version { font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
   .menu-version { margin:12px 0 16px; }
   .appearance-menu .linen-choice { width:100%; margin:8px 0 20px; }
   .appearance-menu .linen-choice button { flex:1; padding-inline:6px; }
   .appearance-menu .order-heading { display:flex; align-items:baseline; gap:12px; margin-bottom:8px; }
-  .profile-menu .card-h { align-items:center; margin-bottom:6px; }
-  .profile-menu .card-h h2 { min-width:0; }
   .account-link { font-size:17px; overflow-wrap:anywhere; }
   .account-link .avatar-face { width:40px; height:40px; background:var(--brand-container); color:var(--brand); }
-  @media (pointer:coarse) { .menu-row { min-height:46px; } }
-  @media (max-width:365px) { .menu-row { flex-wrap:wrap; } }
 }

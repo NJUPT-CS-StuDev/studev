@@ -1,39 +1,53 @@
-// What a person's own line suggests they write down, as web/campus/world/suggestions.ts: to revise the day before each
-// exam, and to hand in the report a week after each lab. Offered until taken or put aside; nothing is added unasked.
-using System.Text.RegularExpressions;
 using StuDev.Data;
+using StuDev.Timetable.Personal;
 
 namespace StuDev.World;
 
-public static partial class Suggestions
+// EventDate describes the source event. It has no bearing on when the user will work on the task.
+public sealed record TaskSuggestion(string Key, string Title, string Course, string EventDate)
 {
-    public sealed record Suggestion(string Key, PersonalTask Task);
-    private const int Offered = 3;
-
-    [GeneratedRegex(@"^实验[一二三四五六七八九十\d]+\s*[：:]\s*")]
-    private static partial Regex Numbered();
-
-    /** 实验二：组网与路由器配置 → 组网与路由器配置实验报告; Cachelab实验(上) → Cachelab实验(上)报告. */
-    public static string ReportTitle(string project)
+    public void Save(Tasks tasks, Me.Preferences preferences, string owner)
     {
-        var name = Numbered().Replace(project, "").Trim();
-        if (name.Length == 0) name = project;
-        return name.Contains("实验") ? $"{name}报告" : $"{name}实验报告";
+        if (owner != tasks.Owner || owner != preferences.Owner || preferences.SetAside.Contains(Key) ||
+            tasks.Live.Any(t => t.Title == Title)) return;
+        tasks.Put(Accept());
+        preferences.PutAside(Key);
     }
 
-    public static List<Suggestion> Suggest(CampusLine line, Moment now, IReadOnlyCollection<string> setAside)
+    public PersonalTask Accept() => new()
     {
-        var titles = line.Tasks.Where(t => t.Deleted != true).Select(t => t.Title).ToHashSet();
-        var exams = Exams.Agenda(line.Exams, new Moment(now.Date.AddDays(1), 0)).Upcoming
-            .Select(x => new Suggestion($"exam:{x.Id}", new PersonalTask { Id = "", Title = $"复习{line.Short(x.Course.Name)}", Modified = "",
-                Course = CourseIdentity.Linked(x.Course.Code, x.Course.Name, line.Meetings), Due = new Deadline(Clock.Text(Clock.Parse(x.Date).AddDays(-1))) }));
-        var seen = new HashSet<string>();
-        var today = Clock.Text(now.Date);
-        var labs = line.Labs.Where(l => string.CompareOrdinal(l.Date, today) >= 0).OrderBy(l => l.Date, StringComparer.Ordinal).ThenBy(l => l.Start, StringComparer.Ordinal)
-            .Where(l => seen.Add(CourseIdentity.Linked(l.Course.Code, l.Course.Name, line.Meetings)))
-            .Select(l => new Suggestion($"lab:{l.Id}", new PersonalTask { Id = "", Title = ReportTitle(l.Project), Modified = "",
-                Course = CourseIdentity.Linked(l.Course.Code, l.Course.Name, line.Meetings), Due = new Deadline(Clock.Text(Clock.Parse(l.Date).AddDays(7))) }));
-        return exams.Concat(labs).OrderBy(s => s.Task.Due!.Date, StringComparer.Ordinal).ThenBy(s => s.Key, StringComparer.Ordinal)
-            .Where(s => !setAside.Contains(s.Key) && !titles.Contains(s.Task.Title)).Take(Offered).ToList();
-    }
+        Id = TaskRules.NewId(), Title = Title, Course = Course, Modified = "",
+        Order = -DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+    };
+}
+
+public static class Suggestions
+{
+    public static List<TaskSuggestion> Suggest(CampusLine line, Moment now, IReadOnlyCollection<string> setAside)
+        => Reader.Read(StorageJson.Default.ListTaskSuggestion, writer =>
+        {
+            void Event(string kind, string id, string date, string start, ExamCourse course, string name)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("kind", kind);
+                writer.WriteString("id", id);
+                writer.WriteString("date", date);
+                writer.WriteString("start", start);
+                writer.WriteString("course", CourseIdentity.Linked(course.Code, course.Name, line.Meetings));
+                writer.WriteString("name", name);
+                writer.WriteEndObject();
+            }
+            writer.WriteString("kind", "suggestions");
+            writer.WriteString("today", Clock.Text(now.Date));
+            writer.WriteStartArray("events");
+            foreach (var exam in line.Exams) Event("exam", exam.Id, exam.Date, exam.Start, exam.Course, line.Short(exam.Course.Name));
+            foreach (var lab in line.Labs) Event("lab", lab.Id, lab.Date, lab.Start, lab.Course, lab.Project);
+            writer.WriteEndArray();
+            writer.WriteStartArray("titles");
+            foreach (var task in line.Tasks.Where(t => t.Deleted != true)) writer.WriteStringValue(task.Title);
+            writer.WriteEndArray();
+            writer.WriteStartArray("setAside");
+            foreach (var key in setAside) writer.WriteStringValue(key);
+            writer.WriteEndArray();
+        });
 }

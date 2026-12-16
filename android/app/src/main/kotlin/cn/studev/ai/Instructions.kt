@@ -110,8 +110,7 @@ internal object Instructions {
     PlainSheet(title, onClose) {
         Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Plain(note, 13.sp, Ink.muted)
-            OutlinedTextField(text, { text = it.take(limit); notice = "" }, Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 280.dp),
-                label = { Text("Markdown 指令") }, minLines = 5)
+            dev.linen.ui.Field(text, "Markdown 指令", { text = it.take(limit); notice = "" }, minLines = 5, maxLines = 10)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextAction("复制", {
                     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(title, text))

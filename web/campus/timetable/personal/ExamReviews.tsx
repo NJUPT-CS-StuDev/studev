@@ -1,4 +1,5 @@
-import { guide } from '@/world/edition';
+import { requestConfirmation } from '@hicancan/linen-ui';
+import { guide, help } from '@/world/config';
 import { useState } from 'react';
 import { schedule as words } from '../../../../design/strings.json';
 import { examTime, writtenPlace } from '@/world/exams';
@@ -23,8 +24,12 @@ export function ExamReviews({ term, plan, rows, onChange, onBusy }: {
         catch (e) { setError(e instanceof Error ? e.message : '未能保存，请再试一次。'); }
         finally { setBusy(false); onBusy?.(false); }
     };
-    const decide = (exam: Exam, slot: ExamPlaceTime, undo = false) => {
-        if (busy || !window.confirm(`${undo ? words.reviewUndoAsk : words.reviewApply}\n\n${exam.course.name}\n${label(slot)}`)) return;
+    const decide = async (exam: Exam, slot: ExamPlaceTime, undo = false) => {
+        if (busy || !await requestConfirmation({
+            title: undo ? words.reviewUndoAsk : words.reviewApply,
+            detail: exam.course.name + '\n' + label(slot),
+            accept: undo ? words.reviewUndo : '确认安排', cancel: '取消',
+        })) return;
         return apply(() => review(term, plan, exam, undo ? undefined : placeTime(slot)));
     };
     return <>
@@ -36,6 +41,7 @@ export function ExamReviews({ term, plan, rows, onChange, onBusy }: {
             if (!check || !personal[i]) return null;
             const current = effective(personal[i]);
             const { sameRoom, sessions, count } = check;
+            const note = sessions.length > 1 ? help.reviewMany : guide.review;
             return <section className="exam-review" key={exam.id}>
                 <h3>{exam.course.name}</h3>
                 {exam.skipped && <p>{words.reviewSkipped}</p>}
@@ -44,7 +50,7 @@ export function ExamReviews({ term, plan, rows, onChange, onBusy }: {
                     <dt>{words.reviewCurrent}</dt><dd>{label(current)}</dd>
                     {sameRoom && <><dt>{words.reviewProposed}</dt><dd><strong>{label(sameRoom)}</strong></dd></>}
                 </dl>
-                <p className="fine">{sessions.length > 1 ? words.reviewMany : guide.review}</p>
+                {note && <p className="fine">{note}</p>}
                 <a className="text-action" href={guide.registrar.url} target="_blank" rel="noreferrer">{guide.registrar.label} ↗</a>
                 <div className="personal-actions">
                     {exam.skipped ? <>
@@ -57,7 +63,7 @@ export function ExamReviews({ term, plan, rows, onChange, onBusy }: {
                 </div>
                 {count > 0 && (!sameRoom || count > 1) && <details className="review-choices">
                     <summary>{words.reviewOptions} · {sessions.length} 个时段，{count} 个考场</summary>
-                    {!exam.skipped && <p className="fine">{words.reviewPick}</p>}
+                    {!exam.skipped && help.reviewPick && <p className="fine">{help.reviewPick}</p>}
                     {sessions.map(({ date, start, end, sites }) => <div key={date + start + end}>
                         <b>{time({ date, start, end })}</b>
                         {sites.map(({ campus, rooms }) => <details key={campus} open={sites.length === 1 && rooms.length <= 8}>

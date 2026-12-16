@@ -1,12 +1,12 @@
 ---
-import { primary } from '../../design/navigation.json';
+import { navigation } from '../campus/world/navigation';
 import { ordering } from '../../design/strings.json';
-import { glyph } from '../../design/tokens.json';
+import paths from '@hicancan/linen-ui/icons.json';
 
 const { active } = Astro.props;
 const current = active === 'world' ? 'map' : active;
-const links = primary.flatMap((group, index) => group.map(([key, label]) => ({
-    id: key!, label, icon: glyph[key as keyof typeof glyph], optional: index === 2,
+const links = navigation.primary.flatMap((group, index) => group.map(([key, label, icon]) => ({
+    id: key, label, icon: paths[icon], optional: index === 2,
     href: key === 'timetable' ? '/' : '/' + key + '/',
     reload: active === 'world' || index === 2,
 })));
