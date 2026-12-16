@@ -184,11 +184,11 @@ async function screen() {
         return bounds && +bounds[3] > +bounds[1] && +bounds[4] > +bounds[2] ? [{ ...attrs, text: attrs.text ?? '', words: `${attrs.text}|${attrs['content-desc']}`, left: +bounds[1], top: +bounds[2], right: +bounds[3], bottom: +bounds[4], x: (+bounds[1] + +bounds[3]) / 2, y: (+bounds[2] + +bounds[4]) / 2 }] : [];
     });
 }
+const contains = (box, point) => box.left <= point.x && point.x <= box.right && box.top <= point.y && point.y <= box.bottom;
 async function chooseSemester(label, step) {
     // Compose can expose the radio role and its caption on distinct accessibility nodes.
     const scope = node => node['content-desc'] === '切换学期';
     const area = await find(scope, 'the semester switch is available');
-    const contains = (box, point) => box.left <= point.x && point.x <= box.right && box.top <= point.y && point.y <= box.bottom;
     const radio = (node, nodes) => node.text.startsWith(label)
         && nodes.some(control => control.class === 'android.widget.RadioButton' && contains(control, node));
     const current = await screen();
@@ -399,7 +399,10 @@ async function referenceGroups() {
     await healthy('large reference groups and the course homepage');
 }
 async function pickFilter(label, value) {
-    await tap(node => node['content-desc'] === label && node.clickable === 'true', `open the ${label} dropdown`);
+    // Android can put the field name on a child of the clickable button.
+    const field = (node, nodes) => node['content-desc'] === label
+        && nodes.some(control => control.clickable === 'true' && control.enabled === 'true' && contains(control, node));
+    await tap(field, `open the ${label} dropdown`);
     await tap(value, `choose ${value} in the ${label} filter`);
 }
 async function knowledgeFilters() {
