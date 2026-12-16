@@ -221,9 +221,23 @@ internal static class TimetableSourcesTest
         const string suggestionBase = "/data/v5-suggestions";
         var classRepo = new Repository(release with { Version = "v5-suggestions", Base = suggestionBase },
             url => File.ReadAllBytesAsync(Path.Combine(facts, new Uri(url).AbsolutePath[(suggestionBase.Length + 1)..])));
-        Task<PersonalLine> ClassLine() => PersonalLine.Read(classRepo, choices, new(new(), choices.Owner), group,
+        var selectedPlan = new Plan();
+        Task<PersonalLine> ClassLine() => PersonalLine.Read(classRepo, choices, new(selectedPlan, choices.Owner), group,
             term, periods, year, new ScheduleReads());
+        var now = new Moment(Clock.Parse(term.Weeks[0].Start), 0);
+        var unconfirmed = await ClassLine();
+        equal("a class alone cannot add labs or suggest lab reports", unconfirmed.Line.Labs.Count == 0 &&
+            !Suggestions.Suggest(unconfirmed.Line, now, []).Any(x => x.Key.StartsWith("lab:")), JsonValue.Create(true));
+        var sampleLab = (await classRepo.Labs(group)).OrderBy(l => l.Date).First();
+        var sheet = JsonSerializer.Serialize(new { term = key, issues = Array.Empty<string>(),
+            rows = new[] { new { course = sampleLab.Course.Name, project = sampleLab.Project, date = sampleLab.Date,
+                periods = sampleLab.Periods, location = sampleLab.Location, teachers = sampleLab.Teachers } } });
+        var preview = Reader.ParseLabs(sheet, term, periods, selectedPlan);
+        equal("preview is local and uses the published bell times", Reader.LabPrompt(key, group).Contains(group) &&
+            preview.Next.Labs!.Rows.Single().Start == sampleLab.Start && selectedPlan.Empty, JsonValue.Create(true));
+        selectedPlan = preview.Next;
         var initial = await ClassLine();
+        equal("only the adopted session is personal", initial.Line.Labs.Single().Project, JsonValue.Create(sampleLab.Project));
         var selectedKinds = new HashSet<string> { "lessons", "exams" };
         var exported = Calendar.Entries(initial.Line, selectedKinds);
         choices.Set("hiddenLayers", new List<string> { "class", "lab", "exam" }, StorageJson.Default.ListString);
@@ -232,7 +246,6 @@ internal static class TimetableSourcesTest
             viewsHidden.Meetings.Count == 0 && viewsHidden.Labs.Count == 0 && viewsHidden.Exams.Count == 0 &&
             Calendar.Entries(viewsHidden, selectedKinds).Select(x => x.Uid).SequenceEqual(exported.Select(x => x.Uid)), JsonValue.Create(true));
         choices.Change("hiddenLayers", null);
-        var now = new Moment(Clock.Parse(term.Weeks[0].Start), 0);
         var offers = Suggestions.Suggest(initial.Line, now, []);
         equal("actual class can offer independent tasks", initial.Line.Labs.Count > 0 && initial.Line.Exams.Count > 0 && offers.Count > 0, JsonValue.Create(true));
         equal("ignoring a suggestion omits only its key", Suggestions.Suggest(initial.Line, now, [offers[0].Key]).Any(x => x.Key == offers[0].Key), JsonValue.Create(false));
