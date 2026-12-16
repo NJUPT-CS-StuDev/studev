@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using StuDev.Data;
 using StuDev.Ui;
 using StuDev.World;
+using StuDev.Timetable.Personal;
 
 namespace StuDev.Me;
 
@@ -26,45 +27,60 @@ internal static partial class ProfileMenu
     private static void LabsPage(StackPanel page, HashSet<string> expanded)
     {
         var choices = Campus.Preferences.Get("labs", StorageJson.Default.LabChoices) ?? new();
-        foreach (var name in choices.Classes ?? [])
-            page.Children.Add(Kit.ListRow($"其他班级 · {name}", trailing: Kit.TextAction("移除",
-                () => SetLabs(c => c with { Classes = Selected(c.Classes, name, true) }))));
-        var extra = Kit.Field("", "例如 B240402", "实验班级");
-        var field = new FormField("添加其他班级的实验", extra);
-        void Add()
-        {
-            var name = extra.Text.Trim().ToUpperInvariant();
-            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Z]\d{6}(\([A-Z]{2}\))?$"))
-            {
-                field.Error = "请输入完整班号。";
-                extra.Focus(FocusState.Programmatic);
-                return;
-            }
-            SetLabs(c => c with { Classes = Selected(c.Classes, name, false) });
-        }
-        extra.TextChanged += (_, _) => field.Error = null;
-        extra.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Add(); } };
-        page.Children.Add(field);
-        var add = Kit.Button("添加", Add);
-        add.HorizontalAlignment = HorizontalAlignment.Right;
-        page.Children.Add(add);
+        if (Campus.Selected is not { } selected || Campus.Term is not { } term) return;
+        var plan = selected.Plan;
         var facts = Campus.PersonalLabs;
-        if (Campus.Error != null || facts.Count == 0)
+        page.Children.Add(Kit.Text("实验默认不加入日程。把提示词和班级最新的实验表或截图一起发给 AI，再把结果粘贴到这里。", Role.Label, "muted", wrap: true));
+        var message = Kit.Text("", Role.Label, wrap: true);
+        page.Children.Add(Kit.TextAction("复制提示词", () =>
         {
-            var status = new StatusView();
-            if (Campus.Error != null) status.Show(MessageKind.Error, "实验安排暂时无法加载。", "重试", Campus.Retry);
-            else status.Show(MessageKind.Empty, "暂无这个班级的实验安排。");
-            page.Children.Add(status);
-        }
-        foreach (var group in facts.GroupBy(Choices.LabSheet))
+            try
+            {
+                var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                package.SetText(Reader.LabPrompt(term.Term, Campus.Preferences.Class));
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+                message.Text = "提示词已复制";
+            }
+            catch (Exception) { message.Text = "复制失败，请检查剪贴板后重试。"; }
+        }));
+        var input = Kit.Field("", "粘贴 AI 返回的 JSON", "实验表 JSON");
+        input.AcceptsReturn = true;
+        input.TextWrapping = TextWrapping.Wrap;
+        input.Height = 98;
+        page.Children.Add(input);
+        page.Children.Add(Kit.Text("请提供每门课的完整安排。导入会替换同名课程，其他课程保留。", Role.Label, "muted", wrap: true));
+        var preview = Kit.Column(10);
+        input.TextChanged += (_, _) => { preview.Children.Clear(); message.Text = ""; };
+        static string Describe(Lab lab) => $"{lab.Date} {lab.Start}–{lab.End} · {lab.Course.Name} · {lab.Project} · {lab.Location} {string.Join("、", lab.Teachers)}";
+        page.Children.Add(Kit.Button("预览实验表", () =>
         {
-            var sheet = group.Key;
-            var enabled = choices.Off?.Contains(sheet) != true;
-            page.Children.Add(Kit.ListRow(Choices.LabSource(group.First()), leading: Kit.LineIcon(PersonalMenu.Find("schedule", "labs").Icon),
-                value: Kit.Text($"{group.Count()} 次", Role.Label, "muted"),
-                trailing: Kit.Switch(enabled, on => SetLabs(c => c with { Off = Selected(c.Off, sheet, on) }), sheet)));
-            if (!enabled) continue;
-            foreach (var course in group.GroupBy(Choices.LabCourse))
+            preview.Children.Clear();
+            try
+            {
+                var draft = Reader.ParseLabs(input.Text, term, Campus.Periods, plan);
+                var changes = draft.Changes.Where(c => c.Kind != "kept").ToList();
+                message.Text = changes.Count == 0 ? "实验安排没有变化" : "核对实验安排";
+                if (changes.Count == 0) return;
+                foreach (var change in changes)
+                {
+                    var label = change.Kind switch { "removed" => "移除", "changed" => "调整", _ => "新增" };
+                    var old = change.Before is int i ? Describe(plan.Labs!.Rows[i]) : null;
+                    var next = change.After is int j ? Describe(draft.Next.Labs!.Rows[j]) : null;
+                    preview.Children.Add(Kit.Text($"{label} · {next ?? old}", Role.Body, wrap: true));
+                    if (old != null && next != null) preview.Children.Add(Kit.Text("原安排 · " + old, Role.Label, "muted", wrap: true));
+                }
+                preview.Children.Add(Kit.Action("确认导入", () => PersonalSheet.Save(selected, draft.Next), true));
+            }
+            catch (InvalidDataException error) { message.Text = error.Message; }
+        }));
+        page.Children.Add(message);
+        page.Children.Add(preview);
+        if (plan.Labs is { } file)
+        {
+            page.Children.Add(Kit.ListRow($"{facts.Count} 次实验", PersonalSheet.When(file.At) + " 导入",
+                trailing: Kit.TextAction("移除实验表", () => PersonalSheet.Confirm("移除实验表？",
+                    $"本学期导入的 {facts.Count} 次实验将从日程中移除。", () => PersonalSheet.Save(selected, plan with { Labs = null })))));
+            foreach (var course in facts.GroupBy(Choices.LabCourse))
             {
                 var key = course.Key;
                 var name = Names.Course(course.First().Course.Name);
@@ -106,8 +122,5 @@ internal static partial class ProfileMenu
                 Show(expanded.Contains(key));
             }
         }
-        page.Children.Add(Kit.ListRow("提供实验课表", "在浏览器提交，审核后更新课表",
-            leading: Kit.LineIcon(PersonalMenu.Find("profile", "forms").Icon),
-            open: () => App.OpenLink($"/forms/?id={Product.Root.GetProperty("forms").GetProperty("data").GetString()}")));
     }
 }

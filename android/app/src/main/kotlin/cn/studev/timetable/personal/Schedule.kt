@@ -19,6 +19,7 @@ import cn.studev.timetable.ExamAttendance
 @Serializable data class CourseBinding(val id: String, val group: String, val code: String? = null)
 @Serializable data class Lesson(val name: String, val campus: String, val location: String, val teacher: String,
     val weekday: Int, val periods: List<Int>, val weeks: List<Int>, val binding: CourseBinding? = null)
+@Serializable data class LabsFile(val at: String, val rows: List<Lab>)
 @Serializable data class CoursesFile(val at: String, val rows: List<Lesson>)
 @Serializable data class ExamPlan(val at: String? = null, val rows: List<Seat>, val added: List<Seat> = emptyList(), val skip: List<String> = emptyList(),
     val dismissed: Map<String, String> = emptyMap()) {
@@ -27,8 +28,8 @@ import cn.studev.timetable.ExamAttendance
 @Serializable data class ImportChange(val kind: String, val before: Int? = null, val after: Int? = null, val hidden: Boolean, val recheck: Boolean)
 @Serializable data class ImportDraft(val next: Plan, val changes: List<ImportChange>)
 @Serializable data class End(val date: String, val period: Int, val name: String)
-@Serializable data class Plan(val courses: CoursesFile? = null, val exams: ExamPlan? = null, val last: Map<String, End> = emptyMap()) {
-    val imported get() = courses != null || exams != null
+@Serializable data class Plan(val courses: CoursesFile? = null, val exams: ExamPlan? = null, val last: Map<String, End> = emptyMap(), val labs: LabsFile? = null) {
+    val imported get() = courses != null || exams != null || labs != null
     val empty get() = !imported && last.isEmpty()
 }
 @Serializable data class Projection(val meetings: List<TeachingMeeting> = emptyList(), val local: Int = 0,
@@ -64,10 +65,10 @@ fun affected(term: TeachingTerm, rows: List<TeachingMeeting>, holidays: Set<Loca
 data class Selection(val local: LocalPlan = LocalPlan(), val rows: Projection = Projection(),
     val published: List<TeachingMeeting> = emptyList(), val base: List<TeachingMeeting> = emptyList(), val uncut: List<TeachingMeeting> = emptyList(),
     val meetings: List<TeachingMeeting> = emptyList(), val reference: List<Exam> = emptyList(), val picked: List<CatalogCourse> = emptyList()) {
-    fun line(settings: PersonalSettings, term: TeachingTerm, periods: List<TeachingPeriod>, labs: List<Lab>,
+    fun line(settings: PersonalSettings, term: TeachingTerm, periods: List<TeachingPeriod>,
         holidays: Map<LocalDate, String>, rule: MorningRun?, grade: Int?, tasks: List<cn.studev.world.Task>,
         guide: cn.studev.data.CampusGuide) =
-        Courses.named(CampusLine(term, periods, meetings, Labs.attending(labs, settings.labs),
+        Courses.named(CampusLine(term, periods, meetings, Labs.attending(plan.labs?.rows.orEmpty(), settings.labs),
             attending(settings, term.term), holidays, settings.runPlan(term.term, rule, grade), tasks,
             courseMeetings = (base + uncut).distinctBy { it.id }, guide = guide), settings.timetableEdits(term.term).names, settings.events)
 

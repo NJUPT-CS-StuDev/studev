@@ -174,7 +174,7 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
     if (!loaded || !display) return <PendingTimetable />;
 
     const { term } = loaded;
-    const unconfigured = who.type === 'me' && !prefs.class && !personal.plan.courses && !personal.plan.exams &&
+    const unconfigured = who.type === 'me' && !prefs.class && !personal.plan.courses && !personal.plan.exams && !personal.plan.labs &&
         !loaded.uncut.length && !preview && !loaded.loading && !error;
     const showClass = Boolean(reference && scale === 'exam' && who.type === 'me' && personal.plan.exams && loaded.reference.length);
     const line = showClass ? { ...loaded.line, exams: loaded.reference, skippedExams: [] } : loaded.line;

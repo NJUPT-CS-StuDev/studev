@@ -247,13 +247,23 @@ test('the terminal and MCP combine one release and only the chosen personal plan
   assert.equal(items.filter(x=>x.kind==='exam').length,exam.items.length);
   assert.ok(full.days.every(d=>!d.deadlines.length && !d.kinds.includes('task')));
   const labs=c=>JSON.parse(resource(release.base+'/labs/'+term+'/classes/'+c+'.json')).labs;
-  const extra=labs(group).flatMap(l=>l.classes).find(c=>c!==group);
-  const sessions=[...labs(group),...labs(extra)].map(l=>l.id);
-  assert.ok(new Set(sessions).size<sessions.length);
+  const sampleLab=labs(group).find(l=>l.date===date);
+  const sheet=JSON.stringify({term,issues:[],rows:[{course:sampleLab.course.name,project:sampleLab.project,
+    date,periods:sampleLab.periods,location:sampleLab.location,teachers:sampleLab.teachers}]});
   const merged=await invoke('schedule view --scale term --term '+term+' --class '+group,
-    {settings:{labs:{classes:[extra]}}});
-  const actual=merged.days.flatMap(d=>d.items).filter(i=>i.kind==='lab').map(i=>i.id);
-  assert.deepEqual(actual.sort(),[...new Set(sessions)].sort());
+    {settings:{labs:{classes:[group]}}});
+  assert.ok(merged.days.every(d=>d.items.every(i=>i.kind!=='lab')));
+  assert.match((await invoke('schedule labprompt',{term,class:group})).text,/B240402/);
+  let imported;
+  await withMcp(env,async tool=>{
+    const input=Buffer.from(sheet).toString('base64');
+    const data={kind:'labs',term,previous:{}};
+    const draft=await tool('schedule_import',{data,input});
+    imported=draft.next;
+    assert.deepEqual(draft.patch,imported);
+    assert.equal(imported.labs.rows[0].start,sampleLab.start);
+    assert.deepEqual((await tool('schedule_import',{data:{...data,previous:imported},input})).patch,{});
+  });
   const sitting=items.find(x=>x.kind==='exam');
   const omitted=await invoke('schedule view --scale day --date '+sitting.date+' --class '+group,{
     settings:{
@@ -271,8 +281,11 @@ test('the terminal and MCP combine one release and only the chosen personal plan
   assert.equal(local.coverage.tasks,'personal');
   assert.deepEqual(local.days[0].deadlines,[tasks[0]]);
   assert.equal(local.days[0].items.filter(x=>x.kind==='task').length,1);
-  const lab=local.days[0].items.find(x=>x.kind==='lab');
-  const edited=await invoke(localArgs,{tasks,settings:{hiddenLayers:['task'],labs:{skip:[lab.id]}}});
+  assert.ok(local.days[0].items.every(x=>x.kind!=='lab'));
+  const confirmedLabs=await invoke(localArgs,{tasks,previous:imported});
+  assert.equal(confirmedLabs.coverage.labs,'personal');
+  const lab=confirmedLabs.days[0].items.find(x=>x.kind==='lab');
+  const edited=await invoke(localArgs,{tasks,previous:imported,settings:{hiddenLayers:['task'],labs:{skip:[lab.id]}}});
   assert.ok(edited.days[0].items.every(x=>x.id!==lab.id && x.kind!=='task'));
   assert.ok(!edited.days[0].deadlines);
   const ideas=await invoke('task suggestions --term '+term+' --class '+group,{tasks});
@@ -295,7 +308,7 @@ test('the terminal and MCP combine one release and only the chosen personal plan
     {id:'planned',title:'图书馆自习',date:day,start:450},
     {id:'cancelled',title:'已取消',due:{date:day},deleted:true},
   ];
-  const weekly={previous,tasks:weeklyTasks,settings:{class:group,hiddenLayers:['task','exam']}};
+  const weekly={previous:{...previous,...imported},tasks:weeklyTasks,settings:{class:group,hiddenLayers:['task','exam']}};
   const hidden=await invoke(weekArgs,weekly);
   assert.deepEqual(exams(hidden),[]);
   assert.ok(hidden.days.every(d=>!('deadlines' in d)));
@@ -352,7 +365,7 @@ test('the terminal and MCP combine one release and only the chosen personal plan
   assert.match(calendarOut.text,/TRIGGER:-PT60M/);
   assert.ok(calendarOut.text.includes('DTSTART;TZID=Asia/Shanghai:'+day.replaceAll('-','')+'T'+start.replace(':','')+'00'));
   assert.equal((await invoke(toFile+' --kinds exams',{previous:absent})).count,0);
-  const selection=await invoke(toFile+' --class '+group+' --kinds exams,lessons',{settings:{
+  const selection=await invoke(toFile+' --class '+group+' --kinds exams,lessons',{previous:imported,settings:{
     labs:{skip:[lab.id]},examAttendance:{[term+':'+group]:{[sitting.attendanceKey]:false}},examReminders:[]}});
   const unfolded=selection.text.replaceAll('\r\n ','');
   assert.ok(!unfolded.includes('UID:'+lab.id+'@studev'));
@@ -484,7 +497,7 @@ test('authorized MCP writes reach the same weekly agenda as CLI and platform syn
   assert.deepEqual(before.days.flatMap(d=>d.deadlines),[]);
   const env={SystemRoot:process.env.SystemRoot,STUDEV_PLATFORM_URL:origin,
     STUDEV_PLATFORM_TOKEN:accessToken,STUDEV_CAMPUS_URL:url,
-    STUDEV_MCP_TOOLS:'schedule_view,schedule_manual,schedule_update,schedule_export,task_list,task_suggestions,task_add,settings_update'};
+    STUDEV_MCP_TOOLS:'schedule_view,schedule_import,schedule_manual,schedule_update,schedule_export,task_list,task_suggestions,task_add,settings_update'};
   await withMcp(env,async(tool,tools)=>{
     const readOnly=name=>tools.find(x=>x.name===name).annotations.readOnlyHint;
     for (const name of ['schedule_view','schedule_manual','task_list','task_suggestions']) assert.equal(readOnly(name),true);
@@ -493,7 +506,9 @@ test('authorized MCP writes reach the same weekly agenda as CLI and platform syn
     const seat={name:'测试口试',date,code:'',campus:'仙林',location:'教室',start:'18:30',end:'19:30'};
     const draft=await tool('schedule_manual',{data:{term,previous:{},seat}});
     assert.equal((await tool('schedule_view',query)).revision,0);
-    const accepted=await tool('schedule_update',{term,revision:'0',data:draft});
+    const labs=await tool('schedule_import',{data:{kind:'labs',term,previous:draft},
+      input:Buffer.from(JSON.stringify({term,issues:[],rows:[{course:'云计算',project:'上机',date,periods:[1,2],location:'实验楼'}]})).toString('base64')});
+    const accepted=await tool('schedule_update',{term,revision:'0',data:labs.next});
     assert.deepEqual(accepted.plan.exams.added,[seat]);
     const task=await tool('task_add',{data:{title:' 交报告 ',parent:' ',due:{date,time:940}}});
     assert.equal(task.title,'交报告');
@@ -525,7 +540,7 @@ test('authorized MCP writes reach the same weekly agenda as CLI and platform syn
     const completed=await me('task finish --id '+task.id);
     assert.ok(completed.done);
     assert.deepEqual((await tool('schedule_view',query)).days.flatMap(d=>d.deadlines),[completed]);
-    const choice={key:'lab:'+lab.id,title:'补充实验记录',eventDate:date,course:lab.course.code};
+    const choice={key:'lab:'+lab.id,title:'补充实验记录',eventDate:date,course:lab.course.name};
     await assert.rejects(tool('task_add',{data:choice}),/未知字段/);
     assert.deepEqual(await tool('task_list',{}),[completed]);
     const saved=await tool('task_add',{data:{title:choice.title}});

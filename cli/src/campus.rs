@@ -447,6 +447,13 @@ impl<'a> Input<'a> {
         })
     }
 }
+pub async fn lab_calendar(term: &str) -> Result<(Value, Value)> {
+    let snapshot = Snapshot::open().await?;
+    let dates = format!("teaching/{term}/term");
+    let times = format!("teaching/{term}/periods");
+    tokio::try_join!(snapshot.read(&dates), snapshot.read(&times))
+}
+
 pub async fn meetings(term: &str) -> Result<Value> {
     let snapshot = Snapshot::open().await?;
     let (_, calendar) = snapshot.calendar().await?;

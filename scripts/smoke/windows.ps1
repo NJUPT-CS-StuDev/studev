@@ -317,7 +317,7 @@ function ManagedCourses() {
     Press $window '已隐藏' 'show hidden courses only'
     Assert-Selection '课程显示状态' '已隐藏'
     Press $window $managedName 'hidden courses retain their details'
-    Find $window (Is $A::NameProperty '相关实验') $null 'hidden lectures retain independent related laboratory facts' | Out-Null
+    if ($window.FindFirst($Tree::Descendants, (Is $A::NameProperty '相关实验'))) { throw 'unconfirmed lab in personal course' }
     Press $window '恢复到课表' 'restore the hidden public course'
     Press $window '添加课程' 'choose how to add a course'
     Press $window '手动添加课程' 'add a personal course through the same course manager'
@@ -342,7 +342,15 @@ function ManagedCourses() {
     $removed = (Get-Content -LiteralPath (Join-Path $home_ 'preferences.json') -Raw | ConvertFrom-Json).timetable.($release.teaching).custom | Where-Object id -EQ $personalBefore.id
     if ($null -ne $removed) { throw 'the removed course remains stored' }
     Press $window '返回' 'back to schedule management'
-    Press $window '实验安排' 'experiments belong to schedule management'
+    Press $window '导入实验表' 'experiments belong to schedule management'
+    Find $window (Is $A::NameProperty '复制提示词') $null 'lab prompt' | Out-Null
+    $sheet = @{ term = $release.teaching; issues = @(); rows = @(@{course='云计算';project='实验上机';week=3;weekday=4;periods=@(6,7);location='计科楼401'}) } | ConvertTo-Json -Compress -Depth 6
+    Fill $window { param($e) $e.Current.Name -eq '实验表 JSON' } $sheet 'enter the lab transcription'
+    Press $window '预览实验表' 'review the imported lab'
+    Press $window '确认导入' 'adopt the reviewed lab'
+    Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'open profile after importing'
+    Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:schedule' } 'open schedule after importing'
+    Press $window '导入实验表' 'show the adopted lab'
     Find $window (Is $A::IsTogglePatternAvailableProperty $true) { param($e) $e.Current.Name -match '^参加.+实验$' } 'experiment attendance is independent' | Out-Null
     Press $window { param($e) $e.Current.Name -match ' · \d+ 次$' } 'open experimental sessions separately from attendance'
     Capture 'lab-detail'

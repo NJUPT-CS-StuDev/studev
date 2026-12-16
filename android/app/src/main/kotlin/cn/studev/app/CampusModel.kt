@@ -25,8 +25,6 @@ data class AcademicState(val repository: AcademicRepository? = null, val term: T
     val classes: List<TeachingClass> = emptyList(),
     val selected: Selection = Selection(), val catalog: List<CatalogCourse> = emptyList(),
     val catalogBusy: Boolean = false, val catalogError: String? = null,
-    /** The person's labs: their class's, as their own timetable takes them. */
-    val labs: List<Lab> = emptyList(),
     val rooms: RoomIndex? = null, val busy: Boolean = true, val loadedClass: String? = null,
     val error: String? = null, val downloading: Boolean = false,
     val calendar: List<CalendarTerm> = emptyList(), val notice: MorningRun? = null,
@@ -187,7 +185,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             tasks.select(owner)
             val prefs = settings.state.value
             val source = if (local) repo.stored else repo
-            val (selected, catalog, labs, missing) = source.enrollment(prefs, term, base.catalog)
+            val (selected, catalog, missing) = source.enrollment(prefs, term, base.catalog)
             if (accounts.current()?.id.orEmpty() != owner || settings.state.value != prefs) continue
             currentCoroutineContext().ensureActive()
             val current = state.value
@@ -210,7 +208,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
             val target = if (local && repo === previous && !current.busy) current else base
             val gaps = target.missing.intersect(setOf(ScheduleSource.Classes, ScheduleSource.Rooms,
                 ScheduleSource.Calendar, ScheduleSource.Runs)) + missing
-            _state.value = target.copy(selected = selected, labs = labs, loadedClass = prefs.klass, missing = gaps,
+            _state.value = target.copy(selected = selected, loadedClass = prefs.klass, missing = gaps,
                 catalog = catalog.ifEmpty { target.catalog }, busy = false, downloading = false, error = null)
             if (previous !== repo) {
                 previous?.closeSearch()
@@ -292,7 +290,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         // Keep the current page during a refresh, but never show another person's
         // or another class's rows while switching to a different schedule.
         if (before.loadedClass != settings.state.value.klass || before.selected.local.owner != owner)
-            _state.value = before.copy(selected = Selection(), labs = emptyList(), busy = true, error = null)
+            _state.value = before.copy(selected = Selection(), busy = true, error = null)
         if (owner == null) return
         loading = viewModelScope.launch {
             try {
@@ -351,7 +349,7 @@ class CampusModel(application: Application) : AndroidViewModel(application) {
         if (!state.readyFor(settings) || settings.owner != presence.value.owner) return null
         val term = state.term ?: return null
         val grade = CampusLine.grade(state.classes.find { it.id == settings.klass }?.grade, term)
-        return state.selected.line(settings, term, state.periods, state.labs, state.holidays, state.rule(settings), grade, tasks, state.repository?.guide ?: return null)
+        return state.selected.line(settings, term, state.periods, state.holidays, state.rule(settings), grade, tasks, state.repository?.guide ?: return null)
     }
     private var allMeetings: Deferred<List<TeachingMeeting>>? = null
     /** Every meeting of the term, for viewing a teacher, a course or a room. */

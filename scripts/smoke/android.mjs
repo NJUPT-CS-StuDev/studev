@@ -475,7 +475,7 @@ async function managedCourses() {
     await scrollTap('隐藏这门课', 'hide the public teaching class');
     await tap('已隐藏', 'show hidden courses only');
     await tap(managedName, 'hidden courses retain their details');
-    await scrollFind('相关实验', 'hiding a lecture retains its related laboratory facts');
+    if ((await screen()).some(n => n.text === '相关实验')) throw new Error('unconfirmed lab in personal course');
     await scrollTap('恢复到课表', 'restore the hidden public course');
     await tap('添加课程', 'choose how to add a course');
     await tap('手动添加课程', 'add a personal course through the same manager');
@@ -500,8 +500,24 @@ async function managedCourses() {
     await capture('managed-courses');
     adb('shell', 'input', 'keyevent', '4');
     await find('导入课表', 'back from courses to schedule');
-    await tap('实验安排', 'the experiments belong to the same schedule menu');
-    await find('实验安排', 'the experiment manager');
+    await tap('导入实验表', 'the experiments belong to the same schedule menu');
+    await find('复制提示词', 'lab transcription prompt');
+    await find('预览实验表', 'confirming a personal lab is a distinct action');
+    await capture('lab-import');
+    await tap(node => node.class === 'android.widget.EditText', 'the lab JSON field');
+    const sheet = { term: release.teaching, issues: [], rows: [
+        { course: 'Cloud', project: 'LabSession', week: 3, weekday: 4, periods: [6, 7], location: 'Room401' }
+    ] };
+    await type(quote(JSON.stringify(sheet)), 'input a dated lab using the semester bell times');
+    dismissKeyboard();
+    await scrollTap('预览实验表', 'preview a single experiment');
+    await find(node => node.words.includes('Room401') && node.words.includes('13:45'), 'semester periods resolve to the actual room and start');
+    await capture('lab-preview');
+    await tap('确认导入', 'accept the lab');
+    await tap('个人中心', 'reopen after confirmation');
+    await tap('日程管理', 'manage the imported schedule');
+    await tap('导入实验表', 'verify persisted sessions');
+    await scrollFind('Cloud', 'persisted lab attendance controls');
     adb('shell', 'input', 'keyevent', '4');
     await find('导入课表', 'back from experiments to the schedule');
     adb('shell', 'input', 'keyevent', '4');

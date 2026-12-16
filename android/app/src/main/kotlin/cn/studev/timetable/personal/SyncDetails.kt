@@ -62,8 +62,9 @@ import dev.linen.ui.*
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Plain(title, 16.sp, weight = FontWeight.SemiBold)
         for (field in fields) {
-            Plain(when (field) { "last" -> "提前结课"; "exams" -> "考试安排"; else -> "个人课表" }, 14.sp)
+            Plain(when (field) { "last" -> "提前结课"; "exams" -> "考试安排"; "labs" -> "实验安排"; else -> "个人课表" }, 14.sp)
             val items = if (field == "last") plan.last.values.map { it.name + " · " + it.date + " 第 " + it.period + " 节" }
+                else if (field == "labs") plan.labs?.rows.orEmpty().map { listOf(it.date, it.start, it.course.name, it.project, it.location).joinToString(" · ") }
                 else labels(plan, field == "exams")
             for (value in items.ifEmpty { listOf(Words.empty) }) Plain(value, 13.sp, Ink.muted)
             if (field == "exams") plan.exams?.skip?.takeIf { it.isNotEmpty() }?.let { Plain("不参加 " + it.size + " 场", 13.sp) }

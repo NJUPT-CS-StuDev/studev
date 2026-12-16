@@ -76,7 +76,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         "lessons" to MenuItem(ScheduleCopy.courseActions) { open("lessons") },
         "courses" to MenuItem(plan.courses?.let { importedAt(it.at) + " 导入" } ?: ScheduleCopy.courseHint) { open("courses") },
         "exams" to MenuItem(plan.exams?.describe() ?: ScheduleCopy.examHint) { open("exams") },
-        "labs" to settings.klass?.let { MenuItem { open("labs") } },
+        "labs" to MenuItem { open("labs") },
         "run" to effectiveRule?.let { rule ->
             MenuItem(note = if (runOn) "目标 ${rule.required} 次" else null, checked = runOn) {
                 model.setRun { it.copy(on = !runOn) }
@@ -149,7 +149,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         when (page) {
             "layers" -> cn.studev.timetable.LayerSheet(settings, model, back, close)
             "calendar" -> cn.studev.timetable.CalendarSheet(state, settings, model, back)
-            "labs" -> LabSheet(state, settings, model, back)
+            "labs" -> LabSheet(state, settings, model, back, busy, error, ::run, ::save)
         }
         return
     }

@@ -1,4 +1,4 @@
-//! Preview on the device. Only explicit teaching-class resolution needs a public catalog.
+//! Preview on the device. Lab dates and teaching-class resolution use public resources.
 use crate::{
     campus::guide::term,
     commands::Args,
@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 pub const KINDS: [&str; 5] = ["exam", "lab", "run", "class", "task"];
 pub const EXAM_REMINDERS: [&str; 5] = ["week", "days", "eve", "early", "hour"];
-const SECTIONS: [&str; 3] = ["courses", "exams", "last"];
+const SECTIONS: [&str; 4] = ["courses", "exams", "labs", "last"];
 
 fn plan(deleting: bool) -> Value {
     let mut fields = json!({});
@@ -92,8 +92,12 @@ pub fn schema(name: &str) -> Option<Value> {
     let catalog = json!({"type":["array","null"],"items":{"type":"object"},"description":"公开考表原始记录，尚未发布时传 null。"});
     let slot = json!({"date":{"type":"string","format":"date"},"start":{"type":"string","description":"HH:mm"},"end":{"type":"string","description":"HH:mm"},"campus":{"type":"string"},"location":{"type":"string"}});
     Some(match name {
+        "schedule_labprompt" => object(
+            json!({"term":term,"class":{"type":"string","maxLength":40}}),
+            &["term"],
+        ),
         "schedule_import" => object(
-            json!({"term":term,"previous":previous,"kind":{"type":"string","enum":["courses","exams"]},"revision":{"type":"integer","minimum":0,"description":"原计划版本，用于预览后更新。"}}),
+            json!({"term":term,"previous":previous,"kind":{"type":"string","enum":["courses","exams","labs"]},"revision":{"type":"integer","minimum":0,"description":"原计划版本，用于预览后更新。"}}),
             &["term", "previous", "kind"],
         ),
         "schedule_project" => object(
@@ -189,7 +193,7 @@ pub fn validate(name: &str, data: &Value) -> Result<()> {
         );
     }
     if let Some(plan) = data.get("previous") {
-        for section in ["courses", "exams"] {
+        for section in ["courses", "exams", "labs"] {
             if let Some(part) = plan.get(section) {
                 ensure!(part["rows"].is_array(), "previous.{section} 需要 rows 数组");
             }
@@ -315,12 +319,18 @@ pub async fn preview(name: &str, args: &Args) -> Result<Value> {
         );
         let bytes = STANDARD
             .decode(encoded)
-            .context("input 必须是教务文件的 Base64 内容")?;
+            .context("input 必须是文件的 Base64 内容")?;
         ensure!(
             !bytes.is_empty() && bytes.len() <= studev_core::MAX_FILE,
             "请选择非空且不超过 5 MiB 的文件"
         );
         let revision = body.as_object_mut().unwrap().remove("revision");
+        if data["kind"] == "labs" {
+            let (semester, periods) =
+                crate::campus::lab_calendar(data["term"].as_str().context("请选择学期")?).await?;
+            body["semester"] = semester;
+            body["periods"] = periods;
+        }
         body["at"] = sync::now().into();
         let mut draft = core(&body, &bytes)?;
         if resolve {

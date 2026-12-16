@@ -40,7 +40,7 @@ class ScheduleReads {
     }
 }
 
-internal data class Enrollment(val selected: Selection, val catalog: List<CatalogCourse>, val labs: List<Lab>,
+internal data class Enrollment(val selected: Selection, val catalog: List<CatalogCourse>,
     val missing: Set<ScheduleSource>)
 
 internal suspend fun AcademicRepository.enrollment(settings: PersonalSettings, term: TeachingTerm,
@@ -56,21 +56,15 @@ internal suspend fun AcademicRepository.enrollment(settings: PersonalSettings, t
     val klass = settings.klass
     val reference = async { klass?.let { reads.read(ScheduleSource.Exams) { exams(it) } }.orEmpty() }
     val published = async { klass?.let { reads.read(ScheduleSource.Courses) { schedule(it) } }.orEmpty() }
-    val labs = async { personalLabs(klass, settings.labs, reads) }
     val rows = project(local.plan, reads, if (local.plan.exams?.added.isNullOrEmpty()) emptyList() else reference.await())
     val facts = published.await()
     val active = groups.await()
     val picks = selectedCourses(context, local.owner, term.term, settings.timetableEdits(term.term).added, active)
     val selected = Selection(local, rows, facts, if (local.plan.courses == null) facts else rows.meetings,
         reference = reference.await()).edit(settings, term, picks.groups)
-    Enrollment(selected, active, labs.await(), picks.gaps(reads.missing))
+    Enrollment(selected, active, picks.gaps(reads.missing))
 }
 
-internal suspend fun AcademicRepository.personalLabs(id: String?, choices: LabChoices, reads: ScheduleReads): List<Lab> {
-    val own = id?.let { reads.read(ScheduleSource.Labs) { labs(it) } }.orEmpty()
-    val extra = if (choices.classes.isEmpty()) emptyList() else reads.read(ScheduleSource.Labs) { allLabs() }.orEmpty()
-    return Labs.combine(own, choices.classes, extra)
-}
 
 /** The widget and the system calendar use exactly the same enrollment as the open app. */
 internal data class DeviceTimetable(val line: CampusLine, val plan: Plan, val calendar: List<CalendarTerm>, val rule: MorningRun?,
@@ -86,6 +80,6 @@ internal suspend fun AcademicRepository.timetable(settings: PersonalSettings, ta
     val own = today.enrollment(settings, term)
     val notice = reads.read(ScheduleSource.Runs) { runs() }?.get(term.term)
     val rule = cn.studev.world.runRule(term, calendar, notice, settings.runs[term.term]?.window)
-    val line = own.selected.line(settings, term, periods, own.labs, CampusLine.holidays(calendar), rule, grade, tasks, today.guide)
+    val line = own.selected.line(settings, term, periods, CampusLine.holidays(calendar), rule, grade, tasks, today.guide)
     return DeviceTimetable(line, own.selected.plan, calendar, rule, reads.missing + own.missing)
 }

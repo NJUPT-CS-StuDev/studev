@@ -110,7 +110,7 @@ internal static class PersonalSheet
             {
                 ["class"] = new(ClassPicker.Open, Detail: campus.Preferences.Class ?? "未选择"),
                 ["lessons"] = new(CourseManager.Open, Copy.Schedule("courseActions")),
-                ["labs"] = campus.Preferences.Class == null ? null : new(ProfileMenu.OpenLabs),
+                ["labs"] = new(ProfileMenu.OpenLabs),
                 ["run"] = morning,
                 ["layers"] = new(() => LayerSheet.Show(campus)),
                 ["calendar"] = new(() => CalendarSheet.Show(window, campus), Detail: ".ics"),

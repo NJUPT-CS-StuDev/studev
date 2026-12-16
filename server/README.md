@@ -190,7 +190,7 @@ at confirmation. No class roster is copied. Unchanged sets of rows for the same
 time and place retain the grouping across reimport. A new teacher rotation must
 establish its own assignment. Cutoffs in `last` apply to a single teaching group.
 
-Only supplied sections (`courses`, `exams`, `last`) change. A null section removes
+Only supplied sections (`courses`, `exams`, `labs`, `last`) change. A null section removes
 it. Sending `changes: null` clears the term. The server retains the revision so an
 offline device cannot restore a cleared schedule silently. A clear requires
 the displayed revision (409 on mismatch). For an edit the server compares each

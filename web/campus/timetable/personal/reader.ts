@@ -1,5 +1,5 @@
 import { calendarRequest } from '../model/calendar';
-import type { ExamPlaceTime, Exam, TeachingMeeting } from '@/world/facts';
+import type { TeachingTerm, TeachingPeriod, ExamPlaceTime, Exam, TeachingMeeting } from '@/world/facts';
 import { taskIdeas, type Suggestion } from '@/world/suggestions';
 import { empty, type Plan, type Projection, type Seat, type Related } from '@/world/plan';
 
@@ -24,6 +24,15 @@ export async function calendarFile(...params: Parameters<typeof calendarRequest>
 
 export function suggestions(...params: Parameters<typeof taskIdeas>) {
     return read<Suggestion[]>(taskIdeas(...params));
+}
+
+export async function labPrompt(term: string, classId?: string) {
+    return (await read<{ text: string }>({ kind: 'labprompt', term, class: classId })).text;
+}
+
+export function parseLabs(semester: TeachingTerm, periods: TeachingPeriod[], previous: Plan, input: string) {
+    return read<ImportDraft>({ kind: 'labs', term: semester.term, semester, periods, previous, at: new Date().toISOString() },
+        new TextEncoder().encode(input).buffer);
 }
 
 export type Kind = 'courses' | 'exams';

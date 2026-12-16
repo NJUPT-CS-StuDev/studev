@@ -45,6 +45,28 @@ public static partial class Reader
         finally { Free(output, size + 4); }
     }
 
+    public static string LabPrompt(string term, string? klass) =>
+        Read(StorageJson.Default.CalendarDocument, writer =>
+        {
+            writer.WriteString("kind", "labprompt");
+            writer.WriteString("term", term);
+            writer.WriteString("class", klass);
+        }).Text;
+
+    public static ImportDraft ParseLabs(string input, TeachingTerm semester, List<TeachingPeriod> periods, Plan before) =>
+        Read(StorageJson.Default.ImportDraft, writer =>
+        {
+            writer.WriteString("kind", "labs");
+            writer.WriteString("term", semester.Term);
+            writer.WriteString("at", DateTime.UtcNow.ToString("O"));
+            writer.WritePropertyName("semester");
+            JsonSerializer.Serialize(writer, semester, FactsJson.Default.TeachingTerm);
+            writer.WritePropertyName("periods");
+            JsonSerializer.Serialize(writer, periods, FactsJson.Default.ListTeachingPeriod);
+            writer.WritePropertyName("previous");
+            JsonSerializer.Serialize(writer, before, StorageJson.Default.Plan);
+        }, System.Text.Encoding.UTF8.GetBytes(input));
+
     public static ImportDraft Parse(byte[] bytes, bool exams, string term, Plan before)
     {
         var now = DateTime.UtcNow.ToString("O");
@@ -140,7 +162,7 @@ public static partial class Reader
 
     public static async Task<Projection> Project(Repository repo, Plan plan, ScheduleReads reads, List<Exam>? reference = null)
     {
-        if (!plan.Imported) return Projection.Empty;
+        if (plan.Courses == null && plan.Exams == null) return Projection.Empty;
         async Task<byte[]> Rows(string path)
         {
             var bytes = await repo.Bytes(path);

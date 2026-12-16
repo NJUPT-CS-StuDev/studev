@@ -38,7 +38,6 @@ public sealed class Campus
     private CalendarFile? dates;
     public List<CalendarTerm> Calendar => dates?.Terms ?? [];
     public string? Advice(string key) => dates?.Advice(key);
-    public List<Lab> ClassLabs => Current?.Personal.ClassLabs ?? [];
     public List<Lab> PersonalLabs => Current?.Personal.PersonalLabs ?? [];
     public List<TeachingMeeting> BaseMeetings => Current?.Personal.BaseMeetings ?? [];
     public MorningRun? Run => Current?.Personal.Run;

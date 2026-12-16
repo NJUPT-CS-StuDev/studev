@@ -78,7 +78,7 @@
 
 [Data/Repository](../windows/StuDev/Data/Repository.cs) 读取已发布校历。`terms`、`guide` 和可选 `help` 属于同一快照，主窗口和小组件不读取源码目录。[Data/CampusGuide](../windows/StuDev/Data/CampusGuide.cs) 校验学校链接、学期、段落、导入步骤与课程简称。缺失或损坏的 `guide` 会拒绝整份新校历。升级时若缓存仍是旧格式，启动读取安装包里的已发布数据，保留个人记录。版本区显示 `release.version`。
 
-[World/Campus](../windows/StuDev/World/Campus.cs) 将同一份校历传给各学期。`World/PersonalLine`、`CampusLine` 让个人、公开和过滤后的视图读取同一份校内指引。`help` 整组替换，缺键即撤回，拒绝空白、控制字符和无效键。实验来源按实验表名与日期显示。导入引导、考场核对和学校链接跟随校历。`Ai/CampusTools` 的考试结果带有 `note`、`verify` 和当学期的 `notice` 数组。应用操作名称与版式仍由 [产品语言](strings.json)、Linen 和客户端负责。
+[World/Campus](../windows/StuDev/World/Campus.cs) 将同一份校历传给各学期。`World/PersonalLine`、`CampusLine` 让个人、公开和过滤后的视图读取同一份校内指引。`help` 整组替换，缺键即撤回，拒绝空白、控制字符和无效键。实验只在用户预览并确认导入后进入个人日程，公开班级实验只供查询。导入引导、考场核对和学校链接跟随校历。`Ai/CampusTools` 的考试结果带有 `note`、`verify` 和当学期的 `notice` 数组。应用操作名称与版式仍由 [产品语言](strings.json)、Linen 和客户端负责。
 
 [Tests/TimetableSourcesTest](../windows/Tests/TimetableSourcesTest.cs) 在实际校历上替换指引，核对首次读取、收起记忆、正文变动、无关字段更新、撤回、离线重读和无效稿后的重试。收起只记当前学期的标题和段落，改正文会重新展开。没有本学期公告或已撤回时，隐藏警告底色、标题和展开按钮，保留核对提示和学校链接。已导入的个人考表只显示个人核对提示与链接。[Tests/SearchTest](../windows/Tests/SearchTest.cs) 按先完成新稿、后完成旧稿的顺序提交两份校历，再离线重开。旧稿未覆盖已撤回的提示和公告。此项复现提交顺序，未同时启动两个应用进程。
 

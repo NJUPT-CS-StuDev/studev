@@ -8,7 +8,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import cn.studev.account.Accounts
 
-private val fields = listOf("courses", "exams", "last")
+private val fields = listOf("courses", "exams", "labs", "last")
 @Serializable data class LocalPlan(val plan: Plan = Plan(), val revision: Int? = null, val pending: Set<String> = emptySet(), val owner: String = "") {
     val dirty get() = pending.isNotEmpty()
 }
@@ -40,6 +40,7 @@ class PlanStore(context: Context, private val term: String) {
         if (before.revision != null) {
             if (before.plan.courses != plan.courses) pending.add("courses")
             if (before.plan.exams != plan.exams) pending.add("exams")
+            if (before.plan.labs != plan.labs) pending.add("labs")
             if (before.plan.last != plan.last) pending.add("last")
         }
         return replace(before, before.copy(plan = plan, pending = pending))

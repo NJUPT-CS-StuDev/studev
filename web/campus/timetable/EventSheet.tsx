@@ -199,7 +199,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
                 {teachers}
                 {isRoom(event.room) && <a className="kv" href={whoLink('room', event.room!)}><span className="k">教室</span><span className="v">{name} 的课表</span><Chevron /></a>}
                 {course}
-                <div className="kv"><span className="k">来源</span><span className="v">{sheetName(lab.source)}<small>{dateLabel(publishedOn(lab.source))} 的版本{help.labSource && '。' + help.labSource}</small></span></div>
+                <div className="kv"><span className="k">来源</span><span className="v">{sheetName(lab.source)}{!lab.id.startsWith('personal/lab/') && <small>{dateLabel(publishedOn(lab.source))} 的版本{help.labSource && '。' + help.labSource}</small>}</span></div>
                 {choices}
                 {isMe && <button className="kv" onClick={() => onSkipLab(event)}><span className="k" /><span className="v danger">不上这次实验</span></button>}
                 {isMe && <button className="kv" onClick={() => onDropLab(event)}><span className="k" /><span className="v danger">不上这门实验<small>共 {line.labs.filter(other => labCourseKey(other) === labCourseKey(lab)).length} 次，可在「日程管理」的「实验安排」中恢复</small></span></button>}

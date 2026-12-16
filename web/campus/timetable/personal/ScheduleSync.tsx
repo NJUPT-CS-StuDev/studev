@@ -16,10 +16,10 @@ type LabelRows = (plan: Plan, kind: 'exams' | 'courses') => string[];
 function Comparison({ plan, fields, labels }: { plan: Plan; fields: (keyof Plan)[]; labels: LabelRows }) {
     return fields.map(key => {
         const rows = key === 'last' ? Object.values(plan.last ?? {}).map(end => end.name + ' · ' + end.date + ' 第 ' + end.period + ' 节')
-            : labels(plan, key);
+            : key === 'labs' ? (plan.labs?.rows ?? []).map(l => [l.date, l.start, l.course.name, l.project, l.location].join(' · ')) : labels(plan, key);
         const skipped = key === 'exams' && plan.exams?.skip?.length;
         if (skipped) rows.push('不参加 ' + skipped + ' 场');
-        return <div key={key}><b>{{ courses: '个人课表', exams: '考试安排', last: '提前结课' }[key]}</b>
+        return <div key={key}><b>{{ courses: '个人课表', exams: '考试安排', labs: '实验安排', last: '提前结课' }[key]}</b>
             {rows.length ? rows.map((line, i) => <p key={i}>{line}</p>) : <p>{words.empty}</p>}</div>;
     });
 }
