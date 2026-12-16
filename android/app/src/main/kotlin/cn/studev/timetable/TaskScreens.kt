@@ -13,6 +13,7 @@ import dev.linen.ui.PlainSheet
 import dev.linen.ui.ConfirmDialog
 import dev.linen.ui.Choice
 import dev.linen.ui.MultiChoice
+import dev.linen.ui.TextFilter
 import dev.linen.ui.TextPicker
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.SelectionField
@@ -99,7 +100,10 @@ private val PRIORITY_COLORS = listOf(Color.Unspecified, Color(0xFF4F8CFF), Color
 private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
     val weekday = today.dayOfWeek.value
     val friday = today.plusDays(((5 - weekday + 7) % 7).toLong())
-    return listOfNotNull("今天" to today, "明天" to today.plusDays(1), "后天" to today.plusDays(2), ("周五" to friday).takeIf { friday > today.plusDays(2) }, "下周一" to today.plusDays((8 - weekday).toLong()))
+    val monday = today.plusDays((8 - weekday).toLong())
+    val after = today.plusDays(2)
+    return listOfNotNull("今天" to today, "明天" to today.plusDays(1), "后天" to after,
+        ("周五" to friday).takeIf { friday > after }, ("下周一" to monday).takeIf { monday > after })
 }
 
 /**
@@ -159,7 +163,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
             when (panel) {
                 "plan" -> Panel {
                     val days = quickDays(now.date)
-                    Choice("安排日期", days.mapIndexed { index, (name, _) -> ChoiceOption(index, name) },
+                    TextFilter("安排日期", days.mapIndexed { index, (name, _) -> index to name },
                         days.indexOfFirst { it.second.toString() == task.date }) { planOn(days[it].second) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip(task.date?.let { "${dateLabel(LocalDate.parse(it))} ${WEEKDAYS[LocalDate.parse(it).dayOfWeek.value]}" } ?: "选日期", {
@@ -191,10 +195,10 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                     val nextClass = task.course?.let { line.nextLesson(it, now) }
                     val atClass = nextClass != null && task.due?.date == nextClass.date.toString() && task.due.time == nextClass.start
                     val days = quickDays(now.date)
-                    val choices = (if (nextClass != null) listOf(ChoiceOption(-1, "下节课前")) else emptyList()) +
-                        days.mapIndexed { index, (name, _) -> ChoiceOption(index, name) }
+                    val choices = (if (nextClass != null) listOf(-1 to "下节课前") else emptyList()) +
+                        days.mapIndexed { index, (name, _) -> index to name }
                     val deadline = if (atClass) -1 else days.indexOfFirst { it.second.toString() == task.due?.date }.takeIf { it >= 0 } ?: -2
-                    Choice("截止日期", choices, deadline) { index ->
+                    TextFilter("截止日期", choices, deadline) { index ->
                         if (index < 0) save { it.copy(due = TaskDeadline(nextClass!!.date.toString(), nextClass.start)) }
                         else save { it.copy(due = (it.due ?: TaskDeadline("")).copy(date = days[index].second.toString())) }
                     }

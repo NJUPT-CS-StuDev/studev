@@ -29,6 +29,7 @@ public sealed partial class TimetableScreen : Screen
     private DateOnly? picked;
     private Moment now = Moment.Now();
     private int calendarBoundary = 1440;
+    private Action? refreshTimeline;
     private readonly HashSet<(string, string?)> openPractices = [];
     private bool wide = true;
     private string? keyboardGroup;
@@ -67,18 +68,14 @@ public sealed partial class TimetableScreen : Screen
             if (!IsLoaded || next == now) return;
             // Replacing the tree detaches a flyout from its anchor and interrupts typing.
             // Keep the previous instant so the next tick still sees any crossed boundary.
-            if (VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.Child is FlyoutPresenter)
+            if (VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Count != 0
                 || FocusManager.GetFocusedElement(XamlRoot) is TextBox) return;
-            var redraw = next.Date != now.Date || (scale switch
-            {
-                "term" or "exam" => next.Min >= calendarBoundary || next.Min < now.Min,
-                "day" => picked is null || picked == next.Date,
-                // An unpinned week can advance when the last event ends.
-                "week" => picked is null || Clock.WeekStart(picked.Value) == Clock.WeekStart(next.Date),
-                _ => true
-            });
+            var previous = now;
             now = next;
-            if (redraw) Draw();
+            if (next.Date == previous.Date && scale is "day" or "week")
+                refreshTimeline?.Invoke();
+            else if (next.Date != previous.Date || scale == "list" || next.Min >= calendarBoundary || next.Min < previous.Min)
+                Draw();
         };
         clock.Start();
         SizeChanged += (_, e) =>
@@ -225,6 +222,7 @@ public sealed partial class TimetableScreen : Screen
     private void Draw()
     {
         if (!IsLoaded) return;
+        refreshTimeline = null;
         campus.ShowDate(picked);
         if (frame is not null) scroll[frameView] = frame.VerticalOffset;
         frame = null;
@@ -402,17 +400,34 @@ public sealed partial class TimetableScreen : Screen
             sheet.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             sheet.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             sheet.Children.Add(page);
-            var grid = WeekView.Make(display, day, now, wide, Open, OpenTask, line, previewRows ?? [],
-                date => { picked = date; Show("day"); }, mine ? () => LayerSheet.Show(campus) : null, unconfigured);
-            Grid.SetRow(grid, 1); sheet.Children.Add(grid);
+            FrameworkElement Week()
+            {
+                var grid = WeekView.Make(display, day, now, wide, Open, OpenTask, line, previewRows ?? [],
+                    date => { picked = date; Show("day"); }, mine ? () => LayerSheet.Show(campus) : null, unconfigured);
+                Grid.SetRow(grid, 1);
+                return grid;
+            }
+            sheet.Children.Add(Week());
+            // Keep the header and its menu attached. Only a change of week needs a new title.
+            refreshTimeline = () =>
+            {
+                if (Day(display) != day) Draw();
+                else if (Clock.WeekStart(now.Date) == monday) sheet.Children[1] = Week();
+            };
             var column = Pages.Centre(sheet, 1040);
             column.Padding = new Thickness(wide ? 24 : 14, 18, wide ? 24 : 14, 16);
             Children.Add(column);
             return;
         }
-        if (!empty) page.Children.Add(scale switch
+        if (!empty && scale == "day")
         {
-            "day" => DayView.Make(display, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine),
+            FrameworkElement Today() => DayView.Make(display, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine);
+            var index = page.Children.Count;
+            page.Children.Add(Today());
+            if (day == now.Date) refreshTimeline = () => page.Children[index] = Today();
+        }
+        else if (!empty) page.Children.Add(scale switch
+        {
             "term" or "exam" => TermView.Make(line, display, recordClass, openPractices, mine, reference, () => { reference = !reference; Draw(); }, now, scale == "exam", wide, termMode, EditRuns, () => Show("exam"), date => { picked = date; Show("week"); }, Open, record, examVersion, value => examVersion = value),
             _ => ListView.Make(campus, line, now, OpenTask, roomy),
         });

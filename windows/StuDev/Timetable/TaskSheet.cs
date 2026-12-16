@@ -191,6 +191,16 @@ public static class TaskSheet
         body.Children.Add(chips);
 
         var quickDays = QuickDays(now.Date);
+        // A custom date can be outside the shortcuts, and a new task has no date.
+        // The calendar owns the value. Shortcuts set it without inventing a default.
+        WrapRow DateActions(string? value, Action<string> pick, Tap? first = null)
+        {
+            var row = new WrapRow { Gap = Paint.Number("space", "m"), RowGap = 0 };
+            if (first != null) row.Children.Add(first);
+            foreach (var (name, date) in quickDays)
+                row.Children.Add(Kit.TextAction(name, () => pick(date), colour: value == date ? "brand" : "muted"));
+            return row;
+        }
         var duration = task.Start is { } s0 && task.End is { } e0 ? e0 - s0 : 30;
         StackPanel Panel() { var p = new StackPanel { Spacing = 8, Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 12), CornerRadius = new CornerRadius(12), Background = Paint.Brush("surfaceSunken") }; body.Children.Add(p); return p; }
         TextBlock Label(string text) { var t = Kit.Text(text, Role.Caption, "muted"); t.FontSize = 12.5; t.Margin = new Thickness(0, 4, 0, 0); return t; }
@@ -200,7 +210,8 @@ public static class TaskSheet
         {
             var p = Panel();
             void PlanOn(string date) { var start = task.Start ?? 9 * 60; Save(task with { Date = date, Start = start, End = task.End ?? Math.Min(1440, start + duration) }, "plan"); }
-            p.Children.Add(Kit.Picks([.. quickDays.Select(q => (UIElement)Kit.Pick(q.Name, task.Date == q.Date, () => PlanOn(q.Date))), DatePick(task.Date, PlanOn)]));
+            p.Children.Add(DateActions(task.Date, PlanOn));
+            p.Children.Add(DatePick(task.Date, PlanOn));
             if (task.Date is not null)
             {
                 var times = new Grid { ColumnSpacing = 10 };
@@ -217,7 +228,7 @@ public static class TaskSheet
                 p.Children.Add(Kit.Picks([.. TaskRules.TimedReminders.Select(r => (UIElement)Kit.Pick(r.Name, task.Remind?.Contains(r.Minutes) == true, () => Save(task with { Remind = Toggle(task.Remind, r.Minutes) }, "plan")))]));
             }
             var slots = new StackPanel();
-            var actions = new List<UIElement> { Kit.Pick("找一段空闲", false, () =>
+            var actions = new List<UIElement> { Kit.TextAction("找一段空闲", () =>
             {
                 slots.Children.Clear();
                 var found = Planning.Available(line, new SlotRequest(Clock.Text(now.Date), Clock.Text(now.Date.AddDays(6)), duration, Exclude: task.Id, Due: task.Due), now, 6);
@@ -227,7 +238,7 @@ public static class TaskSheet
                         slot.Clashes.Count > 0 ? $"与 {slot.Clashes.Count} 项「尽量避开」的安排重叠" : "没有需要避开的安排",
                         open: () => Save(task with { Date = slot.Date, Start = slot.Start, End = slot.End }, null)));
             }) };
-            if (task.Date is not null) actions.Add(Kit.Pick("不安排时间", false, () => Save(task with { Date = null, Start = null, End = null, Remind = null }, "plan")));
+            if (task.Date is not null) actions.Add(Kit.TextAction("不安排时间", () => Save(task with { Date = null, Start = null, End = null, Remind = null }, "plan")));
             p.Children.Add(Kit.Picks([.. actions]));
             p.Children.Add(slots);
         }
@@ -238,16 +249,15 @@ public static class TaskSheet
             // A task for a course is most often due at its next class: one tap sets the deadline to when that class begins.
             var nextClass = task.Course is { } taskCourse ? line.NextLesson(taskCourse, now) : null;
             var atClass = nextClass is not null && task.Due?.Date == Clock.Text(nextClass.Date) && task.Due.Time == nextClass.Start;
-            var duePicks = new List<UIElement>();
+            Tap? beforeClass = null;
             if (nextClass is not null)
             {
-                var pick = Kit.Pick("下节课前", atClass, () => Save(task with { Due = new(Clock.Text(nextClass.Date), nextClass.Start) }, "due"));
-                ToolTipService.SetToolTip(pick, $"{Clock.DayWord(Clock.Text(nextClass.Date), now.Date)} {Clock.Hm(nextClass.Start)} 上课");
-                duePicks.Add(pick);
+                beforeClass = Kit.TextAction("下节课前", () => Save(task with { Due = new(Clock.Text(nextClass.Date), nextClass.Start) }, "due"),
+                    colour: atClass ? "brand" : "muted");
+                ToolTipService.SetToolTip(beforeClass, $"{Clock.DayWord(Clock.Text(nextClass.Date), now.Date)} {Clock.Hm(nextClass.Start)} 上课");
             }
-            duePicks.AddRange(quickDays.Select(q => (UIElement)Kit.Pick(q.Name, task.Due?.Date == q.Date && !atClass, () => DueOn(q.Date))));
-            duePicks.Add(DatePick(task.Due?.Date, DueOn));
-            p.Children.Add(Kit.Picks([.. duePicks]));
+            p.Children.Add(DateActions(atClass ? null : task.Due?.Date, DueOn, beforeClass));
+            p.Children.Add(DatePick(task.Due?.Date, DueOn));
             if (task.Due is { } dueSet)
             {
                 var time = TimeField(dueSet.Time, "时间", minutes => Save(task with { Due = dueSet with { Time = minutes, Remind = null } }, "due"), true);
@@ -257,7 +267,7 @@ public static class TaskSheet
                 p.Children.Add(Label("提醒"));
                 var options = dueSet.Time is not null ? TaskRules.TimedReminders : TaskRules.DayReminders;
                 p.Children.Add(Kit.Picks([.. options.Select(r => (UIElement)Kit.Pick(r.Name, dueSet.Remind?.Contains(r.Minutes) == true, () => Save(task with { Due = dueSet with { Remind = Toggle(dueSet.Remind, r.Minutes) } }, "due")))]));
-                p.Children.Add(Kit.Picks(Kit.Pick("不设截止时间", false, () => Save(task with { Due = null }, "due"))));
+                p.Children.Add(Kit.TextAction("不设截止时间", () => Save(task with { Due = null }, "due")));
             }
         }
         if (panel == "priority")
@@ -325,7 +335,7 @@ public static class TaskSheet
         var friday = today.AddDays((5 - weekday + 7) % 7); var monday = today.AddDays(8 - weekday);
         var days = new List<(string, string)> { ("今天", Clock.Text(today)), ("明天", Clock.Text(today.AddDays(1))), ("后天", Clock.Text(today.AddDays(2))) };
         if (friday > today.AddDays(2)) days.Add(("周五", Clock.Text(friday)));
-        days.Add(("下周一", Clock.Text(monday)));
+        if (monday > today.AddDays(2)) days.Add(("下周一", Clock.Text(monday)));
         return days;
     }
 

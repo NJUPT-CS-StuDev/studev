@@ -142,6 +142,8 @@ public sealed partial class SearchScreen : Screen
             var offset = (page - 1) * PageSize;
             var done = await Task.Run(() => engine.Page(query, PageSize, sort, filters, offset, cancel), cancel);
             if (cancel.IsCancellationRequested) return;
+            var last = Math.Max(1, (done.Total + PageSize - 1) / PageSize);
+            if (page > last) { page = last; Run(); return; }
             facets = done.Filters;
             answer = (done.Results, done.Total, started.Elapsed.TotalSeconds);
         }
@@ -195,8 +197,9 @@ public sealed partial class SearchScreen : Screen
             var last = (paged.Total + PageSize - 1) / PageSize;
             var nav = new WrapRow { Gap = 4, Margin = new Thickness(0, 20, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
             if (page > 1) nav.Children.Add(Kit.Button("上一页", () => { page--; Run(); }, Icons.Back));
-            var from = Math.Max(1, Math.Min(page - 4, last - 8));
-            for (var n = from; n <= Math.Min(last, from + 8); n++) { var at = n; nav.Children.Add(Kit.Pick(n.ToString(), n == page, () => { page = at; Run(); })); }
+            var from = Math.Max(1, Math.Min(page - 2, last - 4));
+            var numbers = Enumerable.Range(from, Math.Min(last, 5)).Select(n => (n.ToString(), n.ToString())).ToList();
+            nav.Children.Add(Kit.TextFilter(numbers, page.ToString(), value => { page = int.Parse(value); Run(); }, "页码"));
             if (page < last) nav.Children.Add(Kit.Button("下一页", () => { page++; Run(); }, Icons.Chevron));
             body.Children.Add(nav);
         }
@@ -214,9 +217,8 @@ public sealed partial class SearchScreen : Screen
             ? scope.Where(names.ContainsKey).Select(id => (id, names[id])).ToList()
             : channel.Dated ? names.Where(item => channel.Excluded?.Contains(item.Key) != true).Select(item => (item.Key, item.Value)).ToList() : [];
         if (sources.Count > 0)
-            slots.Children.Add(Pages.Picker("来源", [("*", "全部来源"), .. sources],
-                sourceOnly != null && sources.Any(x => x.Item1 == sourceOnly) ? sourceOnly : "*",
-                selected => { sourceOnly = selected == "*" ? null : selected; page = 1; Run(); }));
+            slots.Children.Add(Filter("来源", "全部来源", sourceOnly, sources, selected => { sourceOnly = selected; page = 1; Run(); },
+                search: ("搜索来源", "没有匹配的来源")));
 
         if (channel.Dated)
         {
@@ -230,11 +232,12 @@ public sealed partial class SearchScreen : Screen
         if (slots.Children.Count > 0) body.Children.Add(slots);
     }
 
-    private static Tap Filter(string name, string all, string? active, List<(string Id, string Label)> choices, Action<string?> select)
+    private static Tap Filter(string name, string all, string? active, List<(string Id, string Label)> choices, Action<string?> select,
+        (string Label, string Empty)? search = null)
     {
         return Kit.TextPicker(name, [new Option("*", all), .. choices.Select(o => new Option(o.Id, o.Label))],
             active != null && choices.Any(x => x.Id == active) ? active : "*",
-            value => select(value == "*" ? null : value));
+            value => select(value == "*" ? null : value), search: search);
     }
 
     /** The kernel's highlight ranges, which count Unicode scalar values, marked in a line of text. */
@@ -471,40 +474,44 @@ public sealed partial class SearchScreen : Screen
         when.Children.Add(Kit.Button("后一天", () => { roomsAt = new Moment(at.Date.AddDays(1), at.Min); Draw(); }, Icons.Chevron, iconOnly: true));
         if (roomsAt is not null) when.Children.Add(Kit.Button("现在", () => { roomsAt = null; Draw(); }));
         body.Children.Add(when);
-        var periods = new WrapRow { Gap = 4, Margin = new Thickness(0, 12, 0, 2) };
+        var filters = new WrapRow { Gap = 16, RowGap = 4, Margin = new Thickness(0, 10, 0, 0) };
         var current = campus.Periods.FirstOrDefault(p => Clock.Minutes(p.Start) <= at.Min && at.Min < Clock.Minutes(p.End));
-        foreach (var period in campus.Periods)
-        {
-            var on = current?.Period == period.Period;
-            var tap = Kit.Pick(period.Period.ToString(), on, () => { roomsAt = new Moment(at.Date, Clock.Minutes(period.Start)); Draw(); });
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap,
-                $"第 {period.Period} 节，{period.Start}–{period.End}" + (on ? "，当前选择" : ""));
-            ToolTipService.SetToolTip(tap, $"{period.Start}–{period.End}");
-            periods.Children.Add(tap);
-        }
-        body.Children.Add(periods);
-        var campusRow = Kit.TextFilter(Campuses.Select(name => (name, name)).ToList(), roomsCampus,
-            name => { roomsCampus = name; roomsBuilding = null; Draw(); }, "校区");
-        campusRow.Margin = new Thickness(0, 10, 0, 0);
-        body.Children.Add(campusRow);
+        // During a class, the current minute and the start of that period are distinct choices.
+        var periods = campus.Periods.Select(p => new Option(p.Start, $"第 {p.Period} 节", $"{p.Start}–{p.End}")).ToList();
+        filters.Children.Add(Kit.TextPicker("节次", periods,
+            current != null && Clock.Minutes(current.Start) == at.Min ? current.Start : null,
+            start => { roomsAt = new Moment(at.Date, Clock.Minutes(start)); Draw(); },
+            search: ("搜索节次或时间", "没有匹配的节次"), placeholder: current == null ? "选择节次" : $"第 {current.Period} 节"));
+        filters.Children.Add(Kit.TextFilter(Campuses.Select(name => (name, name)).ToList(), roomsCampus,
+            name => { roomsCampus = name; roomsBuilding = null; Draw(); }, "校区"));
         var collator = StringComparer.Create(new System.Globalization.CultureInfo("zh-CN"), System.Globalization.CompareOptions.NumericOrdering);
-        var groups = roomIndex.Rooms.Where(r => r.Campus == roomsCampus).GroupBy(r => r.Building).OrderBy(g => g.Key, collator).ToList();
-        var locations = groups.Select(group => (group.Key, group.Key)).Prepend(("*", "全部楼栋")).ToList();
-        if (!locations.Any(option => option.Item1 == roomsBuilding)) roomsBuilding = null;
-        var buildings = Kit.TextFilter(locations, roomsBuilding ?? "*",
-            key => { roomsBuilding = key == "*" ? null : key; Draw(); }, "楼栋");
-        buildings.Margin = new Thickness(0, 10, 0, 10);
-        body.Children.Add(buildings);
-        body.Children.Add(Kit.ListRow("只看空教室", trailing: Kit.Switch(!roomsAll, on => { roomsAll = !on; Draw(); }, "只看空教室")));
+        var groups = roomIndex.Rooms.Where(r => r.Campus == roomsCampus && day != null)
+            .GroupBy(r => r.Building).OrderBy(g => g.Key, collator).Select(group =>
+            {
+                var states = group.Select(r => (Room: r, State: reader.At(day, r.Id, at.Min))).ToList();
+                return (group.Key, States: states, Free: states.Count(s => !s.State.Busy));
+            }).ToList();
+        if (groups.Count > 0)
+        {
+            if (!groups.Any(group => group.Key == roomsBuilding)) roomsBuilding = null;
+            filters.Children.Add(Kit.TextPicker("教学楼", [new Option("*", "全部教学楼"),
+                .. groups.Select(g => new Option(g.Key, g.Key, $"{g.Free} / {g.States.Count} 间空闲"))],
+                roomsBuilding ?? "*", key => { roomsBuilding = key == "*" ? null : key; Draw(); },
+                search: ("搜索教学楼", "没有匹配的楼")));
+        }
+        filters.Children.Add(Kit.TextFilter([("free", "只看空教室"), ("all", "全部教室")], roomsAll ? "all" : "free",
+            key => { roomsAll = key == "all"; Draw(); }, "教室状态"));
+        body.Children.Add(filters);
         if (day is null) { body.Children.Add(Pages.Empty(Copy.World("roomDayUnknown"))); return; }
+        if (groups.Count == 0) { body.Children.Add(Pages.Empty("这个校区暂无教室安排")); return; }
         foreach (var group in groups.Where(g => roomsBuilding is null || g.Key == roomsBuilding))
         {
-            var states = group.Select(r => (Room: r, State: reader.At(day, r.Id, at.Min))).ToList();
+            var states = group.States;
             var head = new Grid { Margin = new Thickness(0, 22, 0, 8), Padding = new Thickness(0, 0, 0, 6), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1) };
             head.ColumnDefinitions.Add(new ColumnDefinition()); head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var name = Kit.Text(group.Key, Role.Body, bold: true); name.FontSize = 17; head.Children.Add(name);
             var count = new TextBlock { FontSize = 12.5, Foreground = Paint.Brush("muted"), VerticalAlignment = VerticalAlignment.Bottom };
-            count.Inlines.Add(new Run { Text = states.Count(s => !s.State.Busy).ToString(), Foreground = Paint.Brush("free"), FontWeight = FontWeights.SemiBold });
+            count.Inlines.Add(new Run { Text = group.Free.ToString(), Foreground = Paint.Brush("free"), FontWeight = FontWeights.SemiBold });
             count.Inlines.Add(new Run { Text = $" / {states.Count} 间空闲" });
             Grid.SetColumn(count, 1); head.Children.Add(count);
             body.Children.Add(head);
