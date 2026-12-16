@@ -54,6 +54,7 @@ jobs:
       group: deploy
     env:
       PAGES_SOURCE: skills
+      EDGEONE_PAGES_API_REGION: china
     steps:
       - uses: actions/checkout@v6
         with:
