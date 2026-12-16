@@ -4,6 +4,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using StuDev.Ui;
 using StuDev.World;
 
@@ -63,9 +64,19 @@ public sealed partial class TimetableScreen : Screen
         clock.Tick += (_, _) =>
         {
             var next = Moment.Now();
-            if (next == now) return;
-            // Leave expanded groups and the keyboard focus intact until a displayed state can change.
-            var redraw = scale is not ("exam" or "term") || next.Date != now.Date || next.Min >= calendarBoundary || next.Min < now.Min;
+            if (!IsLoaded || next == now) return;
+            // Replacing the tree detaches a flyout from its anchor and interrupts typing.
+            // Keep the previous instant so the next tick still sees any crossed boundary.
+            if (VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(p => p.Child is FlyoutPresenter)
+                || FocusManager.GetFocusedElement(XamlRoot) is TextBox) return;
+            var redraw = next.Date != now.Date || (scale switch
+            {
+                "term" or "exam" => next.Min >= calendarBoundary || next.Min < now.Min,
+                "day" => picked is null || picked == next.Date,
+                // An unpinned week can advance when the last event ends.
+                "week" => picked is null || Clock.WeekStart(picked.Value) == Clock.WeekStart(next.Date),
+                _ => true
+            });
             now = next;
             if (redraw) Draw();
         };
