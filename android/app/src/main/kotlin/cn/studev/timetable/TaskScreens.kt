@@ -12,6 +12,8 @@ import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.ConfirmDialog
 import dev.linen.ui.Choice
+import dev.linen.ui.MultiChoice
+import dev.linen.ui.TextPicker
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.SelectionField
 import dev.linen.ui.PickerSearch
@@ -87,19 +89,6 @@ private val PRIORITY_COLORS = listOf(Color.Unspecified, Color(0xFF4F8CFF), Color
         Box(Modifier.size(22.dp).clip(shape).background(if (done) Ink.brand else Color.Transparent)
             .border(1.5.dp, if (done) Ink.brand else edge, shape), contentAlignment = Alignment.Center) {
             if (done) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = Ink.onBrand)
-        }
-    }
-}
-
-@Composable internal fun <T> MultiChoice(items: List<Pair<T, String>>, on: (T) -> Boolean, onTap: (T) -> Unit) {
-    @OptIn(ExperimentalLayoutApi::class)
-    FlowRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { (value, name) ->
-            val active = on(value)
-            Box(Modifier.heightIn(min = Linen.Size.target.dp).clip(RoundedCornerShape(Linen.Radius.pill.dp)).background(if (active) Ink.brand else Ink.paper).border(1.dp, if (active) Ink.brand else Ink.line, RoundedCornerShape(Linen.Radius.pill.dp))
-                .toggleable(active, role = Role.Checkbox) { onTap(value) }.padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                Plain(name, 13.sp, if (active) Ink.onBrand else Ink.text)
-            }
         }
     }
 }
@@ -490,7 +479,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
         if (filters.size > 1) {
             val options = listOf(ChoiceOption<String?>(null, "全部课程")) +
                 filters.map { ChoiceOption<String?>(it, line.short(it), it.takeIf { name -> name != line.short(name) }) }
-            Choice("筛选课程", options, picked) { only = it }
+            TextPicker("筛选课程", picked, options, search = if (options.size > 5) PickerSearch("搜索课程", "没有匹配的课程") else null) { only = it }
         }
         Tasks.GROUPS.forEach { (key, name) ->
             val tasks = grouped(key)

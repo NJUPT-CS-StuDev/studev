@@ -1,6 +1,6 @@
 // The one way in. Everything searchable is one document in one index, so a query has one
 // ranking, one set of highlights and one way to page, here and in the app.
-import { Select, Tabs } from '@hicancan/linen-ui';
+import { TextFilter, TextPicker, Tabs } from '@hicancan/linen-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type SearchClient, type FilterOptions, type SearchFilters, type SearchResult, type SortMode } from 'wasm-search';
 import type { TeachingMeeting } from '@/world/facts';
@@ -231,11 +231,15 @@ export default function SearchApp() {
                         go({ scope: id === 'all' ? null : id, source: null, type: null, within: byTerm && id !== 'academic' ? null : within, since: hasTime(item) ? since || null : null });
                     }} />
                 {live ? <RoomsBrowse /> : <>
-                    {hasTime(channel) && <div className="since">{SINCE.map(([value, label]) => <button key={value} className={since === value ? 'on' : ''} onClick={() => go({ since: value || null })}>{label}</button>)}</div>}
+                    {hasTime(channel) && <TextFilter label="时间范围" items={SINCE.map(([key, label]) => ({ key, label }))}
+                        selected={since} onSelect={value => go({ since: value || null })} />}
                     {(sources.length > 0 || categories.length > 0 || (channel.dated && !browsing)) && <div className="refine">
-                        {sources.length > 0 && <Select aria-label="来源" value={source ?? ''} onChange={event => go({ source: event.target.value || null })}><option value="">全部来源</option>{sources.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</Select>}
-                        {categories.length > 0 && <Select aria-label="类型" value={category ?? ''} onChange={event => go({ type: event.target.value || null })}><option value="">全部类型</option>{categories.map(item => <option key={item.id} value={item.id}>{categoryLabels[item.id]}</option>)}</Select>}
-                        {channel.dated && !browsing && <Select aria-label="排序" value={sort === 'date_desc' ? 'date' : ''} onChange={event => go({ sort: event.target.value || null })}><option value="">按相关性</option><option value="date">按时间</option></Select>}
+                        {sources.length > 0 && <TextPicker label="来源" selected={source ?? ''} onSelect={value => go({ source: value || null })}
+                            items={[{ key: '', label: '全部来源' }, ...sources.map(item => ({ key: item.id, label: item.label }))]} />}
+                        {categories.length > 0 && <TextPicker label="类型" selected={category ?? ''} onSelect={value => go({ type: value || null })}
+                            items={[{ key: '', label: '全部类型' }, ...categories.map(item => ({ key: item.id, label: categoryLabels[item.id] }))]} />}
+                        {channel.dated && !browsing && <TextPicker label="排序" selected={sort === 'date_desc' ? 'date' : ''} onSelect={value => go({ sort: value || null })}
+                            items={[{ key: '', label: '按相关性' }, { key: 'date', label: '按时间' }]} />}
                     </div>}
                     {trimmed.length === 1 ? <div className="empty">再多输入一个字</div> : <>
                         {currentAnswer && currentAnswer.total > 0 && <div className="tally">{browsing ? `${currentAnswer.total.toLocaleString('zh-CN')} 条，最新的在前` : `${currentAnswer.total >= 1000 ? '超过 1000' : `约 ${currentAnswer.total.toLocaleString('zh-CN')}`} 条结果`}{currentAnswer.seconds !== null ? `（${currentAnswer.seconds.toFixed(2)} 秒）` : ''}{page > 1 ? ` · 第 ${page} 页` : ''}</div>}

@@ -20,7 +20,9 @@ private const val CATALOG = "catalog"
     val key: String,
     val enabled: Boolean = true,
     val models: List<OfferedModel> = emptyList(),
-)
+) {
+    val available get() = enabled && key.isNotBlank() && Models.addressError(base) == null
+}
 
 @Serializable internal data class ModelCatalog(
     val services: List<ModelService> = emptyList(),
@@ -30,7 +32,7 @@ private const val CATALOG = "catalog"
 
     fun direct(selection: ModelSelection): Own? {
         val service = service(selection.provider) ?: return null
-        if (!service.enabled || service.key.isBlank() || Models.addressError(service.base) != null) return null
+        if (!service.available) return null
         val model = service.models.firstOrNull { it.id == selection.model && it.enabled } ?: return null
         return Own(service.base, model.id, service.key)
     }

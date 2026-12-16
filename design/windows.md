@@ -4,7 +4,11 @@
 
 审查对象是 [Windows 客户端](../windows/StuDev/)，下文路径均相对此目录，C# 文件省略 `.cs`。包含主窗口、所有导航目的地、子页、弹层、托盘、小组件、通知和外部交接。外部浏览器打开的收集、学生发展中心、成员、协议等页面由 Web 端审查。排除测试、构建产物、内核绑定和开发用的 PanelProbe。
 
-**6.1 源码结论**　页面和日程切换使用 Linen 0.2 的 `PageHeader`、`SelectionGroup`，个人菜单和主窗口的页面式弹层使用 `PanelHost`。确认框由 Linen 调用系统对话框，系统菜单和原生文件选择器保留各自的交互。导航、个人中心、日程管理、添加课程与关于页共读 `navigation.json`，图标按第三列从 Linen 的 `icons.json` 读取。班级、来源、知识和时间选择复用 `OptionList` 或 `Choice`。课程重叠、跑操分段、地图、对话和桌面卡片保留专业绘制。
+**6.1.1 源码结论**　窗口使用 Linen 0.3.1 的 `PageHeader`、`SelectionGroup` 和 `PanelHost`。按任务选择下拉菜单、文字筛选、页签、分段或表单字段，取消按选项数量切换外观的判断。确认框由 Linen 调用系统对话框，系统菜单和原生文件选择器保留各自的交互。导航、个人中心、日程管理、添加课程与关于页共读 `navigation.json`，图标按第三列从 Linen 的 `icons.json` 读取。课程重叠、跑操分段、地图、对话和桌面卡片保留专业绘制。
+
+**6.1.1 本地验证**　Windows x64 Release 使用数据 `v5-r20261216060856437`，4863 项一致性检查通过。独立非输入桌面的 WinUI 专项验证通过 74 个检查点，留存 38 张主窗口或浮层截图。96 DPI 下使用 320 × 880、780 × 880 DIP 窗口，分别检查原字号和把可见 `TextBlock` 字号加倍的情况。复测了深浅主题、学期操作、时间范围、知识目录与关系图、模型搜索与空结果、工具权限和管理入口。此前知识页筛选按钮挤占页签，分组标题只剩首字。筛选移到标题行后，最窄窗口的两枚页签仍同排，分组信息可以换行。这轮按 UI 自动化控件操作，未改变系统字体或输入桌面，未作实体触屏测试。
+
+**列表选择复测**　同一组课程以只读集合传给 WinUI 时，打开待办的关联课程曾触发参数错误。Linen 0.3.1 在 `OptionList` 内将列表存为数组，搜索与恢复复用相同选项。实测新建「周五前 还书」，按课程全名查找并关联，重开后筛到空结果再清空搜索，原选项仍被勾选。取消课程关联后，待办原截止日期不变。课程管理的「已显示」「已隐藏」页签可来回切换。
 
 **6.1 实测记录**　Windows x64 Release 编译通过，零警告、零错误。以真实上游生成的本地数据 `v5-r20261216042238461` 运行 [Windows 程序测试](../windows/Tests/Program.cs)，4,863 项通过。首轮使用发布脚本构建的内核，在独立非输入桌面上通过了[离线冒烟测试](../scripts/smoke/windows.ps1)的 191 个步骤，覆盖首次启动、五个日程视图、两个学期、搜索、地图、知识、对话、个人中心和桌面日历。
 
@@ -26,9 +30,9 @@
 
 | 维度 | 已有机制 | 复用缺口与验收目标 |
 | --- | --- | --- |
-| 设计基础 | [StuDev.csproj](../windows/StuDev/StuDev.csproj) 导入 `@hicancan/linen-ui` 0.2 系列的 `windows/Linen.UI.props`，合入 `ui/*.cs`、`Controls.xaml` 与 `tokens/values.json`、`tokens/icons.json`。[App.xaml](../windows/StuDev/App.xaml) 和 [App.xaml.cs](../windows/StuDev/App.xaml.cs) 加载 `LinenTheme`。应用用 `Ui/CampusStyle` 和 `Ui/Icons` 补充课程颜色、地图场景与图标 | 页面有直接设字号、圆角和边距的地方。把普通标题、正文、次要说明和操作区对应到 Linen 的文字层级。地图标注、公式排版、课程冲突色单独验收，深浅主题下仍须辨认 |
+| 设计基础 | [StuDev.csproj](../windows/StuDev/StuDev.csproj) 导入 `@hicancan/linen-ui` 0.3.1 的 `windows/Linen.UI.props`，合入 `ui/*.cs`、`Controls.xaml` 与 `tokens/values.json`、`tokens/icons.json`。[App.xaml](../windows/StuDev/App.xaml) 和 [App.xaml.cs](../windows/StuDev/App.xaml.cs) 加载 `LinenTheme`。应用用 `Ui/CampusStyle` 和 `Ui/Icons` 补充课程颜色、地图场景与图标 | 页面有直接设字号、圆角和边距的地方。把普通标题、正文、次要说明和操作区对应到 Linen 的文字层级。地图标注、公式排版、课程冲突色单独验收，深浅主题下仍须辨认 |
 | 布局 | [Ui/Pages](../windows/StuDev/Ui/Pages.cs) 的 `Frame`、`Centre`、`Header` 管理居中、滚动和标题区。Linen 提供 `PageHeader` 按实际文字和控件宽度排标题与学期。`Kit.Line`、`Kit.Column`、`WrapRow` | 页面各自决定单双栏、最大宽度和何时换行。优先以控件实际占宽判断是否能同行，标题、辅助信息、主操作都有留白。验证窗口连续缩放、长标题和系统文字放大 |
-| 基础控件 | `Kit.Text`、`Icon`、`Button`、`Action`、`TextAction`、`Field`、`SearchField`、`Switch`、`Choice`、`Tabs`、`Disclosure`，以及 `Tap`、`SelectionButton` | 短互斥选项、长列表、复选、即时开关语义不同。按操作选择控件。密码、输入法、日期选择保留 WinUI 行为。统一显式标签、目标大小、禁用和焦点 |
+| 基础控件 | `Kit.Text`、`Icon`、`Button`、`Action`、`TextAction`、`Field`、`SearchField`、`Switch`、`TextPicker`、`TextFilter`、`SelectionField`、`Choice`、`Tabs`、`Disclosure`，以及 `Tap`、`SelectionButton` | 短互斥选项、长列表、复选、即时开关语义不同。按操作选择控件。密码、输入法、日期选择保留 WinUI 行为。统一显式标签、目标大小、禁用和焦点 |
 | 组合 | `Kit.ListRow`、`FormField`、`StatusView`、`Kit.Row`、`Pages.Section`、`Pages.Empty`、`Ui/PersonalMenu`、`Ui/OrderEditor`、`Ui/TaskMark` | 说明、错误、按钮、右侧数值的组合重复。常见设置行和带错误的输入组应能把说明换到下一行，右侧操作不挤占标题。新建和编辑用同一套校验位置 |
 | 弹层与导航 | [App/Shell](../windows/StuDev/App/Shell.cs) 持有各页，[App/Sheets](../windows/StuDev/App/Sheets.cs) 将菜单、编辑与返回交给 `PanelHost`。桌面菜单跟随打开位置，窄于 `layout.compact` 时改用底部面板 | 普通菜单、重度编辑、局部操作、系统对话框分开。验证从头像和日程管理进入的返回层数、点外部、Esc、弹层关闭后的焦点、滚动位置和模态焦点循环 |
 | 交互与动效 | Linen 折叠箭头检查系统动画设置，选择按钮处理左右、Home 和 End。主页面有 `EntranceThemeTransition`，地图、小组件另有手势和拖动 | 选择后整页重建可能使焦点离开原控件。检查连续键盘选择、取消编辑、跨页返回、关闭动画、地图拖动与父级滚动争用 |
@@ -38,10 +42,10 @@
 
 按控件的功能与操作方式列出代码归属。界面的专用交互与系统能力单列。
 
-| 模式 | 6.1 采用的实现 | 重点核对 |
+| 模式 | 6.1.1 采用的实现 | 重点核对 |
 | --- | --- | --- |
-| 短选择和标签 | [Timetable/TimetableScreen](../windows/StuDev/Timetable/TimetableScreen.cs) 统一创建页头、学期与视图选择。已选学期用 `brand` 实底与 `onBrand` 文字。实际学期独立标注「本学期」。主题与提醒提前量直接用 `Choice` | 切换选中项时本学期标注不动。键盘焦点和选择态可分辨。今天、本周可返回当前学期 |
-| 长列表和日期 | `Ui/Pages.Picker` 与 `Me/ClassPicker` 使用 `OptionList`。班级按专业和班号搜索，取消原先 30 条限制。搜索来源、关系图、节次和待办时长选择同用可搜索列表。日期选择用 WinUI `CalendarDatePicker` | 搜索、无结果、返回保留草稿、选择后回到父表单。另测输入法、长名称及当前选项 |
+| 短选择和标签 | [Timetable/TimetableScreen](../windows/StuDev/Timetable/TimetableScreen.cs) 的天、周、学期、考试共用 `TextPicker`。收起只显示学期和箭头，展开时勾选浏览的学期，另标「本学期」。日程、课程管理与知识视图使用下划线 `Tabs`，搜索时间范围等用 `TextFilter`，主题与提醒提前量用浅底分段 `Choice` | 查看第二学期时本学期标注不动。菜单中移动焦点不改选择，确认后才切换。今天、本周可返回当前学期 |
+| 长列表和日期 | `Ui/Pages.Picker` 使用 `SelectionField`，与 `Me/ClassPicker` 共用 `OptionList`。班级按专业和班号搜索，取消原先 30 条限制。搜索来源、关系图、节次和待办时长选择同用可搜索列表。日期选择用 WinUI `CalendarDatePicker` | 搜索、无结果、返回保留草稿、选择后回到父表单。另测输入法、长名称及当前选项 |
 | 展开与收起 | 统一 `Kit.Disclosure`，包括知识未收录课程、实验、小组考试、待办建议和 AI 工具。实验的展开与是否参加分开，行尾是次数与开关 | 独立点开、关闭、修改参加状态，列表刷新后保留已展开的课程 |
 | 多选和开关 | `Kit.Switch` 管即时设置、服务商启用及实验参加。星期多选、注册协议和待办批量提案沿用 WinUI `CheckBox`，勾选结果等待用户确认 | 单项变更不能导致其他选择丢失，已保存提案不可重复添加 |
 | 输入与提示 | `FormField` 管理标签、说明和错误。`StatusView` 管理等待、空、失败和重试。密码、多行输入、快捷键、只读复制、文件选择保留系统能力 | 等待可见，重试不丢草稿。检查导入前后离线、日期、次数输入错误和系统取消 |
@@ -61,11 +65,11 @@
 | 课表来源与课程　`Timetable/Personal/PersonalSheet`、`Me/ClassPicker`、`CourseManager`、`CourseInfo`、`CustomCourseSheet`、`ProfileMenu.Labs` | 菜单、检索、行与开关基于 Linen。节次用 Linen 列表，星期复选为 WinUI。文件打开由系统负责 | 从日程管理选班级、添加课程、导入个人课表、取消核对和重新导入。检查班级、官方课表、个人改名和自定义课程的来源。实验按课表、整门课和单次更改后逐项恢复 |
 | 考试与变更　`Timetable/TermView`、`ExamHistory`、`Timetable/Personal/ExamNotice`、`ExamReviews`、`RelatedExams`、`ManualExam` | Linen 可折叠标题与按钮。应用组织考试时间线、核对卡、班级通知和历史。手动日期为 WinUI | 班级和个人考表来回切换，检查通知与来源。分别测试无变更分组、已更新、单考场、多考场、隐藏和恢复。窄窗历史移至列表后，宽窗并排。核对前先取消一次 |
 | 同步与导出　`Timetable/Personal/SyncDetails`、`Me/Sync`、`Timetable/CalendarSheet` | 应用管理本机、账号和学期范围，Linen 呈现摘要与选项。保存文件由系统完成 | 本地有修改时依次验证离线、重连、冲突、停用和切换测试账户。区分清除和停止。导出取消不丢失选项，确认导出的课程、考试、提醒和隐藏项 |
-| 搜索　`Search/SearchScreen`、`CourseSheet` | Linen 搜索、日期、校区和楼栋选择、空教室开关与失败重试。结果高亮、类型标记和教室占用矩阵由应用绘制 | 输入中文、换筛选、清空、零结果、加载失败、选教室和课程。进入地图或日程再返回，检查查询词、滚动位置和焦点 |
-| 知识　`Knowledge/KnowledgeScreen`、`Ai/Doc` | Linen 搜索和选择，应用组合培养方案、目录、课程关系和正文。课程卡片随窗口分栏。筛选单选、课程与引用折叠和状态反馈用 Linen。知识与对话共享文档展示 | 选择专业与课程，展开尚未收录课程，查看目录锚点、图片、公式、长表和关系图。缩窄窗口后仍能返回目录，图片失败时正文可读 |
+| 搜索　`Search/SearchScreen`、`CourseSheet` | 发布时间、校区和楼栋使用文字筛选。类型和排序使用下拉，来源可搜索。结果高亮、类型标记和教室占用矩阵由应用绘制 | 输入中文、换筛选、清空、零结果、加载失败、选教室和课程。进入地图或日程再返回，检查查询词、滚动位置和焦点 |
+| 知识　`Knowledge/KnowledgeScreen`、`Ai/Doc` | 筛选按钮在标题行，目录和关系图切换独占一行。课程卡片随窗口分栏。筛选单选、课程与引用折叠和状态反馈用 Linen。知识与对话共享文档展示 | 选择专业与课程，展开尚未收录课程，查看目录锚点、图片、公式、长表和关系图。缩窄窗口后仍能返回目录，图片失败时正文可读 |
 | 世界与地图　`World/WorldGameScreen`、`Map/MapScreen`、`MapSurface`、`TwinPanelRenderer`、`Ball`、`Labels`、`LabelPlacement` | 地图由本机渲染，方块世界由 WebView2 承载。定位、楼层、朝向球、时间尺与标签采用专门布局，步行和骑行用 Linen 选择，地图和方块世界共用 `StatusView` 提示加载、失败和重试 | 切换两种世界、全屏进出、切页再回来、定位拒绝、选楼层和教室、查时段、规划路线。核对遮挡、点选与缩放、退出时键盘归还、网页加载失败和重试 |
 | 对话和项目　`Ai/AiScreen`、`AiScreen.Projects`、`ProjectFiles`、`Doc` | 历史与工具步骤用 Linen 折叠。项目编辑和重命名用 `FormField`，删除对话前用 `Kit.Confirm` 确认。应用处理消息流、版本、资源链接、记忆和待办确认。项目和历史有 WinUI 操作菜单 | 搜索与切换项目、输入法选字、发送与停止、重试、切版本、滚动查看旧消息、打开文件、预览待办和取消。流式更新不能抢走输入焦点 |
-| 模型与工具　`Me/MeScreen`、`Ai/ModelSettings`、`ToolSettings`、`ToolAccess` | 从对话进入设置。工具权限菜单和模型浮层由 WinUI 定位，模型检索单选、MCP 设置行和实验开关使用 Linen，密钥用系统密码框 | 测试默认关闭的实验功能、手动启用、下载入口、连接失败、移除密钥和权限变更。拒绝一次工具请求，检查状态及继续对话。只使用隔离配置 |
+| 模型与工具　`Me/MeScreen`、`Ai/ModelSettings`、`ToolSettings`、`ToolAccess` | 从对话进入设置。模型和工具权限使用 `TextPicker`，展开后显示说明、检索和管理操作。MCP 设置行和实验开关使用 Linen，密钥用系统密码框 | 测试默认关闭的实验功能、手动启用、下载入口、连接失败、移除密钥和权限变更。拒绝一次工具请求，检查状态及继续对话。只使用隔离配置 |
 | 登录与账号　`Me/SignIn`、`AccountScreen`、`AccountScreen.Security`、`AccountAvatar` | Linen 输入、字段提示、设备行和等待状态，密码框和协议复选为 WinUI。注册、改密提示与长度校验共用 [password.json](../server/contract/password.json)。登录保持原有账号可用，特殊规则由服务端裁决 | 测试账户检查注册条件、错误提示、设备列表、退出确认、取消敏感操作、返回后清空敏感输入。验证忙碌时重复提交和键盘次序 |
 | 更新、后台与系统通知　`Me/UpdateSheet`、`Updates`、`Device`、`App/Tray`、`Native`、`Reminders` | Linen 弹层、进度与重试。Win32 托盘、系统通知、开机启动和外部链接保留系统交互 | 区分数据刷新与安装包升级。检查失败重试、关窗留驻、托盘恢复、提醒跳转和退出。实测限隔离配置，避免改变在用设备的启动项与提醒 |
 | 桌面小组件　`Me/WidgetSheet`、`App/Widgets/DeskWidget`、`CalendarWidget`、`ListWidget`、`Surface`、`Snapping`、`Frost` | 独立窗口，自绘日历、待办、拖拽吸附和背景。控件复用部分 Linen，保留紧凑菜单和快捷输入 | 建立两张卡片，切换日期和视图、拖过不同缩放的显示器、调透明度、锁定、快速新增与完成待办、移除。检查与主界面使用同一学期、课程简称和日期 |
@@ -93,5 +97,5 @@
 ## 尚需验证与组件缺口
 
 - 实机验证系统字号、焦点顺序、读屏、高对比度、触控和跨显示器缩放。窄窗重点看节次、课程名和页头操作，专业画布核对点选和滚动。
-- Linen 的单选列表支持说明，尚缺带分组标题的长列表。权限和项目命令涉及光标位置、上下展开和系统快捷键，继续使用 WinUI 弹出菜单。全站通用菜单若支持这些能力，可再统一。
+- Linen 的单选列表支持说明，尚缺带分组标题的长列表。对话和项目的右键命令涉及光标位置、上下展开和系统快捷键，继续使用 WinUI 弹出菜单。全站通用菜单若支持这些能力，可再统一。
 - 使用隔离测试身份验证注册、同步冲突、授权、联网恢复、模型调用及登录后的收集与成员交接。离线仅检查入口和访客可见范围。地图渲染失败重试、系统通知以及安装升级都需独立实测。

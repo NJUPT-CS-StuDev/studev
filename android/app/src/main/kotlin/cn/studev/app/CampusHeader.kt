@@ -68,10 +68,10 @@ val LocalMeAction = staticCompositionLocalOf<(() -> Unit)?> { null }
     }
 }
 
-@Composable internal fun DateStep(label: String, previous: Boolean, action: () -> Unit) {
-    Box(Modifier.size(Linen.Size.target.dp).clickable(role = Role.Button, onClick = action)
+@Composable internal fun StepAction(label: String, previous: Boolean, enabled: Boolean = true, action: () -> Unit) {
+    Box(Modifier.size(Linen.Size.target.dp).clickable(enabled = enabled, role = Role.Button, onClick = action)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Box(if (previous) Modifier.rotate(180f) else Modifier) { Chevron() }
+        Box(if (previous) Modifier.rotate(180f) else Modifier) { Chevron(color = if (enabled) Ink.muted else Ink.faint) }
     }
 }
 

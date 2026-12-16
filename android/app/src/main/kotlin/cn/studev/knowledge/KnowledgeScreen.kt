@@ -4,7 +4,8 @@ import dev.linen.ui.ActionButton
 import dev.linen.ui.ErrorNotice
 import dev.linen.ui.ProgressLine
 import dev.linen.ui.EmptyState
-import dev.linen.ui.Choice
+import dev.linen.ui.TextTabs
+import dev.linen.ui.TextPicker
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.PickerSearch
 import dev.linen.ui.Chevron
@@ -447,15 +448,15 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
             Column(verticalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
                 CampusHeader { Plain("知识", 22.sp, weight = FontWeight.SemiBold) }
                 SearchField(query, if (view == "graph") "搜索课程或代码" else "搜索课程、代码或章节") { choose("q", it) }
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Choice("课程视图", listOf(ChoiceOption("list", "课程目录"), ChoiceOption("graph", "课程关系")), view) { choose("view", it) }
-                    TextAction("筛选", { filterDraft = KnowledgeFilterDraft(planYear, major, grade, category, nature, !filters.containsKey("cohort"), !filters.containsKey("major")) }, muted = true)
-                }
+                TextTabs(listOf("list" to "课程目录", "graph" to "课程关系"), view, label = "课程视图") { choose("view", it) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Plain("${planYear}级 · $major", 12.sp, Ink.muted, modifier = Modifier.weight(1f))
                     if (advanced > 0) Plain("$advanced 项筛选", 12.sp, Ink.muted)
+                    TextAction("筛选", {
+                        filterDraft = KnowledgeFilterDraft(planYear, major, grade, category, nature, !filters.containsKey("cohort"), !filters.containsKey("major"))
+                    }, muted = true)
                 }
-                if (view == "graph") FormPicker("查看课程", graphFocus, listOf(ChoiceOption("all", "全部关系")) + overview.choices.map { ChoiceOption(it.code, it.name) }, search = PickerSearch("搜索课程", "没有匹配的课程")) { choose("focus", it) }
+                if (view == "graph") TextPicker("查看课程", graphFocus, listOf(ChoiceOption("all", "全部关系")) + overview.choices.map { ChoiceOption(it.code, it.name) }, search = PickerSearch("搜索课程", "没有匹配的课程")) { choose("focus", it) }
             }
         }
 

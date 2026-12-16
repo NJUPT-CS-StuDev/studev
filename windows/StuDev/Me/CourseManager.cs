@@ -58,8 +58,8 @@ internal sealed class CourseManager
         var query = Kit.Field(courseQuery, "搜索课程、代码或教师", "搜索我的课程");
         var search = Kit.SearchField(query); search.Margin = new Thickness(0, 14, 0, 8); page.Children.Add(search);
         var list = new StackPanel();
-        page.Children.Add(Kit.Choice([("shown", "已显示"), ("hidden", "已隐藏")],
-            showHidden ? "hidden" : "shown", mode => { showHidden = mode == "hidden"; Results(); }));
+        page.Children.Add(Kit.Tabs([("shown", "已显示"), ("hidden", "已隐藏")],
+            showHidden ? "hidden" : "shown", mode => { showHidden = mode == "hidden"; Results(); }, label: "课程显示状态"));
         page.Children.Add(list);
         if (edits.Added.Count + edits.Hidden.Count + (edits.Names?.Count ?? 0) > 0)
             page.Children.Add(Kit.TextAction("恢复班级课程", () =>
@@ -81,7 +81,9 @@ internal sealed class CourseManager
                 var name = course.Source == "custom" ? first.Course.Name : edits.Names?.GetValueOrDefault(CourseIdentity.Key(first.Course.Code, first.Course.Name)) ?? Names.Course(first.Course.Name);
                 var source = course.Source switch { "class" => "班级课程", "custom" => "自定义课程", _ => "从全校课程添加" };
                 var said = $"{(course.Hidden ? "已隐藏 · " : "")}{source} · {string.Join('、', course.Meetings.Select(m => Clock.Weekdays[m.Weekday]).Distinct())}";
-                list.Children.Add(Kit.Row("", Value(name, said), () => CourseDetails(course)));
+                var row = Kit.ListRow(name, said, open: () => CourseDetails(course), actionLabel: name);
+                if (list.Children.Count == 0) row.BorderThickness = new Thickness(0);
+                list.Children.Add(row);
             }
             if (groups.Count == 0) list.Children.Add(Pages.Empty(courseQuery.Length == 0 ? showHidden ? "暂无已隐藏的课程" : "暂无课程" : "没有找到这门课程。"));
         }

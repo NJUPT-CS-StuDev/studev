@@ -161,7 +161,7 @@ public static class TaskSheet
         var body = new StackPanel { Padding = host.Beside ? new Thickness(20, 14, 20, 20) : new Thickness(0, 14, 0, 0) };
         root.Children.Add(body);
 
-        // The four things a task can say of itself, each a chip opening its choices.
+        // Scheduling and priority expand here. The course list can also be searched by full name.
         var late = task.Due is { } d0 && task.Done is null && (string.CompareOrdinal(d0.Date, Clock.Text(now.Date)) < 0 || d0.Date == Clock.Text(now.Date) && (d0.Time ?? 1440) <= now.Min);
         var plan = task.Date is { } pd ? $"{Clock.DayWord(pd, now.Date)} {Clock.Hm(task.Start!.Value)}{(task.End is { } pe ? $"–{Clock.Hm(pe)}" : "")}" : "安排时间";
         var due = task.Due is { } dd ? $"{Clock.DayWord(dd.Date, now.Date)}{(dd.Time is { } dt ? $" {Clock.Hm(dt)}" : "")} 截止" : "截止";
@@ -177,7 +177,17 @@ public static class TaskSheet
         Chip("plan", plan, task.Date is not null);
         Chip("due", due, task.Due is not null, late ? "danger" : null);
         Chip("priority", task.Priority is > 0 ? $"{Priorities[task.Priority.Value].Name}优先级" : "优先级", task.Priority is > 0, task.Priority switch { 1 => null, 2 => "warning", 3 => "danger", _ => null });
-        if (courses.Count > 0) Chip("course", course is not null ? line.Short(course) : "课程", course is not null);
+        if (courses.Count > 0 || task.Course is not null)
+        {
+            Option ForCourse(KeyValuePair<string, string> course)
+            {
+                var label = line.Short(course.Value);
+                return new Option(course.Key, label, label == course.Value ? null : course.Value);
+            }
+            chips.Children.Add(Kit.TextPicker("关联课程", [new("*", "不关联课程"), .. courses.Select(ForCourse)],
+                course is null ? null : task.Course, key => Save(task with { Course = key == "*" ? null : key }, null),
+                search: ("搜索课程", "没有匹配的课程"), placeholder: "课程"));
+        }
         body.Children.Add(chips);
 
         var quickDays = QuickDays(now.Date);
@@ -251,10 +261,8 @@ public static class TaskSheet
             }
         }
         if (panel == "priority")
-            Panel().Children.Add(Kit.Picks([.. Priorities.Select(pr => (UIElement)Kit.Pick(pr.Name, (task.Priority ?? 0) == pr.Value, () => Save(task with { Priority = pr.Value == 0 ? null : pr.Value }, null)))]));
-        if (panel == "course")
-            Panel().Children.Add(Kit.Picks([Kit.Pick("不关联课程", task.Course is null, () => Save(task with { Course = null }, null)),
-                .. courses.Select(kv => (UIElement)Kit.Pick(line.Short(kv.Value), task.Course == kv.Key, () => Save(task with { Course = kv.Key }, null)))]));
+            Panel().Children.Add(Kit.Choice(Priorities.Select(pr => (pr.Value.ToString(), pr.Name)).ToList(),
+                (task.Priority ?? 0).ToString(), key => Save(task with { Priority = key == "0" ? null : int.Parse(key) }, null), "优先级"));
 
         // Its steps, each with its box; a new one typed at the end.
         foreach (var step in campus.Tasks.Live.Where(t => t.Parent == id))

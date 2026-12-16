@@ -1,3 +1,4 @@
+import { navigateTab } from '@hicancan/linen-ui';
 import { api, avatarImg, avatarUrl, busy, button, copy, el, empty, errorText, formatTime, initPasswordToggles, passwordError, labels, message, nameNode, nicknameOf, pill, q, saveBlob, session, type Session, type User } from './api';
 import { isWithin, studentCenter } from '../../server/contract/organizations.mjs';
 
@@ -21,7 +22,9 @@ function switchTab(name: string) {
     p.hidden = p.dataset.accountPanel !== name;
   });
   document.querySelectorAll<HTMLButtonElement>('[data-account-tab]').forEach((b) => {
-    b.setAttribute('aria-selected', String(b.dataset.accountTab === name));
+    const selected = b.dataset.accountTab === name;
+    b.tabIndex = selected ? 0 : -1;
+    b.setAttribute('aria-selected', String(selected));
   });
   const url = new URL(location.href);
   if (name === 'profile') url.searchParams.delete('tab'); else url.searchParams.set('tab', name);
@@ -170,13 +173,12 @@ function render() {
 }
 
 
-document.querySelectorAll<HTMLButtonElement>('[data-account-tab]').forEach((b) =>
+document.querySelectorAll<HTMLButtonElement>('[data-account-tab]').forEach(b => {
+  b.addEventListener('keydown', navigateTab);
   b.addEventListener('click', () => {
-    if (!current) return;
-    const tab = b.dataset.accountTab || 'profile';
-    switchTab(tab);
-  })
-);
+    if (current) switchTab(b.dataset.accountTab || 'profile');
+  });
+});
 
 
 q<HTMLFormElement>('[data-profile-form]').addEventListener('submit', async (e) => {

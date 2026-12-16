@@ -8,10 +8,10 @@ import '../platform/platform.css';
   <PlatformStartup slot="head" surface="account" />
   <div class="platform" data-account-shell>
     <nav class="p-nav" aria-label="账号与组织导航">
-      <div class="p-nav-group" role="tablist">
+      <div class="linen-tabs" role="tablist" aria-label="账号设置">
         <button type="button" role="tab" aria-selected="true" data-account-tab="profile">我的账号</button>
-        <button type="button" role="tab" aria-selected="false" data-account-tab="security">账号安全</button>
-        <button type="button" role="tab" aria-selected="false" data-account-tab="devices">登录设备</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-account-tab="security">账号安全</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-account-tab="devices">登录设备</button>
       </div>
     </nav>
     <div class="p-message" role="status" aria-live="polite" data-account-status>正在读取账号…</div>

@@ -65,14 +65,14 @@ internal static partial class ProfileMenu
         if (section == "home") Profile(page, Show);
         if (section == "appearance")
         {
-            Row("主题", Pages.ChoiceField("主题", [("0", "跟随系统"), ("1", "浅色"), ("2", "深色")], Appearance.Current.ToString(), value => Appearance.Set(int.Parse(value))));
+            Row("主题", Kit.Choice([("0", "跟随系统"), ("1", "浅色"), ("2", "深色")], Appearance.Current.ToString(), value => Appearance.Set(int.Parse(value)), "主题"));
             PrimaryTabs.Edit(page);
         }
         if (section == "reminders")
         {
             var device = Device.Settings;
             Row("", Switched("课前提醒", "课程、实验和考试开始前提醒", device.Reminders, on => { Device.Set(Device.Settings with { Reminders = on }); App.Window?.RefreshMenu(); }));
-            if (device.Reminders) Row("提前时间", Pages.ChoiceField("提前时间", [("5", "5 分钟"), ("10", "10 分钟"), ("15", "15 分钟"), ("30", "30 分钟")], device.Lead.ToString(), value => Device.Set(Device.Settings with { Lead = int.Parse(value) })));
+            if (device.Reminders) Row("提前时间", Kit.Choice([("5", "5 分钟"), ("10", "10 分钟"), ("15", "15 分钟"), ("30", "30 分钟")], device.Lead.ToString(), value => Device.Set(Device.Settings with { Lead = int.Parse(value) }), "提前时间"));
         }
         if (section == "background")
         {

@@ -59,9 +59,9 @@
   .floors{display:flex;flex-direction:column;background:var(--paper);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.14);overflow:hidden}
   .floors button{width:36px;height:34px;font-size:13px;color:var(--muted);position:relative;font-variant-numeric:tabular-nums}
   .floors button+button{border-top:1px solid var(--line)}
-  .floors button.on{background:var(--ink);color:var(--paper);font-weight:600}
+  .floors button[aria-pressed=true]{background:var(--brand-container);color:var(--on-brand-container);font-weight:600}
   .floors button i{position:absolute;right:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--free)}
-  .floors button.on i{display:none}
+  .floors button[aria-pressed=true] i{display:none}
   .msheet{position:absolute;background:var(--paper);z-index:3;display:flex;flex-direction:column}
   .grip{height:18px;flex:none;position:relative;cursor:grab;touch-action:none}
   .grip:after{content:"";position:absolute;left:50%;top:7px;width:32px;height:3px;margin-left:-16px;border-radius:2px;background:var(--line)}
@@ -129,8 +129,7 @@
   .steps small{color:var(--faint);font-size:12px}
   .from{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font-size:13.5px;color:var(--muted)}
   .from .linen-picker{flex:1;min-width:0}
-  .tabs.slim{margin:8px 0 4px;gap:18px}
-  .tabs.slim button{height:30px}
+  .mbody .linen-choice{margin-block:var(--space-s) var(--space-xs)}
   .hours{margin-top:8px;font-size:13px;color:var(--muted)}
   .hours div{display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
   .notice{display:flex;gap:8px;align-items:center;margin:10px 0 0;font-size:13px;color:var(--warning-ink)}

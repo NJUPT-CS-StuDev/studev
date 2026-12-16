@@ -1,6 +1,7 @@
 // Every classroom at a moment: with no words, the rooms dimension of search lists them all,
 // and being complete it falls into buildings and floors by itself.
 import { useMemo } from 'react';
+import { TextFilter, TextPicker } from '@hicancan/linen-ui';
 import { world } from '../../../design/strings.json';
 import { useSource } from '@/app/useSource';
 import type { Room } from '@/world/facts';
@@ -62,14 +63,19 @@ export function RoomsBrowse() {
                 <button className="ib" aria-label="后一天" onClick={() => at(addDays(moment.date, 1), moment.min)}><Chevron /></button>
                 {(moment.date !== now.date || moment.min !== now.min) && <button className="ib" onClick={() => go({ t: null })}>现在</button>}
             </div>
-            <div className="rooms-periods" role="group" aria-label="第几节">
-                {periods.map(period => <button key={period.period} className={running?.period === period.period ? 'on' : ''} title={`${period.start}–${period.end}`} onClick={() => at(moment.date, minutesOf(period.start))}>{period.period}</button>)}
-            </div>
-            <div className="since">{CAMPUSES.map(name => <button key={name} className={campus === name ? 'on' : ''} onClick={() => go({ campus: name === CAMPUSES[0] ? null : name, in: null })}>{name}</button>)}</div>
-            <div className="since">
-                <button className={!building ? 'on' : ''} onClick={() => go({ in: null })}>全部的楼</button>
-                {groups.map(group => <button key={group.name} className={building === group.name ? 'on' : ''} onClick={() => go({ in: group.name })}>{group.name}</button>)}
-                <button className={`rooms-all ${everything ? 'on' : ''}`} onClick={() => go({ all: everything ? null : '1' })}>{everything ? '显示全部' : '只看空的'}</button>
+            <div className="refine">
+                <TextPicker label="节次" placeholder="选择节次" selected={running?.start ?? ''}
+                    items={periods.map(({ start, end, period }) => ({ key: start, label: `第 ${period} 节`, note: `${start}–${end}` }))}
+                    onSelect={start => at(moment.date, minutesOf(start))} />
+                <TextFilter label="校区" selected={campus} items={CAMPUSES.map(name => ({ key: name, label: name }))}
+                    onSelect={name => go({ campus: name === CAMPUSES[0] ? null : name, in: null })} />
+                <TextPicker label="教学楼" selected={building ?? ''} onSelect={name => go({ in: name || null })}
+                    items={[{ key: '', label: '全部教学楼' }, ...groups.map(({ name, free, total }) => ({
+                        key: name, label: name, note: `${free} / ${total} 间空闲`,
+                    }))]} />
+                <TextFilter label="教室状态" selected={everything ? 'all' : 'free'}
+                    items={[{ key: 'free', label: '只看空教室' }, { key: 'all', label: '全部教室' }]}
+                    onSelect={value => go({ all: value === 'all' ? '1' : null })} />
             </div>
             {!file ? <div className="empty">{world.roomDayUnknown}</div> : shown.map(group => (
                 <section key={group.name}>

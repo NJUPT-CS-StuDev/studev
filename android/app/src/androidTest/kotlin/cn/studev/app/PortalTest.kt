@@ -19,6 +19,7 @@ import cn.studev.knowledge.KnowledgeScreen
 import cn.studev.me.PersonalSettings
 import cn.studev.me.PrimaryTabs
 import cn.studev.search.SearchScreen
+import cn.studev.search.Pages
 import cn.studev.search.RoomsBrowse
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
@@ -55,9 +56,13 @@ class PortalTest {
             val repo = AcademicRepository.bundled(ctx).stored
             AcademicState(repository = repo, rooms = repo.rooms(), periods = repo.periods(), busy = false)
         }
-        show(320) { RoomsBrowse(state, route) { state = offline } }
+        show(240) { RoomsBrowse(state, route) { state = offline } }
         text("重试").performClick()
         app.onNodeWithContentDescription("节次").assertExists()
+        app.onNodeWithText("08:00", useUnmergedTree = true).assertFullLabel("08:00")
+        for (day in listOf("前一天", "后一天")) app.onNodeWithContentDescription(day).assertIsDisplayed().assertWidthIsAtLeast(44.dp)
+        text("现在").assertIsDisplayed()
+        app.onNode(role(Role.RadioButton) and hasText("全部教室")).performScrollTo().performClick().assertIsSelected()
         app.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("暂时无法读取教室安排"))
         text("重试").performClick()
         waitFor("暂时无法读取教室安排")
@@ -131,12 +136,38 @@ class PortalTest {
         text("大三").performScrollTo().performClick()
         text("应用筛选").performScrollTo().performClick()
         app.runOnIdle { assertEquals("大三", route.knowledgeFilters["grade"]) }
-        val graph = role(Role.RadioButton) and hasText("课程关系")
-        if (app.onAllNodes(graph).fetchSemanticsNodes().isEmpty())
-            app.onNodeWithContentDescription("课程视图").performScrollTo().performClick()
-        app.onNode(graph).performScrollTo().performClick()
+        val graph = role(Role.Tab) and hasText("课程关系")
+        app.onNode(graph).performScrollTo().performClick().assertIsSelected()
         app.runOnIdle { assertEquals("graph", route.knowledgeFilters["view"]) }
         app.onNodeWithContentDescription("查看课程").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun pageControlsKeepTheSelectedNumberAndBothEndsAtDoubleSize() {
+        var page by mutableIntStateOf(1)
+        show(240) { Pages(page, 1000) { page = it } }
+        val previous = app.onNodeWithContentDescription("上一页")
+        val next = app.onNodeWithContentDescription("下一页")
+        previous.assertIsNotEnabled().assertWidthIsAtLeast(44.dp)
+        next.assertIsEnabled().assertWidthIsAtLeast(44.dp).performClick()
+        text("2").assertIsDisplayed().assertIsSelected()
+        app.runOnIdle { page = 100 }
+        text("100").assertIsDisplayed().assertIsSelected()
+        next.assertIsNotEnabled()
+        previous.assertIsEnabled().performClick()
+        app.runOnIdle { assertEquals(99, page) }
+    }
+
+    @Test fun timeFilterScrollsToTheActiveRangeAndOnlyChangesTheResults() {
+        val route = Route().apply { search("all", "操作系统"); searchSince = "365"; searchPage = 3 }
+        show(240) { SearchScreen(route, AcademicState()) {} }
+        app.onNode(role(Role.RadioButton) and hasText("近一年")).assertIsSelected().assertIsDisplayed()
+        app.onNode(role(Role.RadioButton) and hasText("全部时间")).performScrollTo().performClick().assertIsSelected()
+        app.runOnIdle {
+            assertEquals("", route.searchSince)
+            assertEquals("all", route.scope)
+            assertEquals(1, route.searchPage)
+            assertEquals("操作系统", route.query)
+        }
     }
 
     @Test fun searchKeepsTheQueryOnRetryAndResetsPagesOnSourceChange() {

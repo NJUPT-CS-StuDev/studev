@@ -257,9 +257,7 @@ html[data-theme='dark'] .prose .astro-code, html[data-theme='dark'] .prose .astr
 .term-switcher { display: flex; gap: 16px; margin-top: 12px; font-size: 13.5px; }
 .term-switch-link { color: var(--muted); }
 .term-switch-link.active { color: var(--ink); font-weight: 600; }
-.term-mobile-tabs { display: flex; gap: 22px; margin-top: 16px; border-bottom: 1px solid var(--line); }
-.term-tab-btn { padding: 8px 0; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
-.term-tab-btn.is-active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.term-mobile-tabs { margin-top: var(--space-m); }
 .term-tab-badge { margin-left: 5px; font-size: 12px; font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
 .term-split-grid { margin-top: 12px; }
 .term-section-heading { display: none; }

@@ -812,76 +812,37 @@ public sealed partial class AiScreen : Screen
 
     private Tap ModelPicker()
     {
-        var selected = providers.Find(choice.ProviderId);
-        var picked = selected?.ModelName(choice.ModelId) ?? choice.ModelId;
-        var selection = $"{selected?.Name ?? "服务商已移除"} · {picked}";
-        var label = Kit.Text(picked, Role.Label);
-        label.MaxWidth = compact ? 168 : 285;
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
-        var content = Kit.Line(6, label, Kit.Icon(Icons.Chevron, 13, "muted"));
-        content.VerticalAlignment = VerticalAlignment.Center;
-        var button = new Tap(Paint.Clear, Paint.Brush("surfaceSunken"))
-        { Content = content, MinHeight = 36, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(10) };
-        AutomationProperties.SetName(button, $"选择模型，当前 {selection}");
-        AutomationProperties.SetAutomationId(button, "ai-provider");
-        button.Click += (_, _) =>
+        var models = new Dictionary<string, ModelChoice>();
+        var options = new List<Option>();
+        string? active = null;
+        foreach (var provider in providers.Available)
         {
-            var menu = new Flyout { Placement = FlyoutPlacementMode.TopEdgeAlignedRight };
-            var models = new Dictionary<string, ModelChoice>();
-            var options = new List<Option>();
-            string? active = null;
-            foreach (var provider in providers.Available)
+            var note = provider.IsFree ? $"{provider.Name} · {assistant.FreeService.Description}" : provider.Name;
+            foreach (var model in provider.Models.Where(m => m.Enabled))
             {
-                var note = provider.IsFree ? $"{provider.Name} · {assistant.FreeService.Description}" : provider.Name;
-                foreach (var model in provider.Models.Where(m => m.Enabled))
-                {
-                    var key = $"{provider.Id}/{model.Id}";
-                    var next = new ModelChoice(provider.Id, model.Id);
-                    models.Add(key, next);
-                    if (next == choice) active = key;
-                    options.Add(new Option(key, provider.ModelName(model.Id), note));
-                }
+                var key = $"{provider.Id}/{model.Id}";
+                var next = new ModelChoice(provider.Id, model.Id);
+                models.Add(key, next);
+                if (next == choice) active = key;
+                options.Add(new Option(key, provider.ModelName(model.Id), note));
             }
-            var list = new OptionList("模型", options, active, key =>
-            {
-                menu.Hide();
-                Choose(models[key]);
-            }, "搜索模型或服务商", "没有匹配的模型");
-            var settings = Kit.TextAction("添加或管理模型…", () => { menu.Hide(); App.Open("me", "models"); }, colour: "ink");
-            var panel = Kit.Column(6, list, settings);
-            panel.Width = compact ? 250 : 320;
-            menu.Content = panel;
-            menu.Opened += (_, _) => list.Filter.Focus(FocusState.Programmatic);
-            menu.ShowAt(button);
-        };
+        }
+        var button = Kit.TextPicker("选择模型", options, active, key => Choose(models[key]),
+            command: ("添加或管理模型…", () => App.Open("me", "models")),
+            search: ("搜索模型或服务商", "没有匹配的模型"), placement: FlyoutPlacementMode.TopEdgeAlignedRight,
+            placeholder: choice.ModelId);
+        AutomationProperties.SetAutomationId(button, "ai-provider");
+        AutomationProperties.SetHelpText(button, providers.Find(choice.ProviderId)?.Name ?? "服务商已移除");
         return button;
     }
 
     private Tap PermissionPicker()
     {
-        var currentMode = ToolMenu.Modes.First(mode => mode.Id == toolAccess.Mode);
-        var words = Kit.Text($"工具 · {currentMode.Label}", Role.Caption, "muted");
-        words.VerticalAlignment = VerticalAlignment.Center;
-        var caption = Kit.Line(6, Kit.Icon("M14.5 5.5a4 4 0 0 0-5.3 5.3L4.5 15.5v4h4l4.7-4.7a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.8-.4-.4-2.8Z", 15, "muted", 24, 1.6),
-            words, Kit.Icon(Icons.Chevron, 13, "muted"));
-        var button = new Tap(Paint.Clear, Paint.Brush("surfaceSunken"))
-        { Content = caption, MinHeight = 36, Padding = new Thickness(8, 0, 8, 0), CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Left };
-        AutomationProperties.SetName(button, $"工具权限，当前 {currentMode.Label}");
-        AutomationProperties.SetHelpText(button, currentMode.Description);
+        var options = ToolMenu.Modes.Select(mode => new Option(mode.Id, mode.Label, mode.Description)).ToList();
+        var button = Kit.TextPicker("工具权限", options, toolAccess.Mode, toolAccess.SetMode,
+            command: ("管理工具", () => App.Open("me", "tools")), placement: FlyoutPlacementMode.TopEdgeAlignedLeft,
+            prefix: "工具 · ", leading: Kit.Icon("M14.5 5.5a4 4 0 0 0-5.3 5.3L4.5 15.5v4h4l4.7-4.7a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.8-.4-.4-2.8Z", 15, "muted", 24, 1.6));
         ToolTipService.SetToolTip(button, "输入 / 查找工具");
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft };
-        foreach (var mode in ToolMenu.Modes)
-        {
-            var item = new ToggleMenuFlyoutItem { Text = mode.Label, IsChecked = mode.Id == currentMode.Id };
-            AutomationProperties.SetHelpText(item, mode.Description);
-            item.Click += (_, _) => toolAccess.SetMode(mode.Id);
-            menu.Items.Add(item);
-        }
-        menu.Items.Add(new MenuFlyoutSeparator());
-        var settings = new MenuFlyoutItem { Text = "管理工具" };
-        settings.Click += (_, _) => App.Open("me", "tools");
-        menu.Items.Add(settings);
-        button.Click += (_, _) => menu.ShowAt(button);
         return button;
     }
 
@@ -995,10 +956,19 @@ public sealed partial class AiScreen : Screen
         var toolbar = new Grid { ColumnSpacing = 6 };
         toolbar.ColumnDefinitions.Add(new ColumnDefinition());
         toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        toolbar.Children.Add(PermissionPicker());
-        var model = ModelPicker(); Grid.SetColumn(model, 1); toolbar.Children.Add(model);
-        Grid.SetColumn(send, 2); toolbar.Children.Add(send);
+        var permission = PermissionPicker();
+        var model = ModelPicker();
+        if (compact)
+            toolbar.Children.Add(new WrapRow { Gap = 6, RowGap = 2, Children = { permission, model } });
+        else
+        {
+            toolbar.ColumnDefinitions.Insert(0, new ColumnDefinition { Width = GridLength.Auto });
+            toolbar.Children.Add(permission);
+            model.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(model, 1);
+            toolbar.Children.Add(model);
+        }
+        Grid.SetColumn(send, toolbar.ColumnDefinitions.Count - 1); toolbar.Children.Add(send);
         Grid.SetRow(toolbar, 3); Grid.SetColumnSpan(toolbar, 2); grid.Children.Add(toolbar);
         var shell = new Border { Child = grid, Padding = new Thickness(18, 9, 9, 9), CornerRadius = new CornerRadius(24), Background = Paint.Brush("paper"), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(1), Translation = new System.Numerics.Vector3(0, 0, 4) };
         shell.Shadow = new ThemeShadow();

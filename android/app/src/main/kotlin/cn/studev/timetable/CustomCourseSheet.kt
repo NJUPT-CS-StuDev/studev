@@ -1,5 +1,6 @@
 package cn.studev.timetable
 
+import dev.linen.ui.MultiChoice
 import dev.linen.ui.ActionButton
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.Field

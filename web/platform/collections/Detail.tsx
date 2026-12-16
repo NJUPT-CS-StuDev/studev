@@ -1,4 +1,4 @@
-import { Select } from '@hicancan/linen-ui';
+import { Tabs, TextPicker } from '@hicancan/linen-ui';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CalendarClock, ClipboardList, Copy, Download, FileArchive, Pencil, Plus, Settings2, Trash2, Undo2, UsersRound } from 'lucide-react';
 import { api, errorText, read } from '../api';
@@ -181,13 +181,17 @@ function RoundBoard({ detail, round, version, authorize, refresh }: {
                 {results && (rows.length > 0 || selected) && <button type="button" className="cw-button cw-primary" onClick={() => setExporting(true)}><FileArchive size={16} />打包附件</button>}
             </div></div>
             <div className="cw-board-controls">
-                <label>提交状态 <Select value={filter} onChange={event => { setFilter(event.target.value); setLimit(25); }}>
-                    <option value="all">全部状态</option><option value="submitted">已提交</option><option value="late">补交</option>{selected && <option value="missing">未提交</option>}
-                    {round.requireReview && <><option value="pending_review">待审核</option><option value="accepted">已通过</option><option value="rejected">已退回</option></>}
-                </Select></label>
-                {hasGroups && !activeGroup && <label>查看方式 <Select value={flat ? 'flat' : 'grouped'} onChange={event => { setFlat(event.target.value === 'flat'); setLimit(25); }}>
-                    <option value="grouped">按组织分组</option><option value="flat">按学号平铺</option>
-                </Select></label>}
+                <TextPicker label="提交状态" selected={filter} onSelect={value => { setFilter(value); setLimit(25); }}
+                    items={[
+                        { key: 'all', label: '全部状态' }, { key: 'submitted', label: '已提交' }, { key: 'late', label: '补交' },
+                        ...selected ? [{ key: 'missing', label: '未提交' }] : [],
+                        ...round.requireReview ? [
+                            { key: 'pending_review', label: '待审核' }, { key: 'accepted', label: '已通过' }, { key: 'rejected', label: '已退回' },
+                        ] : [],
+                    ]} />
+                {hasGroups && !activeGroup && <TextPicker label="查看方式" selected={flat ? 'flat' : 'grouped'}
+                    onSelect={value => { setFlat(value === 'flat'); setLimit(25); }}
+                    items={[{ key: 'grouped', label: '按组织分组' }, { key: 'flat', label: '按学号平铺' }]} />}
                 {message && <span role="status">{message}</span>}{actionError && <span role="alert" className="cw-failure">{actionError}</span>}
             </div>
             {loadError && <div className="cw-inline"><p className="cw-failure" role="alert">{loadError}</p><button type="button" className="cw-button" onClick={() => retry(attempt + 1)}>重试</button></div>}
@@ -336,11 +340,12 @@ export function Details({ detail, round, now, receiptId, version, navigate, edit
                     </div>}
                     {timingUpdate?.roundId === round.id && timingUpdate.error && <p className="cw-failure" role="alert">{timingUpdate.error}</p>}
                 </section>
-                {(manage || participantProgress) && <div className="cw-segment" role="group" aria-label="批次内容">
-                    {manage && <button type="button" aria-pressed={panel === 'board'} onClick={() => setPanel('board')}>提交记录</button>}
-                    <button type="button" aria-pressed={panel === 'fill'} onClick={() => setPanel('fill')}>{!manage && displayedOwn.length ? '我的提交' : canSubmit ? '填写表单' : '查看表单'}</button>
-                    {participantProgress && <button type="button" aria-pressed={panel === 'board'} onClick={() => setPanel('board')}>提交进度</button>}
-                </div>}
+                {(manage || participantProgress) && <Tabs<'board' | 'fill'> label="批次内容" selected={panel} onSelect={setPanel}
+                    items={[
+                        ...manage ? [{ key: 'board' as const, label: '提交记录' }] : [],
+                        { key: 'fill', label: !manage && displayedOwn.length ? '我的提交' : canSubmit ? '填写表单' : '查看表单' },
+                        ...participantProgress ? [{ key: 'board' as const, label: '提交进度' }] : [],
+                    ]} />}
                 {/* The form stays mounted while another panel is shown, so a chosen file or an upload in progress survives. */}
                 <div className="cw-panel cw-fill-panel" hidden={!showFill}>
                     {displayedOwn.length > 0 && <>

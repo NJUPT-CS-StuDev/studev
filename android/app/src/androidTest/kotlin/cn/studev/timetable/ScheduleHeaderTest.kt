@@ -92,20 +92,33 @@ class ScheduleHeaderTest {
             app.onAllNodesWithText(ScheduleCopy.management).assertCountEquals(1)
             check(kotlin.math.abs((top - scope().getBoundsInRoot().top).value) < 1f)
             check(scope().getBoundsInRoot().bottom <= tab(name).getBoundsInRoot().top)
-            radio("第一学期").assertIsSelected().assertTextContains("本学期")
-            radio("第二学期").assertIsNotSelected()
+            scope().assert(role(Role.Button)).assertTextContains("第一学期")
+            app.onNodeWithText("本学期").assertDoesNotExist()
+            radio("第二学期").assertDoesNotExist()
             management().assertIsDisplayed()
         }
-        radio("第二学期").performClick().assertIsSelected()
-        radio("第二学期").performClick()
+        scope().performClick()
+        radio("第一学期").assertIsSelected().assertTextContains("本学期")
+        radio("第二学期").assertIsNotSelected().performClick()
+        scope().assertTextContains("第二学期").performClick()
         radio("第一学期").assertIsNotSelected().assertTextContains("本学期")
         app.onAllNodes(role(Role.RadioButton) and isSelected()).assertCountEquals(1)
+        radio("第二学期").assertIsSelected().performClick()
         app.runOnIdle { assertEquals(1, count); selected = autumn }
-        radio("第一学期").assertIsSelected()
+        scope().assertTextContains("第一学期")
         app.runOnIdle { assertEquals(1, count) }
         tab(ScheduleCopy.todo).performClick()
         scope().assertDoesNotExist()
         management().assertIsDisplayed()
+    }
+
+    @Test fun phoneWeekShowsEveryTabBesideTheWeekControls() {
+        show(412, 1f)
+        val next = app.onNodeWithContentDescription("上一周").assertIsDisplayed().getBoundsInRoot()
+        for (label in listOf("天", "周", "学期", "考试", ScheduleCopy.todo)) {
+            val bounds = tab(label).assertIsDisplayed().assertWidthIsAtLeast(44.dp).getBoundsInRoot()
+            check(bounds.right <= next.left && bounds.bottom > next.top && bounds.top < next.bottom)
+        }
     }
 
     @Test fun compactScopeBigTextAndAccountFitWithoutSidewaysScrolling() {

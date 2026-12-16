@@ -2,13 +2,13 @@ package cn.studev.search
 
 import dev.linen.ui.Chip
 import dev.linen.ui.Chevron
-import dev.linen.ui.Choice
+import dev.linen.ui.TextFilter
 import dev.linen.ui.EmptyState
 import dev.linen.ui.ErrorNotice
 import dev.linen.ui.ProgressLine
 import dev.linen.ui.TextAction
 import dev.linen.ui.ChoiceOption
-import dev.linen.ui.SelectionField
+import dev.linen.ui.TextPicker
 import dev.linen.ui.PickerSearch
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
@@ -204,7 +204,7 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
             }
             if (live) return@CampusControls
             if (channel.dated || channel.id == "all") {
-                Choice("时间范围", SINCE.map { ChoiceOption(it.first, it.second) }, since, Modifier.padding(top = 10.dp)) {
+                TextFilter("时间范围", SINCE, since) {
                     route.searchSince = it
                     route.searchPage = 1
                 }
@@ -216,15 +216,15 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
             }
             val categories = channel.categories.filterKeys { it in facets?.categories.orEmpty() }.toList()
             if (sources.isNotEmpty() || categories.isNotEmpty() || (channel.dated && !browsing))
-                FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (sources.isNotEmpty()) SelectionField("搜索来源", source, listOf(ChoiceOption<String?>(null, "全部来源")) + sources.map { ChoiceOption<String?>(it.first, it.second) }, search = PickerSearch("搜索来源", "没有匹配的来源")) {
+                    if (sources.isNotEmpty()) TextPicker("搜索来源", source, listOf(ChoiceOption<String?>(null, "全部来源")) + sources.map { ChoiceOption<String?>(it.first, it.second) }, search = PickerSearch("搜索来源", "没有匹配的来源")) {
                         route.searchSource = it; route.searchPage = 1
                     }
-                    if (categories.isNotEmpty()) SelectionField("搜索类型", category, listOf(ChoiceOption<String?>(null, "全部类型")) + categories.map { ChoiceOption<String?>(it.first, it.second) }) {
+                    if (categories.isNotEmpty()) TextPicker("搜索类型", category, listOf(ChoiceOption<String?>(null, "全部类型")) + categories.map { ChoiceOption<String?>(it.first, it.second) }) {
                         route.searchType = it; route.searchPage = 1
                     }
-                    if (channel.dated && !browsing) SelectionField("排序方式", byDate, listOf(ChoiceOption(false, "按相关性"), ChoiceOption(true, "按时间"))) {
+                    if (channel.dated && !browsing) TextPicker("排序方式", byDate, listOf(ChoiceOption(false, "按相关性"), ChoiceOption(true, "按时间"))) {
                         route.searchByDate = it; route.searchPage = 1
                     }
                 }
@@ -346,16 +346,18 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
         modifier.then(surface).padding(horizontal = 4.dp, vertical = 1.dp), maxLines = 1)
 }
 
-@Composable private fun Pages(page: Int, total: Int, onPage: (Int) -> Unit) {
+@Composable internal fun Pages(page: Int, total: Int, onPage: (Int) -> Unit) {
     val last = (total + PAGE - 1) / PAGE
     if (last <= 1) return
     val from = maxOf(1, minOf(page - 2, last - 4))
     val to = minOf(last, from + 4)
     Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextAction("上一页", { onPage(page - 1) }, enabled = page > 1)
-        Choice("页码", (from..to).map { ChoiceOption(it, it.toString()) }, page, Modifier.weight(1f), onSelect = onPage)
-        TextAction("下一页", { onPage(page + 1) }, enabled = page < last)
+        StepAction("上一页", previous = true, enabled = page > 1) { onPage(page - 1) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            TextFilter("页码", (from..to).map { it to it.toString() }, page, onSelect = onPage)
+        }
+        StepAction("下一页", previous = false, enabled = page < last) { onPage(page + 1) }
     }
 }
 

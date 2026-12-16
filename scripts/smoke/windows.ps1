@@ -146,7 +146,8 @@ function Capture([string]$name) {
         $context_ = $graphics_.GetHdc()
         try { if (-not [Owned]::PrintWindow($mainHandle, $context_, 2)) { throw "cannot capture owned window: $name" } }
         finally { $graphics_.ReleaseHdc($context_) }
-        $directory_ = Join-Path $home_ 'screenshots'
+        # A release run keeps the screenshots independently of the disposable profile.
+        $directory_ = Join-Path $(if ($env:STUDEV_SMOKE_ROOT -and !$KeepData) { $tempBase } else { $home_ }) 'screenshots'
         New-Item -ItemType Directory -Path $directory_ -Force | Out-Null
         $bitmap_.Save((Join-Path $directory_ "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
     } finally { $graphics_.Dispose(); $bitmap_.Dispose() }
@@ -231,6 +232,13 @@ function MapHealthy() {
     }
 }
 
+function Assert-Selection([string]$label, [string]$value) {
+    $group = Find $window (Both (Is $A::NameProperty $label) (Is $A::IsSelectionPatternAvailableProperty $true)) $null "the $label selector"
+    $selected = $group.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
+    if ($selected.Count -ne 1 -or $selected[0].Current.Name -cne $value) { throw "expected $label to select only $value" }
+    InWindow $selected[0] "$label selects $value"
+}
+
 function PickFilter([string]$label, [string]$value) {
     $group_ = Find $window (Is $A::AutomationIdProperty "filter:$label") $null "the $label filter"
     $item_ = Find $group_ (Both (Is $A::IsSelectionItemPatternAvailableProperty $true) (Is $A::NameProperty $value)) $null "the $value filter choice"
@@ -240,6 +248,12 @@ function PickFilter([string]$label, [string]$value) {
 
 function FilterSheet() {
     function Scope() { Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '^2024级 · 计算机科学与技术(?: · \d+项筛选)?$' } 'the inherited knowledge scope' }
+    Assert-Selection '知识视图' '课程目录'
+    Press $window '课程关系' 'open relations in the same knowledge scope'
+    Assert-Selection '知识视图' '课程关系'
+    Find $window (Is $A::NameProperty '查看课程') $null 'focus the graph on a course' | Out-Null
+    Press $window '课程目录' 'return to the catalog'
+    Assert-Selection '知识视图' '课程目录'
     $original_ = (Scope).Current.Name
     if ($window.FindFirst($Tree::Descendants, (Is $A::AutomationIdProperty 'filter:学年'))) { throw 'the knowledge homepage exposes advanced filter fields' }
     Press $window '筛选' 'open the knowledge filter sheet'
@@ -261,10 +275,30 @@ function FilterSheet() {
     Alive 'knowledge filters stay in their sheet; cancel, apply and reset preserve their intended state'
 }
 
+function TaskCourse {
+    Press $window '还书' 'edit the saved task'
+    Press $window {param($e) $e.Current.Name -like '关联课程，*'} 'open searchable courses'
+    Fill $window {param($e) $e.Current.Name -eq '搜索课程'} $managedName 'find the full course name'
+    $code = $managedCourse.course.code.ToUpperInvariant()
+    Press $window {param($e) $e.Current.AutomationId -eq $code} 'link the course to the saved task'
+    $linked = Get-Content $taskFile -Raw | ConvertFrom-Json | Where-Object title -EQ '还书'
+    if ($linked.course -cne $code -or $linked.due.date -ne $quick[0].due.date) { throw 'Linking the course changed the task or its deadline.' }
+    Press $window {param($e) $e.Current.Name -like '关联课程，*'} 'reopen the same list'
+    Fill $window {param($e) $e.Current.Name -eq '搜索课程'} '没有这一门课程' 'filter the selected course out'
+    Fill $window {param($e) $e.Current.Name -eq '搜索课程'} '' 'restore all courses'
+    $option = Find $window (Is $A::AutomationIdProperty $code) $null 'the selected course is available after clearing the query'
+    if (!$option.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { throw 'The selected course was lost after clearing the query.' }
+    Press $window '不关联课程' 'remove only the course link'
+    $unlinked = Get-Content $taskFile -Raw | ConvertFrom-Json | Where-Object title -EQ '还书'
+    if ($unlinked.course -or $unlinked.due.date -ne $quick[0].due.date) { throw 'Removing the link changed the task or its deadline.' }
+    Press $window '关闭' 'return from saved task'
+}
+
 function ManagedCourses() {
     Press $window { param($e) $e.Current.AutomationId -eq 'me' } 'the labeled personal entry'
     Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:schedule' } 'schedule management'
     Press $window '课程' 'one list for public and personal courses'
+    Assert-Selection '课程显示状态' '已显示'
     Press $window $managedName 'open the actual public course details'
     Find $window (Is $A::NameProperty '上课安排') $null 'course details show all published arrangements' | Out-Null
     Press $window '编辑名称' 'open personal course-name editing'
@@ -281,6 +315,7 @@ function ManagedCourses() {
     if ($afterHide.timetable.($release.teaching).hidden -notcontains $managedCourse.teaching_class.id) { throw 'hiding the course did not persist its public teaching-class identity' }
     if (($afterHide.labs | ConvertTo-Json -Depth 20 -Compress) -cne $beforeLabs) { throw 'hiding a theoretical course changed laboratory attendance' }
     Press $window '已隐藏' 'show hidden courses only'
+    Assert-Selection '课程显示状态' '已隐藏'
     Press $window $managedName 'hidden courses retain their details'
     Find $window (Is $A::NameProperty '相关实验') $null 'hidden lectures retain independent related laboratory facts' | Out-Null
     Press $window '恢复到课表' 'restore the hidden public course'
@@ -336,7 +371,7 @@ function ReferenceGroups() {
 
 function ExamHistory {
     Press $window '学期' 'open the personal term'
-    Press $window { param($e) $e.Current.Name.StartsWith('第一学期') } 'open the published first term'
+    InWindow (Find $window (Is $A::NameProperty '切换学期，第一学期') $null 'the selected term') 'closed semester fits on one line'
     Capture 'timetable-first-term'
     Press $window '算法与数据结构设计' 'open the real practice course details'
     Find $window (Is $A::NameProperty '无固定课时') $null 'practice notes match the term' | Out-Null
@@ -346,7 +381,10 @@ function ExamHistory {
     Press $window '已隐藏 1 门' 'inspect hidden practice courses'
     Press $window '算法与数据结构设计' 'open the hidden practice'
     Press $window '恢复这门课' 'restore the practice'
-    Press $window { param($e) $e.Current.Name.StartsWith('第二学期') } 'open the published second term'
+    Press $window '切换学期，第一学期' 'open the semester menu'
+    Assert-Selection '切换学期' '第一学期 · 本学期'
+    Capture 'timetable-semester-picker'
+    Press $window '第二学期' 'open the published second term'
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name.StartsWith('暑假 ·') } 'the second term has its published summer break' | Out-Null
     Capture 'timetable-second-term'
     Press $window '排早锻炼' 'plan without a published spring notice'
@@ -361,12 +399,14 @@ function ExamHistory {
     Press $window '完成' 'finish editing the spring calendar'
     Press $window '周' 'keep the selected semester in week view'
     Find $window (Is $A::NameProperty '第 1 周') $null 'spring opens at the first week' | Out-Null
-    $chosenSemester = { param($e) $e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected }
-    Find $window (Is $A::NameProperty '第二学期') $chosenSemester 'spring is selected in week view' | Out-Null
+    Press $window '切换学期，第二学期' 'check the semester in week view'
+    Assert-Selection '切换学期' '第二学期'
+    Find $window (Is $A::NameProperty '第一学期 · 本学期') $null 'the actual semester is still marked' | Out-Null
+    Press $window '第二学期' 'keep the selected semester and dismiss the menu'
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)) { param($e) $e.Current.Name.Contains('编译原理') } 'the first week displays the actual class courses' | Out-Null
     Capture 'timetable-spring-week'
     Press $window '今天' 'return to the current semester'
-    Find $window (Is $A::NameProperty '第一学期 · 本学期') $chosenSemester 'the actual semester is selected' | Out-Null
+    Find $window (Is $A::NameProperty '切换学期，第一学期') $null 'the actual semester is selected' | Out-Null
     [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     Press $window '考试' 'open the personal exam arrangements'
     $latest = $examIndex.history[-1]
@@ -478,7 +518,9 @@ function ConversationAcceptance() {
     Find $window (Is $A::NameProperty '删除对话？') $null 'ask before removing this chat' | Out-Null
     Press $window '取消' 'retain this conversation'
     Find $window $Pressable { param($element) $element.Current.Name -like '*TCP*真题*' } 'the saved conversation remains available' | Out-Null
+    InWindow (Find $window (Is $A::AutomationIdProperty 'ai-provider') $null 'the model trigger') 'model is inside the composer'
     Press $window {param($e) $e.Current.AutomationId -eq 'ai-provider'} 'choose model'
+    Capture 'ai-model-menu'
     Fill $window { param($e) $e.Current.Name -eq '搜索模型或服务商' } 'ModelNameDoesNotExist' 'filter unavailable model'
     Find $window (Is $A::NameProperty '没有匹配的模型') $null 'empty model state' | Out-Null
     Fill $window { param($e) $e.Current.Name -eq '搜索模型或服务商' } '' 'clear the model filter'
@@ -807,6 +849,7 @@ try {
             $quick = @(Get-Content $taskFile -Raw | ConvertFrom-Json | Where-Object title -EQ '还书')
             if ($quick.Count -ne 1 -or !$quick[0].due.date -or $quick[0].done) { throw 'The typed deadline, task identity or undo state was lost.' }
             Alive 'saving clears the input and undo preserves the quick task'
+            TaskCourse
         }
     }
     ExamHistory
@@ -844,6 +887,11 @@ try {
     Press $window '结束导航' 'finish navigation'
     [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
     Press $window '搜索' 'the search board'
+    Press $window '全部' 'return from the academic scope to all search results'
+    Press $window '近一周' 'switch to the last week'
+    Assert-Selection '发布时间' '近一周'
+    Press $window '全部时间' 'clear the time filter'
+    Assert-Selection '发布时间' '全部时间'
     Fill $window { param($e) $e.Current.Name -eq '搜索' } '计算机' 'search 计算机'
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '条结果' } 'search results (the search kernel)' 30 | Out-Null
     Alive 'search results'

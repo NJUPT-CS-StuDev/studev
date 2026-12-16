@@ -68,12 +68,12 @@ try {
     assert.equal(page.url(),previousPlan,'Back restores the previous plan and both explicit endpoints');
     assert.deepEqual([graphs,routerModules],[0,0]);
     results.push(name+': place and floor replace the plan, Back restores its mode and origin');
-    const walk = page.getByRole('button',{name:'步行',exact:true});
+    const walk = page.getByRole('radio',{name:'步行',exact:true});
     await walk.click();
     await page.locator('.steps li').last().filter({hasText:'到达房间教1-201'}).waitFor();
     assert.equal(graphs,1);
     assert.equal(routerModules,1);
-    await page.getByRole('button',{name:'骑行',exact:true}).click();
+    await page.getByRole('radio',{name:'骑行',exact:true}).click();
     await page.locator('.mbody h2').filter({hasText:'同在教1'}).waitFor();
     assert.equal(await page.locator('.steps').count(),0,'Switching back clears old instructions');
     for(const [from,to,floor] of [['仙林/教1-102','仙林/教1-101','1'],['仙林/教1-101','仙林/教1-201','2']]) {
@@ -88,7 +88,7 @@ try {
       await page.getByRole('button',{name:'查看楼层',exact:true}).click();
       await page.waitForURL(url=>url.searchParams.get('place')===to&&!url.searchParams.has('nav')&&url.searchParams.get('f')===floor);
       await page.locator('.mbody h2').filter({hasText:to.split('/')[1]}).waitFor();
-      await page.waitForFunction(floor=>document.querySelector('.floors button.on')?.textContent===floor,floor);
+      await page.waitForFunction(floor=>document.querySelector('.floors button[aria-pressed=true]')?.textContent===floor,floor);
       await settledMap(page,'仙林/教1');
       await page.screenshot({path:join(output,`${name}-floor-${floor}.png`),fullPage:false});
       results.push(`${name}: requested room origin and destination, indoor directions ending at a real door on floor ${floor}`);
@@ -118,13 +118,13 @@ try {
     assert.equal(await page.locator('.from input[name=origin]').inputValue(),'仙林/教2');
     assert.match(await page.locator('.steps li').last().innerText(),/到达房间教2-101/);
     await page.goto(mapUrl('仙林/教1-101','仙林/教2-101','bike'));
-    await page.getByRole('button',{name:'骑行',exact:true,pressed:true}).waitFor();
+    await page.getByRole('radio',{name:'骑行',exact:true,checked:true}).waitFor();
     await page.locator('.steps').getByText('到达教2入口',{exact:true}).waitFor();
     assert.match(await page.locator('.mbody h2').innerText(),/骑行/);
     assert.equal(await page.locator('.steps li').last().innerText(),'进入教2后，前往1 层 · 教2-101');
-    await page.getByRole('button',{name:'步行',exact:true}).click();
+    await page.getByRole('radio',{name:'步行',exact:true}).click();
     await page.waitForURL(url=>!url.searchParams.has('mode'));
-    await page.getByRole('button',{name:'步行',exact:true,pressed:true}).waitFor();
+    await page.getByRole('radio',{name:'步行',exact:true,checked:true}).waitFor();
     await page.locator('.steps li').last().filter({hasText:'到达房间教2-101'}).waitFor();
     assert.deepEqual(errors,[]);
     results.push(`${name}: road arrival at the building entrance, real indoor continuation, immediate same-building change`);

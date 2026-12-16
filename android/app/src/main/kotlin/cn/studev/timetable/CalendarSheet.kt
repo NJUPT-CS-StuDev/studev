@@ -1,5 +1,6 @@
 package cn.studev.timetable
 
+import dev.linen.ui.MultiChoice
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain

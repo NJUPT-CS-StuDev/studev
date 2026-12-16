@@ -6,7 +6,7 @@ import type { CalendarTerm } from '@/world/data';
 import type { Timeline } from '@/world/events';
 import { Sheet } from '@/ui/Sheet';
 import { calendarFile } from './personal/reader';
-import { Button, Row } from '@hicancan/linen-ui';
+import { Button, Row, ToggleGroup } from '@hicancan/linen-ui';
 import { CALENDARS, DEFAULT_EXAM_REMINDERS, EXAM_REMINDERS, daysOffEntries, downloadCalendar, examEntries, labEntries, lessonEntries, runEntries, taskEntries, type CalendarKind, type ExamReminder } from './model/calendar';
 
 export function CalendarSheet({ line, className, calendar, unavailable, loading, prefs, onClose }: { line: Timeline; calendar: CalendarTerm[]; unavailable: string[]; loading: boolean; className: string; prefs: Preferences; onClose: () => void }) {
@@ -42,9 +42,8 @@ export function CalendarSheet({ line, className, calendar, unavailable, loading,
             ))}
             {picked.includes('exams') && <>
                 <h3 className="sh gap">考试提醒</h3>
-                <div className="picks">
-                    {EXAM_REMINDERS.map(({ key, name }) => <button key={key} className={reminders.includes(key) ? 'on' : ''} onClick={() => toggleReminder(key)}>{name}</button>)}
-                </div>
+                <ToggleGroup className="picks reminders" label="考试提醒" items={EXAM_REMINDERS.map(({ key, name }) => ({ key, label: name }))}
+                    selected={reminders} onToggle={toggleReminder} />
             </>}
             {picked.length > 0 && !entries.length && !loading && <p className="fine">所选日程暂无可导出的安排。</p>}
             {error && <p role="alert">{error}</p>}

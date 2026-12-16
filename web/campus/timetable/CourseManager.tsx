@@ -1,4 +1,4 @@
-import { Choice, Input } from '@hicancan/linen-ui';
+import { Input, Tabs } from '@hicancan/linen-ui';
 import { useMemo, useState } from 'react';
 import { useTimeline, type Loaded } from './useTimeline';
 import { usePreferences } from '@/app/usePreferences';
@@ -109,7 +109,7 @@ function Courses({ schedule, personal, prefs, onBack, onClose }: Props & { sched
         </div>
         <Input type="search" value={query} onChange={e => search(e.target.value)}
             placeholder="搜索课程、代码或教师" aria-label="搜索课程、代码或教师" />
-        <Choice className="course-filter" label="课程显示状态" selected={hidden ? 'hidden' : 'visible'}
+        <Tabs className="course-filter" label="课程显示状态" selected={hidden ? 'hidden' : 'visible'}
             items={[{ key: 'visible', label: '已显示' }, { key: 'hidden', label: '已隐藏' }]}
             onSelect={key => setHidden(key === 'hidden')} />
         {schedule.unavailable.includes('课表') && <p role="status">班级课表暂时无法加载 <TextAction refresh onClick={schedule.retry}>重试</TextAction></p>}

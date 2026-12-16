@@ -1,6 +1,6 @@
 package cn.studev.account
 
-import dev.linen.ui.Choice
+import dev.linen.ui.TextTabs
 import dev.linen.ui.ConfirmDialog
 import dev.linen.ui.Field
 import dev.linen.ui.PasswordLabels
@@ -10,7 +10,6 @@ import dev.linen.ui.ErrorNotice
 import dev.linen.ui.Notice
 import dev.linen.ui.PageHeader
 import dev.linen.ui.ActionButton
-import dev.linen.ui.ChoiceOption
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Linen
 import dev.linen.ui.TextAction
@@ -203,7 +202,7 @@ private class Issue(val field: Input, val detail: String)
             if (verifying) ProgressLine("正在验证登录状态…")
             if (user != null && state == null && !verifying) TextAction("重试", { run { reload() } }, refresh = true)
             if (user == null) {
-                Choice("账号入口", listOf(ChoiceOption("login", "登录"), ChoiceOption("register", "注册")), if (register) "register" else "login", enabled = !busy) { value -> register = value == "register"; password = ""; confirm = ""; resetLoginFactor(); error = null; notice = null }
+                TextTabs(listOf("login" to "登录", "register" to "注册"), if (register) "register" else "login", label = "账号入口", enabled = !busy) { value -> register = value == "register"; password = ""; confirm = ""; resetLoginFactor(); error = null; notice = null }
                 Field(student, "学号", { student = it.take(20); issue = null; resetLoginFactor() }, input(Input.Student), enabled = !busy, problem = problem(Input.Student))
                 if (register) {
                     Field(realName, "真实姓名", { realName = it.take(40) }, enabled = !busy)
@@ -258,7 +257,7 @@ private class Issue(val field: Input, val detail: String)
                     notice = "如果这个学号有账号，重设链接已经发到它绑定的 QQ 邮箱，请在 30 分钟内打开。没收到的话看看垃圾箱。"
                 } }, enabled = !busy)
             } else {
-                Choice("账号设置", listOf(ChoiceOption("profile", "我的账号"), ChoiceOption("security", "账号安全"), ChoiceOption("devices", "登录设备")), section, enabled = !busy) { value -> section = value; password = ""; newPassword = ""; confirm = ""; totp = ""; secret = ""; recovery = emptyList() }
+                TextTabs(listOf("profile" to "我的账号", "security" to "账号安全", "devices" to "登录设备"), section, label = "账号设置", enabled = !busy) { value -> section = value; password = ""; newPassword = ""; confirm = ""; totp = ""; secret = ""; recovery = emptyList() }
                 if (state?.passwordChangeRequired == true || state?.enrollmentRequired == true) Text("请先在「账号安全」中${if (state?.passwordChangeRequired == true) "修改临时密码" else "绑定认证器"}，完成账号设置。", color = MaterialTheme.colorScheme.primary)
                 when (section) {
                     "profile" -> {

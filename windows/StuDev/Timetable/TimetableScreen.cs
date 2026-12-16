@@ -280,10 +280,10 @@ public sealed partial class TimetableScreen : Screen
         }
         void RememberKeyboard(string group)
         {
-            keyboardGroup = FocusManager.GetFocusedElement(XamlRoot) is SelectionButton { FocusState: FocusState.Keyboard } ? group : null;
+            keyboardGroup = FocusManager.GetFocusedElement(XamlRoot) is Control { FocusState: FocusState.Keyboard } ? group : null;
         }
         var semester = scale == "list" || selected == null || terms.Count < 2 ? null :
-            Kit.Choice("切换学期", terms.Select(t => new Option(t.Start, TermView.TermName(t.Number),
+            Kit.TextPicker("切换学期", terms.Select(t => new Option(t.Start, TermView.TermName(t.Number),
                 Note: t == active ? "本学期" : null)).ToList(), selected.Start, Choose);
         var subtitle = scale switch
         {
@@ -336,11 +336,13 @@ public sealed partial class TimetableScreen : Screen
         var page = Kit.Column(0, header);
         if (keyboardGroup != null)
         {
-            var group = keyboardGroup == "semester" ? semester : tabs;
+            FrameworkElement? group = keyboardGroup == "semester" ? semester : tabs;
             keyboardGroup = null;
             if (group != null) group.Loaded += (_, _) =>
             {
-                if (group.IsLoaded && App.Window?.SheetOpen != true) group.FocusSelection();
+                if (!group.IsLoaded || App.Window?.SheetOpen == true) return;
+                if (group == semester) semester.Focus(FocusState.Keyboard);
+                else tabs.FocusSelection();
             };
         }
         if (mine && campus.Selected is { } enrollment)
