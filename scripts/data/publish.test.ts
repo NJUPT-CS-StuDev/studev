@@ -5,8 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import guide from '../../campus/guide.json' with { type: 'json' };
 import { checkProductionWorkflow } from './production-context';
-import { AuthError, UploadError } from '@edgeone/makers-sdk';
-import { publicationError, publishFullV5 } from './publish';
+import { AuthError, type Deployment, type DeployOptions, MakersError, UploadError } from '@edgeone/makers-sdk';
+import { deployDirectory, publicationError, publishFullV5 } from './publish';
 import { readGuide } from './package-facts';
 import { v5Fixture } from './test-v5-fixture';
 
@@ -32,6 +32,50 @@ it('keeps the failure stage and HTTP status without copying signed URLs or tempo
     expect(publicationError(new Error(privateMessage), 'create deployment').message).toBe('Makers did not confirm success (create deployment). Check the project before retrying');
     expect(publicationError(new AuthError(privateMessage, { httpStatus: 403 }), 'look up project').message).toContain('look up project, AuthError, HTTP 403');
 });
+
+it.each(['delayed', 'unchanged', 'unavailable', 'competing', 'moving', 'pending', 'upload', 'wait', 'stale', 'rejected', 'mismatch'] as const)(
+    'reconciles the production receipt after a gateway timeout (%s)', async scenario => {
+        const projectId = 'existing';
+        const previous = { projectId, env: 'Production', deploymentId: 'old', status: 'Success', usedInProd: true };
+        const next = { ...previous, deploymentId: 'new' };
+        const gateway = new MakersError('untrusted provider body', { httpStatus: 522 });
+        let queries = 0;
+        const listAll = async function* () {
+            queries++;
+            yield { ...previous, status: scenario === 'pending' ? 'Process' : 'Success',
+                usedInProd: !(queries > 1 && scenario === 'moving') };
+            if (queries > 1 && scenario === 'competing') { yield next; yield { ...next, deploymentId: 'other' }; }
+            if (queries > 2 && scenario === 'delayed') yield next;
+            if (queries > 1) yield { ...next, env: 'Preview', deploymentId: 'preview' };
+        };
+        let count = 0;
+        const deploy = vi.fn(async (input: DeployOptions): Promise<Deployment> => {
+            count++;
+            if (scenario === 'upload') throw gateway;
+            await input.onUploadProgress?.({ uploadedBytes: 7, totalBytes: 7, completedFiles: 1, totalFiles: 1 });
+            if (scenario === 'rejected') throw new AuthError('forbidden', { httpStatus: 403 });
+            if (scenario === 'unavailable' || (count === 1 && scenario !== 'wait' && scenario !== 'mismatch')) throw gateway;
+            return next;
+        });
+        const wait = vi.fn(async () => {
+            if (scenario === 'wait') throw gateway;
+            return scenario === 'mismatch' ? previous : next;
+        });
+        const fence = vi.fn(() => { if (scenario === 'stale') throw new Error('main moved'); });
+        const delay = vi.fn(async (_ms: number) => {});
+        const result = deployDirectory({ listAll, deploy, wait }, '.', projectId, fence, delay);
+        if (scenario === 'delayed' || scenario === 'unchanged') {
+            await expect(result).resolves.toBe('new');
+            expect(wait).toHaveBeenCalledExactlyOnceWith({ projectId, deploymentId: 'new' });
+            expect(delay.mock.calls).toEqual([[15000], [45000]]);
+        } else {
+            await expect(result).rejects.toThrow(/Makers did not confirm success/);
+            expect(wait).toHaveBeenCalledTimes(['wait', 'mismatch'].includes(scenario) ? 1 : 0);
+        }
+        const writes = { pending: 0, unavailable: 4, unchanged: 2 } as Record<string, number>;
+        expect(deploy).toHaveBeenCalledTimes(writes[scenario] ?? 1);
+        expect(fence).toHaveBeenCalledTimes(scenario === 'unavailable' ? 3 : ['stale', 'unchanged'].includes(scenario) ? 1 : 0);
+    });
 
 async function startSite() {
     const requests: { path: string; encoding?: string; range?: string; cache?: string; live: boolean }[] = [];
@@ -89,7 +133,10 @@ async function work() {
         await writeFile(spot, value);
     }
     network.requests.length = 0;
-    const deploy = vi.fn(async (site: string, project: { name: string; id: string }) => {
+    const deploy = vi.fn(async (directory: string, project: { name: string; id: string }) => {
+        expect(await readdir(directory)).toEqual(['site']);
+        const site = join(directory, 'site');
+        expect(await readFile(join(site, 'index.html'), 'utf8')).toContain('<title>StuDev data</title>');
         expect(project).toEqual({ name: 'studev-data', id: 'makers-inwfqx2u0ewy' });
         await expect(access(join(site, '.edgeone'))).rejects.toMatchObject({ code: 'ENOENT' });
         await expect(access(join(site, 'manifest.json'))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -127,7 +174,7 @@ it('publishes one snapshot and checks both locators and two actual HTTP ranges',
     // Node may append another identity for a Range request.
     expect(requests.filter(row => !row.encoding || !row.encoding.split(',').every(value => value.trim() === 'identity')
         || !row.cache?.includes('no-cache'))).toEqual([]);
-    expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['published.json', 'site']);
+    expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['archive', 'published.json']);
 });
 
 it.each(['locked checkout', 'missing source', 'v5 source alias', 'main moved'] as const)(
@@ -173,7 +220,7 @@ it.each(['maker failure', 'public asset drift', 'same-size stale guide', 'missin
         if (scenario === 'compressed pack range') change((path, _, live) => live && path === options.snapshot.twin.pack.url ? { headers: { 'Content-Encoding': 'gzip' } } : undefined);
         await expect(publishFullV5(options)).rejects.toThrow('production publication could not be verified');
         expect(deploy).toHaveBeenCalledTimes(1);
-        expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['site']);
+        expect(await readdir(dirname(deploy.mock.calls[0]![0]))).toEqual(['archive']);
         if (scenario === 'maker failure') expect(requests.every(row => !row.live)).toBe(true);
     });
 
