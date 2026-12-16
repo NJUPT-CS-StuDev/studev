@@ -897,10 +897,13 @@ try {
     Alive 'search results'
     Fill $window { param($e) $e.Current.Name -eq '搜索' } '' 'browse community without a query'
     Press $window '社区' 'open the shared community search scope'
-    Press $window '来源' 'the community sources'
-    Find $A::RootElement (Is $A::NameProperty '南邮历年资料') { param($e) $e.Current.ProcessId -eq $app.Id } 'the exam archive source has its published name' | Out-Null
-    Find $A::RootElement (Is $A::NameProperty '南邮生存手册') { param($e) $e.Current.ProcessId -eq $app.Id } 'the survival guide source has its published name' | Out-Null
-    Press $window '关闭' 'dismiss community sources'
+    Press $window '来源，全部来源' 'the community sources'
+    $sourceSearch = { param($e) $e.Current.Name -eq '搜索来源' }
+    Fill $window $sourceSearch '历年' 'search for the exam archive'
+    Find $window (Both (Is $A::IsSelectionItemPatternAvailableProperty $true) (Is $A::NameProperty '南邮历年资料')) $null 'the exam archive source has its published name' | Out-Null
+    Fill $window $sourceSearch '生存' 'search for the survival guide'
+    Press $window '南邮生存手册' 'select the survival guide by its published name'
+    Find $window (Both $Pressable (Is $A::NameProperty '来源，南邮生存手册')) $null 'the source picker shows the selected guide' | Out-Null
     Press $window '知识' 'the knowledge board'
     FilterSheet
     $input = Find $window $Editable { param($e) $e.Current.Name -eq '筛选课程' } 'the course input' 60
