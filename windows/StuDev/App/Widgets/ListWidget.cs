@@ -46,12 +46,11 @@ public sealed partial class ListWidget(string id) : DeskWidget(id)
         var all = View == "all";
         var tasks = all ? campus.Tasks.Live.Where(t => t.Parent is null && t.Done is null).ToList() : Glance.Due(line, now);
         var shown = false;
-        for (var g = 0; g < TaskRules.Groups.Length; g++)
+        foreach (var (key, name) in Copy.TaskGroups)
         {
-            var key = TaskRules.Groups[g];
             var group = tasks.Where(t => TaskRules.Group(t, now) == key).Order(TaskRules.Order).ToList();
             if (group.Count == 0) continue;
-            Section(TaskRules.GroupNames[g]);
+            Section(name);
             foreach (var task in group) TaskRow(campus, task, now);
             shown = true;
         }

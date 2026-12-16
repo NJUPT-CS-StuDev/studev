@@ -1,3 +1,4 @@
+import { taskGroups } from '../../../design/strings.json';
 import { accountId, localKey, subscribeRecord } from '../../platform/owner';
 // A person's own tasks. A deadline and planned execution are independent; only the latter occupies time.
 // An unplanned task may have a deadline or wait for one. Signed-in tasks belong to one account.
@@ -110,11 +111,8 @@ export const liveTasks = (tasks: Task[]) => tasks.filter(task => !task.deleted);
  * Where a task stands for a list: what is overdue, today, tomorrow, the rest of the week, later, or waiting for a
  * day. One done is left out; steps go under their task, not here.
  */
-export type TaskGroup = 'overdue' | 'today' | 'tomorrow' | 'week' | 'later' | 'someday';
-export const TASK_GROUPS: { key: TaskGroup; name: string }[] = [
-    { key: 'overdue', name: '未完成' }, { key: 'today', name: '今天' }, { key: 'tomorrow', name: '明天' },
-    { key: 'week', name: '未来 7 天' }, { key: 'later', name: '更晚' }, { key: 'someday', name: '还没排日期' },
-];
+export type TaskGroup = keyof typeof taskGroups;
+export const TASK_GROUPS = (Object.keys(taskGroups) as TaskGroup[]).map(key => ({ key, name: taskGroups[key] }));
 export function taskGroup(task: Task, now: Moment): TaskGroup {
     const at = taskWhen(task);
     if (!at) return 'someday';

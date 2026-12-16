@@ -77,6 +77,14 @@
     "options": "同步选项",
     "login": "登录"
   },
+  "taskGroups": {
+    "overdue": "未完成",
+    "today": "今天",
+    "tomorrow": "明天",
+    "week": "未来 7 天",
+    "later": "更晚",
+    "someday": "还没排日期"
+  },
   "schedule": {
     "title": "日程",
     "views": "日程视图",

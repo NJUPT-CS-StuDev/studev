@@ -11,6 +11,7 @@ import { DAY_REMINDERS, deleteTask, newTaskId, saveTask, TASK_NOT_SAVED, TIMED_R
 import { addDays, dayWord, hm, minutesOf, momentNow, weekdayOf } from '@/world/time';
 import { availableSlots, type TimeSlot } from '@/world/planning';
 import { Sheet } from '@/ui/Sheet';
+import { TaskCheck } from './views/TaskRow';
 import { EventChoices } from './EventChoices';
 
 const PRIORITIES = [{ value: 0, name: '无' }, { value: 1, name: '低' }, { value: 2, name: '中' }, { value: 3, name: '高' }] as const;
@@ -54,10 +55,10 @@ export function TaskSheet({ task, line, top, onClose }: { task: Task; line: Time
     const nextClass = task.course ? nextLesson(line, task.course, now, courseIdentity) : null;
     return (
         <Sheet top={top} className={`toned task p${task.priority ?? 0}`} onClose={onClose} title={<span className="ttitle">
-            <button className={`tcheck ${task.done ? 'on' : ''}`} aria-label={task.done ? '标为未完成' : '完成'} onClick={() => report(toggleDone(task))} />
-            <input className={task.done ? 'task-done' : ''} value={title} aria-label="待办" onChange={event => setTitle(event.target.value)}
+            <TaskCheck task={task} setFailed={setFailed} />
+            <Textarea rows={2} className={task.done ? 'task-done' : ''} value={title} aria-label="待办" onChange={event => setTitle(event.target.value.replace(/[\r\n]+/g, ' '))}
                 onBlur={() => title.trim() && title.trim() !== task.title ? save({ title: title.trim() }) : setTitle(task.title)}
-                onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur(); }} />
+                onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.blur(); } }} />
         </span>}>
             {failed && <p role="alert">{TASK_NOT_SAVED}</p>}
             <div className="tchips">
@@ -100,7 +101,7 @@ export function TaskSheet({ task, line, top, onClose }: { task: Task; line: Time
             </div></div>}
             <div className="tsteps">
                 {steps.map(item => <div key={item.id} className="tstep">
-                    <button className={`tcheck ${item.done ? 'on' : ''}`} aria-label={item.done ? '标为未完成' : '完成'} onClick={() => report(toggleDone(item))} />
+                    <TaskCheck task={item} setFailed={setFailed} />
                     <span className={item.done ? 'task-done' : ''}>{item.title}</span>
                     <button className="tskip" aria-label="删除步骤" onClick={() => report(deleteTask(item.id))}>×</button>
                 </div>)}

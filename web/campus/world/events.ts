@@ -106,7 +106,7 @@ function project(line: Timeline, date: string): CampusEvent[] {
     })).time;
 }
 
-/** The tasks due by the end of a day, with no time of their own. */
+/** Top-level tasks with a deadline on this date, including those with planned hours. */
 export const dueOn = (line: Timeline, date: string) => line.tasks.filter(task => !task.parent && task.due?.date === date);
 /** What else is on at the same time as an event. */
 export const overlapping = (line: Timeline, event: CampusEvent) => arrange(eventsOn(line, event.date), undefined, event).overlaps;

@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -223,23 +224,29 @@ private fun goneSummary(events: List<LineEvent>): String {
     return counts.entries.joinToString("、") { (name, count) -> if (count > 1) "$name（$count 节）" else name }
 }
 
-@Composable private fun DayView(line: CampusLine, attending: CampusLine, day: LocalDate, now: Moment, isMe: Boolean, record: ExamRecord?, route: Route, walk: suspend (String) -> cn.studev.navigation.WalkEstimate?, order: List<String>, store: cn.studev.me.TaskStore, onOpen: (LineEvent) -> Unit) {
+@Composable internal fun DayView(line: CampusLine, attending: CampusLine, day: LocalDate, now: Moment, isMe: Boolean, record: ExamRecord?, route: Route, walk: suspend (String) -> cn.studev.navigation.WalkEstimate?, order: List<String>, store: cn.studev.me.TaskStore, onOpen: (LineEvent) -> Unit) {
     val today = day == now.date
     val events = remember(line, day) { line.on(day) }
     val tones = remember(attending) { CourseTones.of(attending) }
     val monday = day.minusDays((day.dayOfWeek.value - 1).toLong())
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         if (isMe && today) NextBlock(line, now, route, walk)
-        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
-            (0L until 7L).forEach { offset ->
-                val date = monday.plusDays(offset)
-                val hasExam = line.exams.any { it.date == date.toString() }
-                val on = date == day
-                Column(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Ink.sunken else Color.Transparent).clickable { route.day = if (date == now.date) null else date },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Plain(WEEKDAYS[date.dayOfWeek.value].drop(1), 11.5.sp, Ink.faint)
-                    Plain(date.dayOfMonth.toString(), 15.sp, if (date == now.date) Ink.brand else Ink.text, if (date == now.date) FontWeight.SemiBold else FontWeight.Medium)
-                    if (hasExam) Box(Modifier.size(4.dp).clip(RoundedCornerShape(2.dp)).background(marks().exam))
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+            // Leave room for two digits in each of seven equal columns. All cells reserve the exam marker.
+            val daySize = with(LocalDensity.current) { minOf(15.sp.toDp(), maxWidth / 7 / 1.25f).toSp() }
+            Row(Modifier.fillMaxWidth()) {
+                (0L until 7L).forEach { offset ->
+                    val date = monday.plusDays(offset)
+                    val hasExam = line.exams.any { it.date == date.toString() }
+                    val on = date == day
+                    Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (on) Ink.sunken else Color.Transparent)
+                        .clickable { route.day = if (date == now.date) null else date }.padding(vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Plain(WEEKDAYS[date.dayOfWeek.value].drop(1), 11.5.sp, Ink.faint)
+                        Plain(date.dayOfMonth.toString(), daySize, if (date == now.date) Ink.brand else Ink.text, if (date == now.date) FontWeight.SemiBold else FontWeight.Medium)
+                        Spacer(Modifier.size(4.dp).background(if (hasExam) marks().exam else Color.Transparent, RoundedCornerShape(2.dp)))
+                    }
                 }
             }
         }
@@ -247,12 +254,10 @@ private fun goneSummary(events: List<LineEvent>): String {
         val due = line.dueOn(day)
         if (due.isNotEmpty()) {
             Plain((if (day == now.date) "今天" else dateLabel(day)) + "截止", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
+            val labels = remember(line) { TaskLabels(line) }
             due.forEach { task ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TaskCheck(task, store)
-                    Plain(task.title, 15.sp, if (task.done != null) Ink.faint else Ink.text, maxLines = 1, modifier = Modifier.weight(1f).clickable { onOpen(taskEvent(task, day)) })
-                    Plain(task.due?.time?.let(::hm) ?: "当天结束", 12.sp, Ink.muted)
-                }
+                TaskRow(task, labels = labels, now = now, deadlineRow = true,
+                    onCheck = { store.toggleDone(task) }, onOpen = { onOpen(taskEvent(task, day)) })
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -280,16 +285,21 @@ private fun goneSummary(events: List<LineEvent>): String {
             var hour = (from / 60 + 1) * 60
             while (hour <= to) {
                 val at = hour
-                if (!(awake && kotlin.math.abs(at - now.min) < 16)) Plain("${at / 60}:00", 11.5.sp, Ink.faint, modifier = Modifier.offset(y = y(at) - 8.dp).width(36.dp))
+                if (!(awake && kotlin.math.abs(at - now.min) < 16)) DayTime("${at / 60}:00", Ink.faint, Modifier.offset(y = y(at) - 8.dp).width(36.dp))
                 Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(1.dp).offset(y = y(at)).background(hairline))
                 hour += 60
             }
             @Composable fun gap(start: Int, end: Int, leadNow: Boolean = false) = Plain("${if (leadNow) "现在有空" else "空 ${durationText(end - start)}"} · 看这时的空教室 ›", 12.5.sp, Ink.muted, modifier = Modifier.padding(start = 54.dp).offset(y = y((start + end) / 2) - 9.dp).clickable { route.rooms(day to start) })
             if (awake && live.first().start - free >= 45) gap(free, live.first().start, leadNow = free == now.min)
             // Everything on, at its own time, back to front: what is behind shows beside what is in front.
-            CampusLine.layers(live, order).forEach { (event, under) ->
+            CampusLine.layers(live, order).forEach { (event, under, labelStart, labelEnd) ->
+                // Inset each visible interval by the same pixel-independent gap as the card. Uncovered short
+                // events keep the whole minimum-height card, while a covered event keeps only its hit target.
+                val labelHeight = if (labelStart == event.start && labelEnd == event.end) null
+                    else (y(labelEnd) - y(labelStart) - 2.dp).coerceAtLeast(0.dp)
                 EventTile(event, CourseTones.toneOf(event, tones, line.courseMeetings), false, Modifier.padding(start = 44.dp, end = (under * 8).dp).fillMaxWidth().offset(y = y(event.start) + 1.dp).height(maxOf(40.dp, y(event.end) - y(event.start) - 2.dp)), true,
-                    event.exam?.let { Exams.wasChanged(record, it) } == true) { onOpen(event) }
+                    event.exam?.let { Exams.wasChanged(record, it) } == true,
+                    labelTop = y(labelStart) - y(event.start), labelHeight = labelHeight) { onOpen(event) }
             }
             // Free time is between runs of things that overlap, not between any two of them.
             val runs = CampusLine.clusters(live, order)
@@ -300,7 +310,7 @@ private fun goneSummary(events: List<LineEvent>): String {
             }
             if (awake) {
                 Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(1.5.dp).offset(y = y(now.min)).background(mark.now))
-                Plain(hm(now.min), 11.5.sp, mark.now, FontWeight.SemiBold, modifier = Modifier.offset(y = y(now.min) - 8.dp).width(40.dp))
+                DayTime(hm(now.min), mark.now, Modifier.offset(y = y(now.min) - 8.dp).width(40.dp), weight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.height(24.dp))

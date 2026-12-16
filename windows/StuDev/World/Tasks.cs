@@ -69,13 +69,11 @@ public sealed class Tasks
 
 public static class TaskRules
 {
-    public static readonly string[] Groups = ["overdue", "today", "tomorrow", "week", "later", "someday"];
     /** The groups a task can be dragged into: they give it a day, or take its day away. */
     public static readonly string[] DropGroups = ["today", "tomorrow", "someday"];
     public static readonly (int Minutes, string Name)[] TimedReminders = [(0, "准时"), (15, "提前 15 分钟"), (60, "提前 1 小时"), (1440, "提前 1 天")];
     public static readonly (int Minutes, string Name)[] DayReminders = [(8 * 60, "当天 8:00"), (12 * 60, "当天 12:00"), (20 * 60, "当天 20:00")];
     public static string NewId() => Guid.NewGuid().ToString();
-    public static readonly string[] GroupNames = ["未完成", "今天", "明天", "未来 7 天", "更晚", "未安排"];
     public static List<PersonalTask> Merge(List<PersonalTask> mine, List<PersonalTask> theirs)
     {
         var merged = mine.ToDictionary(t => t.Id);

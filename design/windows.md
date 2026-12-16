@@ -53,7 +53,7 @@
 
 | 入口和代码路径 | 当前实现及复用缺口 | 操作验收 |
 | --- | --- | --- |
-| 启动和主导航　`Program`、`App.xaml.cs`、`App/Shell`、`Me/PrimaryTabs`、`Ui/OrderEditor` | WinUI 窗口和标题栏，Linen 图标、文字与按钮。应用测算拖动区、导航、分享、主题和昵称的宽度 | 用长昵称和全部入口缩窄窗口。检查仅剩日程时收起导航、跨页仍可返回、排序与恢复默认、标题栏可拖动、图标有名称 |
+| 启动和主导航　`Program`、`App.xaml.cs`、`App/Shell`、`Me/PrimaryTabs`、`Ui/OrderEditor` | WinUI 窗口和标题栏，Linen 图标、文字与按钮。应用测算拖动区、导航、分享、主题和昵称的宽度 | 用长昵称和全部入口缩窄窗口。检查仅剩日程时收起导航、跨页仍可返回、排序与恢复默认、标题栏可拖动、图标有名称。窄窗和放大文字时，分享与个人菜单应换到系统窗口按钮下方，点击分享不能触发关闭窗口 |
 | 头像和个人菜单　`App/Sheets`、`Ui/PersonalMenu`、`Me/ProfileMenu`、`Me/AccountAvatar`、`Me/Appearance` | 应用根据 [navigation.json](navigation.json) 拼菜单，复用 Linen 行和返回键。头像用图像、首字或图标。主题用 Linen 三选一 | 从头像进日程管理，再进实验或导入，逐级返回。头像缺失、已退出登录、跟随系统切换深浅均能辨认。打开反馈、成员和学生发展中心时只交接到正确页面 |
 | 日与周　`Timetable/TimetableScreen`、`DayView`、`WeekView`、`Lane`、`Tiles` | Linen 标题、视图标签和学期选择。应用绘制周格、时间线、课程块和冲突叠放。页宽及日期导航由视图判断 | 第一学期切第二学期看开学周，再回本学期和今天。跨假期、长课程名、同一时间多门课、公开班级和个人课表都能切换并打开详情 |
 | 学期、早锻炼和图层　`Timetable/TermView`、`RunPanel`、`LayerSheet`、`Ui/OrderEditor` | 学期网格和进度是业务图形，选择、按钮和标签用 Linen，起止日用 WinUI。图层顺序与导航排序共用编辑器 | 排跑操前后格子对齐。无学校通知时可选日期。已跑、奖励、已排未跑、未排合计可核对。验证开关图层、移动优先级、恢复默认、换学期不串计划 |

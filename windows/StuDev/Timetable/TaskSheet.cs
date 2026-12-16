@@ -72,7 +72,7 @@ public static class TaskSheet
             if (text.Length == 0) return;
             var parsed = QuickTasks.Parse(text, now, quick);
             var said = ReadBack(line, parsed, now, courses);
-            if (said.Count == 0) { read.Children.Add(Kit.Text("未识别到日期，将放入「未安排」", Role.Caption, "faint")); return; }
+            if (said.Count == 0) { read.Children.Add(Kit.Text($"未指定日期，将放入「{Copy.TaskGroups.Single(g => g.Key == "someday").Name}」", Role.Caption, "faint")); return; }
             foreach (var item in said) read.Children.Add(new Border
             {
                 Child = Kit.Text(item, Role.Caption, "brand", wrap: true),

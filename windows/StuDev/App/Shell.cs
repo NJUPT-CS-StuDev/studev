@@ -23,7 +23,8 @@ public sealed partial class Shell : Window
     private readonly Grid header;
     private AppWindowPresenter? previousWorldPresenter;
     private GridLength previousHeaderHeight;
-    private readonly StackPanel nav = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Stretch };
+    private readonly WrapRow nav = new() { Gap = 4, RowGap = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly WrapRow actions = new() { Gap = 0, RowGap = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Dictionary<string, Screen> screens = new();
     private readonly Me.AccountAvatar face = new(28);
     private readonly TextBlock faceName = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
@@ -44,11 +45,14 @@ public sealed partial class Shell : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "StuDev.ico"));
         root.Background = Paint.Brush("paper");
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         var bar = header = new Grid { BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(20, 0, 0, 0) };
-        foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto }) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        bar.RowDefinitions.Add(new RowDefinition { Height = new GridLength(47) });
+        bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        bar.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         bar.ColumnDefinitions.Add(inset);
         var mark = Kit.Text("StuDev", Role.Body, bold: true); mark.FontSize = 17; mark.FontWeight = Microsoft.UI.Text.FontWeights.Bold; mark.CharacterSpacing = -30;
         mark.VerticalAlignment = VerticalAlignment.Center; mark.Margin = new Thickness(0, 0, 28, 2); mark.IsHitTestVisible = false;
@@ -60,7 +64,8 @@ public sealed partial class Shell : Window
         themeToggle.Margin = new Thickness(0, 0, 2, 0); themeToggle.VerticalAlignment = VerticalAlignment.Center;
         themeToggle.Ground(Paint.Clear, Paint.Brush("surfaceSunken"));
         themeToggle.Click += (_, _) => Me.Appearance.Set((Me.Appearance.Current + 1) % 3);
-        Grid.SetColumn(themeToggle, 3); bar.Children.Add(themeToggle);
+        Grid.SetColumn(actions, 3); bar.Children.Add(actions);
+        actions.Children.Add(themeToggle);
         var shareIcon = Kit.LineIcon(PersonalMenu.Find("profile", "share").Icon, 17); shareIcon.Margin = new Thickness(0, 1, 0, 0);
         var shareRow = Kit.Line(5, shareIcon, shareLabel);
         shareRow.VerticalAlignment = shareLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -69,12 +74,12 @@ public sealed partial class Shell : Window
         share.VerticalAlignment = VerticalAlignment.Center; share.Ground(Paint.Clear, Paint.Brush("surfaceSunken"));
         AutomationProperties.SetName(share, "分享 StuDev"); ToolTipService.SetToolTip(share, "分享 StuDev");
         share.Click += (_, _) => ShareSite();
-        Grid.SetColumn(share, 4); bar.Children.Add(share);
+        actions.Children.Add(share);
         faceRow.Children.Add(face); faceRow.Children.Add(faceName);
         me.Content = faceRow; me.Height = Paint.Number("size", "search"); me.MinWidth = Paint.Number("size", "target"); me.Padding = new Thickness(4, 0, 12, 0); me.CornerRadius = Kit.Capsule(me.Height); me.VerticalAlignment = VerticalAlignment.Center; me.Margin = new Thickness(0, 0, 8, 0);
         AutomationProperties.SetName(me, "我"); AutomationProperties.SetAutomationId(me, "me");
         me.Click += (_, _) => Me.ProfileMenu.Open();
-        Grid.SetColumn(me, 5); bar.Children.Add(me);
+        actions.Children.Add(me);
         face.Changed += () => AutomationProperties.SetHelpText(me, face.Status);
         Face();
         ThemeButton();
@@ -103,6 +108,7 @@ public sealed partial class Shell : Window
         root.ActualThemeChanged += (_, _) => Turned();
         bar.SizeChanged += (_, _) => AccountWidth();
         nav.SizeChanged += (_, _) => AccountWidth();
+        share.SizeChanged += (_, _) => AccountWidth();
         // The caption buttons' width can read 0 while a window comes back from the tray or from minimized, and changes
         // with the display's scale; it is read again on every change and a reading of none keeps the last.
         AppWindow.Changed += (_, e) => { if (e.DidSizeChange || e.DidPositionChange || e.DidVisibilityChange || e.DidPresenterChange) Inset(); };
@@ -211,9 +217,26 @@ public sealed partial class Shell : Window
             tap.Padding = new Thickness(inset, 0, inset, 0);
             if (tap.Content is StackPanel panel) panel.Children[1].Visibility = iconOnly ? Visibility.Collapsed : Visibility.Visible;
         }
-        // Navigation and a usable title-bar drag area precede the optional nickname.
-        var markWidth = wordmark?.Visibility == Visibility.Visible ? wordmark.ActualWidth + 28 : 0;
-        var remaining = root.ActualWidth - inset.Width.Value - 20 - markWidth - nav.ActualWidth - themeToggle.ActualWidth - 2 - share.ActualWidth - 5 - 60 - 8 - CampusStyle.Number("size", "accountBase");
+        // The native caption buttons and a draggable space always own the first row.
+        // Measure the unwrapped navigation so moving it below never makes it oscillate.
+        var free = root.ActualWidth - inset.Width.Value - 36;
+        var buttons = themeToggle.DesiredSize.Width + share.DesiredSize.Width
+            + (me.Visibility == Visibility.Visible ? me.MinWidth + me.Margin.Right : 0);
+        var navWidth = nav.Children.Sum(item => item.DesiredSize.Width) + Math.Max(0, nav.Children.Count - 1) * nav.Gap;
+        var markWidth = wordmark?.Visibility == Visibility.Visible ? wordmark.DesiredSize.Width : 0;
+        var lowerNav = free < 20 + markWidth + navWidth + buttons;
+        var lowerActions = free < markWidth + buttons;
+        header.Padding = new Thickness(lowerNav ? 0 : 20, 0, 0, 0);
+        void PlaceGroup(WrapRow group, int column, int lowerRow, bool below)
+        {
+            Grid.SetRow(group, below ? lowerRow : 0);
+            Grid.SetColumn(group, below ? 0 : column);
+            Grid.SetColumnSpan(group, below ? header.ColumnDefinitions.Count : 1);
+            group.Margin = new Thickness(0, 0, 0, below && group.Children.Count > 0 ? 6 : 0);
+        }
+        PlaceGroup(nav, 1, 1, lowerNav);
+        PlaceGroup(actions, 3, 2, lowerActions);
+        var remaining = free - 20 - markWidth - navWidth - buttons - 24 - (CampusStyle.Number("size", "accountBase") - me.MinWidth);
         var compact = remaining < CampusStyle.Number("size", "accountNameMin");
         faceName.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         faceName.MaxWidth = Math.Max(0, Math.Min(remaining, CampusStyle.Number("size", "accountNameMax")));
@@ -267,7 +290,7 @@ public sealed partial class Shell : Window
     {
         nav.Children.Clear();
         var entries = Me.PrimaryTabs.Visible().ToArray();
-        if (entries.Length == 1 && shown == entries[0].Key) return;
+        if (entries.Length == 1 && shown == entries[0].Key) { AccountWidth(); return; }
         foreach (var (key, label, icon) in entries)
         {
             var on = key == shown;
