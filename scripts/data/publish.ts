@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process';
+import { AuthError, ConflictError, Makers, MakersError, NotFoundError, RateLimitError, TimeoutError, UploadError, ValidationError } from '@edgeone/makers-sdk';
 import { lstat, mkdir, mkdtemp, readFile, realpath, rmdir, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import product from '../../product.json' with { type: 'json' };
@@ -66,45 +66,48 @@ export async function converged(check: () => Promise<void>, boundMs = 10 * 60_00
 type Project = typeof target;
 export type Deploy = (directory: string, project: Project) => Promise<string | undefined>;
 
-// Provider errors may contain signed URLs and temporary upload credentials.
-// Only report fixed diagnostic terms, even for malformed or non-JSON output.
-export function deploymentResult(exit: number | null, output: string, errors: string) {
-    let result;
-    try { result = JSON.parse(output.trim().split(/\r?\n/).at(-1) || 'null'); } catch { /* npm or transport failure */ }
-    if (exit !== 0 || result?.status !== 'success') {
-        const diagnostic = (output + '\n' + errors).toLowerCase();
-        const terms = ['npm error', 'project id', 'project name', 'region', 'get cos token', 'compress', 'upload', 'cos', 'deploy',
-            'credentials', 'unauthorized', 'forbidden', 'authfailure', 'signature', 'quota', 'limit', 'exceed', 'storage', 'too large',
-            'access denied', 'expired', 'invalid', 'not found', 'rate limit', 'timeout', 'timed out', 'connection', 'econnreset',
-            'etimedout', 'enotfound', 'socket', 'certificate', 'network', 'internal error', 'unexpected token',
-            '401', '403', '404', '408', '413', '429', '500', '502', '503', '504'].filter(term => diagnostic.includes(term));
-        throw new Error(`Makers did not confirm success (${exit}, ${terms.join(', ') || 'unknown'}). Check the project before retrying`);
+type Stage = 'look up project' | 'upload' | 'create deployment' | 'wait for deployment';
+
+/** Query retries are owned by the SDK. Never retry a write that may already be live.
+ * Signed COS links, headers and provider messages must not reach a public build log. */
+export function publicationError(error: unknown, stage: Stage) {
+    const facts: string[] = [stage];
+    const known = [AuthError, ValidationError, UploadError, RateLimitError, TimeoutError, NotFoundError, ConflictError];
+    const category = known.find(type => error instanceof type);
+    if (category) facts.push(category.name);
+    if (error instanceof MakersError) {
+        const status = error.httpStatus;
+        if (status && Number.isInteger(status) && status >= 400 && status < 600) facts.push(`HTTP ${status}`);
+        if (error.code && ['AccessDenied', 'AuthFailure', 'InvalidParameter', 'InternalError', 'ResourceUnavailable',
+            'UnauthorizedOperation', 'RequestLimitExceeded', 'FailedOperation'].includes(error.code)) facts.push(error.code);
     }
-    const id: unknown = result.deploymentId;
-    return typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id) ? id : undefined;
+    return new Error(`Makers did not confirm success (${facts.join(', ')}). Check the project before retrying`);
 }
 
-/** Preserve the existing EdgeOne project and its pinned CLI; never replay deploy. */
-export async function makersDeploy(directory: string, project: Project): ReturnType<Deploy> {
-    const npm = process.env.npm_execpath;
-    if (!npm) throw new Error('run the production publisher with npm run data:publish');
-    const args = [join(dirname(npm), 'npx-cli.js'), '--yes', 'edgeone@1.6.44', 'makers', 'deploy', directory, '-n', project.name, '--json'];
-    const env: NodeJS.ProcessEnv = {};
-    for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'SystemRoot', 'ComSpec', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'NPM_CONFIG_CACHE']) {
-        if (process.env[name]) env[name] = process.env[name];
-    }
-    const token = process.env.EDGEONE_API_TOKEN || process.env.EDGEONE_PAGES_API_TOKEN;
+async function makersDeploy(directory: string, project: Project): ReturnType<Deploy> {
+    const token = process.env.EDGEONE_API_TOKEN;
     if (!token) throw new Error('the campus data workflow has no EdgeOne publishing credential');
-    env.EDGEONE_PAGES_API_TOKEN = token;
-    env.EDGEONE_PAGES_API_REGION = 'china';
-    env.PAGES_SOURCE = 'skills';
-    const child = spawn(process.execPath, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    let output = '';
-    child.stdout!.on('data', chunk => { output = (output + String(chunk)).slice(-16_000); });
-    let errors = '';
-    child.stderr!.on('data', chunk => { errors = (errors + String(chunk)).slice(-16_000); });
-    const code = await new Promise<number | null>((done, fail) => { child.once('error', fail); child.once('close', done); });
-    return deploymentResult(code, output, errors);
+    let stage: Stage = 'look up project';
+    try {
+        const makers = new Makers({ token, region: 'china', timeout: 180 });
+        const actual = await makers.projects.get({ projectId: project.id });
+        if (actual.projectId !== project.id || actual.name !== project.name || actual.provider !== 'Upload') {
+            throw new ValidationError('unexpected deployment target');
+        }
+        stage = 'upload';
+        const result = await makers.deployments.deploy({
+            projectId: project.id, env: 'Production', artifact: { directory }, wait: true,
+            onUploadProgress: () => { stage = 'create deployment'; },
+            onStatusChange: () => { stage = 'wait for deployment'; },
+        });
+        if (result.projectId !== project.id || result.env !== 'Production' || result.status !== 'Success'
+            || (result.code != null && result.code !== 0) || !/^[A-Za-z0-9_-]+$/.test(result.deploymentId)) {
+            throw new Error('unexpected result');
+        }
+        return result.deploymentId;
+    } catch (error) {
+        throw publicationError(error, stage);
+    }
 }
 
 interface FullPublication {
@@ -133,8 +136,6 @@ export async function publishFullV5(options: FullPublication) {
         const parent = await tree(options.tempBase);
         const site = join(parent, 'site');
         await prepareSite(site, snapshot, options.root);
-        await mkdir(join(site, '.edgeone'));
-        await json(join(site, '.edgeone', 'project.json'), { Name: target.name, ProjectId: target.id });
         await json(join(site, 'edgeone.json'), v5SiteHeaders(snapshot));
         await writeFile(join(site, 'index.html'), '<!doctype html><meta charset="utf-8"><title>StuDev data</title>', { flag: 'wx' });
         options.fence();

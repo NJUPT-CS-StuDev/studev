@@ -1,4 +1,4 @@
-import guide from '../../campus/guide.json' with { type: 'json' };
+import ts from 'typescript';
 import { validGuide } from '../../web/campus/world/guide.ts';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,9 +9,30 @@ const read = async <T>(path: string): Promise<T> => JSON.parse(await readFile(pa
 const write = async (path: string, value: unknown) => { await mkdir(join(path, '..'), { recursive: true }); await writeFile(path, JSON.stringify(value)); };
 interface MapPlace { id: string; kind: string; parent?: string; name?: string; names?: readonly string[] }
 
+/** Reject repeated field names, including equivalent Unicode escapes, before packaging.
+ * JSON.parse alone would keep just the last property at each level. */
+export function readGuide(source: string) {
+    const value: unknown = JSON.parse(source);
+    function visit(node: ts.Node) {
+        if (ts.isObjectLiteralExpression(node)) {
+            const seen = new Set<string>();
+            for (const field of node.properties) {
+                if (!ts.isPropertyAssignment(field) || !ts.isStringLiteral(field.name)) throw new Error('Invalid campus/guide.json key');
+                const key = field.name.text;
+                if (seen.has(key)) throw new Error('Duplicate key in campus/guide.json: ' + key);
+                seen.add(key);
+            }
+        }
+        ts.forEachChild(node, visit);
+    }
+    visit(ts.parseJsonText('campus/guide.json', source));
+    if (!validGuide(value)) throw new Error('Invalid campus/guide.json');
+    return value;
+}
+
 /** Package facts while deriving academic room indexes from canonical map ids. */
 export async function packageFacts(dir: string, out: string, index: FactTerms, mapPlaces: MapPlace[]) {
-    if (!validGuide(guide)) throw new Error('Invalid campus/guide.json');
+    const guide = readGuide(await readFile(new URL('../../campus/guide.json', import.meta.url), 'utf8'));
     const clocks = (await readdir(join(dir, 'teaching'), { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name);
     if (!clocks.length || index.teaching.some(id => !clocks.includes(id))) throw new Error('missing semester clock');
     const semesters = [];

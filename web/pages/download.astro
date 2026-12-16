@@ -46,14 +46,14 @@ const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用
 用 SHA256SUMS 核对所选文件的 SHA-256。没有匹配的包、校验失败或系统阻止安装时，请停下来说明原因。
 解压并把 studev（Windows 下为 studev.exe）放在当前用户的可执行目录中，检查命令是否可用。不要使用管理员权限或覆盖其他同名程序。
 运行 studev --version 和 studev campus --help 验证安装。
-如果当前助手支持 MCP，在其用户配置里添加名为 studev 的 stdio 服务。命令填刚安装的可执行文件的绝对路径，参数为 ["mcp","stdio"]。为该服务单独设置 STUDEV_MCP_TOOLS=campus_courses,campus_exams,campus_rooms。如果 campus --help 里有 guide，再把 campus_guide 加到同一列表。保留其他配置，不重复添加。
+如果当前助手支持 MCP，在其用户配置里添加名为 studev 的 stdio 服务。命令填刚安装的可执行文件的绝对路径，参数为 ["mcp","stdio"]。为该服务单独设置 STUDEV_MCP_TOOLS=campus_courses,campus_exams,campus_rooms,campus_guide。保留其他配置，不重复添加。
 检查工具列表，然后查一下今天第 3 节有哪些空教室。若助手不支持 MCP，直接用 CLI 查询。按北京时间取日期。查询未覆盖时如实说明。无需登录。`;
 ---
 <SiteLayout title="获取 StuDev" description="下载 StuDev 的 Windows 版、Android 版或命令行工具，也可以直接打开网页版。" active="download" noPwa>
   <div class="download-page">
     <header>
       <img src="/pwa-icons/192.png" srcset="/pwa-icons/192.png 2x, /pwa-icons/512.png 4x" width="56" height="56" alt="" />
-      <div><h1>获取 StuDev</h1><p>版本 {version}</p></div>
+      <div><h1>获取 StuDev</h1><p><a class="releases" href={PRODUCT_CONFIG.GITHUB_REPO + "/releases"} target="_blank" rel="noopener noreferrer" title="在 GitHub 查看全部版本" aria-label={`版本 ${version}，在 GitHub 查看全部版本`}>版本 {version} <span aria-hidden="true">↗</span></a></p></div>
     </header>
     <div class="clients">
       {clients.map(client => <article data-client={client.id}>
@@ -61,7 +61,7 @@ const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用
         <div class="intro">
           <h2>{client.name} <small>{client.detail}</small></h2>
           <p>{client.description}</p>
-          {client.id === 'android' && <p>5.x 用户请先保留旧版。6.0 单独安装，本机日程不会自动转入。</p>}
+          {client.id === 'android' && <p>5.x 用户请先保留旧版。6.x 单独安装，本机日程不会自动转入。</p>}
           {client.id === 'android' && <p class="in-app" hidden>点右上角，选择「在浏览器打开」后下载。</p>}
         </div>
         <a class="action" href={client.href} rel={client.package ? 'nofollow' : undefined}
@@ -101,6 +101,8 @@ const prompt = `请在当前用户目录安装南邮 StuDev CLI ${version}，用
 <style>
   .download-page { width:min(800px, calc(100% - 40px)); margin-inline:auto; padding-block:clamp(36px, 6vh, 68px) 32px; }
   header { display:flex; align-items:center; gap:16px; margin-bottom:28px; }
+  .releases { display:inline-flex; align-items:center; gap:4px; color:var(--brand); min-height:28px; }
+  .releases:hover { text-decoration:underline; text-underline-offset:3px; }
   header img { border-radius:14px; box-shadow:0 2px 12px var(--line); }
   h1, h2, p { margin:0; }
   h1 { font-size:clamp(25px, 3vw, 32px); line-height:1.25; letter-spacing:-.025em; }
