@@ -2,7 +2,7 @@
 
 StuDev 用来检验 Linen 的题目是，换一批数据、换一种输入方式、换一个窗口，学生能不能认出自己在哪、接下来能做什么、操作后发生了什么。Linen 的独立性另用一个通讯录验证。通讯录可以有分组、搜索、联系人详情、编辑与删除，整个过程不需要学期、账号角色、校园图标或 StuDev 的路由。
 
-本文定长期目标和验收方法。以 StuDev 6.0.0 和 Linen 0.1.3 作改动前的对照。StuDev 6.1.0 三端均使用 [Linen 0.2.1](https://github.com/hicancan/linen-ui/releases/tag/v0.2.1) 的公开发行包。各端的页面与剩余工作见 [Web](web.md)、[Android](android.md)、[Windows](windows.md)。[产品设计](README.md)按学生的任务评审，[内容分发](../scripts/data/README.md)按谁能修改与何时生效划分。终端沿用[相同的操作含义](../cli/README.md)，以稳定字段、错误原因和下一步表达。
+本文定长期目标和验收方法。以 StuDev 6.0.0 和 Linen 0.1.3 作改动前的对照。StuDev 6.1.0 三端均使用 [Linen 0.2.2](https://github.com/hicancan/linen-ui/releases/tag/v0.2.2) 的公开发行包。各端的页面与剩余工作见 [Web](web.md)、[Android](android.md)、[Windows](windows.md)。[产品设计](README.md)按学生的任务评审，[内容分发](../scripts/data/README.md)按谁能修改与何时生效划分。终端沿用[相同的操作含义](../cli/README.md)，以稳定字段、错误原因和下一步表达。
 
 ## 一处决定，各端组合
 

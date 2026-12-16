@@ -59,10 +59,13 @@ class PlaceRouteTest {
                     val card = resourceLinks("route", result).single()
                     val link = Route()
                     assertTrue(link.open(card.href, BuildConfig.SITE_ORIGIN))
-                    assertEquals("仙林/$from", link.from)
-                    assertEquals("仙林/$to", link.nav)
-                    assertEquals(mode, link.navMode)
-                    app.runOnUiThread { runtime.open(places.getValue(link.nav!!), places.getValue(link.from!!), mode = link.navMode) }
+                    val plan = requireNotNull(link.mapRequest)
+                    assertTrue(link.takeMapRequest(plan))
+                    assertFalse(link.takeMapRequest(plan))
+                    assertEquals("仙林/$from", plan.from)
+                    assertEquals("仙林/$to", plan.nav)
+                    assertEquals(mode, plan.mode)
+                    app.runOnUiThread { runtime.open(places.getValue(plan.nav!!), places.getValue(plan.from!!), mode = plan.mode) }
                     val state = planned(mode)
                     if (scope == "within-building" || scope == "same-place") {
                         val local = requireNotNull(state.positionOnly)

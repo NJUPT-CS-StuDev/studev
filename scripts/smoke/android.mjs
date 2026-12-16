@@ -26,7 +26,7 @@ const data = join(root, 'public/data', release.version);
 const { guide } = JSON.parse(readFileSync(join(data, 'calendar.json'), 'utf8'));
 const knowledge = JSON.parse(readFileSync(join(data, 'knowledge/knowledge.json'), 'utf8'));
 const ownSchedule = JSON.parse(readFileSync(join(data, `teaching/${release.teaching}/classes/B240402.json`), 'utf8')).meetings;
-const { schedule: scheduleCopy } = JSON.parse(readFileSync(join(root, 'design/strings.json'), 'utf8'));
+const { schedule: scheduleCopy, world: worldCopy } = JSON.parse(readFileSync(join(root, 'design/strings.json'), 'utf8'));
 const examIndex = JSON.parse(readFileSync(join(data, `exams/${release.exams}/index.json`), 'utf8'));
 const examChanges = JSON.parse(readFileSync(join(data, `exams/${release.exams}/changes.json`), 'utf8'));
 const teachingClasses = JSON.parse(readFileSync(join(data, `teaching/${release.teaching}/classes.json`), 'utf8'));
@@ -509,7 +509,7 @@ async function mapFloors() {
 }
 async function routeDetails() {
     const path = (from, to, mode = 'walk') => `/map/?from=${encodeURIComponent(from)}&nav=${encodeURIComponent(to)}${mode === 'bike' ? '&mode=bike' : ''}`;
-    for (const [from, to, name] of [['仙林/教1-102', '仙林/教1-101', 'same-floor'], ['仙林/教1-101', '仙林/教1-201', 'same-building'], ['仙林/教1-101', '仙林/教1-101', 'same-room']]) {
+    for (const [from, to, name] of [['仙林/教1-102', '仙林/教1-101', 'same-floor'], ['仙林/教1-101', '仙林/教1-201', 'same-building']]) {
         await link(path(from, to), `open the ${name} navigation link with both endpoints`);
         const room = to.slice(to.indexOf('/') + 1);
         // With indoor doors in the graph the app walks the corridor; without them it names the shared building.
@@ -525,6 +525,14 @@ async function routeDetails() {
         }
         await capture(`map-route-${name}`);
     }
+    await link(path('仙林/教1-101', '仙林/教1-101'), 'open the same-room navigation link with both endpoints');
+    await find('起点和终点相同', 'the exact same room needs no journey');
+    await find('1 层 · 教1-101', 'the position names the actual floor and room');
+    await find('查看楼层', 'the floor remains accessible without a journey');
+    if ((await screen()).some(node => /^(?:同在|经教|\d+(?:\.\d+)?\s*(?:米|公里|分钟)|开始导航)/.test(node.text))) throw new Error('the same location must not become a route');
+    await capture('map-route-same-room');
+    // A new place link must dismiss a previous plan in the same activity.
+    await unknownRoomDay();
     await link(path('仙林/教1-101', '仙林/教1/2'), 'navigate to an actual floor entity');
     if ((await find(node => node.text === '同在教1' || node.text === '经教1', 'a floor shares the real building access')).text === '同在教1') {
         await tap('查看楼层', 'open the actual requested floor');
@@ -582,11 +590,13 @@ async function unknownRoomDay() {
     if (existsSync(join(data, `rooms/${index.term}/${date}.json`))) throw new Error('the unknown-day case is covered by the actual release');
     const building = start.id.slice(0, start.id.lastIndexOf('-'));
     await link(`/map/?place=${encodeURIComponent(building)}&f=1&t=${date}T12:00`, 'a building outside the released teaching dates');
-    await find('暂无这一天的排课数据', 'missing building occupancy is explicitly unknown', 30);
+    await find(worldCopy.roomDayUnknown, 'missing building occupancy is explicitly unknown', 30);
+    if ((await screen()).some(node => node.text === '起点和终点相同' || node.text === '开始导航')) throw new Error('a new place kept the previous plan open');
     if ((await screen()).some(node => /间空闲|这一层此刻没有空教室/.test(node.text))) throw new Error('unknown building occupancy is presented as zero available rooms');
     await capture('map-unknown-day');
     await link(`/map/?place=${encodeURIComponent(start.id)}&t=${date}T12:00`, 'a room outside the released teaching dates');
-    await find('暂无这一天的排课数据', 'missing room occupancy is explicitly unknown', 30);
+    await find(worldCopy.roomDayUnknown, 'missing room occupancy is explicitly unknown', 30);
+    if ((await screen()).some(node => /^(?:空闲|上课中|有人用|今天没有排课)/.test(node.text))) throw new Error('a room without data must not claim an occupancy state');
     await link(`/map/?place=${encodeURIComponent(opening.id)}&f=${floors[0]}`, 'return to the released current-day occupancy');
     await find(node => /\d+\s*\/\s*\d+ 间空闲/.test(node.text), 'known occupancy returns after the unknown date', 30);
     await healthy('unknown room-day data stays distinct from zero availability');
@@ -842,7 +852,6 @@ await find('南邮生存手册', 'the survival guide has its published source na
 await link('/', 'return to the timetable after browsing community sources');
 await managedCourses();
 await mapFloors();
-await unknownRoomDay();
 // Leaving while uncached searches fetch blocks must not release the engine they still use.
 for (const query of ['考试', '创新', '通信']) {
     startLink(`/search/?q=${encodeURIComponent(query)}`);

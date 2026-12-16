@@ -58,6 +58,16 @@ try {
     await still('仙林/教1-101','仙林/教1-101','起点和终点相同');
     await still('仙林/教1/2','仙林/教1-201','同在教1');
     await still('仙林/教1-101','仙林/教1-201','同在教1','bike');
+    const previousPlan = page.url();
+    await page.getByRole('button',{name:'查看楼层',exact:true}).click();
+    await page.locator('.mbody h2').filter({hasText:'教1-201'}).waitFor();
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),{place:'仙林/教1-201',f:'2'},'A place must not inherit route parameters');
+    assert.equal(await page.locator('.from,.steps').count(),0);
+    await page.goBack();
+    await page.locator('.mbody h2').filter({hasText:'同在教1'}).waitFor();
+    assert.equal(page.url(),previousPlan,'Back restores the previous plan and both explicit endpoints');
+    assert.deepEqual([graphs,routerModules],[0,0]);
+    results.push(name+': place and floor replace the plan, Back restores its mode and origin');
     const walk = page.getByRole('button',{name:'步行',exact:true});
     await walk.click();
     await page.locator('.steps li').last().filter({hasText:'到达房间教1-201'}).waitFor();

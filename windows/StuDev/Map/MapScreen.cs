@@ -131,8 +131,9 @@ public sealed partial class MapScreen : Screen
                 placeId = query["place"]; navId = query["nav"]; origin = query["from"];
                 mode = query["mode"] == "bike" ? "bike" : "walk";
                 floor = int.TryParse(query["f"], out var level) ? level : null;
-                if (DateTime.TryParse(query["t"], System.Globalization.CultureInfo.InvariantCulture, out var at)) { moment = new Moment(DateOnly.FromDateTime(at), at.Hour * 60 + at.Minute); isNow = false; }
-                else { moment = Moment.Now(); isNow = true; }
+                // An already loaded map still needs the room availability for the link's day.
+                SetMoment(DateTime.TryParse(query["t"], System.Globalization.CultureInfo.InvariantCulture, out var at)
+                    ? new Moment(DateOnly.FromDateTime(at), at.Hour * 60 + at.Minute) : Moment.Now());
                 break;
             case ValueTuple<string, string> { Item1: "place" } place: placeId = place.Item2; navId = null; origin = null; floor = null; break;
             case ValueTuple<string, string> { Item1: "nav" } nav: navId = nav.Item2; placeId = null; origin = null; mode = "walk"; break;
@@ -824,10 +825,11 @@ public sealed partial class MapScreen : Screen
         surface.Move(new CameraOptions { Bearing = 0, Pitch = upright ? (openBuilding is not null ? 44 : 52) : 0 }, CameraUpdateMode.Ease, 800);
     }
 
-    private async void SetMoment(DateOnly date, int min)
+    private async void SetMoment(Moment at)
     {
-        var now = Moment.Now();
-        moment = new Moment(date, min); isNow = date == now.Date && min == now.Min;
+        moment = at;
+        isNow = moment == Moment.Now();
+        if (!styled) return;
         ApplyMoment();
         await LoadDay();
         Counts();
@@ -946,7 +948,7 @@ public sealed partial class MapScreen : Screen
             Meta($"{building.Names.FirstOrDefault()} {floor} 层{(room?.Seats is { } seats ? $" · {seats} 座" : "")}{(room?.Kinds.FirstOrDefault() is { } kind ? $" · {System.Text.RegularExpressions.Regex.Replace(kind, "^(仙林|三牌楼|锁金)", "")}" : "")}");
             if (state is not null)
             {
-                var said = day is null ? "暂无这一天的排课数据" : state.Busy ? $"{(state.Current is not null ? "上课中" : "使用中")}，到 {Clock.Hm(state.Until)}" : state.Minutes > 0 ? $"空闲至 {Clock.Hm(state.Until)}，剩余 {Clock.Duration(state.Minutes)}" : "空闲，今天没有其他课";
+                var said = day is null ? Copy.World("roomDayUnknown") : state.Busy ? $"{(state.Current is not null ? "上课中" : "使用中")}，到 {Clock.Hm(state.Until)}" : state.Minutes > 0 ? $"空闲至 {Clock.Hm(state.Until)}，剩余 {Clock.Duration(state.Minutes)}" : "空闲，今天没有其他课";
                 var t = Kit.Text(said, Role.Body, state.Busy || day is null ? "muted" : "free", bold: true); t.Margin = new Thickness(0, 0, 0, 6); body.Children.Add(t);
             }
             Buttons(("去这里", () => { navId = picked.Id; placeId = null; _ = Scene(); Draw(); }, true));
@@ -959,7 +961,7 @@ public sealed partial class MapScreen : Screen
             var rooms = TeachingRooms(building.Id).Where(r => floor is null || r.Floor == floor.ToString()).ToList();
             Title($"{building.Names.FirstOrDefault()}{(floor is not null ? $" {floor} 层" : "")}");
             Buttons(("去这里", () => { navId = building.Id; placeId = null; _ = Scene(); Draw(); }, true));
-            if (rooms.Count > 0 && day is null) Meta("暂无这一天的排课数据");
+            if (rooms.Count > 0 && day is null) Meta(Copy.World("roomDayUnknown"));
             else if (rooms.Count > 0)
             {
                 var free = rooms.Select(r => (Room: r, State: StateOf(r.Id)!)).Where(x => !x.State.Busy).OrderByDescending(x => x.State.Minutes).ToList();
@@ -1028,13 +1030,13 @@ public sealed partial class MapScreen : Screen
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); head.ColumnDefinitions.Add(new ColumnDefinition()); head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var time = Kit.Text(Clock.Hm(moment.Min), Role.Title); time.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(time);
         var holiday = campus.Line?.Holidays.GetValueOrDefault(moment.Date);
-        var date = Kit.Line(2, Kit.Button("前一天", () => SetMoment(moment.Date.AddDays(-1), moment.Min), Icons.Back, iconOnly: true),
+        var date = Kit.Line(2, Kit.Button("前一天", () => SetMoment(moment with { Date = moment.Date.AddDays(-1) }), Icons.Back, iconOnly: true),
             Kit.Text($"{(moment.Date == Moment.Now().Date ? "今天" : Clock.Weekdays[Clock.Weekday(moment.Date)])} {Clock.DateLabel(moment.Date)}{(holiday is not null ? $" · {holiday}" : "")}", Role.Label, "muted"),
-            Kit.Button("后一天", () => SetMoment(moment.Date.AddDays(1), moment.Min), Icons.Chevron, iconOnly: true));
+            Kit.Button("后一天", () => SetMoment(moment with { Date = moment.Date.AddDays(1) }), Icons.Chevron, iconOnly: true));
         foreach (var c in date.Children) ((FrameworkElement)c).VerticalAlignment = VerticalAlignment.Center;
         date.VerticalAlignment = VerticalAlignment.Center; date.Margin = new Thickness(6, 0, 0, 0);
         Grid.SetColumn(date, 1); head.Children.Add(date);
-        var back = Kit.Button(isNow ? "现在" : "回到现在", () => { var n = Moment.Now(); SetMoment(n.Date, n.Min); }); back.VerticalAlignment = VerticalAlignment.Center;
+        var back = Kit.Button(isNow ? "现在" : "回到现在", () => SetMoment(Moment.Now())); back.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(back, 2); head.Children.Add(back);
         box.Children.Add(head);
         box.Children.Add(Ruler());
@@ -1078,7 +1080,7 @@ public sealed partial class MapScreen : Screen
         }
         ruler.PointerPressed += (_, e) => { dragging = true; ruler.CapturePointer(e.Pointer); From(e); };
         ruler.PointerMoved += (_, e) => { if (dragging) From(e); };
-        ruler.PointerReleased += (_, e) => { dragging = false; ruler.ReleasePointerCapture(e.Pointer); SetMoment(moment.Date, moment.Min); };
+        ruler.PointerReleased += (_, e) => { dragging = false; ruler.ReleasePointerCapture(e.Pointer); SetMoment(moment); };
         return ruler;
     }
 }

@@ -43,14 +43,15 @@ it('accepts only a matching CLI receipt and drops private diagnostics', () => {
     const success = JSON.stringify({ projectId: 'existing', deploymentId: 'dp123', status: 'success', url: secret });
     expect(readReceipt('existing', 0, 'log\n' + success + '\n', '')).toBe('dp123');
     expect(() => readReceipt('other', 0, success, '')).toThrow('invalid receipt');
+    expect(() => readReceipt('other', 1, success, secret)).toThrow('invalid receipt');
     expect(() => readReceipt('existing', 0, success.replace('dp123', secret), '')).toThrow('invalid receipt');
     expect(() => readReceipt('existing', 1, success, secret)).toThrow('unconfirmed deployment');
     expect(() => readReceipt('existing', 1, secret + '522', '')).toThrow('unconfirmed deployment');
     expect(() => readReceipt('existing', 1, secret, 'Request failed with status code 522')).toThrow('gateway timeout');
 });
 
-it.each(['delayed', 'unchanged', 'unavailable', 'competing', 'moving', 'pending', 'upload', 'wait', 'stale', 'rejected', 'mismatch'] as const)(
-    'reconciles the production receipt after a gateway timeout (%s)', async scenario => {
+it.each(['delayed', 'lost', 'unchanged', 'unavailable', 'competing', 'moving', 'pending', 'upload', 'wait', 'stale', 'rejected', 'mismatch'] as const)(
+    'reconciles an unconfirmed production receipt (%s)', async scenario => {
         const projectId = 'existing';
         const previous = { projectId, env: 'Production', deploymentId: 'old', status: 'Success', usedInProd: true };
         const next = { ...previous, deploymentId: 'new' };
@@ -59,14 +60,15 @@ it.each(['delayed', 'unchanged', 'unavailable', 'competing', 'moving', 'pending'
         const listAll = async function* () {
             queries++;
             yield { ...previous, status: scenario === 'pending' ? 'Process' : 'Success',
-                usedInProd: !(queries > 1 && scenario === 'moving') };
+                usedInProd: !(queries > 1 && scenario === 'moving' || queries > 2 && scenario === 'lost') };
             if (queries > 1 && scenario === 'competing') { yield next; yield { ...next, deploymentId: 'other' }; }
-            if (queries > 2 && scenario === 'delayed') yield next;
+            if (queries > 2 && (scenario === 'delayed' || scenario === 'lost')) yield next;
             if (queries > 1) yield { ...next, env: 'Preview', deploymentId: 'preview' };
         };
         let count = 0;
         const deploy = vi.fn(async () => {
             count++;
+            if (scenario === 'lost') return readReceipt(projectId, 1, '', 'response interrupted');
             if (scenario === 'upload') throw new UploadError('upload failed');
             if (scenario === 'rejected') throw new AuthError('forbidden', { httpStatus: 403 });
             if (scenario === 'unavailable' || (count === 1 && scenario !== 'wait' && scenario !== 'mismatch')) throw gateway;
@@ -79,7 +81,7 @@ it.each(['delayed', 'unchanged', 'unavailable', 'competing', 'moving', 'pending'
         const fence = vi.fn(() => { if (scenario === 'stale') throw new Error('main moved'); });
         const delay = vi.fn(async (_ms: number) => {});
         const result = deployDirectory({ listAll, wait }, deploy, projectId, fence, delay);
-        if (scenario === 'delayed' || scenario === 'unchanged') {
+        if (scenario === 'delayed' || scenario === 'lost' || scenario === 'unchanged') {
             await expect(result).resolves.toBe('new');
             expect(wait).toHaveBeenCalledExactlyOnceWith({ projectId, deploymentId: 'new' });
             expect(delay.mock.calls).toEqual([[15000], [45000]]);

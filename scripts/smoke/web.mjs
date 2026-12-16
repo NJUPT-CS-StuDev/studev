@@ -14,7 +14,7 @@ await mkdir(output, { recursive: true });
 const release = JSON.parse(await readFile(join(root, '.data/campus-release.json'), 'utf8'));
 const product = JSON.parse(await readFile(join(root, 'product.json'), 'utf8'));
 const dataOrigin = new URL(product.campusOrigin);
-const { schedule: scheduleCopy } = JSON.parse(await readFile(join(root, 'design/strings.json'), 'utf8'));
+const { schedule: scheduleCopy, world: worldCopy } = JSON.parse(await readFile(join(root, 'design/strings.json'), 'utf8'));
 const knowledge = JSON.parse(await readFile(join(root, `public${release.base}/knowledge/knowledge.json`), 'utf8'));
 const teaching = JSON.parse(await readFile(join(root, `public${release.base}/teaching/${release.teaching}/classes.json`), 'utf8'));
 const { terms: schoolTerms, guide } = JSON.parse(await readFile(join(root, 'public' + release.base + '/calendar.json'), 'utf8'));
@@ -1159,7 +1159,7 @@ async function mapAvailability(name, viewport) {
         await route.fulfill({ status: 503, contentType: 'text/plain', body: 'Deliberate day-file availability test' });
     });
     const mapUrl = (date, place) => new URL(`/map/?t=${date}T08:00${place ? `&place=${encodeURIComponent(place)}&f=1` : ''}`, origin).href;
-    const unknown = '查不到这一天的排课';
+    const unknown = worldCopy.roomDayUnknown;
     async function unknownOccupancy() {
         await page.locator('.mbody').getByText(unknown, { exact: true }).waitFor({ state: 'visible' });
         const text = await page.locator('.mbody').innerText();

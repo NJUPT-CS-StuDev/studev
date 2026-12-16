@@ -130,7 +130,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     }
     var snap by remember { mutableIntStateOf(0) }
     var closed by remember { mutableStateOf(false) }
-    LaunchedEffect(route.place, route.nav) { if (route.place != null || route.nav != null) closed = false }
+    LaunchedEffect(route.place) { if (route.place != null) closed = false }
     var dragPeek by remember { mutableStateOf<Float?>(null) }
     var picker by remember { mutableStateOf<Boolean?>(null) }
     var viewsOpen by remember { mutableStateOf(false) }
@@ -213,6 +213,24 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     }.coerceAtMost((screenDp * .36f).coerceAtLeast(118f))
     val padding = intArrayOf((28 * density).toInt(), (70 * density).toInt(), (64 * density).toInt(), ((peek + 28) * density).toInt())
     var entered by remember(scene) { mutableStateOf<String?>(null) }
+    val request = route.mapRequest
+    LaunchedEffect(request) {
+        val address = request ?: return@LaunchedEffect
+        if (!route.takeMapRequest(address)) return@LaunchedEffect
+        if (runtime.state.value.guiding) return@LaunchedEffect
+        picker = null; viewsOpen = false; campusOpen = false; openEvent = null
+        closed = false; snap = 0; dragPeek = null
+        entered = null
+        controller.stopFollow()
+        val target = address.nav?.let(campus.byId::get)
+        if (target == null) {
+            runtime.dismissPreview()
+        } else {
+            val source = address.from?.let(campus.byId::get)
+            runtime.open(target, source, address.from != null && source == null, address.mode)
+            if (address.from == null && !access.granted) requestLocation()
+        }
+    }
     val navigatedFloor = navigation.trip.update?.takeUnless { it.off_route }?.let { progress ->
         navigation.route?.floorAt(progress.distance_travelled_m, progress.matched_level)
     }?.let { point -> point.building?.let { it to point.level } }
@@ -223,12 +241,13 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     LaunchedEffect(scene, physicalFloor) {
         if (offeredFloor == physicalFloor) return@LaunchedEffect
         offeredFloor = physicalFloor
-        if (physicalFloor != null && !navigation.open && physicalFloor.building in campus.byId) {
+        if (request == null && physicalFloor != null && !navigation.open && physicalFloor.building in campus.byId) {
             route.place = physicalFloor.building; route.floor = physicalFloor.level; closed = false; snap = 0
         }
     }
-    LaunchedEffect(scene, buildingId, floor, picked?.id, route.nav, paints, navigation.open, navigatedFloor, physicalFloor) {
+    LaunchedEffect(scene, buildingId, floor, selected?.id, request, paints, navigation.open, navigatedFloor, physicalFloor) {
         val active = scene ?: return@LaunchedEffect
+        if (request != null) return@LaunchedEffect
         if (physicalFloor != null) {
             val key = "physical/${physicalFloor.building}/${physicalFloor.level}"
             val matching = paints.takeIf { buildingId == physicalFloor.building && floor == physicalFloor.level }.orEmpty()
@@ -239,7 +258,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             } else active.paintRooms(matching)
             return@LaunchedEffect
         }
-        if (route.nav != null || navigation.open) {
+        if (navigation.open) {
             val walk = navigatedFloor?.takeIf { (building, level) -> level in active.floorsOf(building) }
             if (walk != null) {
                 val (building, level) = walk
@@ -249,7 +268,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                         entered == null, density, fitCamera = false)
                     entered = key
                 }
-            } else if (entered != null) { active.exit(); entered = null }
+            } else if (active.openBuilding != null) { active.exit(); entered = null }
             return@LaunchedEffect
         }
         if (buildingId != null && floor != null && active.hasFloors(buildingId)) {
@@ -266,19 +285,12 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                 entered = key
             } else active.paintRooms(paints)
         } else {
-            if (entered != null) { active.exit(); entered = null }
+            if (active.openBuilding != null) { active.exit(); entered = null }
             (selected?.centre?.toDoubleArray() ?: buildingId?.let(active::centreOf))?.let { active.focus(it, false) }
         }
     }
-    LaunchedEffect(route.nav, route.from, route.navMode, campus) {
-        route.nav?.let(campus.byId::get)?.let { target ->
-            val source = route.from?.let(campus.byId::get)
-            runtime.open(target, source, route.from != null && source == null, route.navMode)
-            if (route.from == null && !access.granted) requestLocation()
-        }
-    }
-    LaunchedEffect(navigation.open) { if (!navigation.open) { route.nav = null; route.from = null } }
-    LaunchedEffect(route.event, controller.surface) {
+    LaunchedEffect(route.event, controller.surface, request, navigation.open) {
+        if (request != null || navigation.open) return@LaunchedEffect
         val event = route.event ?: return@LaunchedEffect
         openEvent = events.firstOrNull { it.id == event.id } ?: event
         controller.move(listOf(event.lng,event.lat), 17.5, duration = 900.0)
@@ -524,7 +536,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             Plain(listOfNotNull(event.time?.let(::eventTime), nearName?.let { "$it 附近" }).joinToString(" · ").ifEmpty { "时间未定" }, 14.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
             if (event.note.isNotBlank()) Plain(event.note, 14.5.sp, modifier = Modifier.padding(bottom = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                if (nearPlace != null) ActionButton("去这里", go = true, modifier = Modifier.weight(1f)) { openEvent = null; route.nav = nearPlace.id }
+                if (nearPlace != null) ActionButton("去这里", go = true, modifier = Modifier.weight(1f)) { openEvent = null; route.directions(nearPlace.id) }
                 ActionButton("分享", modifier = Modifier.weight(1f)) {
                     val text = CampusEvents.message(BuildConfig.SITE_ORIGIN, event, nearName)
                     context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "分享活动地点"))
@@ -633,7 +645,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                 }
                 Row(Modifier.padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (current != null) ActionButton("这间的课表", modifier = Modifier.weight(1f)) { route.timetable("room", picked.id, at = moment.date) }
-                    ActionButton("去这里", go = true, modifier = Modifier.weight(1f)) { route.nav = picked.id }
+                    ActionButton("去这里", go = true, modifier = Modifier.weight(1f)) { route.directions(picked.id) }
                 }
                 KeyRow(null, "给这里拍张照", "在浏览器提交门牌或入口照片", chevron = true, onClick = {
                     val name = picked.title?.let { "$it ${picked.names.firstOrNull().orEmpty()}" } ?: Names.room(picked.id)
@@ -669,7 +681,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                     Plain(open.label + " · 今日 " + (today.joinToString(" · ") { "${it[0]}–${it[1]}" }.ifEmpty { "不开放" }), 14.sp, if (open == Recommendations.Open.Open) mark.free else Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
                 }
             }
-            item { ActionButton("去这里", go = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) { route.nav = building.id } }
+            item { ActionButton("去这里", go = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) { route.directions(building.id) } }
             item { KeyRow(null, "整栋楼的安排", chevron = true, onClick = { route.search(within = building.id) }) }
             if (inFloor.isNotEmpty()) items(free, key = { it.first.id }) { (room, status) -> RoomRow(room, status) { openRoom(room.id) } }
             else if (floor != null) items(scene?.roomsOf(building.id, floor).orEmpty(), key = { it.id }) { row ->
@@ -692,7 +704,7 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                     val open = Recommendations.status(hours, moment.date.dayOfWeek.value, moment.min)
                     Plain(open.label + " · 今日 " + (today.joinToString(" · ") { "${it[0]}–${it[1]}" }.ifEmpty { "不开放" }), 14.sp, if (open == Recommendations.Open.Open) mark.free else Ink.muted, modifier = Modifier.padding(vertical = 12.dp))
                 }
-                ActionButton("去这里", go = true, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) { route.nav = selected.id }
+                ActionButton("去这里", go = true, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) { route.directions(selected.id) }
                 KeyRow(null, "这里的一切", chevron = true, onClick = { route.search(within = selected.id) })
                 KeyRow(null, "给这里拍张照", "在浏览器提交楼门、入口或店面照片", chevron = true, onClick = { browser.openUri(photoLink(selected, selected.displayName(campus.byId))) })
                 selected.hours?.let { hours -> DayOfWeek.entries.forEach { day ->

@@ -3,6 +3,7 @@ package cn.studev.app
 import androidx.compose.runtime.*
 import cn.studev.data.AcademicRepository
 import cn.studev.data.RoomDay
+import cn.studev.design.WorldCopy
 import dev.linen.ui.EmptyState
 import dev.linen.ui.ErrorNotice
 import dev.linen.ui.ProgressLine
@@ -17,7 +18,7 @@ internal class RoomSchedule(private val result: Result<RoomDay?>?, private val r
         when {
             result == null -> ProgressLine("正在读取教室安排…")
             result.isFailure -> ErrorNotice("暂时无法读取教室安排", "重试", retry)
-            day == null -> EmptyState("这一天没有排课数据")
+            day == null -> EmptyState(WorldCopy.roomDayUnknown)
         }
     }
 }
