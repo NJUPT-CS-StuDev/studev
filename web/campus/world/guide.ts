@@ -11,7 +11,7 @@ export interface Guide extends Record<typeof phrases[number], string> {
 const fields = new Set<string>([...phrases, 'registrar', 'bulletin', 'notices', 'exams', 'courses', 'short_courses'] satisfies (keyof Guide)[]);
 
 export function validGuide(value: unknown): value is Guide {
-    const text = (v: unknown) => typeof v === 'string' && v.trim().length > 0 && !/[\r\n\ud800-\udfff]/u.test(v);
+    const text = (v: unknown) => typeof v === 'string' && v.trim().length > 0 && !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(v);
     const lines = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every(text);
     const record = (v: unknown) => v != null && typeof v === 'object' && !Array.isArray(v);
     const link = (v: SchoolLink) => record(v) && Object.keys(v).length === 2 && text(v.label) && text(v.url)

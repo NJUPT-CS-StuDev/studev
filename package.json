@@ -54,6 +54,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@edgeone/makers-sdk": "0.5.2",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^26.6.6",
     "@types/qrcode": "^1.5.6",
@@ -67,5 +68,10 @@
     "subset-font": "^2.9.0",
     "typescript": "^6.0.3",
     "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "@edgeone/makers-sdk": {
+      "minimatch": "11.0.13"
+    }
   }
 }

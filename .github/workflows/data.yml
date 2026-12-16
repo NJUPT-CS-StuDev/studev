@@ -22,7 +22,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
-      PAGES_SOURCE: skills
       DATA_REPOSITORY: ${{ secrets.DATA_REPOSITORY }}
     steps:
       - uses: actions/checkout@v6

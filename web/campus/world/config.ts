@@ -41,7 +41,8 @@ function older(a: CampusPointer, b: CampusPointer) {
 function kept(): Snapshot | undefined {
     try {
         const value = JSON.parse(localStorage.getItem(CAMPUS_RELEASE_CACHE) ?? 'null');
-        if (value?.entry === entry && readable(value.release) && validYear(value.year, value.release)
+        // Earlier readers cached the clocks alone. Re-read that release rather than restoring withdrawn text.
+        if (value?.entry === entry && readable(value.release) && value.year?.guide && validYear(value.year, value.release)
             && !older(value.release, packaged.release)) return { release: value.release, year: value.year };
     } catch { /* Site storage can be disabled. */ }
 }

@@ -5,15 +5,32 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import guide from '../../campus/guide.json' with { type: 'json' };
 import { checkProductionWorkflow } from './production-context';
-import { deploymentResult, publishFullV5 } from './publish';
+import { AuthError, UploadError } from '@edgeone/makers-sdk';
+import { publicationError, publishFullV5 } from './publish';
+import { readGuide } from './package-facts';
 import { v5Fixture } from './test-v5-fixture';
 
-it('reports the failure stage without copying provider output or signed links into the error', () => {
-    const error = '{"status":"error","error":"COS upload failed"}';
-    const privateMessage = 'ETIMEDOUT https://example.test/path?signature=private-stub';
-    expect(() => deploymentResult(1, error, privateMessage)).toThrow(/^Makers did not confirm success \(1, upload, cos, signature, etimedout\)\. Check the project before retrying$/);
-    expect(() => deploymentResult(0, privateMessage, '')).toThrow(/^Makers did not confirm success \(0, signature, etimedout\)\. Check the project before retrying$/);
-    expect(deploymentResult(0, 'loading\n{"status":"success","deploymentId":"dp123"}', '')).toBe('dp123');
+it('rejects duplicate names in authored guidance including escaped keys, nested fields and repeated semesters', async () => {
+    const original = await readFile('campus/guide.json', 'utf8');
+    expect(readGuide(original)).toEqual(guide);
+    for (const [field, repeated] of [
+        ['"title"', '"t\\u0069tle":"old","title"'],
+        ['"registrar"', '"registrar":{},"registrar"'],
+        ['"label"', '"label":"old","label"'],
+        ['"notices"', '"notices":{},"notices"'],
+    ] as const) expect(() => readGuide(original.replace(field, repeated))).toThrow(/Duplicate key/);
+    expect(() => readGuide('{"notices":{"2026-2027-1":[],"2026-2027-1":[]}}')).toThrow(/Duplicate key/);
+    for (const invalid of ['\0', '\u001f', '\u007f', '\u0085', '\u009f', '\u2028', '\u2029']) {
+        expect(() => readGuide(JSON.stringify({ ...guide, title: '新' + invalid + '稿' }))).toThrow(/Invalid campus/);
+    }
+});
+
+it('keeps the failure stage and HTTP status without copying signed URLs or temporary credentials into the error', () => {
+    const privateMessage = 'https://example.test/path?signature=private-stub';
+    const failure = new UploadError(privateMessage, { httpStatus: 503, code: privateMessage });
+    expect(publicationError(failure, 'upload').message).toBe('Makers did not confirm success (upload, UploadError, HTTP 503). Check the project before retrying');
+    expect(publicationError(new Error(privateMessage), 'create deployment').message).toBe('Makers did not confirm success (create deployment). Check the project before retrying');
+    expect(publicationError(new AuthError(privateMessage, { httpStatus: 403 }), 'look up project').message).toContain('look up project, AuthError, HTTP 403');
 });
 
 async function startSite() {
@@ -74,7 +91,7 @@ async function work() {
     network.requests.length = 0;
     const deploy = vi.fn(async (site: string, project: { name: string; id: string }) => {
         expect(project).toEqual({ name: 'studev-data', id: 'makers-inwfqx2u0ewy' });
-        expect(JSON.parse(await readFile(join(site, '.edgeone/project.json'), 'utf8'))).toEqual({ Name: project.name, ProjectId: project.id });
+        await expect(access(join(site, '.edgeone'))).rejects.toMatchObject({ code: 'ENOENT' });
         await expect(access(join(site, 'manifest.json'))).rejects.toMatchObject({ code: 'ENOENT' });
         await expect(access(join(site, 'app-release.json'))).rejects.toMatchObject({ code: 'ENOENT' });
         const { headers } = JSON.parse(await readFile(join(site, 'edgeone.json'), 'utf8'));

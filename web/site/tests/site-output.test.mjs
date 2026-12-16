@@ -42,13 +42,14 @@ test('download links name immutable packages without depending on a weekly site 
     if (node.tagName === 'button' && attributes(node)['data-copy-name'] === '安装提示词') prompt = attributes(node)['data-copy-text'];
   });
   assert.deepEqual(clients.sort(), ['android', 'cli', 'web', 'windows']);
-  const prefix = `https://github.com/${product.repository}/releases/download/v${product.version}/`;
+  const releases = `https://github.com/${product.repository}/releases`;
+  assert.equal(hrefs.filter(href => href === releases).length, 1);
+  const prefix = `${releases}/download/v${product.version}/`;
   const files = ['windows-x64.zip', 'macos-x64.tar.gz', 'macos-arm64.tar.gz', 'linux-x64.tar.gz', 'linux-arm64.tar.gz']
     .map(target => `studev-${product.version}-cli-${target}`).concat('SHA256SUMS');
   assert.ok(prompt.includes(prefix) && prompt.includes('studev --version'));
   assert.ok(prompt.includes('["mcp","stdio"]'));
-  assert.ok(prompt.includes('STUDEV_MCP_TOOLS=campus_courses,campus_exams,campus_rooms'));
-  assert.ok(prompt.includes('campus_guide'));
+  assert.ok(prompt.includes('STUDEV_MCP_TOOLS=campus_courses,campus_exams,campus_rooms,campus_guide'));
   for (const file of files) assert.ok(hrefs.includes(prefix + file) && prompt.includes(file), file);
   assert.deepEqual(hrefs.filter(href => href?.startsWith(`${product.downloadOrigin}/windows/`)),
     [`${product.downloadOrigin}/windows/studev-${product.version}-windows.zip`]);
@@ -277,6 +278,8 @@ test('stable sitemap files revalidate without changing other asset headers', asy
   const builtConfig = await readFile(join(output, 'edgeone.json'), 'utf8');
   assert.equal(builtConfig, sourceConfig, 'Astro must copy the deployment configuration unchanged');
   const config = JSON.parse(builtConfig);
+  const manifest = config.headers.find(rule => rule.source === '/manifest.webmanifest');
+  assert.equal(manifest?.headers.find(item => item.key.toLowerCase() === 'content-type')?.value, 'application/manifest+json');
   const sitemap = config.headers.find((rule) => rule.source === '/sitemap-*.xml');
   assert.ok(sitemap, 'cache policy must apply to the index and all sitemap chunks');
   const cache = sitemap.headers.find((header) => header.key.toLowerCase() === 'cache-control')?.value;
@@ -288,7 +291,7 @@ test('stable sitemap files revalidate without changing other asset headers', asy
   assert.equal(worldAssets?.headers.find(header => header.key.toLowerCase() === 'cache-control')?.value, 'public, max-age=31536000, immutable');
   const worldPointer = cacheRules.find(rule => rule.source === '/world/release.json');
   assert.equal(worldPointer?.headers.find(header => header.key.toLowerCase() === 'cache-control')?.value, 'no-cache');
-  assert.ok(cacheRules.every((rule) => ['/sitemap-*.xml', '/_astro/*', '/sw.js', '/app-release.json', '/world/assets/*', '/world/release.json'].includes(rule.source)), 'cache overrides stay on known stable metadata and versioned asset paths');
+  assert.ok(cacheRules.every((rule) => ['/sitemap-*.xml', '/_astro/*', '/sw.js', '/manifest.webmanifest', '/app-release.json', '/world/assets/*', '/world/release.json'].includes(rule.source)), 'cache overrides stay on known stable metadata and versioned asset paths');
   const isolated = [
     '/world', '/world/', '/world/index.html', '/world/runtime', '/world/runtime/',
     '/world/runtime/index.html', '/world/assets/*', '/world/release.json',
