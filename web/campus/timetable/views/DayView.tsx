@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { clusters, dueOn, eventsOn, examDays, layers, nextEvent, type CampusEvent, type EventKind, type Timeline } from '@/world/events';
-import { TASK_NOT_SAVED, toggleDone, type Task } from '@/world/tasks';
+import { TASK_NOT_SAVED, type Task } from '@/world/tasks';
+import { TaskRow } from './TaskRow';
 import type { ExamRecord } from '@/world/data';
 import { examAgenda, wasChanged } from '@/world/exams';
 import { buildingOf, courseName, roomLabel, unplaced } from '@/world/names';
@@ -78,15 +79,14 @@ export function DayView({ line, attending, day, now, isMe, record, order, onPick
         </div>
     );
     const head = isMe && today ? <NextBlock line={line} now={now} /> : null;
-    // What is due by the end of the day, with no time of its own, is listed above the day's hours.
+    // A deadline is independent of the time set aside to work on the task.
     const due = dueOn(line, day);
     const dues = due.length > 0 && <div className="dues">
         {failed && <p role="alert">{TASK_NOT_SAVED}</p>}
         <h3 className="sh">{day === now.date ? '今天' : dateLabel(day)}截止</h3>
-        {due.map(task => <div key={task.id} className={`trow-i p${task.priority ?? 0}`}>
-            <button className={`tcheck ${task.done ? 'on' : ''}`} aria-label={task.done ? '标为未完成' : '完成'} onClick={() => setFailed(!toggleDone(task))} />
-            <button className="tmain" onClick={() => onTask(task)}><b className={task.done ? 'task-done' : ''}>{task.title}</b><small>{task.due?.time !== undefined ? hm(task.due.time) : '当天结束'}</small></button>
-        </div>)}
+        {due.map(task => <TaskRow key={task.id} task={task} onTask={onTask} setFailed={setFailed}>
+            {task.due?.time !== undefined ? hm(task.due.time) : '当天结束'}
+        </TaskRow>)}
     </div>;
     if (!events.length) return <>{head}{strip}{dues}{!due.length && <div className="empty">{line.holidays.get(day) ?? '这一天没有安排'}</div>}</>;
     const fold = today && isMe;
@@ -118,11 +118,21 @@ export function DayView({ line, attending, day, now, isMe, record, order, onPick
                 {hours.map(time => <div key={time}><div className="hl" style={{ top: y(time) }} />{!(awake && Math.abs(time - now.min) < 16) && <div className="hn" style={{ top: y(time) }}>{time / 60}:00</div>}</div>)}
                 {awake && live[0]!.start - free >= 45 && gap(free, live[0]!.start, 'first', free === now.min)}
                 {/* Everything on, at its own time, back to front: what is behind shows beside what is in front. */}
-                {layers(live, order).map(({ event, under }) => (
-                    <button key={event.id} className={`t ${tileClass(event, record)} ${event.task?.done ? 'done' : ''}`} style={{ top: y(event.start) + 1, height: Math.max(40, y(event.end) - y(event.start) - 2), right: under * 8, ...tileStyle(event, tones, line) }} onClick={() => onOpen(event)}>
-                        {event.name}<small>{hm(event.start)}–{hm(event.end)}{event.lab ? ` · ${event.lab.project}` : ''}{event.room ? ` · ${roomLabel(event.room)}` : ''}</small>
-                    </button>
-                ))}
+                {layers(live, order).map(({ event, under, labelStart, labelEnd }) => {
+                    const time = hm(event.start) + '–' + hm(event.end);
+                    const detail = [event.lab?.project, event.room && roomLabel(event.room)].filter(Boolean).join(' · ');
+                    const title = [event.name, time, detail].filter(Boolean).join(' · ');
+                    return (
+                        <button key={event.id} title={title} aria-label={title}
+                            className={`t ${tileClass(event, record)} ${event.task?.done ? 'done' : ''}`}
+                            style={{ top: y(event.start) + 1, height: Math.max(40, y(event.end) - y(event.start) - 2), right: under * 8, ...tileStyle(event, tones, line) }} onClick={() => onOpen(event)}>
+                            {labelStart < labelEnd && <span className="day-label" style={{ top: labelStart - event.start, bottom: event.end - labelEnd }}>
+                                <strong>{event.name}</strong>
+                                <small><span className="time-range">{time}</span>{detail && ' · ' + detail}</small>
+                            </span>}
+                        </button>
+                    );
+                })}
                 {/* Free time is between runs of things that overlap, not between any two of them. */}
                 {clusters(live, order).map((run, index, runs) => {
                     const next = runs[index + 1];

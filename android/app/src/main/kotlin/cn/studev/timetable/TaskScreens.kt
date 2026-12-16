@@ -1,6 +1,7 @@
 package cn.studev.timetable
 
 import cn.studev.design.ScheduleCopy
+import cn.studev.design.TaskGroupsCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Chip
 import dev.linen.ui.Disclosure
@@ -17,8 +18,6 @@ import dev.linen.ui.PickerSearch
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import dev.linen.ui.TextAction
-import dev.linen.ui.bottomHairline
-import dev.linen.ui.topHairline
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.Manifest
@@ -52,7 +51,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -61,7 +59,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.studev.app.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.Icon
@@ -77,15 +78,15 @@ fun taskEvent(task: Task, today: LocalDate) = LineEvent("task", task.id, task.da
 private val PRIORITY_COLORS = listOf(Color.Unspecified, Color(0xFF4F8CFF), Color(0xFFE8A33A))
 
 /** The box a task is ticked in; its edge takes the task's importance. */
-@Composable fun TaskCheck(task: Task, store: TaskStore) {
+@Composable private fun TaskCheck(task: Task, toggle: () -> Unit) {
     val edge = when (task.priority ?: 0) { 0 -> Ink.faint; 3 -> marks().danger; else -> PRIORITY_COLORS[task.priority!!] }
     val done = task.done != null
     val shape = RoundedCornerShape(5.dp)
     Box(Modifier.size(Linen.Size.target.dp).semantics { contentDescription = task.title }
-        .toggleable(done, role = Role.Checkbox) { store.toggleDone(task) }, contentAlignment = Alignment.Center) {
+        .toggleable(done, role = Role.Checkbox) { toggle() }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(22.dp).clip(shape).background(if (done) Ink.brand else Color.Transparent)
             .border(1.5.dp, if (done) Ink.brand else edge, shape), contentAlignment = Alignment.Center) {
-            if (done) Plain("✓", 13.sp, Ink.onBrand, FontWeight.Bold)
+            if (done) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = Ink.onBrand)
         }
     }
 }
@@ -155,8 +156,8 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
     PlainSheet("", { if (title.isNotBlank() && title.trim() != task.title) save { it.copy(title = title.trim()) }; onClose() }, top) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TaskCheck(task, store)
-                Field(title, ScheduleCopy.todo, { title = it }, Modifier.weight(1f),
+                TaskCheck(task) { store.toggleDone(task) }
+                Field(title, ScheduleCopy.todo, { title = it }, Modifier.weight(1f), maxLines = Int.MAX_VALUE,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (title.isNotBlank()) save { it.copy(title = title.trim()) } }))
             }
@@ -171,7 +172,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                     val days = quickDays(now.date)
                     Choice("安排日期", days.mapIndexed { index, (name, _) -> ChoiceOption(index, name) },
                         days.indexOfFirst { it.second.toString() == task.date }) { planOn(days[it].second) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip(task.date?.let { "${dateLabel(LocalDate.parse(it))} ${WEEKDAYS[LocalDate.parse(it).dayOfWeek.value]}" } ?: "选日期", {
                             val start = task.date?.let(LocalDate::parse) ?: now.date
                             DatePickerDialog(context, { _, y, m, d -> planOn(LocalDate.of(y, m + 1, d)) }, start.year, start.monthValue - 1, start.dayOfMonth).show()
@@ -187,7 +188,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                         Plain("提醒", 12.5.sp, Ink.muted, modifier = Modifier.padding(bottom = 4.dp))
                         MultiChoice(Tasks.TIMED_REMINDERS, { it in task.remind.orEmpty() }) { minutes -> if (minutes !in task.remind.orEmpty()) ensureNotifications(); save { it.copy(remind = toggle(it.remind, minutes)) } }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip("找一段空闲", { slots = Planning.available(line, SlotRequest(now.date, now.date.plusDays(6), duration, exclude = task.id, due = task.due), now, 6) })
                         if (task.date != null) Chip("不安排时间", { save { it.copy(date = null, start = null, end = null, remind = null) } })
                     }
@@ -208,7 +209,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                         if (index < 0) save { it.copy(due = TaskDeadline(nextClass!!.date.toString(), nextClass.start)) }
                         else save { it.copy(due = (it.due ?: TaskDeadline("")).copy(date = days[index].second.toString())) }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip(task.due?.date?.let { dateLabel(LocalDate.parse(it)) } ?: "选日期", {
                             val start = task.due?.date?.let(LocalDate::parse) ?: now.date
                             DatePickerDialog(context, { _, y, m, d -> save { it.copy(due = (it.due ?: TaskDeadline("")).copy(date = LocalDate.of(y, m + 1, d).toString())) } }, start.year, start.monthValue - 1, start.dayOfMonth).show()
@@ -221,7 +222,7 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
                     task.due?.let { due ->
                         Plain("提醒", 12.5.sp, Ink.muted, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                         MultiChoice(if (due.time == null) Tasks.DAY_REMINDERS else Tasks.TIMED_REMINDERS, { it in due.remind.orEmpty() }) { minutes -> if (minutes !in due.remind.orEmpty()) ensureNotifications(); save { it.copy(due = it.due?.copy(remind = toggle(it.due.remind, minutes))) } }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (due.time != null) Chip("改为当天结束前", { save { it.copy(due = it.due?.copy(time = null, remind = null)) } })
                             Chip("不设截止", { save { it.copy(due = null) } })
                         }
@@ -239,13 +240,9 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
             }
             if (permissionDenied) Plain("通知权限尚未开启，请在系统设置中允许 StuDev 通知。", 13.sp, marks().danger)
             steps.forEach { item ->
-                Row(Modifier.fillMaxWidth().bottomHairline(Ink.line).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TaskCheck(item, store)
-                    Title(item, Modifier.weight(1f))
-                    Plain("×", 16.sp, Ink.faint, modifier = Modifier.clickable { store.delete(item.id) }.padding(horizontal = 6.dp))
-                }
+                TaskRow(item, onCheck = { store.toggleDone(item) }, onRemove = { store.delete(item.id) })
             }
-            Field(step, "添加步骤", { step = it }, Modifier.padding(top = 6.dp),
+            Field(step, "添加步骤", { step = it }, Modifier.padding(top = 6.dp), maxLines = Int.MAX_VALUE,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = {
                     if (step.isNotBlank()) {
                         store.save(Task(store.newId(), step.trim(), parent = task.id, modified = ""))
@@ -268,9 +265,69 @@ private fun quickDays(today: LocalDate): List<Pair<String, LocalDate>> {
     }
 }
 
-/** A task's title, struck through once it is done. */
-@Composable private fun Title(task: Task, modifier: Modifier = Modifier) = androidx.compose.material3.Text(task.title, modifier, maxLines = 1,
-    style = TextStyle(fontSize = 15.sp, color = if (task.done != null) Ink.faint else Ink.text, textDecoration = if (task.done != null) TextDecoration.LineThrough else null))
+/** Display names, colours and visible steps shared by the task list and the day’s deadlines. */
+internal class TaskLabels(line: CampusLine) {
+    val official = line.meetings.associate { Courses.identity(it) to Names.course(it.course.name) }
+    val courses = official.mapValues { (id, name) -> line.short(line.names[id] ?: name) }
+    val tones = CourseTones.of(line)
+    val steps = line.tasks.filter { it.parent != null && it.deleted != true }.groupBy { it.parent }
+}
+
+/** The checkbox and the text have separate hit targets. Let each label wrap before squeezing another. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun TaskRow(
+    task: Task, onCheck: () -> Unit, onOpen: (() -> Unit)? = null, onRemove: (() -> Unit)? = null,
+    labels: TaskLabels? = null, now: Moment? = null, deadlineRow: Boolean = false,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
+        TaskCheck(task, onCheck)
+        Box(Modifier.weight(1f)) {
+            KeyRow(null, onClick = onOpen) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Linen.Space.s.dp),
+                    verticalArrangement = Arrangement.spacedBy(Linen.Space.xs.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    if (task.done == null) Plain(task.title)
+                    else androidx.compose.material3.Text(task.title, fontSize = 15.sp, lineHeight = 21.sp,
+                        color = Ink.muted, textDecoration = TextDecoration.LineThrough)
+                    if (now != null && labels != null) TaskMetadata(task, labels, now, deadlineRow)
+                }
+            }
+        }
+        if (onRemove != null) IconButton(onClick = onRemove) {
+            Icon(Icons.Outlined.Close, "删除步骤 ${task.title}", Modifier.size(18.dp), tint = Ink.muted)
+        }
+    }
+}
+
+@Composable private fun TaskMetadata(task: Task, labels: TaskLabels, now: Moment, deadlineRow: Boolean) {
+    val group = Tasks.group(task, now)
+    val ink = when (group) {
+        "overdue" -> marks().danger
+        "today" -> Ink.brand
+        else -> Ink.brand.copy(alpha = .78f).compositeOver(Ink.text)
+    }
+    val weight = if (group == "today") FontWeight.Medium else FontWeight.Normal
+    fun day(value: String) = dayWord(LocalDate.parse(value), now.date)
+    task.course?.let { id -> labels.courses[id]?.let { CourseTag(it, labels.tones[id]) } }
+    if (!deadlineRow) task.date?.let { date ->
+        val range = task.start?.let { hm(it) + (task.end?.let { end -> "–${hm(end)}" } ?: "") }
+        Plain(listOfNotNull(day(date), range).joinToString(" "), 12.sp, ink, weight)
+    }
+    task.due?.let { due ->
+        val deadline = if (deadlineRow) due.time?.let(::hm) ?: "当天结束"
+            else listOfNotNull(day(due.date), due.time?.let(::hm), "截止").joinToString(" ")
+        Plain(deadline, 12.sp, ink, weight)
+    }
+    val parts = labels.steps[task.id].orEmpty()
+    val reminder = !task.remind.isNullOrEmpty() || !task.due?.remind.isNullOrEmpty()
+    if (parts.isNotEmpty()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(Icons.Outlined.Checklist, "步骤", Modifier.size(15.dp), tint = Ink.muted)
+            Plain("${parts.count { it.done != null }}/${parts.size}", 12.sp, Ink.muted)
+        }
+    }
+    if (!task.note.isNullOrBlank()) Icon(Icons.AutoMirrored.Outlined.Notes, "有备注", Modifier.size(15.dp), tint = Ink.muted)
+    if (reminder) Icon(Icons.Outlined.NotificationsNone, "有提醒", Modifier.size(15.dp), tint = Ink.muted)
+}
 
 /** Where a row or an empty group sits on the screen while a task is dragged. */
 private data class Slot(val group: String, val index: Int, val top: Float, val bottom: Float, val empty: Boolean)
@@ -308,10 +365,9 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
     var showDone by remember { mutableStateOf(false) }
     // Groups folded away, as a list keeps them closed while one works on another.
     var folded by remember { mutableStateOf(emptySet<String>()) }
-    val tones = remember(line) { CourseTones.of(line) }
-    val courses = line.meetings.associate { Courses.identity(it) to (line.names[Courses.identity(it)] ?: Names.course(it.course.name)) }
+    val labels = remember(line) { TaskLabels(line) }
     var only by remember { mutableStateOf<String?>(null) }
-    val official = line.meetings.associate { Courses.identity(it) to Names.course(it.course.name) }
+    val official = labels.official
     fun nameOf(task: Task) = task.course?.let { official[it] }
     val allTop = line.tasks.filter { it.parent == null && it.deleted != true }
     val filters = allTop.filter { it.done == null }.mapNotNull(::nameOf).distinct()
@@ -332,15 +388,7 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
         store.save(Task(store.newId(), read.title, date = read.date, start = read.start, end = read.end, due = read.due, priority = read.priority, course = course, order = -System.currentTimeMillis().toDouble(), modified = ""))
         draft = ""
     }
-    fun dayWord(value: String): String {
-        val date = LocalDate.parse(value)
-        val days = CampusLine.daysBetween(now.date, date)
-        return when { days == 0 -> "今天"; days == 1 -> "明天"; days == -1 -> "昨天"; days in 2..6 -> WEEKDAYS[date.dayOfWeek.value]; else -> dateLabel(date) }
-    }
-    fun whenText(task: Task) = listOfNotNull(
-        task.date?.let { "${dayWord(it)} ${task.start?.let(::hm).orEmpty()}${task.end?.let { end -> "–${hm(end)}" }.orEmpty()}" },
-        task.due?.let { "${if (task.date != null) "截止 " else ""}${dayWord(it.date)}${it.time?.let { time -> " ${hm(time)}" }.orEmpty()}${if (task.date != null) "" else " 截止"}" },
-    ).joinToString(" · ")
+    fun dayWord(value: String) = dayWord(LocalDate.parse(value), now.date)
     fun grouped(key: String) = open.filter { Tasks.group(it, now) == key }
 
     // Dragging: the task held, how far it has moved, where it would go, and where everything it could go sits.
@@ -390,7 +438,6 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
     val brand = Ink.brand
 
     @Composable fun row(task: Task, group: String?, index: Int) {
-        val parts = line.tasks.filter { it.parent == task.id }
         val lifted = task.id == dragId
         val key = "t:${task.id}"
         val dropAbove = group != null && !lifted && target == (group to index)
@@ -407,31 +454,18 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
         val drawn = if (lifted) Modifier.graphicsLayer { translationY = dragOffset + startTop - (tops[task.id] ?: startTop); shadowElevation = 16f; scaleX = 1.02f; scaleY = 1.02f; shape = RoundedCornerShape(10.dp); clip = true }
             else if (group != null && dragId != null && !accepts(group)) Modifier.graphicsLayer { alpha = .4f } else Modifier
         val paper = Ink.paper
-        val hair = Ink.line
-        Box(modifier) { Row(drawn.fillMaxWidth().background(paper).drawBehind {
-            if (!lifted) drawLine(hair, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1f)
+        Box(modifier) { Box(drawn.fillMaxWidth().background(paper).drawBehind {
             if (dropAbove) drawRect(brand, androidx.compose.ui.geometry.Offset(32.dp.toPx(), -1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - 32.dp.toPx(), 2.dp.toPx()))
             if (dropBelow) drawRect(brand, androidx.compose.ui.geometry.Offset(32.dp.toPx(), size.height - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width - 32.dp.toPx(), 2.dp.toPx()))
-        }.padding(horizontal = if (lifted) 10.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TaskCheck(task, store)
-            Row(Modifier.weight(1f).clickable(enabled = dragId == null) { onOpen(taskEvent(task, now.date)) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Title(task, Modifier.weight(1f))
-                task.course?.let { id -> courses[id]?.let { CourseTag(line.short(it), tones[id]) } }
-                if (parts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Checklist, "步骤", Modifier.size(13.dp), tint = Ink.faint); Plain("${parts.count { it.done != null }}/${parts.size}", 12.sp, Ink.faint) }
-                if (task.note != null) Icon(Icons.AutoMirrored.Outlined.Notes, "有备注", Modifier.size(13.dp), tint = Ink.faint)
-                if (!task.remind.isNullOrEmpty() || !task.due?.remind.isNullOrEmpty()) Icon(Icons.Outlined.NotificationsNone, "有提醒", Modifier.size(13.dp), tint = Ink.faint)
-                val text = whenText(task)
-                if (text.isNotEmpty()) {
-                    val group = Tasks.group(task, now)
-                    Plain(text, 12.sp, when (group) { "overdue" -> marks().danger; "today" -> brand; else -> brand.copy(alpha = .78f).compositeOver(Ink.text) }, if (group == "today") FontWeight.Medium else FontWeight.Normal, maxLines = 1)
-                }
-            }
+        }) {
+            TaskRow(task, labels = labels, now = now, onCheck = { store.toggleDone(task) },
+                onOpen = if (dragId == null) ({ onOpen(taskEvent(task, now.date)) }) else null)
         } }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = dragId == null).then(hold)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Field(draft, ScheduleCopy.addTodo, { draft = it }, Modifier.weight(1f), hint = ScheduleCopy.todoHint,
+            Field(draft, ScheduleCopy.addTodo, { draft = it }, Modifier.weight(1f), hint = ScheduleCopy.todoHint, maxLines = 4,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }))
             if (draft.isNotBlank()) Chip("添加", ::add, Modifier.padding(start = 8.dp))
         }
@@ -440,10 +474,10 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
                 read.date?.let { "${dayWord(it)} ${read.start?.let(::hm).orEmpty()}${read.end?.let { end -> "–${hm(end)}" }.orEmpty()}" },
                 read.due?.let { "${dayWord(it.date)}${it.time?.let { time -> " ${hm(time)}" }.orEmpty()} 截止" },
                 read.priority?.let { listOf("", "低优先级", "中优先级", "高优先级")[it] },
-                read.course?.let { courses[it] }?.let(line::short),
+                read.course?.let { labels.courses[it] },
             )
             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (said.isEmpty()) Plain("没有读出日期，会放进“还没排日期”", 12.5.sp, Ink.faint)
+                if (said.isEmpty()) Plain("未指定日期，将放入「${TaskGroupsCopy.someday}」", 12.5.sp, Ink.faint)
                 said.forEach { Box(Modifier.clip(RoundedCornerShape(6.dp)).background(brand.copy(alpha = .12f)).padding(horizontal = 8.dp, vertical = 2.dp)) { Plain(it, 12.5.sp, brand) } }
                 if (said.isNotEmpty()) Plain(read.title, 12.5.sp, Ink.muted, FontWeight.Medium)
             }
@@ -496,5 +530,5 @@ private data class Slot(val group: String, val index: Int, val top: Float, val b
 /** A task's course as a small tag in the course's colour, as .tcourse on the web. */
 @Composable private fun CourseTag(name: String, toneIndex: Int?) {
     val mark = toneIndex?.let { tone(it) }
-    Box(Modifier.widthIn(max = 84.dp).clip(RoundedCornerShape(9.dp)).background(mark?.bg ?: Ink.sunken).padding(horizontal = 7.dp, vertical = 1.dp)) { Plain(name, 11.5.sp, mark?.fg ?: Ink.muted, FontWeight.Medium, maxLines = 1) }
+    Box(Modifier.clip(RoundedCornerShape(9.dp)).background(mark?.bg ?: Ink.sunken).padding(horizontal = 7.dp, vertical = 1.dp)) { Plain(name, 11.5.sp, mark?.fg ?: Ink.muted, FontWeight.Medium) }
 }

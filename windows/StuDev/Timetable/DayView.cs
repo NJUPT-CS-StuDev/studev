@@ -30,7 +30,8 @@ public static class DayView
             var name = Kit.Text(Clock.Weekdays[i + 1][1..], Role.Caption, "faint"); name.FontSize = 11.5; name.HorizontalAlignment = HorizontalAlignment.Center;
             var number = Kit.Text(date.Day.ToString(), Role.Body, date == now.Date ? "brand" : "ink", bold: date == now.Date); number.HorizontalAlignment = HorizontalAlignment.Center;
             cell.Children.Add(name); cell.Children.Add(number);
-            var face = new Grid(); face.Children.Add(cell);
+            var face = new Grid();
+            face.Children.Add(new Viewbox { Child = cell, StretchDirection = StretchDirection.DownOnly, MaxHeight = 39, VerticalAlignment = VerticalAlignment.Center });
             if (line.Exams.Any(x => x.Date == Clock.Text(date))) face.Children.Add(new Ellipse { Width = 4, Height = 4, Fill = Paint.Brush("exam"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 3) });
             var tap = new Tap(date == day ? Paint.Brush("surfaceSunken") : Paint.Clear, date == day ? null : Paint.Faded("surfaceSunken", .6)) { Content = face, Height = 48, CornerRadius = new CornerRadius(8), Margin = new Thickness(2, 0, 2, 0) };
             AutomationProperties.SetName(tap, $"{Clock.Weekdays[i + 1]} {date.Day}");
@@ -81,22 +82,34 @@ public static class DayView
         for (var time = (int)Math.Ceiling(from / 60.0) * 60; time <= to; time += 60)
         {
             lane.Mark(new Rectangle { Height = 1, Fill = Paint.Brush("line") }, Y(time) + .5);
-            if (!(awake && Math.Abs(time - now.Min) < 16)) { var h = Kit.Text($"{time / 60}:00", Role.Caption, "faint"); h.FontSize = 11.5; h.HorizontalAlignment = HorizontalAlignment.Right; h.Margin = new Thickness(0, 0, 8, 0); side.Mark(h, Y(time)); }
+            if (!(awake && Math.Abs(time - now.Min) < 16))
+            {
+                var h = Kit.Text($"{time / 60}:00", Role.Caption, "faint"); h.FontSize = 11.5;
+                side.Mark(new Viewbox { Child = h, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0) }, Y(time));
+            }
         }
         void Gap(int start, int end, bool leadNow = false)
         {
-            var words = Kit.Line(4, Kit.Text($"{(leadNow ? "现在空闲" : $"空 {Clock.Duration(end - start)}")} · 查看这段时间的空教室", Role.Label, "muted"), Kit.Icon(Icons.Chevron, 13, "muted"));
-            var tap = new Tap(Paint.Brush("paper"), Paint.Brush("surfaceSunken")) { Content = words, Padding = new Thickness(8, 3, 8, 3), CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left };
+            var text = $"{(leadNow ? "现在空闲" : $"空 {Clock.Duration(end - start)}")} · 查看这段时间的空教室";
+            var words = Kit.Line(4, Kit.Text(text, Role.Label, "muted"), Kit.Icon(Icons.Chevron, 13, "muted"));
+            var tap = new Tap(Paint.Brush("paper"), Paint.Brush("surfaceSunken")) { Content = new Viewbox { Child = words, StretchDirection = StretchDirection.DownOnly }, Padding = new Thickness(8, 3, 8, 3), CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetName(tap, text);
             tap.Click += (_, _) => App.Open("search", ("rooms", new Moment(day, start)));
             lane.Put(tap, Y((start + end) / 2.0) - 13, 26, 10, 0);
         }
         if (awake && live[0].Start - free >= 45) Gap(free, live[0].Start, free == now.Min);
-        foreach (var (e, under, _, _) in CampusLine.Layers(live, line.Order))
+        foreach (var (e, under, labelStart, labelEnd) in CampusLine.Layers(live, line.Order))
         {
             var look = Tiles.LookOf(e, CourseTones.ToneOf(e, tones, line.CourseMeetings), false);
-            var note = $"{Clock.Hm(e.Start)}–{Clock.Hm(e.End)}{(e.Lab is { } lab ? $" · {lab.Project}" : "")}{(e.Room is not null ? $" · {Names.Room(e.Room)}" : "")}";
-            var tile = Tiles.Make(look, e.Name, note, 14.5, 12.5, () => open(e), agenda: true);
-            lane.Put(tile, Y(e.Start) + 1, Math.Max(40, Y(e.End) - Y(e.Start) - 2), 0, under * 8);
+            var time = $"{Clock.Hm(e.Start)}–{Clock.Hm(e.End)}";
+            var note = $"{time}{(e.Lab is { } lab ? $" · {lab.Project}" : "")}{(e.Room is not null ? $" · {Names.Room(e.Room)}" : "")}";
+            var height = Math.Max(40, Y(e.End) - Y(e.Start) - 2);
+            var top = labelStart == e.Start ? 0 : (Y(labelStart) - Y(e.Start) - 1) / height;
+            var bottom = labelEnd <= labelStart ? top : labelEnd == e.End ? 1 : (Y(labelEnd) - Y(e.Start) - 1) / height;
+            var tile = Tiles.Make(look, e.Name, note, 14.5, 12.5, () => open(e), time, top, bottom);
+            AutomationProperties.SetHelpText(tile, note);
+            ToolTipService.SetToolTip(tile, $"{e.Name} · {note}");
+            lane.Put(tile, Y(e.Start) + 1, height, 0, under * 8);
         }
         var runs = CampusLine.Clusters(live, line.Order);
         for (var i = 0; i + 1 < runs.Count; i++)
@@ -107,7 +120,8 @@ public static class DayView
         if (awake)
         {
             lane.Mark(WeekView.NowLine(), Y(now.Min));
-            var label = new Border { Background = Paint.Brush("paper"), Child = new TextBlock { Text = Clock.Hm(now.Min), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Paint.Brush("now"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 6, 0) } };
+            var clock = new TextBlock { Text = Clock.Hm(now.Min), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Paint.Brush("now") };
+            var label = new Border { Background = Paint.Brush("paper"), Child = new Viewbox { Child = clock, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 6, 0) } };
             side.Mark(label, Y(now.Min));
         }
         page.Children.Add(hours);

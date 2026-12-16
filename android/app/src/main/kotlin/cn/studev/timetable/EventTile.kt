@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +25,8 @@ import cn.studev.world.*
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -40,13 +44,56 @@ import cn.studev.app.tone
     val border = when (event.kind) { "exam" -> mark.exam; "run" -> Ink.line; "task" -> if (done) Ink.line else Ink.brand; else -> faded(tones?.border ?: Ink.line, .35f) }
     Box(modifier) {
         val lab = event.lab
-        val note = if (big) "${hm(event.start)}–${hm(event.end)}${if (lab != null) " · ${lab.project}" else ""}${if (event.room != null) " · ${Names.room(event.room)}" else ""}"
-            else if (lab != null) lab.room?.let(Names::roomShort) ?: Names.compactPlace(lab.short) else Names.roomShort(event.room)
-        TileBox(if (big) event.name else event.short, if (event.task != null) (if (big) "${hm(event.start)}–${hm(event.end)}" else "") else note, bg, border, fg, Modifier.fillMaxSize().semantics { contentDescription = listOf(event.date.toString(), hm(event.start) + " 到 " + hm(event.end), event.name, event.lab?.short ?: Names.room(event.room)).filter { it.isNotBlank() }.joinToString("，") }, big, onClick, strong = lab != null || event.task != null, labelTop = labelTop, labelHeight = labelHeight)
-        if (changed) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).clip(RoundedCornerShape(3.dp)).background(paper).padding(horizontal = 3.dp)) { Plain("改", 10.sp, mark.warning, FontWeight.SemiBold) }
+        val time = if (big) "${hm(event.start)}–${hm(event.end)}" else ""
+        val note = when {
+            event.task != null -> ""
+            big -> listOfNotNull(lab?.project, event.room?.let(Names::room)).filter { it.isNotBlank() }.joinToString(" · ")
+            lab != null -> lab.room?.let(Names::roomShort) ?: Names.compactPlace(lab.short)
+            else -> Names.roomShort(event.room)
+        }
+        val description = listOf(event.date.toString(), hm(event.start) + " 到 " + hm(event.end), event.name,
+            event.lab?.short ?: Names.room(event.room)).filter { it.isNotBlank() }.joinToString("，")
+        TileBox(if (big) event.name else event.short, note, bg, border, fg, Modifier.fillMaxSize().semantics { contentDescription = description },
+            big, onClick, strong = lab != null || event.task != null, time = time, changed = changed, labelTop = labelTop, labelHeight = labelHeight)
+        if (changed && (!big || labelHeight == null || labelHeight >= with(LocalDensity.current) { 14.sp.toDp() + 6.dp }))
+            Box(Modifier.align(Alignment.TopEnd).offset(y = if (big) labelTop else 0.dp).padding(3.dp).clip(RoundedCornerShape(3.dp)).background(paper).padding(horizontal = 3.dp)) { Plain("改", 10.sp, mark.warning, FontWeight.SemiBold) }
     }
 }
-@Composable internal fun TileBox(name: String, note: String, bg: Color, border: Color, fg: Color, modifier: Modifier, big: Boolean, onClick: (() -> Unit)?, strong: Boolean = false, labelTop: Dp = 0.dp, labelHeight: Dp? = null) {
+/** A clock reading must stay on one line, even in the fixed-width hour gutter. */
+@Composable internal fun DayTime(text: String, color: Color, modifier: Modifier = Modifier, size: TextUnit = 11.5.sp, weight: FontWeight = FontWeight.Normal) {
+    BasicText(text, modifier, style = TextStyle(color = color, fontSize = size, fontWeight = weight), maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = size))
+}
+
+/** The timeline fixes each card's height. Keep whole lines, reserving one for the complete time range. */
+@Composable private fun DayLabel(name: String, time: String, note: String, color: Color, modifier: Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+        val density = LocalDensity.current
+        val nameHeight = with(density) { 19.sp.roundToPx() }
+        val timeHeight = with(density) { 17.sp.roundToPx() }
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        if (height < nameHeight) return@BoxWithConstraints
+        val showTime = height >= nameHeight + timeHeight
+        val nameLines = ((height - if (showTime) timeHeight else 0) / nameHeight).coerceIn(1, if (note.isEmpty()) Int.MAX_VALUE else 2)
+        Column {
+            Text(name, color = color, style = TextStyle(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp),
+                overflow = TextOverflow.Ellipsis, maxLines = nameLines)
+            if (showTime) {
+                val lines = ((height - nameLines * nameHeight) / timeHeight).coerceIn(1, 2)
+                val style = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp)
+                val inline = note.isNotEmpty() && rememberTextMeasurer().measure("$time · …", style, softWrap = false).size.width <= width
+                if (inline) Text("$time · $note", color = color, style = style, overflow = TextOverflow.Ellipsis, maxLines = lines)
+                else {
+                    DayTime(time, color, size = 12.5.sp)
+                    if (note.isNotEmpty() && lines > 1) Text(note, color = color, style = style, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable internal fun TileBox(name: String, note: String, bg: Color, border: Color, fg: Color, modifier: Modifier, big: Boolean, onClick: (() -> Unit)?, strong: Boolean = false, time: String = "", changed: Boolean = false, labelTop: Dp = 0.dp, labelHeight: Dp? = null) {
     // A day reads as an agenda, as on the web: left-aligned on the course's tint with its bar at the edge; a tile on
     // the paper (a task, 早锻炼) keeps its outline, having no tint to stand on.
     if (big) {
@@ -56,10 +103,9 @@ import cn.studev.app.tone
         if (!tinted || strong) base = base.border(if (strong) 2.dp else 1.dp, border, shape)
         Row(if (onClick != null) base.clickable(onClick = onClick) else base) {
             if (tinted) Box(Modifier.width(4.dp).fillMaxHeight().background(fg.copy(alpha = .6f)))
-            Column(Modifier.fillMaxSize().padding(start = if (tinted) 16.dp else 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalArrangement = Arrangement.Center) {
-                Text(name, color = fg, style = TextStyle(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp), maxLines = 2)
-                if (note.isNotEmpty()) Text(note, color = fg, style = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp), maxLines = 2)
-            }
+            val badge = if (changed) with(LocalDensity.current) { 10.sp.toDp() } else 0.dp
+            val bounds = labelHeight?.let { Modifier.offset(y = labelTop).height(it) } ?: Modifier.fillMaxHeight()
+            DayLabel(name, time, note, fg, bounds.fillMaxWidth().padding(start = if (tinted) 16.dp else 14.dp, end = 12.dp + badge))
         }
         return
     }

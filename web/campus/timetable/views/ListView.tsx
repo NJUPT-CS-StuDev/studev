@@ -1,23 +1,24 @@
-import { schedule as words } from '../../../../design/strings.json';
+import { schedule as words, taskGroups } from '../../../../design/strings.json';
 import { TaskIdeas } from './TaskIdeas';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Timeline } from '@/world/events';
 import { courseIdentity } from '@/world/courses';
 import { courseToneStyle, timelineTones } from '@/timetable/model/courseColors';
 import { courseName, courseShort } from '@/world/names';
-import { DROP_GROUPS, moveTask, newTaskId, parseQuickTask, saveTask, saveTasks, taskGroup, taskOrder, TASK_GROUPS, TASK_NOT_SAVED, toggleDone, type QuickTask, type Task, type TaskGroup } from '@/world/tasks';
+import { DROP_GROUPS, moveTask, newTaskId, parseQuickTask, saveTask, saveTasks, taskGroup, taskOrder, TASK_GROUPS, TASK_NOT_SAVED, type QuickTask, type Task, type TaskGroup } from '@/world/tasks';
+import { TaskRow } from './TaskRow';
 import { dayWord as dayOf, hm, type Moment } from '@/world/time';
 import { Bell, Note, Steps } from '@/ui/Icons';
 import { readHints, writeHints } from '@/world/suggestions';
 
 const dayWord = (date: string, now: Moment) => dayOf(date, now.date);
 /** What a row says on its right: when it is planned, and when it is due; red once it is late. */
-function whenOf(task: Task, now: Moment): { text: string; tone: '' | 'late' | 'today' } {
+function whenOf(task: Task, now: Moment): { parts: string[]; tone: '' | 'late' | 'today' } {
     const parts: string[] = [];
     if (task.date) parts.push(`${dayWord(task.date, now)} ${hm(task.start!)}${task.end !== undefined ? `–${hm(task.end)}` : ''}`);
     if (task.due) parts.push(`${task.date ? '截止 ' : ''}${dayWord(task.due.date, now)}${task.due.time !== undefined ? ` ${hm(task.due.time)}` : ''}${task.date ? '' : ' 截止'}`);
     const group = taskGroup(task, now);
-    return { text: parts.join(' · '), tone: group === 'overdue' ? 'late' : group === 'today' ? 'today' : '' };
+    return { parts, tone: group === 'overdue' ? 'late' : group === 'today' ? 'today' : '' };
 }
 /** What one typed line was read as, said back before it is added. */
 function readBack(quick: QuickTask, now: Moment, courses: Map<string, string>): string[] {
@@ -91,7 +92,7 @@ export function ListView({ line, now, courses, onTask }: { line: Timeline; now: 
     };
     // Holding a row picks it up: with a mouse once it moves, with a finger after a moment held still.
     const onPointerDown = (event: ReactPointerEvent<HTMLElement>, task: Task) => {
-        if (event.button !== 0 || (event.target as HTMLElement).closest('.tcheck')) return;
+        if (event.button !== 0 || (event.target as HTMLElement).closest('.tmark')) return;
         const row = event.currentTarget;
         const start = { pointer: event.pointerId, x: event.clientX, y: event.clientY, id: task.id, row };
         hold.current = { ...start, timer: event.pointerType === 'mouse' ? 0 : window.setTimeout(() => { if (hold.current?.id === task.id) lift(task.id, start.pointer, start.y, row); }, HOLD) };
@@ -133,21 +134,15 @@ export function ListView({ line, now, courses, onTask }: { line: Timeline; now: 
         const parts = steps(task);
         const when = whenOf(task, now);
         return (
-            <div key={task.id} className={`trow-i p${task.priority ?? 0}`}
+            <TaskRow key={task.id} task={task} onTask={onTask} setFailed={setFailed}
                 {...(slot ? { 'data-slot': 'task', 'data-group': slot.group, 'data-index': slot.index } : {})}
                 onPointerDown={slot ? event => onPointerDown(event, task) : undefined} onContextMenu={slot ? event => event.preventDefault() : undefined}>
-                <button className={`tcheck ${task.done ? 'on' : ''}`} aria-label={task.done ? '标为未完成' : '完成'} onClick={() => setFailed(!toggleDone(task))} />
-                <button className="tmain" onClick={() => onTask(task)}>
-                    <b className={task.done ? 'task-done' : ''}>{task.title}</b>
-                    <span className="tmeta">
-                        {task.course && courses.get(task.course) && <i className="tcourse" style={tones.has(task.course) ? courseToneStyle(tones.get(task.course)!) : undefined}>{courseShort(courses.get(task.course)!)}</i>}
-                        {parts.length > 0 && <i className="ticon" aria-label="步骤"><Steps />{parts.filter(item => item.done).length}/{parts.length}</i>}
-                        {task.note && <i className="ticon" aria-label="有备注"><Note /></i>}
-                        {Boolean(task.remind?.length || task.due?.remind?.length) && <i className="ticon" aria-label="有提醒"><Bell /></i>}
-                        {when.text && <em className={when.tone}>{when.text}</em>}
-                    </span>
-                </button>
-            </div>
+                {task.course && courses.get(task.course) && <i className="tcourse" style={tones.has(task.course) ? courseToneStyle(tones.get(task.course)!) : undefined}>{courseShort(courses.get(task.course)!)}</i>}
+                {parts.length > 0 && <i className="ticon" aria-label="步骤"><Steps />{parts.filter(item => item.done).length}/{parts.length}</i>}
+                {task.note && <i className="ticon" aria-label="有备注"><Note /></i>}
+                {Boolean(task.remind?.length || task.due?.remind?.length) && <i className="ticon" aria-label="有提醒"><Bell /></i>}
+                {when.parts.map(label => <em key={label} className={when.tone}>{label}</em>)}
+            </TaskRow>
         );
     };
     const dragging = drag ? open.find(task => task.id === drag.id) : undefined;
@@ -163,7 +158,7 @@ export function ListView({ line, now, courses, onTask }: { line: Timeline; now: 
                 </div>
                 {quick && <p className="tread">{said.length
                     ? <>{said.map(item => <span key={item}>{item}</span>)}<b>{quick.title}</b></>
-                    : <small>没有读出日期，会放进“还没排日期”</small>}</p>}
+                    : <small>未指定日期，将放入「{taskGroups.someday}」</small>}</p>}
                 {open.length > 1 && !hints.dragTold && <p className="thint">按住一件事可以拖动，拖到“今天”“明天”就改了日期<button aria-label="知道了" onClick={() => setHints(writeHints(current => ({ ...current, dragTold: true })))}>×</button></p>}
             </div>
             {filters.length > 1 && <div className="tfilter" role="group" aria-label="按课程看">

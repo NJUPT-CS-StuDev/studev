@@ -4,8 +4,37 @@ using TextDecorations = Windows.UI.Text.TextDecorations;
 using Microsoft.UI.Xaml.Controls;
 using StuDev.Ui;
 using StuDev.World;
+using Windows.Foundation;
 
 namespace StuDev.Timetable;
+
+/** Keep the title and trailing details on one line only when both fit at the current text scale. */
+internal sealed partial class TaskLabels : Panel
+{
+    private bool stacked;
+    private const double Gap = 4;
+
+    protected override Size MeasureOverride(Size available)
+    {
+        foreach (var child in Children) child.Measure(available);
+        var title = Children[0].DesiredSize;
+        var details = Children[1].DesiredSize;
+        var width = title.Width + 10 + details.Width;
+        stacked = width > available.Width;
+        return stacked ? new(Math.Max(title.Width, details.Width), title.Height + Gap + details.Height)
+            : new(width, Math.Max(title.Height, details.Height));
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        var title = Children[0].DesiredSize;
+        var details = Children[1].DesiredSize;
+        Children[0].Arrange(new(0, stacked ? 0 : (final.Height - title.Height) / 2, title.Width, title.Height));
+        Children[1].Arrange(new(stacked ? 0 : final.Width - details.Width,
+            stacked ? title.Height + Gap : (final.Height - details.Height) / 2, details.Width, details.Height));
+        return final;
+    }
+}
 
 public static class ListView
 {
@@ -18,13 +47,13 @@ public static class ListView
     private static string? beside;
     private static string? besideOpen;
 
-    private static (string Text, string Tone) WhenOf(PersonalTask task, Moment now)
+    private static (List<string> Parts, string Tone) WhenOf(PersonalTask task, Moment now)
     {
         var parts = new List<string>();
         if (task.Date is { } date) parts.Add($"{Clock.DayWord(date, now.Date)} {Clock.Hm(task.Start!.Value)}{(task.End is { } end ? $"–{Clock.Hm(end)}" : "")}");
         if (task.Due is { } due) parts.Add($"{(task.Date is not null ? "截止 " : "")}{Clock.DayWord(due.Date, now.Date)}{(due.Time is { } t ? $" {Clock.Hm(t)}" : "")}{(task.Date is null ? " 截止" : "")}");
         var group = TaskRules.Group(task, now);
-        return (string.Join(" · ", parts), group == "overdue" ? "danger" : group == "today" ? "brand" : "faint");
+        return (parts, group == "overdue" ? "danger" : group == "today" ? "brand" : "faint");
     }
 
     /** One task as a row: its box, its title, and what it says of itself on the right. */
@@ -34,11 +63,8 @@ public static class ListView
         var row = new Grid { ColumnSpacing = 10, MinHeight = 46, BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 0, 0, 1) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(TaskMark.Create(task, () => campus.Tasks.Toggle(task)));
-        var main = new Grid { ColumnSpacing = 10, Padding = new Thickness(0, 11, 4, 11) };
-        main.ColumnDefinitions.Add(new ColumnDefinition()); main.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var title = Kit.Text(task.Title, Role.Body, task.Done is null ? "ink" : "faint", wrap: true); if (task.Done is not null) title.TextDecorations = TextDecorations.Strikethrough;
-        main.Children.Add(title);
-        var meta = new WrapRow { Gap = Paint.Number("space", "s"), MaxWidth = 220, VerticalAlignment = VerticalAlignment.Center };
+        var meta = new WrapRow { Gap = Paint.Number("space", "s"), RowGap = 4 };
         if (task.Course is { } c && courses?.GetValueOrDefault(c) is { } name)
         {
             var tone = tones is not null && tones.TryGetValue(c, out var t) ? t : (int?)null;
@@ -50,9 +76,9 @@ public static class ListView
         if (task.Note is not null) meta.Children.Add(Kit.Icon(Icons.Note, 13, "faint"));
         if (task.Remind?.Count > 0 || task.Due?.Remind?.Count > 0) meta.Children.Add(Kit.Icon(Icons.Bell, 13, "faint"));
         var (when, toneName) = WhenOf(task, now);
-        if (when.Length > 0) { var w = Kit.Text(when, Role.Caption, toneName, wrap: true); meta.Children.Add(w); }
-        Grid.SetColumn(meta, 1); main.Children.Add(meta);
-        var tap = new Tap(Paint.Clear, null) { Content = main };
+        foreach (var part in when) meta.Children.Add(Kit.Text(part, Role.Caption, toneName, wrap: true));
+        var tap = new Tap(Paint.Clear, null) { Padding = new Thickness(0, 11, 4, 11),
+            Content = meta.Children.Count == 0 ? title : new TaskLabels { Children = { title, meta } } };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, task.Title);
         tap.Click += (_, _) => open(task);
         Grid.SetColumn(tap, 1); row.Children.Add(tap);
@@ -90,14 +116,12 @@ public static class ListView
             choices.AddRange(filters.Select(name => (name, line.Short(name))));
             page.Children.Add(Kit.Choice(choices, shown ?? "*", name => { only = name == "*" ? null : name; Redraw(); }, "筛选待办课程"));
         }
-        for (var g = 0; g < TaskRules.Groups.Length; g++)
+        foreach (var (key, name) in Copy.TaskGroups)
         {
-            var key = TaskRules.Groups[g];
             var tasks = open_.Where(t => TaskRules.Group(t, now) == key).ToList();
             if (tasks.Count == 0) continue;
             var entries = new StackPanel { Visibility = Folded.Contains(key) ? Visibility.Collapsed : Visibility.Visible };
             var count = tasks.Count;
-            var name = TaskRules.GroupNames[g];
             var headRow = new Grid { ColumnSpacing = 8 };
             headRow.ColumnDefinitions.Add(new ColumnDefinition());
             headRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

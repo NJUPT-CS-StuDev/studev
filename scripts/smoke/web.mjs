@@ -20,6 +20,8 @@ const teaching = JSON.parse(await readFile(join(root, `public${release.base}/tea
 const { terms: schoolTerms, guide } = JSON.parse(await readFile(join(root, 'public' + release.base + '/calendar.json'), 'utf8'));
 const person = teaching.find(item => item.id === 'B240402');
 assert(person, 'The released class is available for the actual UI test');
+const { labs } = JSON.parse(await readFile(join(root, 'public', release.base, 'labs', release.labs, 'classes', person.id + '.json'), 'utf8'));
+const lastLab = labs.toSorted((a, b) => a.date.localeCompare(b.date)).at(-1);
 const examIndex = JSON.parse(await readFile(join(root, `public/data/${release.version}/exams/${release.exams}/index.json`), 'utf8'));
 const examChanges = JSON.parse(await readFile(join(root, `public/data/${release.version}/exams/${release.exams}/changes.json`), 'utf8'));
 const affectedExam = examChanges.find(change => teaching.some(klass => klass.id === change.class));
@@ -157,8 +159,7 @@ async function taskSuggestions() {
     active = page;
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const { labs } = JSON.parse(await readFile(join(root, 'public', release.base, 'labs', release.labs, 'classes', person.id + '.json'), 'utf8'));
-    const lab = labs.toSorted((a, b) => a.date.localeCompare(b.date)).at(-1);
+    const lab = lastLab;
     const prior = { id: 'old', title: '集中实践性环节实验报告', due: { date: '2026-12-14' }, done: '2026-12-14T02:25:00.000Z', modified: '2026-12-14T02:25:00.000Z' };
     const saved = () => page.evaluate(() => JSON.parse(localStorage.studev_tasks));
     try {
@@ -231,6 +232,71 @@ async function taskSuggestions() {
         assert.equal(await rows.filter({ hasText: ignored }).count(), 0);
         assert.deepEqual(errors, []);
         log('Lab and revision suggestions stay separate from saved tasks and deadlines, including after reload');
+    } finally { await closeWebContext(context); }
+}
+
+/** A saved report can have both a work session and a later deadline. Both need to be legible. */
+async function taskRows() {
+    const context = await webContext({ viewport: { width: 320, height: 844 }, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    active = page;
+    const date = lastLab.date;
+    const modified = date + 'T00:00:00.000Z';
+    const task = {
+        id: 'report', title: lastLab.project + '实验报告', course: lastLab.course.code,
+        note: '补充截图', modified, date, start: 1330, end: 1340, due: { date, time: 1350, remind: [30] },
+    };
+    const step = { id: 'step', title: '核对数据', parent: task.id, modified };
+    try {
+        await page.clock.setFixedTime(new Date(modified));
+        await page.addInitScript(({ klass, tasks }) => {
+            localStorage.studev_prefs ??= JSON.stringify({ class: klass });
+            localStorage.studev_tasks ??= JSON.stringify(tasks);
+        }, { klass: person.id, tasks: [task, step] });
+        for (const scale of ['list', 'day']) {
+            await page.goto(new URL('/?scale=' + scale, origin).href);
+            const row = page.locator('.trow-i').filter({ hasText: task.title });
+            await row.waitFor();
+            await page.evaluate(() => document.fonts.ready.then(() => true));
+            assert.equal(await page.locator('.trow-i').count(), 1);
+            assert.match(await row.innerText(), /22:30/);
+            if (scale === 'list') {
+                assert.match(await row.innerText(), /22:10–22:20/);
+                assert.match(await row.innerText(), /0\/1/);
+            }
+            const clipped = await row.locator('.tmain, .tmain *').evaluateAll(nodes => nodes
+                .filter(node => node.clientWidth && (node.scrollWidth > node.clientWidth + 1 || node.getBoundingClientRect().right > innerWidth + 1))
+                .map(node => node.textContent));
+            assert.deepEqual(clipped, []);
+            await screenshot(page, 'phone-task-row-' + scale);
+        }
+        const tile = page.locator('.tl .task').filter({ hasText: task.title });
+        assert((await tile.getAttribute('aria-label')).includes(task.title));
+        assert(await tile.evaluate(node => node.scrollHeight <= node.clientHeight + 1));
+        await tile.click();
+        const title = page.getByRole('dialog').getByRole('textbox', { name: '待办', exact: true });
+        await title.waitFor();
+        assert.equal(await title.inputValue(), task.title);
+        assert(await title.evaluate(node => node.scrollHeight <= node.clientHeight + 1));
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').first().waitFor({ state: 'hidden' });
+        const due = page.locator('.dues .trow-i');
+        await due.getByRole('button', { name: '完成', exact: true }).click();
+        await due.getByRole('button', { name: '标为未完成', exact: true }).click();
+        const records = await page.evaluate(() => JSON.parse(localStorage.studev_tasks));
+        const saved = records.find(t => t.id === task.id);
+        assert.deepEqual(saved.due, task.due);
+        assert(!saved.done);
+        assert.deepEqual(records.find(t => t.id === step.id), step);
+        await page.goto(new URL('/?scale=day&t=2026-12-16', origin).href);
+        const lecture = page.locator('.tl .t').filter({ hasText: '计算机组成原理' }).locator('.day-label');
+        const lab = page.locator('.tl .t.lab').filter({ hasText: '08:50' });
+        await lab.waitFor();
+        assert.match(await lecture.innerText(), /08:00–09:35/);
+        const labelBox = await lecture.boundingBox(), labBox = await lab.boundingBox();
+        assert(labelBox.y + labelBox.height <= labBox.y, 'the earlier lecture stays readable above the lab');
+        await screenshot(page, 'phone-day-overlap');
+        log('Narrow task rows show title, scheduled time, deadline and steps without clipping');
     } finally { await closeWebContext(context); }
 }
 
@@ -1226,6 +1292,7 @@ try {
     await openingSemester();
     await guideEditions();
     await taskSuggestions();
+    await taskRows();
     await firstOfflineSemester();
     await manualExamWithUpdate();
     await reviewedSitting();

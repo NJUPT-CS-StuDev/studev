@@ -33,8 +33,9 @@ public static class Tiles
     }
 
     /** A tile; as an agenda (the day view) it reads left-aligned on its course's tint with the course's bar at its edge, as the web's day does. */
-    public static Tap Make(Look look, string name, string note, double nameSize, double noteSize, Action open, bool agenda = false, double labelTop = 0, double labelEnd = 1)
+    public static Tap Make(Look look, string name, string note, double nameSize, double noteSize, Action open, string? time = null, double labelTop = 0, double labelEnd = 1)
     {
+        var agenda = time != null;
         var radius = new CornerRadius(Paint.Number("radius", "tile"));
         var face = new Grid();
         if (look.Dashed)
@@ -53,12 +54,11 @@ public static class Tiles
             small = new TextBlock { Text = note, FontSize = noteSize, Foreground = look.Words, FontWeight = FontWeights.Normal, Margin = new Thickness(0, agenda ? 2 : 0, 0, 0), TextAlignment = agenda ? TextAlignment.Left : TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
             Typography.SetNumeralAlignment(small, FontNumeralAlignment.Tabular);
         }
-        if (agenda)
+        if (time != null && small != null && labelEnd > labelTop)
         {
-            var words = new StackPanel { Margin = new Thickness(20, 8, 16, 8), VerticalAlignment = VerticalAlignment.Center };
-            words.Children.Add(title);
-            if (small is not null) words.Children.Add(small);
-            face.Children.Add(words);
+            var label = new Lane();
+            label.Put(new DayLabel(title, small, time), labelTop, labelEnd - labelTop, 20, 16);
+            face.Children.Add(label);
         }
         else if (labelEnd > labelTop)
         {
@@ -71,6 +71,50 @@ public static class Tiles
         AutomationProperties.SetName(tap, name);
         tap.Click += (_, _) => open();
         return tap;
+    }
+}
+
+/** The minute grid is fixed. If the full label doesn't fit, keep a line each for the title and time. */
+internal sealed partial class DayLabel : Panel
+{
+    private readonly StackPanel full = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Viewbox compact;
+    private readonly TextBlock name;
+    private bool fits;
+
+    public DayLabel(TextBlock title, TextBlock note, string time)
+    {
+        full.Children.Add(title);
+        full.Children.Add(note);
+        name = new TextBlock { Text = title.Text, FontSize = title.FontSize, FontWeight = title.FontWeight, Foreground = title.Foreground,
+            TextDecorations = title.TextDecorations, TextTrimming = TextTrimming.CharacterEllipsis };
+        var range = new TextBlock { Text = time, FontSize = note.FontSize, Foreground = note.Foreground };
+        Typography.SetNumeralAlignment(range, FontNumeralAlignment.Tabular);
+        compact = new Viewbox { Child = Kit.Column(2, name, range), StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
+        Children.Add(full);
+        Children.Add(compact);
+    }
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        full.Measure(new(available.Width, double.PositiveInfinity));
+        fits = full.DesiredSize.Height <= available.Height;
+        if (!fits)
+        {
+            compact.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            // Use the entire width even when a short uncovered interval scales the two lines down.
+            name.MaxWidth = available.Width * Math.Max(1, compact.DesiredSize.Height / Math.Max(1, available.Height));
+            compact.Measure(available);
+        }
+        return available;
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        var slot = new Windows.Foundation.Rect(0, 0, final.Width, final.Height);
+        full.Arrange(fits ? slot : default);
+        compact.Arrange(fits ? default : slot);
+        return final;
     }
 }
 
