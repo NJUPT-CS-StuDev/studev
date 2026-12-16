@@ -33,9 +33,8 @@ public static class Tiles
     }
 
     /** A tile; as an agenda (the day view) it reads left-aligned on its course's tint with the course's bar at its edge, as the web's day does. */
-    public static Tap Make(Look look, string name, string note, double nameSize, double noteSize, Action open, string? time = null, double labelTop = 0, double labelEnd = 1)
+    public static Tap Make(Look look, string name, string note, double nameSize, double noteSize, Action open, bool agenda = false, double labelTop = 0, double labelEnd = 1)
     {
-        var agenda = time != null;
         var radius = new CornerRadius(Paint.Number("radius", "tile"));
         var face = new Grid();
         if (look.Dashed)
@@ -54,105 +53,49 @@ public static class Tiles
             small = new TextBlock { Text = note, FontSize = noteSize, Foreground = look.Words, FontWeight = FontWeights.Normal, Margin = new Thickness(0, agenda ? 2 : 0, 0, 0), TextAlignment = agenda ? TextAlignment.Left : TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
             Typography.SetNumeralAlignment(small, FontNumeralAlignment.Tabular);
         }
-        if (time != null && small != null && labelEnd > labelTop)
+        var tile = new EventTile(face, look, agenda ? new CornerRadius(10) : radius, agenda);
+        if (labelEnd > labelTop)
         {
-            var label = new Lane();
-            label.Put(new DayLabel(title, small, time), labelTop, labelEnd - labelTop, 20, 16);
-            face.Children.Add(label);
+            var label = new FittedLabel(title, small, signal: Paint.Brush("brand"));
+            var lane = new Lane();
+            lane.Put(label, labelTop, labelEnd - labelTop, agenda ? 20 : look.Stripe == null ? 3 : 5, agenda ? 16 : 3);
+            face.Children.Add(lane);
+            if (labelTop == 0 && labelEnd == 1 && !look.Dashed) tile.Label = label;
         }
-        else if (labelEnd > labelTop)
-        {
-            var label = new Lane();
-            label.Put(new WeekLabel(title, small), labelTop, labelEnd - labelTop, look.Stripe is null ? 3 : 5, 3);
-            face.Children.Add(label);
-        }
-        var tap = new Tap(look.Ground, null) { Content = face, CornerRadius = agenda ? new CornerRadius(10) : radius, BorderBrush = look.Dashed ? Paint.Clear : look.Edge, BorderThickness = new Thickness(look.Dashed || agenda ? 0 : 1) };
-        tap.PointerEntered += (_, _) => tap.Opacity = .94; tap.PointerExited += (_, _) => tap.Opacity = 1;
-        AutomationProperties.SetName(tap, name);
-        tap.Click += (_, _) => open();
-        return tap;
+        tile.PointerEntered += (_, _) => tile.Opacity = .94; tile.PointerExited += (_, _) => tile.Opacity = 1;
+        AutomationProperties.SetName(tile, name);
+        tile.Click += (_, _) => open();
+        return tile;
     }
 }
 
-/** The minute grid is fixed. If the full label doesn't fit, keep a line each for the title and time. */
-internal sealed partial class DayLabel : Panel
+/// <summary>Only a fully exposed tile can borrow space. A partial overlap keeps the visible edge
+/// and the shared conflict action even if its label has to become a marker.</summary>
+internal sealed partial class EventTile : Tap
 {
-    private readonly StackPanel full = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly Viewbox compact;
-    private readonly TextBlock name;
-    private bool fits;
+    private readonly Grid face;
+    private readonly Tiles.Look look;
+    private readonly bool agenda;
+    public FittedLabel? Label { get; set; }
 
-    public DayLabel(TextBlock title, TextBlock note, string time)
+    public EventTile(Grid face, Tiles.Look look, CornerRadius radius, bool agenda) : base(look.Ground)
     {
-        full.Children.Add(title);
-        full.Children.Add(note);
-        name = new TextBlock { Text = title.Text, FontSize = title.FontSize, FontWeight = title.FontWeight, Foreground = title.Foreground,
-            TextDecorations = title.TextDecorations, TextTrimming = TextTrimming.CharacterEllipsis };
-        var range = new TextBlock { Text = time, FontSize = note.FontSize, Foreground = note.Foreground };
-        Typography.SetNumeralAlignment(range, FontNumeralAlignment.Tabular);
-        compact = new Viewbox { Child = Kit.Column(2, name, range), StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
-        Children.Add(full);
-        Children.Add(compact);
+        this.face = face;
+        this.look = look;
+        this.agenda = agenda;
+        Content = face;
+        CornerRadius = radius;
+        BorderBrush = look.Dashed ? Paint.Clear : look.Edge;
+        BorderThickness = new Thickness(look.Dashed || agenda ? 0 : 1);
     }
 
-    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    public void Compact(bool compact)
     {
-        full.Measure(new(available.Width, double.PositiveInfinity));
-        fits = full.DesiredSize.Height <= available.Height;
-        if (!fits)
-        {
-            compact.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
-            // Use the entire width even when a short uncovered interval scales the two lines down.
-            name.MaxWidth = available.Width * Math.Max(1, compact.DesiredSize.Height / Math.Max(1, available.Height));
-            compact.Measure(available);
-        }
-        return available;
-    }
-
-    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
-    {
-        var slot = new Windows.Foundation.Rect(0, 0, final.Width, final.Height);
-        full.Arrange(fits ? slot : default);
-        compact.Arrange(fits ? default : slot);
-        return final;
-    }
-}
-
-/** The course or period number has priority. Keep its room or time only when it fits. */
-internal sealed partial class WeekLabel : Panel
-{
-    private readonly bool inline;
-    public WeekLabel(TextBlock name, TextBlock? note, bool inline = false)
-    {
-        this.inline = inline;
-        Children.Add(name);
-        if (note is not null) Children.Add(note);
-    }
-
-    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
-    {
-        foreach (TextBlock word in Children)
-            word.Measure(new(word.TextWrapping == TextWrapping.NoWrap ? double.PositiveInfinity : available.Width, double.PositiveInfinity));
-        return new(available.Width, Math.Min(available.Height, Children.Sum(child => child.DesiredSize.Height)));
-    }
-
-    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
-    {
-        var name = Children[0];
-        var note = Children.Count > 1 ? Children[1] : null;
-        if (inline && note is not null && name.DesiredSize.Width + 6 + note.DesiredSize.Width <= final.Width)
-        {
-            var x = (final.Width - name.DesiredSize.Width - 6 - note.DesiredSize.Width) / 2;
-            name.Arrange(new(x, 0, name.DesiredSize.Width, final.Height));
-            note.Arrange(new(x + name.DesiredSize.Width + 6, 0, note.DesiredSize.Width, final.Height));
-            return final;
-        }
-        var a = name.DesiredSize.Height;
-        var b = note?.DesiredSize.Height ?? 0;
-        if (a + b > final.Height || note?.DesiredSize.Width > final.Width) b = 0;
-        var y = Math.Max(0, (final.Height - a - b) / 2);
-        name.Arrange(new(0, y, final.Width, Math.Min(a, final.Height)));
-        note?.Arrange(new(0, y + a, b == 0 ? 0 : final.Width, b));
-        return final;
+        if (Label == null || Label.Compact == compact) return;
+        Label.Compact = compact;
+        Ground(compact ? Paint.Clear : look.Ground, compact ? Paint.Brush("surfaceSunken") : null);
+        BorderThickness = new Thickness(compact || agenda ? 0 : 1);
+        foreach (var child in face.Children)
+            if (child is Border stripe) stripe.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
     }
 }

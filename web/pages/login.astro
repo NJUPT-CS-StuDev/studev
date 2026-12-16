@@ -18,7 +18,7 @@ import '../platform/platform.css';
           <input class="linen-input" id="login-student-id" name="studentId" pattern="[A-Za-z0-9]{6,20}" minlength="6" maxlength="20" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="你的学号" required />
         </div>
         <div class="p-field">
-          <div class="p-label-row"><label for="login-password">密码</label><button class="p-link-button" type="button" data-forgot-open>忘记密码？</button></div>
+          <div class="p-label-row"><label class="p-label" for="login-password">密码</label><button class="linen-button" data-variant="text" type="button" data-forgot-open>忘记密码？</button></div>
           <div class="p-password-wrap">
             <input class="linen-input" id="login-password" name="password" type="password" maxlength="256" autocomplete="current-password" placeholder="请输入密码" required />
             <button class="p-password-toggle" type="button" aria-label="显示密码" data-toggle-password></button>
@@ -44,7 +44,7 @@ import '../platform/platform.css';
           <p class="p-help">如果这个学号有账号，重设链接已经发到它绑定的 QQ 邮箱，请在 30 分钟内打开。没收到的话，看看垃圾箱，或稍后重新发送。</p>
           <button class="p-button secondary wide" type="button" data-forgot-again>重新发送</button>
         </div>
-        <button class="p-link-button p-auth-back" type="button" data-forgot-back>‹ 返回登录</button>
+        <button class="linen-button p-auth-back" data-variant="quiet" type="button" data-forgot-back>‹ 返回登录</button>
       </form>
       <form method="post" data-reset-form hidden>
         <p class="p-help">为你的账号设置新密码。设置后，所有设备都会退出登录。</p>

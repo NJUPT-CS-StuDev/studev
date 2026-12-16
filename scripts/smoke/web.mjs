@@ -663,6 +663,73 @@ async function appearanceNavigation(page) {
     }
     await page.getByRole('button', { name: /外观为深色/ }).waitFor({ state: 'visible' });
 }
+async function shortScheduleLabels() {
+    const context = await webContext({ viewport: { width: 1625, height: 858 }, colorScheme: 'dark', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(timeout);
+    await page.addInitScript(() => {
+        localStorage.studev_prefs = JSON.stringify({
+            class: 'B240402', run: { '2026-2027-1': { on: true, days: ['2026-12-17', '2026-12-18'], adjust: 0 } },
+        });
+    });
+    try {
+        await goto(page, '/?scale=week&t=2026-12-17');
+        await page.locator('.wk .t.run').first().waitFor();
+        for (const [width, height] of [[1625, 858], [390, 844], [320, 568]]) {
+            await page.setViewportSize({ width, height });
+            await page.evaluate(() => document.fonts.ready);
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            const result = await page.evaluate(() => {
+                const rect = selector => document.querySelector(selector).getBoundingClientRect();
+                const center = box => box.left + box.width / 2;
+                const baseline = selector => {
+                    const probe = document.createElement('i');
+                    probe.style.cssText = 'display:inline-block;vertical-align:baseline;width:0;height:0;overflow:hidden';
+                    document.querySelector(selector).append(probe);
+                    const y = probe.getBoundingClientRect().top;
+                    probe.remove();
+                    return y;
+                };
+                const runs = [...document.querySelectorAll('.wk .t.run')];
+                return {
+                    overflow: document.documentElement.scrollWidth - innerWidth,
+                    centers: center(rect('.linen-header .linen-actions button')) - center(rect('.time-nav')),
+                    baselines: ['.linen-heading h1', '.linen-subtitle', '.linen-scope .linen-text-picker>span:last-of-type'].map(baseline),
+                    rows: runs.map(button => {
+                        const box = button.getBoundingClientRect();
+                        const label = button.querySelector('strong')?.getBoundingClientRect();
+                        return { named: button.ariaLabel?.includes('早锻炼'), text: !!label, clear: box.bottom <= rect('.wk .ax>span').top + 1 &&
+                            (label ? box.top <= label.top && box.bottom >= label.bottom : !!button.querySelector('.linen-brief')) };
+                    }),
+                };
+            });
+            assert(result.overflow <= 0);
+            if (width >= 1000) {
+                assert(Math.abs(result.centers) <= 1);
+                assert(Math.max(...result.baselines) - Math.min(...result.baselines) <= 1);
+            }
+            assert.equal(result.rows.length, 2);
+            assert(result.rows.every(row => row.named && row.clear && (row.text || width === 320)), JSON.stringify(result));
+            await screenshot(page, 'week-short-' + width);
+        }
+        await page.addInitScript(() => {
+            localStorage.studev_tasks = JSON.stringify([450, 510, 526].map((start, index) => ({
+                id: 'brief-' + index, title: '短待办' + index, start, end: start + 15,
+                date: '2027-03-07', modified: '2026-12-15T02:30:00Z',
+            })));
+        });
+        await goto(page, '/?scale=day&t=2027-03-07');
+        const task = page.getByRole('button', { name: /短待办1/ }).first();
+        await task.waitFor();
+        const box = await task.boundingBox();
+        const link = await page.locator('.gapbtn').first().boundingBox();
+        assert(link && box && link.y + link.height <= box.y, 'a short task must not cover the room link in the preceding gap');
+        await screenshot(page, 'day-short-gap');
+    } finally {
+        await closeWebContext(context);
+    }
+}
+
 async function timetableNavigation(page, name) {
     await goto(page, '/?scale=week&t=2026-12-15');
     const dates = page.getByRole('button', { name: /查看当天$/ });
@@ -1339,6 +1406,7 @@ try {
     await firstOfflineSemester();
     await manualExamWithUpdate();
     await reviewedSitting();
+    await shortScheduleLabels();
     for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1440, height: 1000 }]]) {
         await coldAvatar(viewport, name);
         const context = await webContext({ viewport, colorScheme: 'dark', locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });

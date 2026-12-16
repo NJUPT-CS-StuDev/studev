@@ -12,7 +12,7 @@ import { makeRoomReader } from '@/world/rooms';
 import { hm, momentNow, WEEKDAYS } from '@/world/time';
 import { checkCampusUpdate } from '@/world/config';
 import { searchClient } from '@/world/search';
-import { useUrl } from '@/app/useUrl';
+import { useUrl, useWide } from '@/app/useUrl';
 import { Back, Chevron, Magnifier } from '@/ui/Icons';
 import { Sheet } from '@/ui/Sheet';
 import { WeekGlyph } from '@/ui/WeekGlyph';
@@ -82,6 +82,8 @@ function Result({ result, destinations, roomState, onCourse }: { result: SearchR
         ? <a className={className} href={result.url}>{children}</a>
         : <a className={className} href={result.url} target="_blank" rel="noopener noreferrer">{children}</a>;
     const file = result.kind === 'file' ? extensionOf(result.url) : null;
+    // A file result can include itself in the source's attachment list.
+    const attachments = result.attachments.filter(item => item.url !== result.url);
     return (
         <article className="hit doc">
             {link(<>
@@ -93,7 +95,13 @@ function Result({ result, destinations, roomState, onCourse }: { result: SearchR
             </>, 'site')}
             <h3>{file && <span className="file-type">{file}</span>}{link(title)}</h3>
             {snippet ? <p>{date && <span className="when">{dateText(date)} — </span>}{snippet}</p> : result.snippet === null ? <p className="wait" aria-hidden="true" /> : date ? <p><span className="when">{dateText(date)}</span></p> : null}
-            {result.attachments.length > 0 && <div className="files">{result.attachments.slice(0, 4).map(file => <a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer"><span className="file-type">{(file.extension ?? extensionOf(file.url) ?? '文件').toUpperCase()}</span>{says(file.name)}</a>)}{result.attachments.length > 4 && <span>等 {result.attachments.length} 个附件</span>}</div>}
+            {attachments.length > 0 && <div className="files">
+                {attachments.slice(0, 4).map(file => <a key={file.url} href={file.url} title={file.name} target="_blank" rel="noopener noreferrer">
+                    <span className="file-type">{(file.extension ?? extensionOf(file.url) ?? '文件').toUpperCase()}</span>
+                    <span className="file-name">{says(file.name)}</span>
+                </a>)}
+                {attachments.length > 4 && <span>等 {attachments.length} 个附件</span>}
+            </div>}
         </article>
     );
 }
@@ -127,6 +135,7 @@ function Pages({ page, total, onPage }: { page: number; total: number; onPage: (
 }
 
 export default function SearchApp() {
+    const wide = useWide();
     const { params, set } = useUrl();
     const query = params.get('q') ?? '';
     const channel = CHANNELS.find(item => item.id === params.get('scope')) ?? CHANNELS[0]!;
@@ -223,7 +232,7 @@ export default function SearchApp() {
     return (
         <div className="sd page campus-entry search">
             <div className="wrap narrow">
-                <CampusHeader><div className="sfield"><Magnifier /><input ref={input} value={text} placeholder="搜课程、老师、班级、地点、通知、资料" aria-label="搜索" autoComplete="off" enterKeyHint="search" onChange={event => type(event.target.value)} /></div></CampusHeader>
+                <CampusHeader><div className="sfield"><Magnifier /><input ref={input} value={text} placeholder={wide ? "搜课程、老师、班级、地点、通知、资料" : "搜索校园"} aria-label="搜索" autoComplete="off" enterKeyHint="search" onChange={event => type(event.target.value)} /></div></CampusHeader>
                 {within && <button className="ib within" onClick={() => go({ within: null })}>{byTerm ? termLabel(within) : '在 ' + roomLabel(within) + ' 里'} ×</button>}
                 <Tabs label="搜索范围" className="chips" items={CHANNELS.map(item => ({ key: item.id, label: item.label }))} selected={channel.id}
                     onSelect={id => {

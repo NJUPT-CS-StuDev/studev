@@ -196,11 +196,11 @@ public sealed partial class SearchScreen : Screen
         {
             var last = (paged.Total + PageSize - 1) / PageSize;
             var nav = new WrapRow { Gap = 4, Margin = new Thickness(0, 20, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
-            if (page > 1) nav.Children.Add(Kit.Button("上一页", () => { page--; Run(); }, Icons.Back));
+            if (page > 1) nav.Children.Add(Kit.ToolAction("上一页", () => { page--; Run(); }, Kit.Icon(Icons.Back, 14)));
             var from = Math.Max(1, Math.Min(page - 2, last - 4));
             var numbers = Enumerable.Range(from, Math.Min(last, 5)).Select(n => (n.ToString(), n.ToString())).ToList();
             nav.Children.Add(Kit.TextFilter(numbers, page.ToString(), value => { page = int.Parse(value); Run(); }, "页码"));
-            if (page < last) nav.Children.Add(Kit.Button("下一页", () => { page++; Run(); }, Icons.Chevron));
+            if (page < last) nav.Children.Add(Kit.ToolAction("下一页", () => { page++; Run(); }, Kit.Icon(Icons.Chevron, 14)));
             body.Children.Add(nav);
         }
     }
@@ -467,12 +467,9 @@ public sealed partial class SearchScreen : Screen
             }
             return;
         }
-        var when = new WrapRow { Gap = 10, Margin = new Thickness(0, 16, 0, 0) };
-        when.Children.Add(Kit.Button("前一天", () => { roomsAt = new Moment(at.Date.AddDays(-1), at.Min); Draw(); }, Icons.Back, iconOnly: true));
-        var time = Kit.Text(Clock.Hm(at.Min), Role.Title); time.VerticalAlignment = VerticalAlignment.Center; when.Children.Add(time);
-        var date = Kit.Text($"{(at.Date == now.Date ? "今天" : Clock.Weekdays[Clock.Weekday(at.Date)])} {Clock.DateLabel(at.Date)}", Role.Label, "muted"); date.VerticalAlignment = VerticalAlignment.Center; when.Children.Add(date);
-        when.Children.Add(Kit.Button("后一天", () => { roomsAt = new Moment(at.Date.AddDays(1), at.Min); Draw(); }, Icons.Chevron, iconOnly: true));
-        if (roomsAt is not null) when.Children.Add(Kit.Button("现在", () => { roomsAt = null; Draw(); }));
+        var when = Pages.MomentHeader(at, moment => { roomsAt = moment; Draw(); }, "现在",
+            roomsAt == null ? null : () => { roomsAt = null; Draw(); });
+        when.Margin = new Thickness(0, Paint.Number("space", "l"), 0, 0);
         body.Children.Add(when);
         var filters = new WrapRow { Gap = 16, RowGap = 4, Margin = new Thickness(0, 10, 0, 0) };
         var current = campus.Periods.FirstOrDefault(p => Clock.Minutes(p.Start) <= at.Min && at.Min < Clock.Minutes(p.End));

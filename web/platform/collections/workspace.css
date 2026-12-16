@@ -20,13 +20,13 @@
 }
 .cw-workspace *, .cw-dialog * { min-width: 0; }
 .cw-workspace h1, .cw-workspace h2, .cw-workspace h3, .cw-workspace p, .cw-dialog h2, .cw-dialog h3 { margin: 0; }
-.cw-workspace h1 { font-size: clamp(30px, 4vw, 46px); font-weight: 700; line-height: 1.18; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.cw-workspace h1 { font-size: var(--type-title-size); font-weight: var(--type-title-weight); line-height: var(--type-title-line); overflow-wrap: anywhere; }
 .cw-workspace h2, .cw-dialog h2 { font-size: 20px; font-weight: 650; line-height: 1.3; }
 .cw-workspace h3, .cw-dialog h3 { font-size: 16px; font-weight: 650; }
 .cw-workspace :focus-visible, .cw-dialog :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 .cw-workspace h1:focus { outline: 0; }
 .cw-workspace svg { flex: none; }
-.cw-workspace-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 26px; padding-bottom: 23px; border-bottom: 1px solid var(--line); }
+.cw-workspace-toolbar { margin-bottom: var(--space-xl); }
 .cw-inline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cw-mono { font-family: var(--font-mono); font-size: .9em; }
 .cw-muted { color: var(--muted); }
@@ -191,12 +191,13 @@
 }
 @media (max-width: 999.98px) {
     .cw-workspace { padding-top: calc(52px + env(safe-area-inset-top, 0px)); }
+    .cw-workspace:has(> .cw-workspace-toolbar) { padding-top: calc(6px + env(safe-area-inset-top, 0px)); }
+    .cw-workspace-toolbar { min-height: var(--size-search); margin-inline-end: calc(var(--size-header-actions) + var(--space-s)); margin-bottom: var(--space-m); }
     .cw-sidebar { top: 12px; }
     .cw-detail-layout { grid-template-columns: 153px minmax(0, 1fr); gap: 24px; }
 }
 @media (max-width: 700px) {
-    .cw-workspace { width: calc(100% - 28px); padding-bottom: 46px; }
-    .cw-workspace-toolbar { flex-wrap: wrap; padding-bottom: 14px; margin-bottom: 15px; }
+    .cw-workspace { width: calc(100% - 32px); padding-bottom: 46px; }
     .cw-detail-layout { grid-template-columns: minmax(0, 1fr); gap: 15px; }
     .cw-sidebar { position: static; display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
     .cw-side-label { display: none; }

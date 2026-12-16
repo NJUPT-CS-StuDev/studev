@@ -1,6 +1,5 @@
 package cn.studev.app
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
@@ -16,12 +15,10 @@ import dev.linen.ui.LineIcon
 import dev.linen.ui.Plain
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import dev.linen.ui.Chevron
 import dev.linen.ui.ErrorNotice
 import dev.linen.ui.ProgressLine
 import dev.linen.ui.Ink
@@ -57,21 +54,6 @@ val LocalMeAction = staticCompositionLocalOf<(() -> Unit)?> { null }
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
             AccountAction(labelWidth.takeIf { it >= Tokens.Size.accountNameMin }?.dp)
         }
-    }
-}
-
-/** Reserve a usable viewport for content even when controls grow taller than a split-screen window. */
-@Composable internal fun CampusControls(content: @Composable ColumnScope.() -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val body = minOf(maxHeight * .55f, 168.dp)
-        Column(Modifier.heightIn(max = maxHeight - body).verticalScroll(rememberScrollState()), content = content)
-    }
-}
-
-@Composable internal fun StepAction(label: String, previous: Boolean, enabled: Boolean = true, action: () -> Unit) {
-    Box(Modifier.size(Linen.Size.target.dp).clickable(enabled = enabled, role = Role.Button, onClick = action)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Box(if (previous) Modifier.rotate(180f) else Modifier) { Chevron(color = if (enabled) Ink.muted else Ink.faint) }
     }
 }
 

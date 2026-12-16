@@ -1,5 +1,8 @@
 package cn.studev.knowledge
 
+import dev.linen.ui.PageControls
+import dev.linen.ui.RowWithEnd
+import dev.linen.ui.ToolAction
 import dev.linen.ui.ActionButton
 import dev.linen.ui.ErrorNotice
 import dev.linen.ui.ProgressLine
@@ -444,17 +447,20 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
     var showPlanned by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        CampusControls {
+        PageControls {
             Column(verticalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
                 CampusHeader { Plain("知识", 22.sp, weight = FontWeight.SemiBold) }
                 SearchField(query, if (view == "graph") "搜索课程或代码" else "搜索课程、代码或章节") { choose("q", it) }
                 TextTabs(listOf("list" to "课程目录", "graph" to "课程关系"), view, label = "课程视图") { choose("view", it) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Plain("${planYear}级 · $major", 12.sp, Ink.muted, modifier = Modifier.weight(1f))
-                    if (advanced > 0) Plain("$advanced 项筛选", 12.sp, Ink.muted)
-                    TextAction("筛选", {
-                        filterDraft = KnowledgeFilterDraft(planYear, major, grade, category, nature, !filters.containsKey("cohort"), !filters.containsKey("major"))
-                    }, muted = true)
+                RowWithEnd(Modifier, end = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Linen.Space.s.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (advanced > 0) Plain("$advanced 项筛选", 12.sp, Ink.muted)
+                        ToolAction("筛选", "Sliders") {
+                            filterDraft = KnowledgeFilterDraft(planYear, major, grade, category, nature, !filters.containsKey("cohort"), !filters.containsKey("major"))
+                        }
+                    }
+                }) {
+                    Plain("${planYear}级 · $major", 12.sp, Ink.muted)
                 }
                 if (view == "graph") TextPicker("查看课程", graphFocus, listOf(ChoiceOption("all", "全部关系")) + overview.choices.map { ChoiceOption(it.code, it.name) }, search = PickerSearch("搜索课程", "没有匹配的课程")) { choose("focus", it) }
             }

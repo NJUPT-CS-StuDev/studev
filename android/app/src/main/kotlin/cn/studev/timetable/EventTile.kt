@@ -14,12 +14,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.linen.ui.Ink
 import dev.linen.ui.Plain
+import dev.linen.ui.CompactLabel
 import cn.studev.app.marks
 import cn.studev.world.*
 import androidx.compose.material3.Text
@@ -33,7 +35,7 @@ import androidx.compose.ui.unit.Dp
 import cn.studev.app.tone
 
 /** One thing on the line; what lies behind it shows beside it, so it needs no count of its own. */
-@Composable internal fun EventTile(event: LineEvent, toneIndex: Int?, past: Boolean, modifier: Modifier, big: Boolean, changed: Boolean = false, labelTop: Dp = 0.dp, labelHeight: Dp? = null, onClick: () -> Unit) {
+@Composable internal fun EventTile(event: LineEvent, toneIndex: Int?, past: Boolean, modifier: Modifier, big: Boolean, changed: Boolean = false, labelTop: Dp = 0.dp, labelHeight: Dp? = null, compact: Boolean = false, onClick: () -> Unit) {
     val mark = marks()
     val tones = toneIndex?.let { tone(it) }
     val paper = Ink.paper
@@ -53,10 +55,16 @@ import cn.studev.app.tone
         }
         val description = listOf(event.date.toString(), hm(event.start) + " 到 " + hm(event.end), event.name,
             event.lab?.short ?: Names.room(event.room)).filter { it.isNotBlank() }.joinToString("，")
-        TileBox(if (big) event.name else event.short, note, bg, border, fg, Modifier.fillMaxSize().semantics { contentDescription = description },
+        val body = Modifier.fillMaxSize().semantics { contentDescription = description }
+        if (compact) {
+            CompactLabel(event.short, if (event.kind == "exam") mark.exam else fg,
+                body.clickable(role = Role.Button, onClick = onClick))
+            return@Box
+        }
+        TileBox(if (big) event.name else event.short, note, bg, border, fg, body,
             big, onClick, strong = lab != null || event.task != null, time = time, changed = changed, labelTop = labelTop, labelHeight = labelHeight)
-        if (changed && (!big || labelHeight == null || labelHeight >= with(LocalDensity.current) { 14.sp.toDp() + 6.dp }))
-            Box(Modifier.align(Alignment.TopEnd).offset(y = if (big) labelTop else 0.dp).padding(3.dp).clip(RoundedCornerShape(3.dp)).background(paper).padding(horizontal = 3.dp)) { Plain("改", 10.sp, mark.warning, FontWeight.SemiBold) }
+        if (changed && (labelHeight == null || labelHeight >= with(LocalDensity.current) { 14.sp.toDp() + 6.dp }))
+            Box(Modifier.align(Alignment.TopEnd).offset(y = labelTop).padding(3.dp).clip(RoundedCornerShape(3.dp)).background(paper).padding(horizontal = 3.dp)) { Plain("改", 10.sp, mark.warning, FontWeight.SemiBold) }
     }
 }
 /** A clock reading must stay on one line, even in the fixed-width hour gutter. */
@@ -113,9 +121,11 @@ import cn.studev.app.tone
     val cell = modifier.clip(shape).background(bg).border(if (strong) 2.dp else 1.dp, border, shape)
     val body = if (onClick != null) cell.clickable(onClick = onClick) else cell
     Box(body, contentAlignment = Alignment.TopCenter) {
-        // A tiny block still opens the event and keeps its full accessible name.
         val density = LocalDensity.current
-        if (labelHeight != null && labelHeight < with(density) { 12.sp.toDp() }) return@Box
+        if (labelHeight != null && labelHeight < with(density) { 16.sp.toDp() }) {
+            if (labelHeight > 0.dp) CompactLabel(name, fg, Modifier.offset(y = labelTop).height(labelHeight).fillMaxWidth())
+            return@Box
+        }
         val room = labelHeight?.value?.div(density.fontScale) ?: 80f
         val lines = when {
             note.isEmpty() || room < 29 -> 0
@@ -125,7 +135,7 @@ import cn.studev.app.tone
         val nameLines = ((room - lines * 12 - 2) / 14).toInt().coerceIn(1, 3)
         val bounds = labelHeight?.let { Modifier.offset(y = labelTop).height(it).clearAndSetSemantics { } } ?: Modifier.fillMaxHeight()
         Column(bounds.fillMaxWidth().padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(name, color = fg, textAlign = TextAlign.Center, style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = if (room < 14) 12.sp else 14.sp), overflow = TextOverflow.Ellipsis, maxLines = nameLines)
+            Text(name, color = fg, textAlign = TextAlign.Center, style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp), overflow = TextOverflow.Ellipsis, maxLines = nameLines)
             if (lines > 0) Text(note, color = fg, textAlign = TextAlign.Center, style = TextStyle(fontSize = 10.sp, lineHeight = 12.sp), overflow = TextOverflow.Ellipsis, maxLines = lines)
         }
     }

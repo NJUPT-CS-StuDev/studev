@@ -1026,19 +1026,8 @@ public sealed partial class MapScreen : Screen
     private FrameworkElement RulerBox()
     {
         var box = new StackPanel { Padding = new Thickness(20, 16, 20, 2) };
-        var head = new Grid { ColumnSpacing = 8 };
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); head.ColumnDefinitions.Add(new ColumnDefinition()); head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var time = Kit.Text(Clock.Hm(moment.Min), Role.Title); time.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(time);
-        var holiday = campus.Line?.Holidays.GetValueOrDefault(moment.Date);
-        var date = Kit.Line(2, Kit.Button("前一天", () => SetMoment(moment with { Date = moment.Date.AddDays(-1) }), Icons.Back, iconOnly: true),
-            Kit.Text($"{(moment.Date == Moment.Now().Date ? "今天" : Clock.Weekdays[Clock.Weekday(moment.Date)])} {Clock.DateLabel(moment.Date)}{(holiday is not null ? $" · {holiday}" : "")}", Role.Label, "muted"),
-            Kit.Button("后一天", () => SetMoment(moment with { Date = moment.Date.AddDays(1) }), Icons.Chevron, iconOnly: true));
-        foreach (var c in date.Children) ((FrameworkElement)c).VerticalAlignment = VerticalAlignment.Center;
-        date.VerticalAlignment = VerticalAlignment.Center; date.Margin = new Thickness(6, 0, 0, 0);
-        Grid.SetColumn(date, 1); head.Children.Add(date);
-        var back = Kit.Button(isNow ? "现在" : "回到现在", () => SetMoment(Moment.Now())); back.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(back, 2); head.Children.Add(back);
-        box.Children.Add(head);
+        box.Children.Add(Pages.MomentHeader(moment, at => SetMoment(at), isNow ? "现在" : "回到现在",
+            () => SetMoment(Moment.Now()), campus.Line?.Holidays.GetValueOrDefault(moment.Date)));
         box.Children.Add(Ruler());
         return box;
     }

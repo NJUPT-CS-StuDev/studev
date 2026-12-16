@@ -1302,11 +1302,11 @@ public sealed partial class AiScreen : Screen
             main.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(main, 1); row.Children.Add(main);
             if (!d.Saved)
             {
-                var drop = Kit.Button($"移除草稿 · {t.Title}", () =>
+                var drop = Kit.ToolAction($"移除草稿 · {t.Title}", () =>
                 {
                     proposals = proposals.Where(p => p.Key != d.Key).ToList();
                     Keep(); DrawTurns();
-                }, Icons.Cross, iconOnly: true);
+                }, Kit.Icon(Icons.Cross, 14), iconOnly: true);
                 Grid.SetColumn(drop, 2); row.Children.Add(drop);
             }
             column.Children.Add(row);

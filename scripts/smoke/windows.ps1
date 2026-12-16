@@ -402,6 +402,21 @@ function ExamHistory {
     Capture 'timetable-run'
     Press $window '完成' 'return to the spring calendar'
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)) { param($e) $e.Current.Name -like '2月22日*早锻炼*' } 'the calendar keeps the planned morning' | Out-Null
+    Press $window '周' 'show the planned morning on the same week axis as classes'
+    foreach ($width in 600, 1280) {
+        [Owned]::ResizeForTest($mainHandle, $app.Id, $width, 880)
+        Start-Sleep -Milliseconds 600
+        $morning = Find $window $Pressable { param($e) $e.Current.Name -like '2027-02-22 早锻炼 *' } 'accessible morning time and date'
+        InWindow $morning "morning remains actionable at width $width"
+        $name = Find $morning (Is $A::NameProperty '早锻炼') { param($e) !$e.Current.IsOffscreen -and $e.Current.BoundingRectangle.Height -gt 0 } 'visible morning label'
+        InWindow $name 'morning label fits within its slot'
+        $target = $morning.Current.BoundingRectangle
+        $ink = $name.Current.BoundingRectangle
+        if ($ink.Top -lt $target.Top -or $ink.Bottom -gt $target.Bottom -or $ink.Height -lt $target.Height / 2) { throw 'clipped morning label' }
+        Capture "timetable-week-run-$width"
+    }
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 600, 880)
+    Press $window '学期' 'return to the planned morning'
     Press $window '排早锻炼' 'edit the spring plan'
     Press $window { param($e) $e.Current.Name -like '2月22日*点一下去掉' } 'remove the planned morning'
     Press $window '完成' 'finish editing the spring calendar'

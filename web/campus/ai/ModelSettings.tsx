@@ -1,4 +1,4 @@
-import { Input } from '@hicancan/linen-ui';
+import { Button, Input } from '@hicancan/linen-ui';
 import { useEffect, useRef, useState } from 'react';
 import { addressError, fetchModels, freeService, MODEL_SETTINGS_CHANGED, readModelSettings, writeModelSettings, type ModelOption, type ModelProvider, type ModelSettings as Settings } from './model';
 import { FreeServiceAvatar } from './FreeServiceAvatar';
@@ -38,7 +38,7 @@ export default function ModelSettings() {
                 <span className="v">{provider.name}<small>{provider.enabled ? `${provider.models.filter(item => item.enabled).length} 个模型已启用` : '已停用'}</small></span><Chevron />
             </button>)}
             <div className="model-actions">
-                <button type="button" className="btn" onClick={() => setEditing(newProvider())}>添加服务商</button>
+                <Button variant="text" onClick={() => setEditing(newProvider())}>添加服务商</Button>
             </div>
         </>}
         {error && <p role="alert" className="fine">{error}</p>}
@@ -87,15 +87,15 @@ function ProviderEditor({ initial, saved, onBack, save, remove }: { initial: Mod
         <label>接口地址<Input type="url" required maxLength={2048} value={draft.base} onChange={event => edit({ base: event.target.value })} disabled={waiting} placeholder="https://api.deepseek.com" /></label>
         <label>API Key<Input type="password" autoComplete="off" required value={draft.key} onChange={event => edit({ key: event.target.value })} disabled={waiting} /></label>
         <label className="model-toggle"><input type="checkbox" checked={draft.enabled} onChange={event => edit({ enabled: event.target.checked })} /> 启用服务商</label>
-        <div className="model-actions"><h3>模型</h3><button type="button" className="btn" disabled={!canFetch || waiting} onClick={() => void pull()}>{waiting ? '正在获取…' : '获取模型列表'}</button></div>
+        <div className="model-actions"><h3>模型</h3><Button variant="quiet" disabled={!canFetch || waiting} onClick={() => void pull()}>{waiting ? '正在获取…' : '获取模型列表'}</Button></div>
         {note && <p role="status" className="fine">{note}</p>}
         {draft.models.map(model => <label className="model-toggle" key={model.id}><input type="checkbox" checked={model.enabled} disabled={waiting}
             onChange={event => edit({ models: draft.models.map(item => item.id === model.id ? { ...item, enabled: event.target.checked } : item) })} /> {model.name}</label>)}
-        <div className="model-actions"><Input value={manual} onChange={event => setManual(event.target.value)} maxLength={200} placeholder="手动填写模型 ID" aria-label="手动填写模型 ID" onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); add(); } }} /><button type="button" className="btn" disabled={waiting || !manual.trim()} onClick={add}>添加模型</button></div>
+        <div className="model-actions"><Input value={manual} onChange={event => setManual(event.target.value)} maxLength={200} placeholder="手动填写模型 ID" aria-label="手动填写模型 ID" onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); add(); } }} /><Button variant="quiet" disabled={waiting || !manual.trim()} onClick={add}>添加模型</Button></div>
         <div className="model-actions model-save">
-            {saved && <button type="button" className="btn danger" onClick={() => confirmRemove ? remove() : setConfirmRemove(true)}>{confirmRemove ? '确认移除' : '移除服务商'}</button>}
-            <button type="button" className="btn" onClick={onBack}>取消</button>
-            <button className="btn go" disabled={!canSave || waiting}>保存</button>
+            {saved && <Button variant="danger" onClick={() => confirmRemove ? remove() : setConfirmRemove(true)}>{confirmRemove ? '确认移除' : '移除服务商'}</Button>}
+            <Button variant="quiet" onClick={onBack}>取消</Button>
+            <Button variant="primary" type="submit" disabled={!canSave || waiting}>保存</Button>
         </div>
     </form>;
 }

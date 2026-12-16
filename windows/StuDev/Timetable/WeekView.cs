@@ -125,7 +125,7 @@ public static class WeekView
             var number = Kit.Text(period.Period.ToString(), Role.Label, wide ? "ink" : "muted", bold: true); number.FontSize = wide ? 13 : 11; number.VerticalAlignment = VerticalAlignment.Center; number.HorizontalAlignment = HorizontalAlignment.Center;
             var hours = new TextBlock { Text = period.Start, FontSize = 10, Foreground = Paint.Brush("muted"), TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Typography.SetNumeralAlignment(hours, FontNumeralAlignment.Tabular);
-            var cell = new WeekLabel(number, hours, inline: wide);
+            var cell = new FittedLabel(number, hours, inline: wide);
             AutomationProperties.SetName(cell, $"第 {period.Period} 节，{period.Start}–{period.End}");
             ToolTipService.SetToolTip(cell, $"{period.Start}–{period.End}");
             side.Put(cell, Y(start), Y(end) - Y(start), 0, 0);
