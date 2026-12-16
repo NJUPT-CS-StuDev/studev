@@ -49,45 +49,40 @@ internal static class ModelSettings
         const string secretLabel = "API 密钥";
         var secret = new PasswordBox { Password = provider?.Key ?? "", PlaceholderText = secretLabel, MinHeight = Paint.Number("size", "control"), FontSize = 14.5 };
         AutomationProperties.SetName(secret, secretLabel);
-        var enabled = new CheckBox { Content = "启用服务商", IsChecked = provider?.Enabled ?? true };
+        var enabled = provider?.Enabled ?? true;
         var models = provider?.Models.ToList() ?? [];
         var list = new StackPanel { Spacing = 2 };
         var field = Kit.Field("", "输入模型 ID", "模型 ID");
-        var status = Kit.Text("", Role.Caption, "muted", wrap: true);
+        var status = new StatusView();
         var cancelDiscovery = new CancellationTokenSource();
-        var column = Kit.Column(12, Pages.SheetHead(Pages.SheetTitle(title), () => App.Window?.Close()));
-        column.Padding = new Thickness(22, 20, 22, 18);
+        var column = Kit.Column(12);
         TextBlock Label(string text)
         {
             var label = Kit.Text(text, Role.Label, "muted"); label.Margin = new Thickness(0, 4, 0, -6); return label;
         }
-        column.Children.Add(Label("服务商名称")); column.Children.Add(name);
-        column.Children.Add(Label("接口地址")); column.Children.Add(address);
-        column.Children.Add(Label(secretLabel)); column.Children.Add(secret);
-        column.Children.Add(enabled);
+        column.Children.Add(new FormField("服务商名称", name));
+        column.Children.Add(new FormField("接口地址", address));
+        column.Children.Add(new FormField(secretLabel, secret));
+        column.Children.Add(Kit.ListRow("启用服务商", trailing: Kit.Switch(enabled, on => enabled = on, "启用服务商")));
 
         void ShowModels()
         {
             list.Children.Clear();
             foreach (var model in models)
             {
-                var check = new CheckBox { Content = Kit.Text(model.Id, Role.Label, wrap: true), IsChecked = model.Enabled };
-                AutomationProperties.SetName(check, model.Id);
                 void Enable(bool on)
                 {
                     var at = models.FindIndex(value => value.Id == model.Id);
                     if (at >= 0) models[at] = model with { Enabled = on };
                 }
-                check.Checked += (_, _) => Enable(true);
-                check.Unchecked += (_, _) => Enable(false);
-                list.Children.Add(check);
+                list.Children.Add(Kit.ListRow(model.Id, trailing: Kit.Switch(model.Enabled, Enable, model.Id)));
             }
         }
 
         void Report(string message, bool bad = false)
         {
-            status.Text = message;
-            status.Foreground = Paint.Brush(bad ? "danger" : "muted");
+            if (string.IsNullOrEmpty(message)) status.Clear();
+            else status.Show(bad ? MessageKind.Error : MessageKind.Information, message);
         }
         async Task Discover(Tap button)
         {
@@ -144,24 +139,22 @@ internal static class ModelSettings
             if (Models.AddressError(root) is { } wrong) { Report(wrong, true); return; }
             if (key.Length == 0) { Report($"请填写{secretLabel}。", true); return; }
             var id = provider?.Id ?? Guid.NewGuid().ToString("N");
-            service.Put(new(id, label, root, key, enabled.IsChecked == true, models.ToList()));
+            service.Put(new(id, label, root, key, enabled, models.ToList()));
             App.Window?.Close(); refresh();
         }
         void Remove()
         {
             if (provider is null) return;
             var content = Kit.Column(12,
-                Pages.SheetHead(Pages.SheetTitle("移除服务商"), () => App.Window?.Close()),
                 Kit.Text($"移除「{provider.Name}」及本机密钥。继续已有对话前，请重新选择模型。", Role.Body, wrap: true),
                 Kit.Line(8, Kit.Action("取消", () => App.Window?.Close()),
                     Kit.Action("移除", () => { service.Remove(provider.Id); App.Window?.Close(); refresh(); }, colour: "danger")));
-            content.Padding = new Thickness(22, 20, 22, 18);
-            App.Window?.Sheet(content, 420);
+            App.Window?.Sheet("移除服务商", content, 420);
         }
         var actions = Kit.Line(8, Kit.Action("取消", () => App.Window?.Close()), Kit.Action("保存", Save, true));
         actions.HorizontalAlignment = HorizontalAlignment.Right;
         if (provider is not null) column.Children.Add(Kit.TextAction("移除服务商", Remove, colour: "danger"));
         column.Children.Add(actions);
-        App.Window?.Sheet(column, 500, () => { cancelDiscovery.Cancel(); cancelDiscovery.Dispose(); });
+        App.Window?.Sheet(title, column, 500, () => { cancelDiscovery.Cancel(); cancelDiscovery.Dispose(); });
     }
 }

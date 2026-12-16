@@ -22,10 +22,9 @@ import androidx.compose.ui.unit.sp
 import dev.linen.ui.Ink
 import dev.linen.ui.Plain
 import cn.studev.app.marks
+import cn.studev.app.Navigation
+import dev.linen.ui.LineIcon
 import cn.studev.world.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -91,7 +90,7 @@ import java.time.LocalDate
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         val control = if (onLayers != null) Modifier.clickable(role = Role.Button, onClick = onLayers) else Modifier
                         Column(control.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            if (onLayers != null) Icon(Icons.Outlined.Layers, LayersCopy.title, Modifier.size(18.dp), tint = Ink.muted)
+                            if (onLayers != null) LineIcon(Navigation.entries.getValue("layers").icon, Modifier.semantics { contentDescription = LayersCopy.title })
                             if (live && clockFits) Plain(hm(now.min), 10.sp, mark.now, FontWeight.SemiBold, lineHeight = 12.sp)
                         }
                     }

@@ -1,5 +1,9 @@
 //! Signed URLs and upload receipts stay on this device. Blob requests never carry a platform session.
-use crate::{PRODUCT, http, platform::Endpoint};
+use crate::{
+    PRODUCT, http,
+    platform::Endpoint,
+    schema::{checked, object},
+};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use md5::{Digest, Md5};
@@ -7,13 +11,17 @@ use serde_json::{Value, json};
 use std::io::Read;
 use url::Url;
 
-const MAX_FILE: usize = 32 * 1024 * 1024;
+pub const MAX_FILE: usize = 32 * 1024 * 1024;
 
-pub fn encode_file(path: &str) -> Result<String> {
+pub fn encode_file(path: &str, limit: usize) -> Result<String> {
     let file = std::fs::File::open(path)?;
     let mut data = vec![];
-    file.take(MAX_FILE as u64 + 1).read_to_end(&mut data)?;
-    ensure!(data.len() <= MAX_FILE, "file too large");
+    file.take(limit as u64 + 1).read_to_end(&mut data)?;
+    ensure!(
+        data.len() <= limit,
+        "请选择不超过 {} MiB 的文件",
+        limit / 1024 / 1024
+    );
     Ok(STANDARD.encode(data))
 }
 
@@ -48,7 +56,11 @@ fn transfer(info: &Value, upload: bool) -> Result<reqwest::RequestBuilder> {
 }
 
 pub async fn download(info: &Value) -> Result<Value> {
-    let reply = transfer(info, false)?
+    let bytes = fetch(transfer(info, false)?, MAX_FILE).await?;
+    Ok(encoded(info, &bytes))
+}
+async fn fetch(request: reqwest::RequestBuilder, limit: usize) -> Result<Vec<u8>> {
+    let reply = request
         .send()
         .await
         .map_err(|_| anyhow::anyhow!("download failed"))?;
@@ -57,8 +69,120 @@ pub async fn download(info: &Value) -> Result<Value> {
         "download failed (HTTP {})",
         reply.status().as_u16()
     );
-    let raw = http::read_bytes(reply, MAX_FILE).await?;
-    Ok(json!({"fileName":info["fileName"],"size":raw.len(),"base64":STANDARD.encode(raw)}))
+    http::read_bytes(reply, limit).await
+}
+fn encoded(info: &Value, raw: &[u8]) -> Value {
+    json!({"fileName":info["fileName"],"size":raw.len(),"base64":STANDARD.encode(raw)})
+}
+
+pub fn schema(name: &str) -> Option<Value> {
+    let submission = json!({"type":"string","format":"uuid"});
+    match name {
+        "collection_files" => Some(object(
+            json!({
+                "submissionIds":{"type":"array","maxItems":1000,"items":submission},
+                "answerFieldIds":{"type":"array","maxItems":30,"items":{"type":"string"}}
+            }),
+            &["submissionIds"],
+        )),
+        "collection_download" => {
+            let entry = object(
+                json!({
+                    "id":{"type":"string","minLength":1,"maxLength":128},
+                    "submissionId":submission,
+                    "revision":{"type":"integer","minimum":1}
+                }),
+                &["id", "submissionId", "revision"],
+            );
+            Some(object(
+                json!({"attachments":{"type":"array","minItems":1,"maxItems":10000,"items":entry}}),
+                &["attachments"],
+            ))
+        }
+        _ => None,
+    }
+}
+
+pub fn validate_selection(name: &str, payload: &Value) -> Result<()> {
+    checked(payload, &schema(name).context("unknown selection")?, "data")?;
+    ensure!(
+        serde_json::to_vec(payload)?.len() <= 2 * 1024 * 1024,
+        "请缩小所选附件范围"
+    );
+    let check_id = |id: &str| -> Result<()> {
+        ensure!(
+            uuid::Uuid::parse_str(id).is_ok_and(|v| v.to_string() == id),
+            "请使用提交记录中的 submissionId"
+        );
+        Ok(())
+    };
+    if let Some(ids) = payload["submissionIds"].as_array() {
+        for id in ids {
+            check_id(id.as_str().unwrap())?;
+        }
+    }
+    if let Some(files) = payload["attachments"].as_array() {
+        let mut submissions = std::collections::HashSet::new();
+        let mut seen = std::collections::HashSet::new();
+        for entry in files {
+            let id = entry["id"].as_str().unwrap();
+            let submission = entry["submissionId"].as_str().unwrap();
+            check_id(submission)?;
+            ensure!(
+                !id.is_empty() && id.encode_utf16().count() <= 128,
+                "请使用附件清单中的 id"
+            );
+            ensure!(seen.insert((submission, id)), "选择了重复附件");
+            submissions.insert(submission);
+        }
+        ensure!(submissions.len() <= 1000, "每批最多选择 1000 条提交");
+    }
+    Ok(())
+}
+
+// Bind all signed transfers to the caller's exact selection before fetching the
+// first byte. Only the file contents and their public manifest fields leave here.
+pub async fn batch(selection: &Value, response: &Value) -> Result<Value> {
+    download_selected(selection, response, fetch).await
+}
+
+async fn download_selected(
+    selection: &Value,
+    response: &Value,
+    read: impl AsyncFn(reqwest::RequestBuilder, usize) -> Result<Vec<u8>>,
+) -> Result<Value> {
+    let entries = selection["attachments"]
+        .as_array()
+        .context("missing attachments")?;
+    let files = response["files"].as_array().context("missing files")?;
+    ensure!(
+        entries.len() == files.len()
+            && entries
+                .iter()
+                .zip(files)
+                .all(|(want, file)| ["submissionId", "id", "revision"]
+                    .iter()
+                    .all(|key| want[key] == file[key])),
+        "附件清单已变化，请重新获取清单"
+    );
+    let mut remaining = MAX_FILE;
+    let mut result = Vec::with_capacity(files.len());
+    for (entry, file) in entries.iter().zip(files) {
+        let info = &file["download"];
+        let bytes = read(transfer(info, false)?, remaining)
+            .await
+            .context("无法下载整批附件，请检查权限并将每批控制在 32 MiB 以内")?;
+        remaining = remaining
+            .checked_sub(bytes.len())
+            .context("每批附件最多 32 MiB")?;
+        let mut out = encoded(info, &bytes);
+        for key in ["id", "submissionId", "revision"] {
+            out[key] = entry[key].clone();
+        }
+        out["archiveName"] = file["archiveName"].clone();
+        result.push(out);
+    }
+    Ok(json!({"files":result}))
 }
 
 fn attachments(payload: &mut Value) -> Result<Vec<Vec<u8>>> {
@@ -133,6 +257,66 @@ pub async fn submit(endpoint: &Endpoint, path: &str, mut data: Value) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn batch_uses_only_the_requested_files_with_one_size_budget() {
+        let id = "e2992de0-4fea-49f4-9177-210036e5d9c6";
+        let files =
+            ["first", "second"].map(|file| json!({"id":file,"submissionId":id,"revision":2}));
+        let selection = json!({"attachments":files});
+        let mut signed = json!({"files":files});
+        for (i, info) in signed["files"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .enumerate()
+        {
+            info["download"] = json!({"url":format!("{}/part-{i}?sig=local",PRODUCT.attachment_origins[0]),"headers":{"If-Match":format!("etag-{i}")},"fileName":"报告.txt"});
+            info["archiveName"] = json!(format!("报告-{i}.txt"));
+        }
+        let contents = download_selected(&selection, &signed, async |req, remaining| {
+            let req = req.build()?;
+            let index = (MAX_FILE - remaining) / 5;
+            assert_eq!(req.url().path(), format!("/part-{index}"));
+            assert_eq!(req.headers()["If-Match"], format!("etag-{index}"));
+            assert!(!req.headers().contains_key("authorization"));
+            Ok(b"hello".to_vec())
+        })
+        .await
+        .unwrap();
+        assert_eq!(contents["files"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            contents["files"][1],
+            json!({"id":"second","submissionId":id,"revision":2,"archiveName":"报告-1.txt","fileName":"报告.txt","base64":"aGVsbG8=","size":5})
+        );
+        assert!(!contents.to_string().contains("sig=local"));
+    }
+    #[tokio::test]
+    async fn manifest_cannot_grant_download_or_change_revision() {
+        let submit = "e2992de0-4fea-49f4-9177-210036e5d9c6";
+        let item = json!({"submissionId":submit,"id":"first","revision":2});
+        let selected = json!({"attachments":[item]});
+        let manifest = json!({"submissionIds":[submit]});
+        assert!(validate_selection("collection_files", &manifest).is_ok());
+        assert!(validate_selection("collection_download", &selected).is_ok());
+        assert!(validate_selection("collection_files", &selected).is_err());
+        for invalid in [
+            manifest,
+            json!({"attachments":[]}),
+            json!({"attachments":[item,item]}),
+            json!({"attachments":[{"submissionId":submit,"id":"first","revision":0}]}),
+        ] {
+            assert!(validate_selection("collection_download", &invalid).is_err());
+        }
+        let mut reply = json!({"files":[item]});
+        reply["files"][0]["revision"] = 3.into();
+        assert!(
+            batch(&selected, &reply)
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("清单已变化")
+        );
+    }
     #[test]
     fn restricts_addresses_and_does_not_send_content_to_the_platform() {
         let mut data =

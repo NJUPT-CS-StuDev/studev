@@ -1,5 +1,5 @@
 /* Shell code and public campus snapshots have independent lifecycles. */
-import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE, V5_META_CACHE, resourceAt, validV5Release, v5ResourcePaths } from '../campus/world/release.ts';
+import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE, V5_META_CACHE, older, withReleaseLock, resourceAt, validV5Release, v5ResourcePaths } from '../campus/world/release.ts';
 import { readsV5Formats } from '../campus/world/formats.ts';
 const SHELL = `studev-shell-v5-${APP_VERSION}`;
 const DATA = V5_DATA_CACHE;
@@ -112,23 +112,49 @@ async function readV5(response) {
     return release;
 }
 
-/** Discover one complete v5 snapshot, with a matching offline copy when unreachable. */
-async function ownRelease() {
+/** A late response must never roll back the cached campus entry. */
+async function campusEntry(request, signal) {
     const meta = await caches.open(META);
-    let release;
     try {
-        const response = await fetch(ENTRY, { cache: 'no-cache', signal: AbortSignal.timeout(10_000) });
-        release = await readV5(response);
-        await meta.put(ENTRY, response);
+        const response = await fetch(request, { cache: 'no-cache', signal });
+        const next = await readV5(response);
+        return await withReleaseLock(async () => {
+            const previous = await meta.match(ENTRY);
+            if (previous) {
+                const kept = await readV5(previous).catch(() => undefined);
+                if (kept && older(next, kept)) return previous;
+            }
+            await meta.put(ENTRY, response.clone());
+            return response;
+        });
     } catch (error) {
         const cached = await meta.match(ENTRY);
         if (!cached) throw error;
-        release = await readV5(cached);
+        return cached;
     }
+}
+
+/** Discover one complete v5 snapshot, with a matching offline copy when unreachable. */
+async function ownRelease(version) {
+    const release = await readV5(await campusEntry(ENTRY, AbortSignal.timeout(10_000)));
+    if (release.version !== version) throw new Error('campus edition has changed');
     const entry = ENTRY;
     const complete = { ...release, core: release.core.map(path => resourceAt(path, entry)), all: release.all.map(path => resourceAt(path, entry)) };
     for (const key of ['base', 'map_base', 'knowledge_base', 'search_base', 'search_stable_base', 'texts_base']) if (release[key]) complete[key] = new URL(release[key], entry).href;
+    return complete;
+}
+
+async function commitOffline(data, complete, all) {
+    const meta = await caches.open(META);
+    const previous = await meta.match(CURRENT);
+    const last = previous && await previous.json();
+    if (last && older(complete, last)) throw new Error('campus edition superseded');
+    const ready = '/__studev_offline_ready__';
+    const prior = await data.match(ready);
+    const receipt = prior && await prior.json();
+    const full = all || (receipt?.version === complete.version && receipt.all) || false;
     await meta.put(CURRENT, new Response(JSON.stringify(complete), { headers: { 'Content-Type': 'application/json' } }));
+    await data.put(ready, Response.json({ version: complete.version, all: full }));
     knownOrigins = new Set([complete.base, complete.map_base, complete.knowledge_base, complete.search_base, complete.texts_base].filter(Boolean).map(value => new URL(value).origin));
     // A search engine keeps one cache per bundle it read; only the current snapshot's bundles stay.
     const current = [complete.base, complete.search_base, complete.search_stable_base].filter(Boolean).map(value => `wasm-search ${value}/`);
@@ -138,7 +164,6 @@ async function ownRelease() {
             if (/^\/(?:search|data)\/v5-/.test(new URL(key.slice('wasm-search '.length)).pathname)) await caches.delete(key);
         } catch { /* Keep unknown or legacy caches. */ }
     }
-    return complete;
 }
 
 async function publicOrigin(origin) {
@@ -161,22 +186,22 @@ async function install() {
     if (await saveFiles(files, shell, true)) throw new Error('the app shell is not saved');
 }
 
-async function save(all) {
-    await announce({ type: 'OFFLINE_SAVING' });
-    const release = await ownRelease();
+async function save(version, all) {
+    await announce({ type: 'OFFLINE_SAVING', version });
+    const release = await ownRelease(version);
     const data = await caches.open(DATA);
     const failed = await saveFiles(all ? release.all : release.core, data);
-    if (!failed) await data.put('/__studev_offline_ready__', Response.json({ version: release.version, all }));
+    if (!failed) await withReleaseLock(() => commitOffline(data, release, all));
     await announce({ type: failed ? 'OFFLINE_PARTIAL' : 'OFFLINE_READY', version: release.version, all, failed });
 }
 
-function saveCampus(all) {
+function saveCampus(version, all) {
     if (saving) {
-        if (!all || saving.all) return saving.task;
-        return saving.task.then(() => saveCampus(true));
+        if (saving.version === version && (!all || saving.all)) return saving.task;
+        return saving.task.then(() => saveCampus(version, all));
     }
-    const task = save(all).catch(() => announce({ type: 'OFFLINE_PARTIAL' })).finally(() => { saving = undefined; });
-    saving = { all, task };
+    const task = save(version, all).catch(() => announce({ type: 'OFFLINE_PARTIAL', version })).finally(() => { saving = undefined; });
+    saving = { version, all, task };
     return task;
 }
 
@@ -193,7 +218,9 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('message', event => {
     if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
-    if (event.data?.type === 'SAVE_OFFLINE') event.waitUntil(saveCampus(Boolean(event.data.all)));
+    if (event.data?.type === 'SAVE_OFFLINE' && typeof event.data.version === 'string') {
+        event.waitUntil(saveCampus(event.data.version, Boolean(event.data.all)));
+    }
 });
 
 async function rangeResponse(response, header) {
@@ -220,16 +247,7 @@ self.addEventListener('fetch', event => {
     // The game must receive the origin's isolation headers on its documents.
     if (url.origin === self.location.origin && (path === '/world' || path.startsWith('/world/'))) return;
     if (url.href === ENTRY) {
-        event.respondWith((async () => {
-            const cache = await caches.open(META);
-            const cached = await cache.match(ENTRY);
-            const refresh = fetch(request, { cache: 'no-cache' }).then(async response => {
-                await readV5(response);
-                await cache.put(ENTRY, response.clone());
-                return response;
-            });
-            try { return await refresh; } catch { return cached || Response.error(); }
-        })());
+        event.respondWith(campusEntry(request).catch(() => Response.error()));
         return;
     }
     if (request.mode === 'navigate') {

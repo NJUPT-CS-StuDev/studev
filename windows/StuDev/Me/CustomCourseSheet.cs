@@ -12,9 +12,9 @@ internal static class CustomCourseSheet
     {
         var campus = Campus.Shared;
         if (campus.Term is not { } term) return;
-        var body = new StackPanel { Padding = new Thickness(20, 18, 20, 22), Spacing = 8 };
-        body.Children.Add(Pages.SheetHead(Pages.SheetTitle(course is null ? "手动添加课程" : "编辑课程"), () => App.Window?.Close()));
-        var name = Kit.Field(course?.Name ?? "", "课程名称", "课程名称"); body.Children.Add(name);
+        var body = new StackPanel { Spacing = 8 };
+
+        var name = Kit.Field(course?.Name ?? "", "课程名称", "课程名称"); body.Children.Add(new FormField("课程名称", name));
         body.Children.Add(Pages.Section("每周几上课"));
         var days = new WrapRow(); var checks = new Dictionary<int, CheckBox>();
         for (var day = 1; day <= 7; day++) { var check = new CheckBox { Content = Clock.Weekdays[day], IsChecked = course?.Days.Contains(day) ?? day == 1 }; checks[day] = check; days.Children.Add(check); }
@@ -24,9 +24,9 @@ internal static class CustomCourseSheet
         body.Children.Add(Kit.Row("开始节次", Pages.ChoiceField("开始节次", options, from.ToString(), value => from = int.Parse(value))));
         body.Children.Add(Kit.Row("结束节次", Pages.ChoiceField("结束节次", options, to.ToString(), value => to = int.Parse(value))));
         var weeks = Kit.Field(course is null ? $"1-{term.Weeks.Count}" : string.Join(',', course.Weeks), "如 1-16、单1-15 或 3,5,7", "教学周");
-        body.Children.Add(Pages.Section("教学周")); body.Children.Add(weeks);
-        var room = Kit.Field(course?.Room ?? "", "地点（可不填）", "地点"); body.Children.Add(room);
-        var teacher = Kit.Field(course?.Teacher ?? "", "教师（可不填）", "教师"); body.Children.Add(teacher);
+        body.Children.Add(new FormField("教学周", weeks));
+        var room = Kit.Field(course?.Room ?? "", "地点（可不填）", "地点"); body.Children.Add(new FormField("地点", room));
+        var teacher = Kit.Field(course?.Teacher ?? "", "教师（可不填）", "教师"); body.Children.Add(new FormField("教师", teacher));
         var error = Kit.Text("", Role.Caption, "danger", wrap: true); body.Children.Add(error);
         var saveCourse = Kit.Action(course is null ? "添加课程" : "保存修改", () =>
         {
@@ -38,6 +38,6 @@ internal static class CustomCourseSheet
             saved();
         }, go: true);
         var footer = Kit.Line(16, Kit.TextAction("取消", () => App.Window?.Back(), colour: "muted"), saveCourse); footer.HorizontalAlignment = HorizontalAlignment.Right; footer.Margin = new Thickness(0, 12, 0, 0); body.Children.Add(footer);
-        App.Window?.Sheet(body, 560);
+        App.Window?.Sheet(course is null ? "手动添加课程" : "编辑课程", body, 560);
     }
 }

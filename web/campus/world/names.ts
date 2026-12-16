@@ -1,4 +1,4 @@
-import { guide } from './edition';
+import { guide } from './config';
 import { roomInfo } from './rooms';
 // How names are shortened for display. Rooms the map has are "仙林/教4-309", others "三牌楼:教学主楼301"; floors are "仙林/教4/3".
 export const courseName = (name: string) => name.replace(/[（(].*?[)）]/g, '').trim() || name.trim();

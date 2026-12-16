@@ -13,8 +13,13 @@ object DeviceSchedule {
     private val mutations = Mutex()
     private val calendars = TimetableCalendar(cn.studev.BuildConfig.APPLICATION_ID)
     suspend fun tasksOnly(context: Context) = mutations.withLock {
-        cn.studev.account.Accounts.get(context).current()
-        LessonReminders.syncTasks(context, cn.studev.me.TaskStore.live(cn.studev.me.TaskStore(context).all.value))
+        val account = cn.studev.account.Accounts.get(context)
+        account.current()
+        val settings = CampusSettings(context).state.value
+        val tasks = cn.studev.me.TaskStore.live(cn.studev.me.TaskStore(context).all.value)
+        if (settings.owner == null || settings.owner != account.presence.value.owner) return@withLock
+        LessonReminders.syncTasks(context, tasks)
+        if (TimetableCalendar.permitted(context)) calendars.syncTasks(context, settings, tasks)
     }
     suspend fun update(context: Context, events: List<LineEvent>, expectedSettings: PersonalSettings, facts: PhoneFacts): Unit = mutations.withLock {
         val tasks = cn.studev.me.TaskStore.live(cn.studev.me.TaskStore(context).all.value)

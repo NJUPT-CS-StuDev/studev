@@ -1,4 +1,4 @@
-import { validGuide, type Guide } from './guide.ts';
+import { validGuide, validHelp, type Guide, type CampusHelp } from './guide.ts';
 import type { CalendarTerm } from './data';
 import type { TeachingPeriod, TeachingTerm } from './facts';
 
@@ -25,7 +25,7 @@ export function validSemester(value: unknown, id: string): value is Semester {
 }
 
 export type AcademicTerm = Semester & { exams: boolean; labs: boolean };
-export interface AcademicYear { guide?: Guide; calendar: CalendarTerm[]; semesters: AcademicTerm[] }
+export interface AcademicYear { guide: Guide; help: CampusHelp; calendar: CalendarTerm[]; semesters: AcademicTerm[] }
 export interface ScheduleRef { teaching: string; exams: boolean; labs: boolean }
 type Release = { teaching: string; exams?: string | null; labs?: string | null };
 
@@ -38,9 +38,14 @@ export function schedules(release: Release, terms: { start: string; number: numb
     return clocks.sort((a, b) => a.start.localeCompare(b.start));
 }
 
+/** Build the cached shape from one edition. An omitted optional group withdraws all its entries. */
+export function academicYear({ terms, guide, help = {} }: { terms: CalendarTerm[]; guide: Guide; help?: CampusHelp }, semesters: AcademicTerm[]) {
+    return { calendar: terms, semesters, guide, help };
+}
+
 export function validYear(year: unknown, release: Release): year is AcademicYear {
-    const { semesters: value, calendar, guide } = (year ?? {}) as AcademicYear;
-    if (guide !== undefined && !validGuide(guide)) return false;
+    const { semesters: value, calendar, guide, help } = (year ?? {}) as AcademicYear;
+    if (!validGuide(guide) || !validHelp(help)) return false;
     if (!Array.isArray(calendar) || !calendar.length || !calendar.every(term => {
         const validSpan = (item: { start: string; end: string }) => validDay(item?.start) && validDay(item.end)
             && item.start <= item.end && Date.parse(item.end) - Date.parse(item.start) <= 366 * 86400000;
@@ -71,7 +76,7 @@ export async function readYear(base: string, release: Release, signal: AbortSign
         if ('start' in ref && clock.term.weeks[0]!.start !== ref.start) throw new Error('学期日期不一致');
         return { ...clock, exams: ref.exams, labs: ref.labs };
     }));
-    const year: unknown = { calendar: calendar.terms, semesters, guide: calendar.guide };
+    const year: unknown = academicYear(calendar, semesters);
     if (!validYear(year, release)) throw new Error('学期时间不完整');
     return year;
 }

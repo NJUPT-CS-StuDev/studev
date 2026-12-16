@@ -90,7 +90,7 @@ async function run(choice?: Choice & { term: string }, clear?: string) {
     running = true;
     display({ ...current, status: 'busy' });
     try {
-        const [{ api, session }, { readTasks, writeTasks }, { readPreferences, writePreferences }, { SCHOOL_YEAR }] =
+        const [{ api, session }, { readTasks, TASK_NOT_SAVED, writeTasks }, { readPreferences, writePreferences }, { SCHOOL_YEAR }] =
             await Promise.all([import('../../platform/api'), import('./tasks'), import('./preferences'), import('./config')]);
         if ((await session())?.user.id !== account) throw new Error('登录已过期。');
         if (!valid()) return;
@@ -112,7 +112,7 @@ async function run(choice?: Choice & { term: string }, clear?: string) {
         const merged = mergeTasks(now, reply.tasks);
         adopting = true;
         try {
-            if (!same(merged, now)) writeTasks(() => merged, account);
+            if (!same(merged, now) && !writeTasks(() => merged, account)) throw new Error(TASK_NOT_SAVED);
             const beforePrefs = readPreferences(account);
             const taken = settingsTaken(beforePrefs, reply.settings);
             if (taken) writePreferences(() => taken, true, account);

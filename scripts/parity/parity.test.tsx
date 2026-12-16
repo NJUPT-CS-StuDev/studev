@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { taskIdeas } from '@/world/suggestions';
+import { localRequest } from '@/world/localRequest';
+import { readFileSync } from 'node:fs';
 import golden from './golden.json';
 import { courseIdentity } from '@/world/courses';
 import { courseTones, timelineTones } from '@/timetable/model/courseColors';
@@ -119,6 +122,11 @@ describe('the shared web / Android real-data contract', () => {
         const list = t.list as unknown as Task[];
         const taskLine: Timeline = { term: golden.term as TeachingTerm, periods: golden.periods as TeachingPeriod[], meetings: golden.labs.meetings as unknown as TeachingMeeting[], labs: golden.labs.labs as unknown as Lab[], exams: [golden.labs.exam as unknown as Exam], holidays, run: null, tasks: list };
         const brief = (event: ReturnType<typeof eventsOn>[number]) => ({ kind: event.kind, name: event.name, short: event.short, start: event.start, end: event.end, room: event.room, id: event.id, lab: event.lab?.id ?? null });
+        const reader = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('core/target/wasm32-unknown-unknown/release/studev_core.wasm')));
+        for (const sample of t.suggestions) {
+            const input = taskIdeas(taskLine, sample.now.date, sample.setAside);
+            expect(localRequest(reader, input)).toEqual(sample.expected);
+        }
         for (const day of t.days) {
             expect(eventsOn(taskLine, day.date).map(brief)).toEqual(day.events);
             expect(dueOn(taskLine, day.date).map(task => task.id)).toEqual(day.due);

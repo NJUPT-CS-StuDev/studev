@@ -1,5 +1,6 @@
+import { requestConfirmation } from '@hicancan/linen-ui';
 import { termLabel } from '@/world/semester';
-import { Toggle } from '@/ui/Controls';
+import { Row } from '@hicancan/linen-ui';
 import { accountSync, type SyncActivity } from '@/world/sync';
 import { sync as words } from '../../../../design/strings.json';
 import { type Plan, when } from '@/world/plan';
@@ -34,14 +35,14 @@ export function ScheduleSync({ personal, run, busy, labels }: {
         <a className="text-action" href="/login/">{words.login}</a>
     </>;
     const choose = (choice: 'mine' | 'theirs') => run(async () => {
-        if (window.confirm(termLabel(decision!.term) + ' · ' + words[choice] + '？\n' + words.resolveBody)) await accountSync.resolve(choice);
+        if (await requestConfirmation({
+            title: termLabel(decision!.term) + ' · ' + words[choice] + '？', detail: words.resolveBody,
+            accept: words[choice], cancel: '取消',
+        })) await accountSync.resolve(choice);
     });
     const locked = busy || !personal.ready;
     return <>
-        <button className="kv" role="switch" aria-checked={enabled} disabled={locked}
-            onClick={() => run(() => accountSync.toggle(account, !enabled))}>
-            <span className="v">{words.toggle}</span><Toggle on={enabled} />
-        </button>
+        <Row title={words.toggle} checked={enabled} disabled={locked} onClick={() => run(() => accountSync.toggle(account, !enabled))} />
         <section className="sync-section">
             {enabled ? <>
                 <header role="status"><b>{status}</b></header>
@@ -66,7 +67,12 @@ export function ScheduleSync({ personal, run, busy, labels }: {
             <summary>{words.options}</summary>
             <p>{words.scope}{words.files}</p><p>{words.stopped}</p>
             {term && personal.canClear && <button className="text-action danger" disabled={locked} onClick={() =>
-                run(async () => { if (window.confirm(selected(words.clearTitle) + '\n' + words.clearBody)) await accountSync.clear(term); })}>
+                run(async () => {
+                    if (await requestConfirmation({
+                        title: selected(words.clearTitle), detail: words.clearBody,
+                        accept: '移除', cancel: '取消', destructive: true,
+                    })) await accountSync.clear(term);
+                })}>
                 {selected(words.clearCloud)}
             </button>}
         </details>}

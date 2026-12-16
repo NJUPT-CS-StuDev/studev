@@ -15,6 +15,23 @@ private const val INITIAL_SCALE = "week"
 class Route {
     private data class TimetableView(val scale: String, val day: LocalDate?, val termMode: String)
     private var mine: TimetableView? = null
+    private var previousTerm by mutableStateOf<TimetableView?>(null)
+    private var minePrevious: TimetableView? = null
+    val canReturnToTerm get() = previousTerm != null
+    fun selectTerm(start: LocalDate) {
+        if (day == start) return
+        previousTerm = TimetableView(scale, day, termMode)
+        preview = null
+        day = start
+        termMode = "course"
+    }
+    fun returnToTerm() {
+        val previous = previousTerm ?: return
+        previousTerm = null
+        scale = previous.scale
+        day = previous.day
+        termMode = previous.termMode
+    }
     var tab by mutableStateOf("timetable")
     var whoType by mutableStateOf("me")
     var whoId by mutableStateOf("")
@@ -57,6 +74,7 @@ class Route {
             "" -> {
                 val who = param("who")
                 if (who != null) keepMyTimetable()
+                previousTerm = null
                 whoType = who?.substringBefore(':', "me") ?: "me"
                 whoId = who?.substringAfter(':', "").orEmpty()
                 scale = when (val view = param("scale")) {
@@ -105,15 +123,20 @@ class Route {
         knowledgeCourse = course; knowledgeTopic = topic; knowledgeMaterial = material; knowledgeAnchor = anchor; tab = "knowledge"
     }
     private fun keepMyTimetable() {
-        if (whoType == "me") mine = TimetableView(scale, day, termMode)
+        if (whoType == "me") {
+            mine = TimetableView(scale, day, termMode)
+            minePrevious = previousTerm
+        }
     }
     fun timetable(type: String, id: String, newScale: String = INITIAL_SCALE, at: LocalDate? = null) {
         if (type != "me") keepMyTimetable()
+        previousTerm = null
         whoType = type; whoId = id; scale = newScale; day = at; termMode = "course"; preview = null; tab = "timetable"
     }
     fun myTimetable() {
         val previous = mine ?: TimetableView(INITIAL_SCALE, null, "course")
         timetable("me", "", previous.scale, previous.day)
+        previousTerm = minePrevious
         termMode = previous.termMode
     }
     fun map(place: String? = null, at: Pair<LocalDate, Int>? = null, nav: String? = null, from: String? = null, mode: String = "walk") { this.place = place; this.moment = at; this.nav = nav; this.from = from; navMode = mode.takeIf { it == "bike" } ?: "walk"; floor = null; tab = "map" }

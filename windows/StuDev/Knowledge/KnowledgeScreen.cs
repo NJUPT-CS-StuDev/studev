@@ -161,12 +161,12 @@ public sealed partial class KnowledgeScreen : Screen
         host.Children.Clear();
         if (failed)
         {
-            host.Children.Add(Pages.Frame(Pages.Empty("课程资料暂时无法加载", Kit.TextAction("重试", () => _ = Load(), Icons.Again))));
+            host.Children.Add(Pages.Frame(Pages.Feedback("课程资料暂时无法加载", () => _ = Load())));
             return;
         }
         if (knowledge is null)
         {
-            host.Children.Add(Pages.Frame(Pages.Empty("正在加载课程目录…")));
+            host.Children.Add(Pages.Frame(Pages.Feedback("正在加载课程目录…")));
             return;
         }
 
@@ -236,45 +236,39 @@ public sealed partial class KnowledgeScreen : Screen
             var draftCohort = planYear; var draftMajor = major;
             var draftGrade = gradeFilter; var draftCategory = categoryFilter; var draftNature = natureFilter;
             var inheritCohort = cohortFilter.Length == 0; var inheritMajor = majorFilter.Length == 0;
-            var updating = false;
-            var body = new StackPanel { Padding = new Thickness(20, 18, 20, 22), Spacing = 14 };
-            body.Children.Add(Pages.SheetHead(Pages.SheetTitle("筛选课程"), () => App.Window?.Close()));
-            ComboBox Field(string label, List<string> items, string selected)
+            var body = Kit.Column(14);
+            var fields = Kit.Column(14);
+            body.Children.Add(fields);
+            void Fields()
             {
-                var box = new ComboBox { Header = label, ItemsSource = items, SelectedItem = selected, HorizontalAlignment = HorizontalAlignment.Stretch };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, label);
-                body.Children.Add(box); return box;
+                fields.Children.Clear();
+                void Field(string label, List<string> items, string selected, Action<string> pick)
+                {
+                    var input = Pages.ChoiceField(label, items.Select(item => (item, item)), selected, pick);
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(input, $"filter:{label}");
+                    fields.Children.Add(Kit.Column(6, Kit.Text(label, Role.Label, "muted"), input));
+                }
+                Field("入学年份", cohorts, draftCohort, value => {
+                    draftCohort = value;
+                    inheritCohort = false;
+                    var wanted = inheritMajor ? person?.Major : draftMajor;
+                    draftMajor = wanted != null && MajorsFor(value).Contains(wanted) ? wanted : "全部专业";
+                    Fields();
+                });
+                Field("专业", MajorsFor(draftCohort), draftMajor, value => { draftMajor = value; inheritMajor = false; });
+                Field("学年", ["全部", "大一", "大二", "大三", "大四"], draftGrade, value => draftGrade = value);
+                Field("课程类别", ["全部", "专业基础课", "专业课", "通识教育课"], draftCategory, value => draftCategory = value);
+                Field("修读要求", ["全部", "必修", "限选"], draftNature, value => draftNature = value);
             }
-            var cohortBox = Field("入学年份", cohorts, draftCohort);
-            var majorBox = Field("专业", MajorsFor(draftCohort), draftMajor);
-            var gradeBox = Field("学年", ["全部", "大一", "大二", "大三", "大四"], draftGrade);
-            var categoryBox = Field("课程类别", ["全部", "专业基础课", "专业课", "通识教育课"], draftCategory);
-            var natureBox = Field("修读要求", ["全部", "必修", "限选"], draftNature);
-            void UpdateMajors()
-            {
-                var options = MajorsFor(draftCohort);
-                var wanted = inheritMajor ? person?.Major : draftMajor;
-                draftMajor = wanted is not null && options.Contains(wanted) ? wanted : "全部专业";
-                majorBox.ItemsSource = options; majorBox.SelectedItem = draftMajor;
-            }
-            cohortBox.SelectionChanged += (_, _) => {
-                if (updating || cohortBox.SelectedItem is not string value || value == draftCohort) return;
-                draftCohort = value; inheritCohort = false;
-                updating = true; UpdateMajors(); updating = false;
-            };
-            majorBox.SelectionChanged += (_, _) => { if (!updating && majorBox.SelectedItem is string value) { draftMajor = value; inheritMajor = false; } };
-            gradeBox.SelectionChanged += (_, _) => { if (!updating && gradeBox.SelectedItem is string value) draftGrade = value; };
-            categoryBox.SelectionChanged += (_, _) => { if (!updating && categoryBox.SelectedItem is string value) draftCategory = value; };
-            natureBox.SelectionChanged += (_, _) => { if (!updating && natureBox.SelectedItem is string value) draftNature = value; };
+            Fields();
             var footer = new Grid { ColumnSpacing = 14, Margin = new Thickness(0, 8, 0, 0) };
             footer.ColumnDefinitions.Add(new ColumnDefinition()); footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var reset = Kit.TextAction("重置", () => {
-                updating = true; inheritCohort = true; inheritMajor = true;
+                inheritCohort = inheritMajor = true;
                 draftCohort = person?.Grade is { } defaultYear && cohorts.Contains(defaultYear) ? defaultYear : cohorts.FirstOrDefault() ?? "";
-                cohortBox.SelectedItem = draftCohort; UpdateMajors();
+                draftMajor = person?.Major is { } defaultMajor && MajorsFor(draftCohort).Contains(defaultMajor) ? defaultMajor : "全部专业";
                 draftGrade = draftCategory = draftNature = "全部";
-                gradeBox.SelectedItem = draftGrade; categoryBox.SelectedItem = draftCategory; natureBox.SelectedItem = draftNature;
-                updating = false;
+                Fields();
             }, colour: "muted");
             reset.HorizontalAlignment = HorizontalAlignment.Left; footer.Children.Add(reset);
             var actions = Kit.Line(14, Kit.TextAction("取消", () => App.Window?.Close(), colour: "muted"), Kit.Action("应用筛选", () => {
@@ -283,7 +277,7 @@ public sealed partial class KnowledgeScreen : Screen
                 relationFocus = "all"; App.Window?.Close(); Render();
             }, go: true));
             Grid.SetColumn(actions, 1); footer.Children.Add(actions); body.Children.Add(footer);
-            App.Window?.Sheet(body, 520);
+            App.Window?.Sheet("筛选课程", body, 520);
         }
 
         void RenderResults()
@@ -314,12 +308,8 @@ public sealed partial class KnowledgeScreen : Screen
                 var connected = edges.SelectMany(edge => new[] { edge.From, edge.To }).ToHashSet();
                 var choices = selected.Where(course => connected.Contains(course.Code)).ToList();
                 var focus = choices.Any(course => course.Code == relationFocus) ? relationFocus : "all";
-                var focusBox = new ComboBox { Header = "查看课程", MinWidth = 220 };
-                focusBox.Items.Add(new ComboBoxItem { Content = "全部关系", Tag = "all" });
-                foreach (var c in choices) focusBox.Items.Add(new ComboBoxItem { Content = c.Name, Tag = c.Code });
-                focusBox.SelectedItem = focusBox.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == focus);
-                focusBox.SelectionChanged += (_, _) => { if (focusBox.SelectedItem is ComboBoxItem { Tag: string code } && code != focus) { relationFocus = code; RenderResults(); } };
-                results.Children.Add(focusBox);
+                results.Children.Add(Pages.Picker("查看课程", [("all", "全部关系"), .. choices.Select(c => (c.Code, c.Name))],
+                    focus, code => { relationFocus = code; RenderResults(); }));
                 var shown = focus == "all" ? edges : edges.Where(edge => edge.From == focus || edge.To == focus).ToList();
                 var nodeSet = shown.SelectMany(edge => new[] { edge.From, edge.To }).ToHashSet();
                 var nodes = curriculum.Where(course => nodeSet.Contains(course.Code)).ToList();
@@ -334,7 +324,7 @@ public sealed partial class KnowledgeScreen : Screen
 
                 var card = new Border { Background = Paint.Brush("paper"), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Paint.Number("radius", "card")), Padding = new Thickness(18) };
                 var graphStack = new StackPanel { Spacing = 14 };
-                graphStack.Children.Add(Kit.Text("箭头表示建议先修顺序，学期安排以培养方案为准。", Role.Caption, "muted", wrap: true));
+                if (campus.Advice("graph") is { } caption) graphStack.Children.Add(Kit.Text(caption, Role.Caption, "muted", wrap: true));
                 graphStack.Children.Add(Doc.Make(Doc.Read(shown.Count > 0 ? md.ToString() : "符合筛选条件的课程暂无先修关系。可在课程目录中查看这些课程。")));
                 if (selected.Any(course => !connected.Contains(course.Code)) && shown.Count > 0) graphStack.Children.Add(Kit.Text("没有连线的课程可在课程目录中查看。", Role.Caption, "muted", wrap: true));
                 if (linkedCourses.Count > 0)
@@ -360,7 +350,10 @@ public sealed partial class KnowledgeScreen : Screen
                 var planned = nodes.Where(node => !compiledByCode.ContainsKey(node.Code)).ToList();
                 if (planned.Count > 0)
                 {
-                    var unavailable = new Expander { Header = $"{planned.Count} 门课程暂未收录内容", Content = Kit.Text(string.Join("、", planned.Select(node => node.Name)), Role.Label, "muted", wrap: true), HorizontalAlignment = HorizontalAlignment.Stretch };
+                    var unavailable = Kit.Text(string.Join("、", planned.Select(node => node.Name)), Role.Label, "muted", wrap: true);
+                    unavailable.Visibility = Visibility.Collapsed;
+                    graphStack.Children.Add(Kit.Disclosure($"{planned.Count} 门课程暂未收录内容", false,
+                        on => unavailable.Visibility = on ? Visibility.Visible : Visibility.Collapsed));
                     graphStack.Children.Add(unavailable);
                 }
                 card.Child = graphStack;
@@ -385,7 +378,16 @@ public sealed partial class KnowledgeScreen : Screen
                     var hSub = Kit.Text(termSub, Role.Caption, "muted"); hSub.VerticalAlignment = VerticalAlignment.Bottom; Grid.SetColumn(hSub, 1); head.Children.Add(hSub);
                     results.Children.Add(head);
 
-                    var grid = new WrapRow { Gap = 12 };
+                    const double cardWidth = 344;
+                    var grid = new WrapRow { Gap = 12, EqualHeight = true };
+                    grid.SizeChanged += (_, e) =>
+                    {
+                        var width = e.NewSize.Width;
+                        if (width <= 0 || width == e.PreviousSize.Width) return;
+                        var columns = Math.Max(1, Math.Floor((width + grid.Gap) / (cardWidth + grid.Gap)));
+                        var fit = Math.Floor((width + grid.Gap) / columns - grid.Gap);
+                        foreach (FrameworkElement item in grid.Children) item.Width = fit;
+                    };
                     foreach (var c in group)
                     {
                         var t = ToneOf(c.Id);
@@ -394,18 +396,18 @@ public sealed partial class KnowledgeScreen : Screen
                         var meta = metaMap[c.Id];
                         var codeLabel = c.Codes.Count > 1 ? $"{c.Codes[0]} +{c.Codes.Count - 1}" : c.Codes.FirstOrDefault() ?? "培养方案课程";
                         var sub = string.Join(" · ", new[] { codeLabel, meta.Cats.FirstOrDefault(), meta.Nats.Count > 0 ? string.Join("/", meta.Nats) : null, meta.Cred is { } cr ? $"{cr} 学分" : null }.Where(s => !string.IsNullOrEmpty(s)));
-                        var stack = new StackPanel { Spacing = 4, Width = 310 };
-                        var title = Kit.Text(c.Name, Role.Body, bold: true); title.Foreground = CampusStyle.Tone(t, "fg");
+                        var stack = new StackPanel { Spacing = 4 };
+                        var title = Kit.Text(c.Name, Role.Body, bold: true, wrap: true); title.Foreground = CampusStyle.Tone(t, "fg");
                         stack.Children.Add(title);
                         stack.Children.Add(Kit.Text(sub, Role.Caption, "muted", wrap: true));
-                        stack.Children.Add(Kit.Text($"{chCount} 章 · {topicsCount} 个知识点 · {matsCount} 份资料", Role.Caption, "muted"));
+                        stack.Children.Add(Kit.Text($"{chCount} 章 · {topicsCount} 个知识点 · {matsCount} 份资料", Role.Caption, "muted", wrap: true));
                         var card = new Grid();
                         card.Children.Add(new Border { Width = 5, Background = CampusStyle.Tone(t, "fg"), HorizontalAlignment = HorizontalAlignment.Left });
                         stack.Margin = new Thickness(16, 14, 16, 14); card.Children.Add(stack);
                         var tap = new Tap(Paint.Mix($"knowledge.card:{t}", dark => Paint.Blend(CampusStyle.ToneOf(t, "bg", dark), Paint.Of("surfaceRaised", dark), .35)), Paint.Brush("surfaceSunken"))
                         {
                             CornerRadius = new CornerRadius(Paint.Number("radius", "card")), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(1),
-                            Content = card,
+                            Content = card, Width = cardWidth,
                         };
                         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, c.Name);
                         tap.Click += (_, _) => Open(course: c.Id);
@@ -498,10 +500,10 @@ public sealed partial class KnowledgeScreen : Screen
         var outlineButton = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) { Content = outlineContent, MinHeight = Paint.Number("size", "control"), CornerRadius = Kit.Capsule(Paint.Number("size", "control")), Padding = new Thickness(8, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(outlineButton, $"{course.Name}，课程目录");
         outlineButton.Click += (_, _) => {
-            var body = new StackPanel { Padding = new Thickness(20, 18, 20, 22), Spacing = 14 };
-            body.Children.Add(Pages.SheetHead(Pages.SheetTitle(course.Name), () => App.Window?.Close()));
+            var body = new StackPanel { Spacing = 14 };
+
             body.Children.Add(Outline(inSheet: true));
-            App.Window?.Sheet(body, Math.Min(520, Math.Max(280, host.ActualWidth - 32)));
+            App.Window?.Sheet(course.Name, body, Math.Min(520, Math.Max(280, host.ActualWidth - 32)));
         };
         Grid.SetColumn(outlineButton, 1); detailHead.Children.Add(outlineButton);
         midStack.Children.Add(detailHead);
@@ -680,12 +682,12 @@ public sealed partial class KnowledgeScreen : Screen
         header.Children.Add(Kit.Text(title, Role.Label, bold: true, wrap: true));
         var count = Kit.Text($"{refs.Count} 处", Role.Caption, "muted"); Grid.SetColumn(count, 1); header.Children.Add(count);
         group.Children.Add(header);
-        var previewStatus = new StackPanel { Spacing = 4 }; group.Children.Add(previewStatus);
+        var previewStatus = new StatusView(); group.Children.Add(previewStatus);
         var rows = new StackPanel { Spacing = 2 };
         group.Children.Add(rows);
         var expanded = false;
         var previews = new Dictionary<string, ReferencePreview>();
-        Tap? toggle = null;
+        var summary = Kit.Text($"展开全部 {refs.Count} 处", Role.Label, wrap: true);
         void DrawRows()
         {
             rows.Children.Clear();
@@ -702,22 +704,24 @@ public sealed partial class KnowledgeScreen : Screen
                 row.Click += (_, _) => Open(course: course, material: path, anchor: reference.Anchor);
                 rows.Children.Add(row);
             }
-            if (toggle is not null) {
-                var label = expanded ? "收起" : $"展开全部 {refs.Count} 处";
-                toggle.Content = Kit.Text(label, Role.Label);
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, label);
-            }
         }
         if (refs.Count > 3)
         {
-            toggle = Kit.Button($"展开全部 {refs.Count} 处", () => { expanded = !expanded; DrawRows(); });
-            toggle.HorizontalAlignment = HorizontalAlignment.Left; group.Children.Insert(1, toggle);
+            DisclosureButton toggle = null!;
+            toggle = Kit.Disclosure(summary.Text, false, on =>
+            {
+                expanded = on;
+                summary.Text = on ? "收起" : $"展开全部 {refs.Count} 处";
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, summary.Text);
+                DrawRows();
+            }, summary);
+            group.Children.Insert(1, toggle);
         }
         DrawRows();
         _ = LoadPreviews();
         async Task LoadPreviews()
         {
-            previewStatus.Children.Clear();
+            previewStatus.Clear();
             try
             {
                 var text = Encoding.UTF8.GetString(await repo.Bytes($"knowledge/{path}"));
@@ -728,8 +732,7 @@ public sealed partial class KnowledgeScreen : Screen
             catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException) {
                 if (!current()) return;
                 System.Diagnostics.Trace.TraceError("Knowledge preview {0}: {1}", path, error);
-                previewStatus.Children.Add(Kit.Text("题目预览暂时无法加载", Role.Caption, "muted"));
-                previewStatus.Children.Add(Kit.TextAction("重试", () => _ = LoadPreviews(), Icons.Again));
+                previewStatus.Show(MessageKind.Error, "题目预览暂时无法加载", "重试", () => _ = LoadPreviews());
             }
         }
         return group;
@@ -739,7 +742,7 @@ public sealed partial class KnowledgeScreen : Screen
     {
         var documentTitle = topic?.Title ?? material?.Title ?? course.Name;
         container.Children.Add(Kit.Text(documentTitle, Role.Title, bold: true));
-        container.Children.Add(Kit.Text("正在打开…", Role.Body, "muted"));
+        container.Children.Add(Pages.Feedback("正在打开…"));
         var repo = repository;
         var generation = renderGeneration;
         var documentAnchor = activeAnchor;
@@ -749,7 +752,16 @@ public sealed partial class KnowledgeScreen : Screen
         try { md = Encoding.UTF8.GetString(await repo.Bytes($"knowledge/{relPath}")); }
         catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException)
         {
-            if (Current()) { container.Children.Clear(); container.Children.Add(Kit.Text(documentTitle, Role.Title, bold: true)); container.Children.Add(Kit.Text("内容暂时无法加载", Role.Body, "muted")); container.Children.Add(Kit.TextAction("重试", () => { container.Children.Clear(); _ = LoadDocument(container, idx, course, topic, material, relPath, toneIdx); }, Icons.Again)); }
+            if (Current())
+            {
+                container.Children.Clear();
+                container.Children.Add(Kit.Text(documentTitle, Role.Title, bold: true));
+                container.Children.Add(Pages.Feedback("内容暂时无法加载", () =>
+                {
+                    container.Children.Clear();
+                    _ = LoadDocument(container, idx, course, topic, material, relPath, toneIdx);
+                }));
+            }
             return;
         }
         if (!Current()) return;

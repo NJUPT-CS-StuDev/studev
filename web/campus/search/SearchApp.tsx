@@ -1,5 +1,6 @@
 // The one way in. Everything searchable is one document in one index, so a query has one
 // ranking, one set of highlights and one way to page, here and in the app.
+import { Select, Tabs } from '@hicancan/linen-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type SearchClient, type FilterOptions, type SearchFilters, type SearchResult, type SortMode } from 'wasm-search';
 import type { TeachingMeeting } from '@/world/facts';
@@ -224,15 +225,17 @@ export default function SearchApp() {
             <div className="wrap narrow">
                 <CampusHeader><div className="sfield"><Magnifier /><input ref={input} value={text} placeholder="搜课程、老师、班级、地点、通知、资料" aria-label="搜索" autoComplete="off" enterKeyHint="search" onChange={event => type(event.target.value)} /></div></CampusHeader>
                 {within && <button className="ib within" onClick={() => go({ within: null })}>{byTerm ? termLabel(within) : '在 ' + roomLabel(within) + ' 里'} ×</button>}
-                <div className="chips" role="tablist">
-                    {CHANNELS.map(item => <button key={item.id} role="tab" aria-selected={item.id === channel.id} className={`chip ${item.id === channel.id ? 'on' : ''}`} onClick={() => go({ scope: item.id === 'all' ? null : item.id, source: null, type: null, within: byTerm && item.id !== 'academic' ? null : within, since: hasTime(item) ? since || null : null })}>{item.label}</button>)}
-                </div>
+                <Tabs label="搜索范围" className="chips" items={CHANNELS.map(item => ({ key: item.id, label: item.label }))} selected={channel.id}
+                    onSelect={id => {
+                        const item = CHANNELS.find(item => item.id === id)!;
+                        go({ scope: id === 'all' ? null : id, source: null, type: null, within: byTerm && id !== 'academic' ? null : within, since: hasTime(item) ? since || null : null });
+                    }} />
                 {live ? <RoomsBrowse /> : <>
                     {hasTime(channel) && <div className="since">{SINCE.map(([value, label]) => <button key={value} className={since === value ? 'on' : ''} onClick={() => go({ since: value || null })}>{label}</button>)}</div>}
                     {(sources.length > 0 || categories.length > 0 || (channel.dated && !browsing)) && <div className="refine">
-                        {sources.length > 0 && <select aria-label="来源" value={source ?? ''} onChange={event => go({ source: event.target.value || null })}><option value="">全部来源</option>{sources.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select>}
-                        {categories.length > 0 && <select aria-label="类型" value={category ?? ''} onChange={event => go({ type: event.target.value || null })}><option value="">全部类型</option>{categories.map(item => <option key={item.id} value={item.id}>{categoryLabels[item.id]}</option>)}</select>}
-                        {channel.dated && !browsing && <select aria-label="排序" value={sort === 'date_desc' ? 'date' : ''} onChange={event => go({ sort: event.target.value || null })}><option value="">按相关性</option><option value="date">按时间</option></select>}
+                        {sources.length > 0 && <Select aria-label="来源" value={source ?? ''} onChange={event => go({ source: event.target.value || null })}><option value="">全部来源</option>{sources.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</Select>}
+                        {categories.length > 0 && <Select aria-label="类型" value={category ?? ''} onChange={event => go({ type: event.target.value || null })}><option value="">全部类型</option>{categories.map(item => <option key={item.id} value={item.id}>{categoryLabels[item.id]}</option>)}</Select>}
+                        {channel.dated && !browsing && <Select aria-label="排序" value={sort === 'date_desc' ? 'date' : ''} onChange={event => go({ sort: event.target.value || null })}><option value="">按相关性</option><option value="date">按时间</option></Select>}
                     </div>}
                     {trimmed.length === 1 ? <div className="empty">再多输入一个字</div> : <>
                         {currentAnswer && currentAnswer.total > 0 && <div className="tally">{browsing ? `${currentAnswer.total.toLocaleString('zh-CN')} 条，最新的在前` : `${currentAnswer.total >= 1000 ? '超过 1000' : `约 ${currentAnswer.total.toLocaleString('zh-CN')}`} 条结果`}{currentAnswer.seconds !== null ? `（${currentAnswer.seconds.toFixed(2)} 秒）` : ''}{page > 1 ? ` · 第 ${page} 页` : ''}</div>}

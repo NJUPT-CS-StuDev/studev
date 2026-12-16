@@ -5,33 +5,34 @@ import java.time.LocalDate
 data class SlotRequest(val from: LocalDate, val to: LocalDate, val minutes: Int, val earliest: Int = 480, val latest: Int = 1320, val exclude: String? = null, val due: TaskDeadline? = null)
 data class TimeSlot(val date: LocalDate, val start: Int, val end: Int, val clashes: List<String>, val penalty: Int)
 
-/** Same scheduling rule as world/planning.ts: attendance and attitude matter; drawing order does not. */
+/** Only attended events enter the planner. Choosing a slot remains a separate user action. */
 object Planning {
-    fun available(line: CampusLine, request: SlotRequest, now: Moment): List<TimeSlot> {
-        if (request.minutes !in 1..840 || request.from > request.to) return emptyList()
-        val out = mutableListOf<TimeSlot>()
-        var date = request.from
-        repeat(60) {
-            if (date > request.to) return@repeat
-            if (date >= now.date && (request.due == null || date.toString() <= request.due.date)) {
-                val earliest = maxOf(request.earliest, if (date == now.date) now.min else 0)
-                val latest = minOf(request.latest, if (request.due?.date == date.toString()) request.due.time ?: 1440 else 1440)
-                val events = line.on(date).filter { it.id != request.exclude && it.task?.done == null }
-                val starts = events.map { it.end }.toMutableSet()
-                starts += earliest
-                var min = ((earliest + 14) / 15) * 15
-                while (min + request.minutes <= latest) { starts += min; min += 15 }
-                for (start in starts) {
-                    val end = start + request.minutes
-                    if (start < earliest || end > latest) continue
-                    val clashes = events.filter { it.start < end && start < it.end }
-                    if (clashes.any { it.avoid == "must" }) continue
-                    val soft = clashes.filter { it.avoid != "allow" }
-                    out += TimeSlot(date, start, end, soft.map { it.id }.sorted(), soft.sumOf { minOf(end, it.end) - maxOf(start, it.start) })
-                }
-            }
-            date = date.plusDays(1)
+    fun available(line: CampusLine, request: SlotRequest, now: Moment, limit: Int = 12): List<TimeSlot> {
+        val days = minOf(60, CampusLine.daysBetween(request.from, request.to) + 1)
+        if (days < 1 || request.minutes !in 1..840 || limit !in 1..12) return emptyList()
+        fun offset(date: LocalDate) = CampusLine.daysBetween(request.from, date).coerceIn(-1, days)
+        val today = offset(now.date)
+        val due = request.due?.let { offset(LocalDate.parse(it.date)) } ?: days
+        val events = (maxOf(0, today)..minOf(due, days - 1)).flatMap { day ->
+            line.on(request.from.plusDays(day.toLong())).filter { it.id != request.exclude && it.task?.done == null }
         }
-        return out.sortedWith(compareBy<TimeSlot> { it.penalty }.thenBy { it.date }.thenBy { it.start })
+        val words = intArrayOf(days, request.minutes, request.earliest, request.latest,
+            today * 1440 + now.min, due * 1440 + (request.due?.time ?: 1440), limit, events.size)
+            .copyOf(maxOf(8 + 4 * events.size, 1 + limit * (4 + events.size)))
+        events.forEachIndexed { i, event ->
+            words[8 + i * 4] = offset(event.date)
+            words[9 + i * 4] = event.start
+            words[10 + i * 4] = event.end
+            words[11 + i * 4] = when (event.avoid) { "must" -> 2; "allow" -> 0; else -> 1 }
+        }
+        require(core.studev_slots(words, words.size) == 1)
+        var index = 1
+        return List(words[0]) {
+            val date = request.from.plusDays(words[index++].toLong())
+            val start = words[index++]
+            val penalty = words[index++]
+            val clashes = List(words[index++]) { events[words[index++]].id }.sorted()
+            TimeSlot(date, start, start + request.minutes, clashes, penalty)
+        }
     }
 }

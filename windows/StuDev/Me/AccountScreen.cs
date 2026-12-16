@@ -22,9 +22,9 @@ public sealed partial class AccountScreen : Screen
     private int visit, verificationVisit, devicesVisit;
     private bool profileDirty;
     private string? notice, error, devicesError;
-    private TextBlock? status;
+    private StatusView? status;
     private StackPanel? devicesRows;
-    private TextBlock? devicesStatus;
+    private StatusView? devicesStatus;
     private readonly List<Control> deviceControls = [];
     private readonly List<(Control Control, Func<bool> Ready)> controls = [];
 
@@ -107,9 +107,10 @@ public sealed partial class AccountScreen : Screen
     private void UpdateStatus()
     {
         if (status is null) return;
-        status.Text = error ?? notice ?? (verifying ? "正在验证登录状态…" : "");
-        status.Foreground = Paint.Brush(error is null ? "muted" : "danger");
-        status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (error != null) status.Show(MessageKind.Error, error);
+        else if (busy || verifying) status.Show(MessageKind.Progress, notice ?? "正在验证登录状态…");
+        else if (notice != null) status.Show(MessageKind.Success, notice);
+        else status.Clear();
     }
 
     private void Watch(Control control, Func<bool>? ready = null)
@@ -151,17 +152,18 @@ public sealed partial class AccountScreen : Screen
         var box = Kit.Field(value, "", label); box.MaxLength = max; box.IsReadOnly = readOnly;
         AutomationProperties.SetAutomationId(box, id);
         box.TextChanged += (_, _) => { profileDirty = true; change(box.Text); };
-        page.Children.Add(Kit.Column(6, Kit.Text(label, Role.Caption, "muted"), box));
+        page.Children.Add(new FormField(label, box));
         Watch(box, () => !verifying && state is not null);
         return box;
     }
-    private PasswordBox SecretField(StackPanel page, string label, string value, Action<string> change, string id)
+    private FormField SecretField(StackPanel page, string label, string value, Action<string> change, string id, string? help = null)
     {
-        var box = new PasswordBox { Password = value, MaxLength = 256, FontSize = 14.5, MinHeight = Paint.Number("size", "control") };
+        var box = new PasswordBox { Password = value, FontSize = 14.5, MinHeight = Paint.Number("size", "control") };
         AutomationProperties.SetName(box, label); AutomationProperties.SetAutomationId(box, id);
-        box.PasswordChanged += (_, _) => { change(box.Password); EnableControls(); };
-        page.Children.Add(Kit.Column(6, Kit.Text(label, Role.Caption, "muted"), box)); Watch(box);
-        return box;
+        var field = new FormField(label, box, help);
+        box.PasswordChanged += (_, _) => { field.Error = null; change(box.Password); EnableControls(); };
+        page.Children.Add(field); Watch(box);
+        return field;
     }
     private Tap Action(StackPanel page, string label, string id, Action run, Func<bool>? ready = null, bool primary = false, string colour = "ink")
     {
@@ -182,13 +184,15 @@ public sealed partial class AccountScreen : Screen
             if (notice is not null) page.Children.Add(Kit.Text(notice, Role.Label, "muted", wrap: true));
             Children.Add(Pages.Frame(page, 680)); return;
         }
-        page.Children.Add(Kit.Tabs([("profile", "我的账号"), ("security", "账号安全"), ("devices", "登录设备")], tab, next =>
+        SelectionGroup tabs = null!;
+        tabs = Kit.Tabs([("profile", "我的账号"), ("security", "账号安全"), ("devices", "登录设备")], tab, next =>
         {
-            if (busy || next == tab) return;
+            if (busy) { tabs.SelectedKey = tab; return; }
             ClearSecrets(); tab = next; notice = error = null; Draw();
             if (tab == "devices" && devicesFor != user?.Id) _ = LoadDevices();
-        }));
-        status = Kit.Text("", Role.Label, "muted", wrap: true);
+        }, label: "账号");
+        page.Children.Add(tabs);
+        status = new StatusView();
         AutomationProperties.SetAutomationId(status, "account-status");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         page.Children.Add(status); UpdateStatus();
@@ -207,7 +211,7 @@ public sealed partial class AccountScreen : Screen
     {
         var me = user!;
         var avatar = new AccountAvatar(64); avatar.Show(me);
-        var identity = Kit.Line(16, avatar, Words(me.Nickname, $"学号 {me.StudentId}"));
+        var identity = Kit.ListRow(me.Nickname, $"学号 {me.StudentId}", leading: avatar);
         page.Children.Add(identity);
         var rows = new StackPanel();
         void Row(string key, string value) => rows.Children.Add(Kit.Row(key, Words(string.IsNullOrEmpty(value) ? "未设置" : value)));
@@ -241,7 +245,7 @@ public sealed partial class AccountScreen : Screen
         var refresh = Kit.TextAction("刷新", () => _ = LoadDevices(), Icons.Again);
         refresh.HorizontalAlignment = HorizontalAlignment.Right;
         AutomationProperties.SetAutomationId(refresh, "account-refresh-devices"); Watch(refresh, () => !devicesLoading); page.Children.Add(refresh);
-        devicesStatus = Kit.Text("", Role.Caption, "muted"); page.Children.Add(devicesStatus);
+        devicesStatus = new StatusView(); page.Children.Add(devicesStatus);
         devicesRows = new StackPanel(); page.Children.Add(devicesRows); DrawDevices();
     }
 
@@ -251,17 +255,18 @@ public sealed partial class AccountScreen : Screen
         foreach (var old in deviceControls) controls.RemoveAll(value => ReferenceEquals(value.Control, old));
         deviceControls.Clear();
         devicesRows.Children.Clear();
-        if (devicesError is not null) devicesRows.Children.Add(Kit.Text(devicesError, Role.Label, "danger", wrap: true));
-        if (devicesStatus is not null) { devicesStatus.Text = devicesLoading ? "正在加载登录设备…" : ""; devicesStatus.Visibility = devicesLoading ? Visibility.Visible : Visibility.Collapsed; }
+        if (devicesError != null) devicesStatus?.Show(MessageKind.Error, devicesError);
+        else if (devicesLoading) devicesStatus?.Show(MessageKind.Progress, "正在加载登录设备…");
+        else devicesStatus?.Clear();
         foreach (var device in devices)
         {
             var created = DateTimeOffset.TryParse(device.CreatedAt, out var at) ? at.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy年M月d日 HH:mm") : device.CreatedAt;
-            var row = new Grid { ColumnSpacing = 16, Padding = new Thickness(0, 12, 0, 12), BorderBrush = Paint.Brush("line"), BorderThickness = new Thickness(0, 1, 0, 0) };
-            row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(Words(device.DeviceName + (device.Current ? " · 当前设备" : ""), $"{(device.Kind == "cookie" ? "浏览器" : "应用")} · 登录于 {created}"));
             var revoke = Kit.TextAction("退出", () => ConfirmExit(device), colour: "muted");
             AutomationProperties.SetAutomationId(revoke, device.Current ? "account-revoke-current" : "account-revoke-device");
-            revoke.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(revoke, 1); Watch(revoke); deviceControls.Add(revoke); row.Children.Add(revoke); devicesRows.Children.Add(row);
+            AutomationProperties.SetHelpText(revoke, device.DeviceName);
+            Watch(revoke); deviceControls.Add(revoke);
+            devicesRows.Children.Add(Kit.ListRow(device.DeviceName + (device.Current ? " · 当前设备" : ""),
+                $"{(device.Kind == "cookie" ? "浏览器" : "应用")} · 登录于 {created}", trailing: revoke));
         }
         if (!devicesLoading && devicesError is null && devicesFor is not null && devices.Count == 0) devicesRows.Children.Add(Pages.Empty("暂无登录设备。"));
     }
@@ -273,7 +278,7 @@ public sealed partial class AccountScreen : Screen
         devicesVisit = currentVisit;
         devicesLoading = true; devicesError = null;
         // Retain the current rows and focused action during refresh.
-        if (devicesStatus is not null) { devicesStatus.Text = "正在加载登录设备…"; devicesStatus.Visibility = Visibility.Visible; }
+        devicesStatus?.Show(MessageKind.Progress, "正在加载登录设备…");
         EnableControls();
         try
         {
@@ -299,12 +304,12 @@ public sealed partial class AccountScreen : Screen
         }));
     }
 
-    private static void Confirm(string title, string text, string label, Action confirm)
+    private async void Confirm(string title, string text, string label, Action confirm)
     {
-        var page = new StackPanel { Padding = new Thickness(22), Spacing = 16 };
-        page.Children.Add(Pages.SheetHead(Pages.SheetTitle(title), () => App.Window?.Close()));
-        page.Children.Add(Kit.Text(text, Role.Label, "muted", wrap: true));
-        var buttons = Kit.Line(12, Kit.TextAction("取消", () => App.Window?.Close(), colour: "muted"), Kit.Action(label, () => { App.Window?.Close(); confirm(); }, true));
-        buttons.HorizontalAlignment = HorizontalAlignment.Right; page.Children.Add(buttons); App.Window?.Sheet(page, 440);
+        if (!active || busy || XamlRoot == null) return;
+        var owner = user?.Id;
+        var currentVisit = visit;
+        if (!await Kit.Confirm(XamlRoot, title, text, label, "取消", destructive: true)) return;
+        if (active && visit == currentVisit && Account.Shared.User?.Id == owner) confirm();
     }
 }

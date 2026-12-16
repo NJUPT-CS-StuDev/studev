@@ -10,21 +10,21 @@
 
 以下路径从 [Android 源码](../android/app/src/main/kotlin/cn/studev/) 起算，表格中省略后缀 `.kt` 和同一单元格内重复的目录名。覆盖生产目录中的 Compose 页面、独立绘制、宿主窗口、系统入口和桌面小组件。构建接线见 [app/build.gradle.kts](../android/app/build.gradle.kts)。不把测试代码、自动生成的常量或依赖源码计入应用页数。
 
-本地预览版共 133 个 Kotlin 源文件，其中 50 个含 `@Composable`。按直接导入统计，18 个只引入 Linen，23 个同时引入 Linen 和 Material 3，3 个只引入 Material 3，6 个两者都没直接引入。后六个是模型目录状态、沉浸式窗口及地图绘制。这个统计只能定位依赖，不能当作完成率。一个文件即使只引入 Linen，也可能自行规定字号、行距和点击范围。
+6.1.0 的生产目录共 134 个 Kotlin 源文件，其中 51 个含 `@Composable`。按直接导入统计，23 个只引入 Linen，21 个同时引入 Linen 和 Material 3，1 个只引入 Material 3，6 个两者都没直接引入。这个统计用于定位依赖，不能当作完成率。富文本、地图画布和桌面小组件各自需要平台能力。
 
-[设计约定](linen.md)中的公共控件来自项目锁定的 `@hicancan/linen-ui`。Android 编译包含包内 `android/ui/src/main/kotlin/dev/linen/ui` 与 `dist/android`，不依赖旁边的开发仓库。`Theme.kt` 提供主题，`Controls.kt` 提供文字、分隔线、设置行、页签、单选、开关、按钮、标签、底部面板，`Disclosure.kt` 提供折叠和箭头，`Form.kt` 提供标题、单行输入、说明与确认。库内部调用 Material 是其平台实现。下面标出的 Material 是应用还在直接决定的部分。
+[设计约定](linen.md)中的公共控件来自 `@hicancan/linen-ui`。本轮 Android 验收使用本地安装的 0.2.1。Android 编译包内 `android/ui/src/main/kotlin/dev/linen/ui` 与 `dist/android`，不依赖旁边的开发仓库。应用从 [导航定义](navigation.json) 的三列生成 `NavEntry(id, label, icon)`。底栏、个人中心、管理子页、外观排序和对话入口把图标名交给 `LineIcon`，不在 Android 重建名称映射。装饰图标没有单独的读屏焦点。
 
 ## 七项检查
 
-| 方面 | 现状与缺口 | 迁移后检查 |
+| 方面 | 已采用的实现 | 操作与边界 |
 | --- | --- | --- |
-| 设计基础 | `app/Theme` 接 LinenTheme，`Marks`、`world/CourseTones` 表达业务颜色。若干页还各写字号、圆角、描边和箭头字符 | 中性色、文字层级、焦点与普通图标取自库。课程色、楼层符号、地图标注保留业务含义。浅色与深色下，选中、停用、警示不只靠颜色区分 |
-| 布局骨架 | `app/CampusHeader` 预留头像，`timetable/TimetableHeader` 按窗口和字号放置日期、切换及管理。筛选页、工具面板另有固定高度 | 标题、范围、操作、页签按实测宽度换行。320 dp、横屏分屏、两倍字号和键盘弹出时仍有可滚动的正文，最后一项可操作 |
-| 基础控件 | 已用 Choice、TextTabs、Toggle、Chevron。搜索和表单仍有 BasicTextField、OutlinedTextField，另有 Checkbox、RadioButton、文字箭头 | 单选、复选和开关各自说明状态。焦点与选中可区分。输入保留光标、错误、密码遮挡和软键盘动作 |
-| 组合控件 | `app/SelectionField` 已承接筛选、节次和小组件范围。菜单行、任务行、模型选择、时间轴还各有排列规则 | 通用库只接收选项、内容、动作和状态。长标题、副文、右侧开关和箭头共存，点击行或开关都只生效一次 |
-| 空间与导航 | 多数 Sheet 已用 PlainSheet，登录、对话抽屉、路线规划、退出确认仍有单独实现 | 保留系统返回、外部跳转和草稿语义。返回只退一层，关闭恢复触发项与滚动位置，窄屏避开键盘和系统栏 |
-| 交互与动效 | Disclosure 使用库的旋转箭头。周表缩放、手势翻页、知识锚点、地图相机和聊天滚动归各场景 | 快速连点、反向操作、外接键盘与减少动画下，终态一致。滚动、返回和横向手势不抢事件 |
-| 状态与适配 | 账号、校园数据、地图、搜索、对话有独立的加载与失败分支。小组件用 Glance | 区分未登录、未发布、无结果、文件不符、缓存可用与网络错误。错误有下一步，重试保留输入，读屏能识别范围、状态和动作 |
+| 设计基础 | `app/Theme` 使用 LinenTheme，`LineIcon`、`Chevron` 与图标路径来自同一版库。选中使用品牌实底和反白字，焦点环单独绘制 | 键盘移动焦点不应提前切换学期。课程色、楼层符号、手绘地图标记保留专业含义 |
+| 布局骨架 | `PageHeader` 负责标题、摘要、工具、范围和页签。日程使用独立头像，其他入口由 `app/CampusHeader` 测量昵称空间 | 短窗下 `CampusControls` 预留正文高度，为窗口高度的 55% 和 168 dp 中较小者。上方控件超出时单独滚动 |
+| 基础控件 | `Choice` 处理短单选，`SelectionField` 处理长列表与搜索，`TextTabs` 切视图，`Field` 负责普通、多行和密文输入 | 选中跟随路由，「本学期」注释跟随南京日期。没有第二个可选项时不显示学期选择。密码和错误由当前操作控制 |
+| 组合控件 | `KeyRow` 提供行首、正文、副文、右侧值与动作，空间不足时行尾移到下一行。独立开关用 `ToggleRow`，带图标的设置行用单一整行开关语义 | 长班级名不盖标题。整行开关只触发一次，实验展开与是否参加是两个独立动作 |
+| 弹层导航 | `PlainSheet` 管理层内返回，`CommandMenu` 只执行命令，`ConfirmDialog` 拦截需要确认的写入 | 子页退一层，直接进入日程管理不绕经个人中心。系统权限、分享、文件和日期选择交给 Android |
+| 交互动效 | `Disclosure` 处理折叠、箭头和动画，`Route` 只保留一次跨学期返回。周表缩放、地图相机、阅读锚点与对话滚动由应用控制 | 重选当前学期不重复导航。连续切换、返回键、外接键盘与关闭动画时检查最终状态 |
+| 状态适配 | `Notice`、`ErrorNotice`、`EmptyState`、`ProgressLine`、`SegmentedBar` 分别承担提示、重试、空态和进度 | 区分未登录、未发布、无结果、暂时失败、可离线读取。重试保留输入，停用与警告不能只靠颜色 |
 
 ## 页面、控件与操作
 
@@ -34,64 +34,85 @@
 
 | 入口和源码 | 当前归属与迁移方向 | 操作与验收 |
 | --- | --- | --- |
-| `MainActivity`、`app/CampusApp`、`Route`、`CampusModel` | 系统窗口与深链接，Material Scaffold、SnackbarHost，应用自排底栏和图标。保留路由，将底栏、提示和安全区纳入公共布局 | 冷启动、返回、外部链接、进后台再恢复。五个默认入口顺序正确，只留日程时收起底栏，仍可从头像恢复 |
-| `app/CampusHeader`、`MeAvatar`、`me/PersonalMenu`、`PrimaryTabs`、`OrderEditor`、`app/Sheets` 的 MeSheet | Linen 设置行、选择、开关和面板，应用自排头像及菜单，Material Surface、Checkbox、IconButton。通用库补可排序列表、行尾状态和账号入口尺寸 | 未登录、加载、昵称过长时都能打开菜单。改外观、调整顺序和隐藏入口后重开仍有效，日程固定。二级页返回头像，直接打开日程管理不多退一层 |
-| `account/AccountHost`、`AccountScreen`、`AccountClient`、`AccountStorage`、`AvatarCache` | 大量直接使用 Material 顶栏、输入、进度、确认，部分 Linen 单选和设置行。应先补通用密码、校验与提交状态 | 登录、注册、找回、资料、设备、认证器、退出与注销分开验收。按服务端要求显示二次验证，错误保留输入，敏感字段不回显。破坏性步骤只用隔离账号 |
-| `app/CollectionLink`、`me/PersonalMenu`、`app/AppUpdates`、`CampusApp` 的 UpdateDialog / AppRequired | 收集、成员、学生发展中心、协议、关于和下载通过浏览器打开。分享交系统，版本提示为 Material 对话框。统一提示和跳转结果 | 核对已登录与未登录可见入口、预填参数、来源许可链接、分享取消、无浏览器、更新失败。返回原页，原生客户端不维护第二份网页内容 |
+| `MainActivity`、`app/CampusApp`、`Route`、`CampusModel` | 系统窗口与深链接，Material Scaffold 和 SnackbarHost。底栏用导航定义、LineIcon 与单选组。按字号测量各项，放不下时横向滚动并让选中项可见。`CampusStatus` 保留头像、进度与重试，路由归应用 | 冷启动、返回、外部链接、进后台再恢复。五个默认入口顺序正确，只留日程时收起底栏，仍可从头像恢复 |
+| `app/CampusHeader`、`MeAvatar`、`me/PersonalMenu`、`PrimaryTabs`、`OrderEditor`、`app/Sheets` 的 MeSheet | Linen 设置行、选择、行尾状态、排序图标与面板。应用提供头像、权限状态及可见入口，Material 保留 Surface、勾选和图标按钮 | 未登录、加载、昵称过长时都能打开菜单。改外观、调整顺序和隐藏入口后重开仍有效，日程固定。二级页返回头像，直接打开日程管理不多退一层 |
+| `account/AccountHost`、`AccountScreen`、`AccountClient`、`AccountStorage`、`AvatarCache` | Linen 页头、输入、校验、进度、确认与设置行。新密码长度读取 [共用契约](../server/contract/password.json)，登录不做新密码校验。协议复选框、注销警示和系统返回保留平台交互 | 登录、注册、找回、资料、设备、认证器、退出与注销分开验收。按服务端要求显示二次验证，错误保留输入，敏感字段不回显。破坏性步骤只用隔离账号 |
+| `app/CollectionLink`、`me/PersonalMenu`、`app/AppUpdates`、`CampusApp` 的 UpdateDialog / AppRequired | 收集、成员、学生发展中心、协议、关于和下载通过浏览器打开。分享交系统，更新提示与需升级状态分别处理 | 核对已登录与未登录可见入口、预填参数、来源许可链接、分享取消、无浏览器、更新失败。返回原页，原生客户端不维护第二份网页内容 |
 
 ### 日程
 
 | 入口和源码 | 当前归属与迁移方向 | 操作与验收 |
 | --- | --- | --- |
-| `timetable/TimetableScreen`、`TimetableHeader`、`WeekView`、`EventTile` | 天、周、学期、考试共用 SemesterChoice 和 Linen Choice。页签用 TextTabs。周格、节次、叠层、时间线由应用绘制，部分分隔和图标使用 Material。待提取能容纳副标题和操作的页头 | 从当前周选另一个学期，落在第 1 周。回本学期或点今天，日期正确。天、周、学期、考试保留所选范围。检查重叠、隐藏、假期、空课表、他人课表和周末显示 |
-| `app/Sheets` 的 EventSheet、PracticeSheet、LabSheet、ClassPickSheet，`timetable/EventChoices`、`LayerSheet` | Linen 面板、行、按钮和开关，应用绘制颜色与选择项，仍用 Material 单选。统一整行选择、展开与行尾动作 | 详情进教室、教师、资料后能返回。整门课、一次实验、实践安排分别取消和恢复。层顺序改变后周表与学期格同步，早锻炼计划仍叠在原格上 |
-| `timetable/personal/PersonalSheet`、`ManualExam`、`Reader`、`Schedule`、`PlanStore` | Linen 菜单和面板，应用核对与草稿，Material 确认，系统文件和日期选择。保留文件解码与提交边界 | 个人课表 PDF，考表 Excel、DBF、TXT，含 `.xlsx.xls`。取消、损坏、错学期不写入。预览后确认只写所选学期，手动增删及清除可核对 |
-| `timetable/ManagedCoursesSheet`、`CustomCourseSheet`、`CourseCatalog`、`WeekPattern` | Linen 分段、行和操作，起止节次用 SelectionField。跟待办共用应用输入。待统一输入与错误行 | 搜索课程、添加自定义安排、切换显示与隐藏。起止节次联动，非法周次留住输入，保存后周表与列表一致 |
-| `timetable/personal/ExamNotice`、`ExamReviews`、`RelatedExams`、`timetable/ExamHistory`、`ExamAttendance` | Linen Disclosure、标签、链接和行，应用判断适用范围、分组、绘制记录轴。提取通用通知与变更列表，保留考试来源和比对 | 个人考表不显示班级公告。切回班级参考可查来源，展开相关场次、核对多考场、查看变更。连续无变化可展开原记录，状态同时有文字和视觉提示 |
-| `timetable/RunMode`、`TaskScreens`、`world/Mornings`、`Planning` | 进度条、任务状态、标签、筛选和输入由应用组合，配 Linen 面板和按钮，日期使用系统选择器。通用层补分段进度和多行字段 | 有无学校通知均能排计划。改起止日、奖励、已跑、计划后总数可核对。待办添加、改时、完成、撤销、筛选与日程显示一致 |
+| `timetable/TimetableScreen`、`TimetableHeader`、`WeekView`、`EventTile` | 天、周、学期、考试共用 PageHeader、Choice 和 TextTabs。待办不显示学期切换。周格、节次、叠层、时间线由应用绘制 | 从当前周选另一个学期，落在第 1 周。回本学期或点今天，日期正确。天、周、学期、考试保留所选范围。检查重叠、隐藏、假期、空课表、他人课表和周末显示 |
+| `app/Sheets` 的 EventSheet、PracticeSheet、LabSheet、ClassPickSheet，`timetable/EventChoices`、`LayerSheet` | Linen 面板、行、按钮、选择与开关。实验整门开关放在折叠标题右侧，单次选择单独保留。应用绘制课程颜色 | 详情进教室、教师、资料后能返回。整门课、一次实验、实践安排分别取消和恢复。层顺序改变后周表与学期格同步，早锻炼计划仍叠在原格上 |
+| `timetable/personal/PersonalSheet`、`ManualExam`、`Reader`、`Schedule`、`PlanStore` | Linen 菜单、面板、表单和确认，应用核对与草稿，系统文件和日期选择。保留文件解码与提交边界 | 个人课表 PDF，考表 Excel、DBF、TXT，含 `.xlsx.xls`。取消、损坏、错学期不写入。预览后确认只写所选学期，手动增删及清除可核对 |
+| `timetable/ManagedCoursesSheet`、`CustomCourseSheet`、`CourseCatalog`、`WeekPattern` | Linen 分段、行、Field 和操作。起止节次用 `app/FormPicker` 内的 SelectionField。PickerGrid 与知识筛选共用，大字时从双列改为单列，应用保留周次校验 | 搜索课程、添加自定义安排、切换显示与隐藏。起止节次联动，非法周次留住输入，保存后周表与列表一致 |
+| `timetable/personal/ExamNotice`、`ExamReviews`、`RelatedExams`、`timetable/ExamHistory`、`ExamAttendance` | Linen Disclosure、提示、标签、链接和行，应用判断适用范围、分组、绘制记录轴。空历史不显示版数 | 个人考表不显示班级公告。切回班级参考可查来源，展开相关场次、核对多考场、查看变更。连续无变化可展开原记录，状态同时有文字和视觉提示 |
+| `timetable/RunMode`、`TaskScreens`、`world/Mornings`、`Planning` | Linen SegmentedBar 将奖励、已跑、计划、剩余四段放在同一轴上。待办用 Field、Choice、Disclosure、ConfirmDialog。日期由系统选择 | 有无学校通知均能排计划。改起止日、奖励、已跑、计划后总数可核对。待办添加、改时、完成、撤销、筛选与日程显示一致 |
 | `timetable/personal/SyncDetails`、`me/Sync`、`timetable/CalendarSheet`、`device/TimetableCalendar`、`CalendarScope` | Linen 状态行、选择和操作，应用处理同步冲突，Android 处理日历权限与写入 | 离线修改、切换账号、冲突和重试保留个人内容。手机日历拒权可返回，重复写入不重复建项，停用不影响其他日历 |
 
 ### 搜索、知识与世界
 
 | 入口和源码 | 当前归属与迁移方向 | 操作与验收 |
 | --- | --- | --- |
-| `search/SearchScreen`、`RoomsBrowse`、`NativeSearch` | Linen 页签、标签、面板，应用的 SearchField、SelectionField、分页、教室块和带高亮文字。通用层补可清空搜索框和横向筛选条 | 输入、清空、切换来源 / 类型 / 排序、翻页、查看课程或空教室后返回。过滤条件变化回第一页，空结果与失败分开，长来源名称不挡住邻项 |
+| `search/SearchScreen`、`RoomsBrowse`、`NativeSearch` | Linen 页签、单选、长列表、空态与重试。`app/CampusHeader` 的 SearchField 把 BasicTextField、导航图标、焦点与清除操作供日程、搜索、知识、地图和会话列表共用。应用保留高亮与教室块 | 输入、清空、切换来源 / 类型 / 排序、翻页、查看课程或空教室后返回。过滤条件变化回第一页，来源、类型、排序按可用宽度分行。地图和搜索复用 `app/RoomSchedule`。切日期或快照立即清空原统计，未读到当天安排时不推算空闲数，读取失败可重试 |
 | `knowledge/KnowledgeScreen`、`CourseRelations` | Linen 分段、折叠、设置行与标签，SelectionField 筛选，Material Surface 和应用自绘关系视图。课程、专题、资料详情共用阅读组件 | 切年级和专业、取消 / 应用筛选、选关系节点、打开目录与资料后返回。图与列表指向同一课程，锚点不被图片延迟加载冲走 |
 | `world/Doc`、`Drawing` | Linen 正文色、Material 富文本和分隔，应用负责链接、表格、公式、图片与图解。保留专业排版，统一加载、选中和失败提示 | 长文、宽表、公式、缺图、外链、放大及选字。水平拖动不触发返回，复制不带控件文字，重新打开锚点可定位 |
-| `map/MapScreen`、`CampusMap`、`Ball`、`BaseMapMarks`、`TwinSurface`、`Labels`、`LabelPlacement`、`RouteOverlay` | Linen 操作与底部面板，应用绘制地物、标注、罗盘、比例尺、时间条，三维视图走 AndroidView。通用库负责浮动按钮、搜索和面板，地图负责投影与命中 | 选校区、找建筑 / 教室、换楼层和时间、缩放旋转、回正、长按标记、分享、打开路线。面板不遮选中位置，平面与三维切换保留目标，授权说明可从关于访问 |
+| `map/MapScreen`、`CampusMap`、`Ball`、`BaseMapMarks`、`TwinSurface`、`Labels`、`LabelPlacement`、`RouteOverlay` | Linen 操作、楼层选择、表单与底部面板。搜索栏由文字与触控尺寸决定行高，分隔线只占这一行。底图与场景读取失败可重试。应用绘制地物、标注、罗盘、比例尺、时间条并处理投影与命中，三维视图走 AndroidView | 选校区、找建筑 / 教室、换楼层和时间、缩放旋转、回正、长按标记、分享、打开路线。面板不遮选中位置，平面与三维切换保留目标，授权说明可从关于访问 |
 | `app/WorldGame`、`WorldImmersiveWindow`、`WorldNavigation` | 系统 WebView 承载方块世界，窗口控制沉浸模式，应用处理可信页面与能力检测，Linen 负责提示和恢复动作 | 首次进入、初始化失败、系统返回、深链接切换页、反复进出。未就绪不吞触摸，离开恢复状态栏、方向、底栏与地图 |
-| `navigation/NavigationScreen`、`NavigationRuntime`、`NavigationService`、`VoiceGuide`、`location/LocationPermission`、`CampusLocation` | 导航页直接用 Material 按钮、筛选、底部面板、确认和模拟菜单，应用绘制转向图。系统管理权限、通知与语音。先统一面板和按钮，保留导航运行状态 | 起终点互换、避楼梯、开始、静音、偏航、到达、取消退出再退出。拒绝定位、失去信号、后台恢复都能继续操作，结束后不残留导航通知。模拟菜单只在调试场景核对 |
+| `navigation/NavigationScreen`、`NavigationRuntime`、`NavigationService`、`VoiceGuide`、`location/LocationPermission`、`CampusLocation` | 导航使用 Linen 模式单选、开关、命令菜单、确认、定位提示与路线面板。应用绘制转向图和操控层，系统管理权限、通知与语音 | 起终点互换、避楼梯、开始、静音、偏航、到达、取消退出再退出。拒绝定位、失去信号、后台恢复都能继续操作，结束后不残留导航通知。模拟菜单只在调试场景核对 |
 
 ### 对话、设备与系统
 
 | 入口和源码 | 当前归属与迁移方向 | 操作与验收 |
 | --- | --- | --- |
-| `ai/AiScreen`、`ChatDrawer`、`Conversations`、`Thread`、`Steps`、`Memory` | Linen 面板、过程折叠与标签，Material 抽屉、更多菜单、勾选和对话框，应用输入器、分支、记忆与滚动。将选择菜单与命令菜单分开复用 | 新建、搜索、置顶、归档、移入项目、改名、分支、停止、复制、查看工具步骤和草稿。切走再回来不丢回答，停止只影响当前对话，多选取消不改数据 |
-| `ai/Instructions`、`ModelPreferences`、`ModelSettings`、`ToolSettings`、`RemoteMcp` | Linen 设置行、开关、折叠和面板，Material 文本框与确认，系统选择指令文件。通用输入需支持密文和多行，工具权限归业务 | 导入指令、编辑模型、停用服务、更改默认项、展开 StuDev MCP、添加和移除外部服务。失败保留草稿，禁用后不可调用，密钥不出现在列表或错误提示 |
+| `ai/AiScreen`、`ChatDrawer`、`Conversations`、`Thread`、`Steps`、`Memory` | Linen 面板、折叠、命令菜单、模型选择与确认，Material 抽屉和勾选。应用保留输入器、分支、记忆与滚动 | 新建、搜索、置顶、归档、移入项目、改名、分支、停止、复制、查看工具步骤和草稿。切走再回来不丢回答，停止只影响当前对话，多选取消不改数据 |
+| `ai/Instructions`、`ModelPreferences`、`ModelSettings`、`ToolSettings`、`RemoteMcp` | Linen 设置行、开关、折叠、面板、密文和多行输入、确认。系统选择指令文件，工具权限归业务 | 导入指令、编辑模型、停用服务、更改默认项、展开 StuDev MCP、添加和移除外部服务。连接期间禁止重复操作，确认移除前返回保留服务。失败保留草稿，禁用后不可调用，密钥不出现在列表或错误提示 |
 | `widget/CampusWidget`、`WidgetReceivers`、`WidgetRefreshWorker`、`world/Glance` | Android Glance 独立宿主，消费 Linen 明暗色与 StuDev 品牌色，字号和格子受宿主限制。配置页复用 SelectionField | 固定到桌面、自适应尺寸、下一项 / 天 / 周 / 学期、跳回应用。改变范围、切换账号、更新数据后刷新。无安排、无权限、重启与旧系统圆角分别检查 |
 | `device/BackgroundSettings`、`LessonReminders`、`ReminderDelivery`、`DeviceRefreshWorker`、`DeviceSchedule`、`res/` | Android 通知渠道、权限、系统设置页、图标及启动窗口。应用负责理由、消息、动作和同步结果，公共库负责应用内引导 | 开关提醒、拒权后从设置返回、取消单次课程、变更考试、点击通知。时间与课表一致，停用后不重复投递。厂商后台限制另需真机 |
 
-## 内容更新与布局分工
+## 内容从哪里来
 
-- [编译入口](../android/app/build.gradle.kts)从 [同一份指引](../campus/guide.json) 生成离线初稿。`data/AcademicRepository` 读取 `calendar.json` 时解析 `world/CalendarFile` 中的 `guide`，与学期表共享一份数据快照。日历没有这个字段时才使用初稿。新稿缺漏必需字段、公告学期无效或链接不合约时拒绝激活新快照。撤回某学期公告后，黄底、标题和折叠一起消失，只保留普通核对提示和学校链接。
-- `data/CampusGuide` 提供学校入口、班级公告、核对说明、个人考表提示、导入步骤、课程简称和工具回答说明。个人课表、公开参照、图层过滤、任务快捷选择和桌面小组件通过 `world/CampusLine` 与 `Courses` 保留同一稿。`world/CampusTools` 给助手提供班级参考，沿用 `CampusModel.sharedLine` 的个人数据边界。
-- `ExamNotice` 按学期记录收起时的标题与段落。改正文会重新展开，只改其他指引不打扰用户。切换到已导入的个人考表不显示班级公告。原始考试的来源链接仍跟随该场考试的发布记录。
-- 应用标签、权限流程、文件识别、可执行操作、三维引擎、证书和安装版本仍随包更新。菜单顺序和界面文案有一部分来自构建时的 `design/` 数据，一部分直接写在 Kotlin 中。文案是否需要随时可改，按[内容分发边界](../scripts/data/README.md)继续逐项判断。
+- [构建入口](../android/app/build.gradle.kts)把正式校园快照及 `calendar.json` 打包，已删除从源码指引再生成初稿的路径。关于页分别显示安装版本和 `release.version`。校历、学年和说明跟随同一快照，不按字段拼接新旧版本。
+- `world/CampusLine.CalendarFile` 要求 `guide` 完整有效。学校链接、公告段落、导入步骤、课程简称及助手说明由 `data/CampusGuide` 校验。缺必填、正文为空白、学期键非法、伪造学校域名或控制字符会拒绝激活。公告按学期记忆上次收起的标题和段落，正文变化重新展开。撤回公告后只留普通核对提示和学校链接。个人考表不显示班级公告。
+- 同级 `help` 允许缺失或空字典，只展示现稿有值的键。内容包括班级、导入、未发布后的建议、相关考试、人工核对、实验来源与节假日、知识关系图。键以 ASCII 小写字母起始，后续只允许英文字母或数字。正文拒绝 Cc、Cs、Zl、Zp 类字符。班级考表未发布的状态由应用判定，有行动建议时才在状态后加句号和正文。课表名、日期与节日名取自对应事件。
+- 前台检查与后台维护可以并行下载和验包。写入前由 `data/AcademicRepository` 串行重读本机可用快照，先按构建时间、再按版本号比较，只允许更新的快照替换。迟到的请求返回已安装的新版，前台装载期间同样检查版本。解析失败后只删除与当时读取内容一致的坏文件。
+- `data/AcademicRepository.open` 离线校验较新的本机校历，旧校历缺少指引或文件不可读时使用包内完整快照，不清空个人存储。切学期、课程、日程、工具和小组件共享同一稿。选择器、操作名称、权限、程序逻辑及原生引擎仍随应用更新。详见[内容分发边界](../scripts/data/README.md)。
 
-## 迁移顺序
+## 待办、建议与考试
 
-1. **页头和单选**。本地预览先复用现有 Choice，合并知识、搜索、节次及小组件范围的选择入口。下一步用非校园页面验证通用页头和选择字段，再移出应用内的布局阈值与 Material 菜单。
-2. **行、面板与导航**。以个人菜单、设置行、资料详情和对话列表验证长文本、副文、状态及行尾动作。命令菜单不显示单选状态。以返回栈、遮罩和焦点恢复验收。
-3. **输入与反馈**。从待办、账号、模型和导入核对提取单行、多行、密文、错误、进度与确认。保留系统输入法和文件选择。先确认校验与提交结果再替换旧包装。
-4. **逐页复核**。按上表执行完整任务。相同数据下对比动作次数、可见信息、首屏和滚动。加测浅深色、横竖屏、长文本、离线、读屏、外接键盘。
-5. **清理重复实现**。只有公共库的能力进入项目锁定版本并完成回归，才删除对应的应用样式和临时包装。保留地图、日历坐标、专业图解和系统宿主所需实现。
+`world/Suggestions` 仅把实际参加的实验、未跳过的考试、个人已存标题和忽略记录送入共享内核。返回的 `TaskSuggestion` 与 `Task` 分开。待办列表、筛选和计数只读已保存项，考试保留在天、周、学期、考试、考试提醒和相应小组件中。建议只在待办底部的「待办建议」出现，初始收起。日期标注实验或考试的来源，不推算截止。忽略与采纳都按来源键记录在 `setAside`。确认时仅用标题和关联课程创建待办，成功保存后再记录来源，改动课程简称后不会重复推荐。取消或未保存时保留建议，原有待办不按名称清理。
+
+`world/CampusTools` 在需要课程数据的工具之前处理 `list_tasks`、`propose_task`，即使没选班级也可查询本人待办、起草新增项。仍受工具权限与草稿确认限制。查询包含未删除的子项和完成项，`ai/Steps` 的「N 项未完成」与列表只统计未完成的主项。调用失败不显示数量。建议不会写进时间线、日历、提醒或桌面待办。
+
+时间线中关联待办的条目携带 `done`。班级参考考试返回 `date` 和 `ended`，按上海时间判断，结束分钟起标为已结束。`world/Planning` 把实际参加的日程与未完成的时间块交给共享内核，未安排时间的待办不占空档。
+
+`ai/AiScreen.Drafts` 从草稿产生时的原记录计算状态、备注与时间变更。仅选新增项显示「添加」，勾选中有修改项显示「保存」。确认前检查原记录是否已改，同一待办的冲突草稿不一起写入。操作文案读取 [共用文案](strings.json)。
+
+`device/LessonReminders` 按任务、计划或截止、实际触发时刻识别一次提醒。刷新时允许本分钟触发，已投递的同一次提醒仍保留去重标记。改时后旧通知失效，旧工作即使稍后运行也无法认领新提醒。课程、实验、考试继续使用原有课前提醒。
+
+`device/CalendarScope` 为日历与提醒共用出席规则。设备始终读取今天所在学期，手动预览另一学期不会换掉当前提醒。已导入、学校后来有调整的个人考试保留本人原时间，标题标明「待核对」，确认后才替换成新时间。公开候选场次不占日历，明确跳过的考试与实验同样排除。刷新时按账号、学期、班级隔离。来源暂时缺失时，用写入时保存的场次、实验表、课程与额外班级标识排除明确取消的安排，保留未受影响的日历条目。
+
+系统日历分开写入执行计划与截止，带时间的截止占一分钟并标为空闲。没有安排时间与截止的待办只留在清单。校园数据无法读取时仍能同步本人的待办日历和提醒。小组件的待办清单直接读取保存的记录，和课表图层独立，后台刷新排队执行。周末只有截止时仍显示当天，跨日后按新日期重算。
+
+## 校园路线
+
+`map/Routing.positionOnly` 为路线规划页和 `world/CampusTools` 判断是否只需说明位置。同一点只显示一次目标位置。室外同点返回 `same-place`，楼内同点仍返回 `within-building`。同楼骑行、起点为楼层或没有门坐标的房间、终点只标到楼入口时，列出楼名、起点和目的地的位置，不计算里程或时长。两扇已标出的房门之间、明确从楼入口到房门的步行才规划室内路线。跨楼骑行到入口，步行可到已标出的房门。
+
+`navigation/NavigationRuntime` 与 AI 的规划工具只在需要路线时初始化寻路引擎。AI 卡片保留出行方式和两个地点。只有一条位置说明时收起无用选项。若同楼骑行的两个地点之间可以步行，则保留方式切换。切回步行会重新查路网。地图场景仍可独立读取步行图层。
 
 ## 本轮实测与未覆盖范围
 
-- **本地构建**。JDK 21 下通过 `assembleDebug`、`assembleDebugAndroidTest`、`testDebugUnitTest` 和 `lintDebug`。103 项 JVM 测试通过。Lint 有 82 个警告和 1 条提示，未发现错误。
-- **首次回归**。修正公开考表空状态前，Android 模拟器完整执行 23 项用例并通过。测试时仅为调试包临时授予系统日历权限，结束后已恢复。涵盖启动、登录验证条件、对话并发、收集链接、沉浸模式、导入与校历、路线结果和阅读锚点。
-- **同一安装包换稿**。`data/V5ActivationTest` 用已打包的真实校园文件、隔离存储和本地请求回放走正式数据激活流程。验证首发、改稿、拒绝非法来源、撤稿及离线重开。`timetable/GuideTest` 验证按正文和学期记忆收起状态，个人视图不展示班级公告，并检查 320 dp 双倍字号下能选择学期、进入日程管理。`data/AcademicFactsTest` 覆盖课程简称与工具回答。
-- **模拟器看图**。核对周视图、第二学期第 1 周、已导入个人考表及另一学期空状态。通过搜索分别找到 B240402 两学期的课表，第一学期公开考表显示 9 场及两段调整说明。第二学期第 1 周显示课程，考试页没有黄底、公告标题或折叠控件。个人视图的标题与学年同一行，学期和管理在下一行，选中与本学期标识同时可见。社区搜索的来源菜单可展开、取消。
-- **修正空状态后的验证**。重新执行 103 项 JVM 测试和 9 项模拟器专项测试并通过。9 项含原有 8 项指引、激活、导入用例，以及新增的「显示历史 → 空历史 → 恢复历史」。本轮未重跑先前全部 23 项。模拟器从搜索进入 B240402，第一学期显示 9 场、15 版和 2 次影响本班。切到第二学期显示「本学期暂无公开考表」，没有「0 场」「0 版」或历史标题。切回第一学期仍能查看历史。
-- **公开考表空状态**。`timetable/TimetableScreen` 与 `timetable/personal/ExamNotice` 都按 `examTerm` 判断发布状态。未发布的班级考表显示「本学期暂无公开考表」，个人视图保留导入与手动添加入口。已发布的场次数量由待考列表决定。`timetable/ExamHistory` 只在 `record.history` 有内容时显示更新记录。
-- **仍需实机或后续验证**。没有公开发布新数据或新包。未验证生产网络推送、华为真机文件管理器、不同桌面宿主、厂商后台限制、户外导航、完整读屏及所有页面的深色和大字组合。上面的逐页验收条件不应当作已经跑完的测试。
+- **先前版本**。6.0.1 修正空历史前曾执行 23 项模拟器测试。修正后另跑 9 项专项和 103 项 JVM 测试，核对 B240402 第一学期的 9 场、15 版与第二学期未发布的区别。两组历史数字不累加。
+- **6.0.1 原包接收线上数据**。在 `studev-2` 使用已安装的 6.0.1（119）访客 B240402，点「检查更新」先显示「校园数据已更新」，第二次显示「已是最新」。原包弹窗的 `20261215-2303` 与[公网入口](https://data.studev.cn/campus-release-v5.json)当时快照 `v5-r20261216044706022` 的 `data_version` 相符。第一学期 9 场待考，通知两段与该快照一致。此次更新前后正文一样，改稿及撤回另由激活测试验证。
+- **6.1.0 本地构建**。JDK 21 下通过 `assembleDebug`、`assembleDebugAndroidTest`、`testDebugUnitTest` 与 `lintDebug`。109 项 JVM、49 项模拟器用例全部通过，无跳过。Lint 返回 0 个错误、82 个警告与 1 条提示。只给调试包临时授予系统日历读写权限，验收后已恢复。`scripts/smoke/android.mjs` 做了语法检查，本轮未执行整套发布冒烟流程。
+- **6.1.0 本地验证**。校历来自 `v5-r20261216042238461`，模拟器为隔离的 `studev-2`，仅安装 `cn.studev.debug` 及对应测试包。覆盖旧调试包后，已有自定义课程与个人考试保留。用 UIAutomator 按「个人中心」定位并点击仅显示头像的入口，核对个人菜单与日程管理左侧图标、关于页快照号、第二学期第 1 周和返回、空待办、展开建议及取消确认。调试包随后自动切到公网快照，关于页显示 `v5-r20261216044706022`。
+- **页头和列表**。`ScheduleHeaderTest` 覆盖 900 dp 常规布局、320 dp 双倍字号和 600 × 260 dp 双倍字号。检查「个人中心」操作名与点击行为、页签和周表正文空间，同项不重复回调，选中与「本学期」分开，待办不带学期，他人课表不带日程管理。`MenuRowsTest` 核对图标、长班级名、副文及单次触发，文字按每行边界、末尾字符和省略状态检查。`LabCoursesTest` 检查课程开关与单次参加选择的独立性。
+- **校历和导入**。`V5ActivationTest` 在模拟器用包内真实校园文件和隔离存储经过正式激活逻辑，本地回放首发、改稿、拒绝错误稿、整组撤回、离线重开与旧校历升级。旧稿下载中插入已验撤回稿的原子切换，核对返回值和离线重开仍是撤回稿。另验证旧解析失败不会误删后写入的正确校历。离线用例禁止下载。`GuideTest` 和 `ClassScheduleTest` 检查公告与正文、学期、个人考表的关系及第二学期未发布状态。`TimetableStartupTest` 覆盖新快照启动后读取已选班级、保留已显示课表以及改选另一班级。缺少班级缓存且没有个人课表时，先读所选班级的课，再结束首次加载。`TimetableSourcesTest` 覆盖来源与导入，文件选择测试覆盖两种 Excel 下载名。
+- **校园路线**。`PlaceRouteTest` 比对发布地图中 542 个带门房间和原生路网的目标集合，另有 87 个房间只标到楼入口。13 组组合实测 AI 工具、步骤、资源卡、应用链接参数与规划页。覆盖南门同点、同一房间、楼层和缺门房间、楼入口、两间教室之间同层与跨层步行、跨楼步骑。教2-101 到教2-201 骑行只列位置，点击「查看楼层」回传目的教室，切回步行后路径跨越多个楼层。
+- **其他入口**。`PortalTest` 在 240 dp 或 320 dp 双倍字号下核对底栏七个可选入口、只留日程、知识筛选取消与重试、关系图切换、搜索重试与清空、教室离线和强制升级入口。地图搜索栏检查两个入口可点、文字完整、行高不超过 64 dp。模拟器实屏从地图打开校区、返回、进入地点搜索，检查来源选择器和结果列表。另打开个人中心、外观、提醒与权限、小组件设置、关于、知识目录、AI 工具页。
+- **表单**。`PasswordEntryTest` 验证注册错误聚焦与防重复提交。`ToolPanelTest` 检查无效地址不能连接，移除外部服务时取消或系统返回保留设置，确认后才移除。测试使用独立设置，不连接真实外部服务。`DraftsTest` 在 240 dp 双倍字号下混合新增、完成和重新打开，检查改备注、清备注、取消勾选、分批保存和最终状态，保存回调只收选中的草稿。
+- **建议、计划和提醒**。`TaskToolTest` 使用包内 B240402 实验记录，比较选择参加、忽略、跳过单次及整门不参加。保存建议后清单可查询，时间线、规划结果和实验提醒不变。主动计划时间与提醒后才有待办提醒，完成后释放时间。`ReminderTimesTest` 检查提前 0 分钟、本分钟重建、跨分钟、改时与重复项。覆盖计划生成，未验证厂商系统的实际送达时间。
+- **系统日历与桌面**。`CalendarSyncTest` 在隔离模拟器的测试日历实写并读取系统事件与提醒，核对跨年 23:55 执行、次日 00:00 截止、0 和 15 分钟提醒、重复刷新、改时和完成。另测个人待核对时间、确认和撤销、缺源时取消单次活动或整门实验、移除来源和跨学期清理。`TaskWidgetTest` 验证显示数据和点击判断，覆盖仅周末截止、同日执行较晚、截止边界刷新和重复点击。`TaskToolTest` 也核对了带执行和截止日期的草稿未确认时不会进入清单。
+- **跨功能**。`TaskSuggestionTest` 覆盖取消、忽略、未写入与保存无日期记录，`TaskToolTest` 核对来源键跨简称改动去重，以及没有课表时的查询与草稿，`TaskWidgetTest` 检查待办小组件。`RouteDetailsTest` 读取已发布路线、滚到末步、分别用系统返回和关闭按钮退出。`WorldImmersionTest` 曾在测试调度器后台线程触发地图生命周期观察者异常，改用与导航页相同的 Compose 测试规则后，实测返回地图、系统返回和深链接切页均恢复窗口。另测登录验证、并行对话、收集跳转、原生寻路、系统日历与阅读锚点。
+- **边界**。逐页表中的操作是验收条件。没有用真实账号动用账号安全、注销、同步或外部服务。尚未逐项覆盖生产推送、华为真机文件管理器、不同桌面宿主、厂商后台限制、户外导航、读屏与所有页面的深色、大字和软键盘组合。设备离线用例限制程序下载，未更改整台模拟器的网络设置。

@@ -20,7 +20,7 @@ public static class Events
     public static void Open(Campus campus, LineEvent e, Moment now, CampusLine? other = null)
     {
         if ((other ?? campus.Line) is not { } line) return;
-        App.Window?.Sheet(Make(campus, line, e, now, other is null), 480);
+        App.Window?.Sheet(e.Name, Make(campus, line, e, now, other is null), 480);
     }
 
     internal static DayLayout Details(CampusLine line, LineEvent e, bool mine)
@@ -59,13 +59,12 @@ public static class Events
         var tones = CourseTones.Of(line);
         var tone = CourseTones.ToneOf(e, tones, line.CourseMeetings);
         var look = Tiles.LookOf(e, tone, false);
-        var exam = e.Kind == "exam";
         var term = line.Term.Term;
         void Close() => App.Window?.Close();
         void Again(LineEvent other)
         {
             if (other.Task is { } task) TaskSheet.Open(campus, task.Id, now);
-            else App.Window?.Sheet(Make(campus, line, other, now, mine), 480);
+            else App.Window?.Sheet(other.Name, Make(campus, line, other, now, mine), 480);
         }
         void See(string type, string id) { Close(); App.Open("timetable", new Who(type, id)); }
 
@@ -74,21 +73,14 @@ public static class Events
         var strip = Switcher(line, e, day, Again);
         if (strip is not null) root.Children.Add(strip);
 
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        if (e.Kind is "lab" or "exam")
+        var body = new StackPanel();
+        var tag = new Border
         {
-            var tag = new Border { Padding = new Thickness(6, 1, 6, 2), CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center, Background = exam ? Paint.Brush("paper") : look.Edge,
-                Child = new TextBlock { Text = Kinds[e.Kind], FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = exam ? Paint.Brush("warning") : Paint.Brush("paper") } };
-            titleRow.Children.Add(tag);
-        }
-        var title = Pages.SheetTitle(e.Name); title.Foreground = look.Words; titleRow.Children.Add(title);
-        var head = new Border
-        {
-            Background = e.Kind == "run" ? Paint.Brush("paper") : look.Ground, Padding = new Thickness(20, 18, 16, 14), Margin = new Thickness(0, strip is not null ? 12 : 0, 0, 0),
-            BorderBrush = e.Kind == "exam" ? Paint.Clear : look.Edge, BorderThickness = new Thickness(0, 0, 0, 1), Child = Pages.SheetHead(titleRow, Close),
+            Background = look.Ground, Padding = new Thickness(10, 4, 10, 4), CornerRadius = new CornerRadius(6),
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, strip is not null ? 8 : 0, 0, 10),
+            Child = new TextBlock { Text = Kinds[e.Kind], FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = look.Words }
         };
-        root.Children.Add(head);
-        var body = new StackPanel { Padding = new Thickness(20, 12, 20, 20) };
+        root.Children.Add(tag);
         root.Children.Add(body);
         void Planning() { if (mine) body.Children.Add(EventChoices.Make(campus, line, e, day)); }
 
@@ -147,8 +139,9 @@ public static class Events
         {
             if (Lessons.CourseOf(line.CourseMeetings, lab.Course) is { } facts) Meta(Lessons.CourseLine(facts.Credits, facts.Nature));
             Meta($"{when} · {place ?? lab.Place}", true);
-            if (line.Holidays.GetValueOrDefault(e.Date) is { } off) Meta($"实验表显示{off}当天有实验，请以老师通知为准。");
+            if (line.Holidays.GetValueOrDefault(e.Date) is { } off && line.Calendar.Advice("labHoliday") is { } advice) Meta($"{off}。{advice}");
             Go();
+            Row("来源", Value(Choices.LabSource(lab), line.Calendar.Advice("labSource")));
             Row("项目", Value(lab.Project, lab.Group is { } g ? $"第 {g} 组" : null));
             if (System.Text.RegularExpressions.Regex.IsMatch(lab.Location, "排|[（(]")) Row("座位", Value(lab.Location.Replace(",", "、")));
             Together("一起上", lab.Classes, lab.Students);
@@ -160,7 +153,7 @@ public static class Events
             Planning();
             Danger("从课表隐藏本次实验", () => { Choices.LeaveLab(campus.Preferences, "skip", lab.Id); Close(); });
             var count = line.Labs.Count(o => Choices.LabCourse(o) == Choices.LabCourse(lab));
-            Danger("从课表隐藏这门实验", () => { Choices.LeaveLab(campus.Preferences, "drop", Choices.LabCourse(lab)); Close(); }, $"共 {count} 次，可在“我 · 实验安排”里恢复");
+            Danger("从课表隐藏这门实验", () => { Choices.LeaveLab(campus.Preferences, "drop", Choices.LabCourse(lab)); Close(); }, $"共 {count} 次，可在「日程管理」的「实验安排」中恢复");
             return root;
         }
         if (e.Exam is { } x)
@@ -260,7 +253,7 @@ public static class Events
         var last = line.Term.Weeks.FirstOrDefault(item => item.Week == practice.Weeks.Max());
         var dates = first is not null && last is not null
             ? $"{Clock.DateLabel(Clock.Parse(first.Start))} – {Clock.DateLabel(Clock.Parse(last.End))}" : null;
-        var body = new StackPanel { Padding = new Thickness(20, 12, 20, 20) };
+        var body = new StackPanel();
         body.Children.Add(Kit.Row("周次", Value(Lessons.WeeksText(practice.Weeks), dates)));
         body.Children.Add(Kit.Row("进度", Value(Practices.Progress(practice.Weeks, week))));
         if (TeacherRow(Practices.Teachers(practice), name => { App.Window?.Close(); App.Open("timetable", new Who("teacher", name)); }) is { } teachers)
@@ -275,13 +268,7 @@ public static class Events
             else Choices.Hide(campus.Preferences, line.Term.Term, key);
             App.Window?.Close();
         }, colour: hidden ? "brand" : "danger"));
-        var head = new Border
-        {
-            Background = Paint.Brush("surfaceSunken"),
-            Padding = new Thickness(20, 14, 20, 14),
-            Child = Pages.SheetHead(Pages.SheetTitle($"实践 · {Practices.Name(practice)}"), () => App.Window?.Close()),
-        };
-        App.Window?.Sheet(Kit.Column(0, head, body), 480);
+        App.Window?.Sheet($"实践 · {Practices.Name(practice)}", body, 480);
     }
 
     private static FrameworkElement? TeacherRow(IEnumerable<string> teachers, Action<string> open)

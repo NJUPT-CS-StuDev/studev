@@ -15,44 +15,29 @@ public static class ClassPicker
         var campus = Campus.Shared;
         App.Window?.Menu(Copy.Schedule("chooseClass"), column =>
         {
-            column.Children.Add(Kit.Text(Copy.Schedule(campus.Classes.Count == 0 ? "classUnavailable" : "classHint"), Role.Label, "muted", wrap: true));
+            if ((campus.Classes.Count == 0 ? Copy.Schedule("classUnavailable") : campus.Advice("classHint")) is { } hint)
+                column.Children.Add(Kit.Text(hint, Role.Label, "muted", wrap: true));
             if (campus.Classes.Count > 0) AddSearch(column, campus);
         });
     }
 
     private static void AddSearch(StackPanel column, Campus campus)
     {
-        void Pick(TeachingClass item) { campus.Preferences.SetClass(item.Id); App.Window?.Close(); }
-        var box = Kit.Field("", "例如 B240402", "班号或专业");
-        column.Children.Add(Kit.SearchField(box));
-        var results = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        column.Children.Add(results);
-        void Show()
-        {
-            results.Children.Clear();
-            var needle = Fold(box.Text);
-            if (needle.Length == 0) return;
-            var matches = campus.Classes.Where(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)).Take(30).ToList();
-            if (matches.Count == 0) { var none = Kit.Text(Copy.Schedule("noClass"), Role.Body, "muted"); none.Margin = new Thickness(0, 16, 0, 0); results.Children.Add(none); return; }
-            foreach (var item in matches)
-            {
-                var said = string.Join(" · ", new[] { item.Major, item.Campus, item.Students is { } n ? $"{n} 人" : null }.Where(s => !string.IsNullOrEmpty(s)));
-                var row = Kit.Column(2, Kit.Text(item.Name, Role.Body, bold: true), Kit.Text(said, Role.Label, "muted"));
-                row.Padding = new Thickness(12, 10, 12, 10);
-                var tap = new Tap(Paint.Brush("paper"), Paint.Brush("surfaceSunken")) { Content = row, CornerRadius = new CornerRadius(8) };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tap, item.Name);
-                var chosen = item; tap.Click += (_, _) => Pick(chosen);
-                results.Children.Add(tap);
-            }
-        }
-        box.TextChanged += (_, _) => Show();
-        box.KeyDown += (_, e) =>
+        void Pick(string id) { campus.Preferences.SetClass(id); App.Window?.Close(); }
+        var options = campus.Classes.Select(item => new Option(item.Id, item.Name,
+            string.Join(" · ", new[] { item.Major, item.Campus, item.Students is { } n ? $"{n} 人" : null }
+                .Where(s => !string.IsNullOrEmpty(s))))).ToList();
+        var chosen = options.FirstOrDefault(item => item.Key == campus.Preferences.Class)?.Key;
+        var choices = new OptionList("班级", options, chosen, Pick, "班号或专业", Copy.Schedule("noClass"));
+        choices.Filter.KeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Enter) return;
-            var needle = Fold(box.Text);
-            var all = campus.Classes;
-            var exact = all.FirstOrDefault(c => Fold(c.Name) == needle) ?? (all.Count(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)) == 1 ? all.First(c => Fold($"{c.Name} {c.Major ?? ""}").Contains(needle)) : null);
-            if (exact is not null) Pick(exact);
+            var needle = Fold(choices.Filter.Text);
+            if (needle.Length == 0) return;
+            var exact = options.FirstOrDefault(c => Fold(c.Label) == needle);
+            var matches = options.Where(c => Fold(c.Label).Contains(needle) || Fold(c.Note ?? "").Contains(needle)).Take(2).ToList();
+            if ((exact ?? (matches.Count == 1 ? matches[0] : null)) is { } option) { e.Handled = true; Pick(option.Key); }
         };
+        column.Children.Add(choices);
     }
 }

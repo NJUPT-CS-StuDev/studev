@@ -40,48 +40,9 @@ interface Entry {
     transparent?: boolean;
 }
 
-const pad = (value: number) => String(value).padStart(2, '0');
-const day = (date: string) => date.replaceAll('-', '');
-const local = (date: string, minutes: number) => `${day(addDays(date, Math.floor(minutes / 1440)))}T${pad(Math.floor(((minutes % 1440) + 1440) % 1440 / 60))}${pad(((minutes % 1440) + 1440) % 60)}00`;
-/** Campus time is UTC+8 all year. */
-const utc = (date: string, minutes: number) => minutes >= 480 ? `${local(date, minutes - 480)}Z` : `${local(addDays(date, -1), minutes + 960)}Z`;
-const text = (value: string) => value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
-/** Lines longer than 75 octets continue on the next line after a space. */
-const fold = (line: string) => {
-    const bytes = new TextEncoder().encode(line);
-    if (bytes.length <= 75) return line;
-    const parts: string[] = [];
-    let current = '';
-    let size = 0;
-    for (const char of line) {
-        const width = new TextEncoder().encode(char).length;
-        if (size + width > (parts.length ? 74 : 75)) { parts.push(current); current = ''; size = 0; }
-        current += char;
-        size += width;
-    }
-    return [...parts, current].join('\r\n ');
-};
-const ZONE = ['BEGIN:VTIMEZONE', 'TZID:Asia/Shanghai', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0800', 'TZOFFSETTO:+0800', 'TZNAME:CST', 'END:STANDARD', 'END:VTIMEZONE'];
-
-/** One calendar file; `stamp` is when it was written. */
-export function calendarFile(name: string, entries: Entry[], stamp: Date): string {
-    const now = stamp.toISOString().replace(/[-:]|\.\d+/g, '');
-    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//studev//ZH-CN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${text(name)}`, 'X-WR-TIMEZONE:Asia/Shanghai', ...ZONE];
-    for (const entry of entries) {
-        lines.push('BEGIN:VEVENT', `UID:${entry.uid}@studev`, `DTSTAMP:${now}`);
-        if (entry.start === undefined) lines.push(`DTSTART;VALUE=DATE:${day(entry.date)}`, `DTEND;VALUE=DATE:${day(addDays(entry.last ?? entry.date, 1))}`);
-        else lines.push(`DTSTART;TZID=Asia/Shanghai:${local(entry.date, entry.start)}`, `DTEND;TZID=Asia/Shanghai:${local(entry.date, entry.end!)}`);
-        if (entry.until) lines.push(`RRULE:FREQ=WEEKLY;UNTIL=${utc(entry.until, entry.end!)}`);
-        if (entry.skip?.length) lines.push(`EXDATE;TZID=Asia/Shanghai:${entry.skip.map(date => local(date, entry.start!)).join(',')}`);
-        lines.push(`SUMMARY:${text(entry.summary)}`);
-        if (entry.transparent) lines.push('TRANSP:TRANSPARENT');
-        if (entry.location) lines.push(`LOCATION:${text(entry.location)}`);
-        if (entry.description) lines.push(`DESCRIPTION:${text(entry.description)}`);
-        for (const minutes of entry.reminders) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text(entry.summary)}`, `TRIGGER:${minutes < 0 ? '' : '-'}PT${Math.abs(minutes)}M`, 'END:VALARM');
-        lines.push('END:VEVENT');
-    }
-    lines.push('END:VCALENDAR');
-    return `${lines.map(fold).join('\r\n')}\r\n`;
+/** Encode the selected events in Core, including their timezone, alarms and recurrence. */
+export function calendarRequest(name: string, entries: Entry[], stamp: Date) {
+    return { kind: 'ical', name, entries, stamp: stamp.toISOString() } as const;
 }
 
 /** Each lesson is one weekly series over the dates the timeline holds it: its weeks, minus holidays. */

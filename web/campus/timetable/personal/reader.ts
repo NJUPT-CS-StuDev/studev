@@ -1,4 +1,6 @@
+import { calendarRequest } from '../model/calendar';
 import type { ExamPlaceTime, Exam, TeachingMeeting } from '@/world/facts';
+import { taskIdeas, type Suggestion } from '@/world/suggestions';
 import { empty, type Plan, type Projection, type Seat, type Related } from '@/world/plan';
 
 function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
@@ -14,6 +16,14 @@ function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
         };
         worker.postMessage({ request, file }, file ? [file] : []);
     });
+}
+
+export async function calendarFile(...params: Parameters<typeof calendarRequest>) {
+    return (await read<{ text: string }>(calendarRequest(...params))).text;
+}
+
+export function suggestions(...params: Parameters<typeof taskIdeas>) {
+    return read<Suggestion[]>(taskIdeas(...params));
 }
 
 export type Kind = 'courses' | 'exams';

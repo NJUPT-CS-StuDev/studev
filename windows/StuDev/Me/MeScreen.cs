@@ -30,10 +30,9 @@ public sealed partial class MeScreen : Screen
             Children.Add(account);
             return;
         }
-        var title = Kit.Text(section == "models" ? "模型" : "工具", Role.Title);
-        title.VerticalAlignment = VerticalAlignment.Center;
-        var head = Kit.Line(10, Kit.Button("返回", () => App.Open("ai"), Icons.Back, iconOnly: true), title);
-        head.Margin = new Thickness(0, 0, 0, 18);
+        var head = new PageHeader(section == "models" ? "模型" : "工具",
+            leading: Kit.Button("返回", () => App.Open("ai"), Icons.Back, iconOnly: true))
+        { Margin = new Thickness(0, 0, 0, Paint.Number("space", "l")) };
         var page = Kit.Column(0, head);
         if (section == "models") ModelSettings.Fill(page, Draw); else ToolSettings.Fill(page);
         Children.Add(Pages.Frame(page, 680));

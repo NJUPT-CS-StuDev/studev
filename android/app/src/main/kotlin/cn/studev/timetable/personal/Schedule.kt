@@ -66,7 +66,7 @@ data class Selection(val local: LocalPlan = LocalPlan(), val rows: Projection = 
     val meetings: List<TeachingMeeting> = emptyList(), val reference: List<Exam> = emptyList(), val picked: List<CatalogCourse> = emptyList()) {
     fun line(settings: PersonalSettings, term: TeachingTerm, periods: List<TeachingPeriod>, labs: List<Lab>,
         holidays: Map<LocalDate, String>, rule: MorningRun?, grade: Int?, tasks: List<cn.studev.world.Task>,
-        guide: cn.studev.data.CampusGuide = cn.studev.data.CampusGuide.bundled) =
+        guide: cn.studev.data.CampusGuide) =
         Courses.named(CampusLine(term, periods, meetings, Labs.attending(labs, settings.labs),
             attending(settings, term.term), holidays, settings.runPlan(term.term, rule, grade), tasks,
             courseMeetings = (base + uncut).distinctBy { it.id }, guide = guide), settings.timetableEdits(term.term).names, settings.events)

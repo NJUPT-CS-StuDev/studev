@@ -6,6 +6,10 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows-isolation.ps1')
 . (Join-Path $PSScriptRoot 'windows-map-viewport.ps1')
 $tempBase = 'D:\Temp\codex\studev-windows-smoke'
+if ($env:STUDEV_SMOKE_ROOT) {
+    $tempBase = [IO.Path]::GetFullPath($env:STUDEV_SMOKE_ROOT).TrimEnd('\')
+    if (!$tempBase.StartsWith('D:\Temp\codex\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Use a dedicated Windows smoke directory.' }
+}
 if (![SmokeDesktop]::IsIsolated()) {
     if ($env:STUDEV_SMOKE_DESKTOP) { throw 'The app can only be tested on an isolated, non-input desktop.' }
     New-Item -ItemType Directory -Path $tempBase -Force | Out-Null
@@ -151,11 +155,14 @@ $Prop = [System.Windows.Automation.PropertyCondition]
 function Is($property, $value) { $Prop::new($property, $value) }
 function Both($a, $b) { [System.Windows.Automation.AndCondition]::new($a, $b) }
 $Pressable = [System.Windows.Automation.OrCondition]::new(
-    (Is $A::IsInvokePatternAvailableProperty $true), (Is $A::IsTogglePatternAvailableProperty $true))
+    (Is $A::IsInvokePatternAvailableProperty $true), (Is $A::IsTogglePatternAvailableProperty $true),
+    (Is $A::IsSelectionItemPatternAvailableProperty $true))
 function Invoke-Control($element) {
     $pattern = $null
     if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
         $pattern.Invoke()
+    } elseif ($element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+        $pattern.Select()
     } else {
         $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     }
@@ -204,7 +211,7 @@ function PressText($root, [string]$text, [string]$step) {
         foreach ($e in $root.FindAll($Tree::Descendants, (Is $A::NameProperty $text))) {
             $parent = $e
             for ($depth = 0; $parent -and $depth -lt 4; $depth++) {
-                if ($parent.GetCurrentPropertyValue($A::IsInvokePatternAvailableProperty) -or $parent.GetCurrentPropertyValue($A::IsTogglePatternAvailableProperty)) {
+                if ($parent.GetCurrentPropertyValue($A::IsInvokePatternAvailableProperty) -or $parent.GetCurrentPropertyValue($A::IsTogglePatternAvailableProperty) -or $parent.GetCurrentPropertyValue($A::IsSelectionItemPatternAvailableProperty)) {
                     Invoke-Control $parent
                     Start-Sleep -Milliseconds 900
                     Alive $step
@@ -225,22 +232,19 @@ function MapHealthy() {
 }
 
 function PickFilter([string]$label, [string]$value) {
-    $box_ = Find $window (Both (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::ComboBox)) (Is $A::NameProperty $label)) $null "the $label filter"
-    $expand_ = $box_.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
-    $expand_.Expand()
-    $item_ = Find $window (Both (Is $A::IsSelectionItemPatternAvailableProperty $true) (Is $A::NameProperty $value)) $null "the $value filter choice"
+    $group_ = Find $window (Is $A::AutomationIdProperty "filter:$label") $null "the $label filter"
+    $item_ = Find $group_ (Both (Is $A::IsSelectionItemPatternAvailableProperty $true) (Is $A::NameProperty $value)) $null "the $value filter choice"
     $item_.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    $expand_.Collapse()
     Start-Sleep -Milliseconds 350
 }
 
 function FilterSheet() {
     function Scope() { Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '^2024级 · 计算机科学与技术(?: · \d+项筛选)?$' } 'the inherited knowledge scope' }
     $original_ = (Scope).Current.Name
-    if (@($window.FindAll($Tree::Descendants, (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::ComboBox)))).Count -ne 0) { throw 'the knowledge homepage exposes advanced filter fields' }
+    if ($window.FindFirst($Tree::Descendants, (Is $A::AutomationIdProperty 'filter:学年'))) { throw 'the knowledge homepage exposes advanced filter fields' }
     Press $window '筛选' 'open the knowledge filter sheet'
     foreach ($label_ in '入学年份', '专业', '学年', '课程类别', '修读要求') {
-        Find $window (Both (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::ComboBox)) (Is $A::NameProperty $label_)) $null "the $label_ filter belongs to the sheet" | Out-Null
+        Find $window (Is $A::AutomationIdProperty "filter:$label_") $null "the $label_ filter belongs to the sheet" | Out-Null
     }
     PickFilter '学年' '大四'
     Capture 'knowledge-filter-sheet'
@@ -304,7 +308,9 @@ function ManagedCourses() {
     if ($null -ne $removed) { throw 'the removed course remains stored' }
     Press $window '返回' 'back to schedule management'
     Press $window '实验安排' 'experiments belong to schedule management'
-    Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '可以单独选择要显示的实验' } 'independent experiment choices' | Out-Null
+    Find $window (Is $A::IsTogglePatternAvailableProperty $true) { param($e) $e.Current.Name -match '^参加.+实验$' } 'experiment attendance is independent' | Out-Null
+    Press $window { param($e) $e.Current.Name -match ' · \d+ 次$' } 'open experimental sessions separately from attendance'
+    Capture 'lab-detail'
     Press $window '关闭' 'close labs'
     Alive 'public course rename/hide/restore, independent labs and personal course create/edit/delete'
 }
@@ -321,6 +327,7 @@ function ReferenceGroups() {
     Find $window (Both $Pressable (Is $A::NameProperty "展开全部 $($group.Count) 处")) $null 'the long reference group starts collapsed' 30 | Out-Null
     if ((RefCount) -ne 3) { throw 'the long reference group must start with three preview passages' }
     Press $window "展开全部 $($group.Count) 处" 'expand every recorded passage'
+    Find $window (Is $A::NameProperty '收起') { param($e) $e.GetCurrentPropertyValue($A::IsExpandCollapsePatternAvailableProperty) -and [string]$e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Current.ExpandCollapseState -eq 'Expanded' } 'expanded references announce their state' | Out-Null
     if ((RefCount) -ne $group.Count) { throw 'the expanded group did not retain every exact reference' }
     Press $window '收起' 'collapse the large reference group again'
     if ((RefCount) -ne 3) { throw 'the reference group did not return to three previews' }
@@ -354,7 +361,7 @@ function ExamHistory {
     Press $window '完成' 'finish editing the spring calendar'
     Press $window '周' 'keep the selected semester in week view'
     Find $window (Is $A::NameProperty '第 1 周') $null 'spring opens at the first week' | Out-Null
-    $chosenSemester = { param($e) $e.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On }
+    $chosenSemester = { param($e) $e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected }
     Find $window (Is $A::NameProperty '第二学期') $chosenSemester 'spring is selected in week view' | Out-Null
     Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)) { param($e) $e.Current.Name.Contains('编译原理') } 'the first week displays the actual class courses' | Out-Null
     Capture 'timetable-spring-week'
@@ -384,7 +391,7 @@ function ExamHistory {
     Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:schedule' } 'schedule from profile'
     Press $window '班级' 'choose another real class'
     Fill $window { param($e) $e.Current.Name -eq '班号或专业' } $affectedExam.class 'find a real affected class'
-    Press $window $affectedExam.class 'select the affected class'
+    Press $window { param($e) $e.Current.AutomationId -eq $affectedExam.class } 'select the affected class'
     Press $window { param($e) $e.Current.AutomationId -eq 'timetable' } 'return to the affected class timetable'
     Press $window '学期' 'open the affected class term'
     Press $window { param($e) $e.Current.Name.StartsWith('考试') -and $e.Current.Name.Length -lt 8 } 'open the affected class exams'
@@ -404,7 +411,7 @@ function ExamHistory {
     Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:schedule' } 'schedule from profile'
     Press $window '班级' 'restore the original class'
     Fill $window { param($e) $e.Current.Name -eq '班号或专业' } 'B240402' 'find the original class'
-    Press $window 'B240402' 'restore B240402'
+    Press $window { param($e) $e.Current.AutomationId -eq 'B240402' } 'restore B240402'
     Press $window { param($e) $e.Current.AutomationId -eq 'timetable' } 'return to the original timetable'
 }
 
@@ -461,6 +468,24 @@ function ConversationAcceptance() {
     Capture 'share'
     Press $window '关闭' 'close sharing'
     Press $window 'AI' 'the AI board'
+    Press $window '对话选项' 'conversation actions'
+    Press $window '重命名' 'open rename'
+    Find $window (Both $Editable (Is $A::NameProperty '对话名称')) $null 'title is editable' | Out-Null
+    Capture 'ai-rename'
+    Press $window '取消' 'cancel rename'
+    Press $window '对话选项' 'more conversation actions'
+    Press $window '删除' 'review before deleting a conversation'
+    Find $window (Is $A::NameProperty '删除对话？') $null 'ask before removing this chat' | Out-Null
+    Press $window '取消' 'retain this conversation'
+    Find $window $Pressable { param($element) $element.Current.Name -like '*TCP*真题*' } 'the saved conversation remains available' | Out-Null
+    Press $window {param($e) $e.Current.AutomationId -eq 'ai-provider'} 'choose model'
+    Fill $window { param($e) $e.Current.Name -eq '搜索模型或服务商' } 'ModelNameDoesNotExist' 'filter unavailable model'
+    Find $window (Is $A::NameProperty '没有匹配的模型') $null 'empty model state' | Out-Null
+    Fill $window { param($e) $e.Current.Name -eq '搜索模型或服务商' } '' 'clear the model filter'
+    Find $window (Is $A::AutomationIdProperty 'free/auto') $null 'the default model is still available' | Out-Null
+    Press $window '添加或管理模型…' 'model settings'
+    Capture 'ai-models'
+    Press $window '返回' 'return from models'
     Fill $window { param($element) $element.Current.Name -eq '搜索对话' } 'TCP' 'find a real conversation by its title'
     Find $window $Pressable { param($element) $element.Current.Name -like '*TCP*真题*' } 'the saved conversation matches history search' | Out-Null
     $traceHeadId = 'ai-steps:ai-replay-message-0'
@@ -551,6 +576,30 @@ function PersonalMenuAcceptance {
     Find $window (Is $A::NameProperty '意见反馈 · 提供校园资料') $null 'one collection entry explains feedback and contributions' | Out-Null
     if ($window.FindFirst($Tree::Descendants, (Both $Pressable (Is $A::NameProperty '成员')))) { throw 'members must be hidden for guests' }
     Capture 'collaboration-browser-entries'
+    if (!$Online) {
+        Press $window '登录或注册' 'open login'
+        Press $window { param($e) $e.Current.AutomationId -eq 'account-submit' } 'reject blank login locally'
+        Find $window (Is $A::NameProperty '请填写学号。') $null 'login asks for a student number' | Out-Null
+        Capture 'login-invalid'
+        Fill $window { param($e) $e.Current.AutomationId -eq 'account-login-student' } 'X000000' 'type an example student number'
+        Press $window { param($e) $e.Current.AutomationId -eq 'account-submit' } 'reject blank password locally'
+        Find $window (Is $A::NameProperty '请填写密码。') $null 'login asks for a password' | Out-Null
+        Press $window { param($e) $e.Current.AutomationId -eq 'account-register' } 'open registration'
+        Press $window { param($e) $e.Current.AutomationId -eq 'account-register-submit' } 'reject blank registration locally'
+        Find $window (Is $A::NameProperty '请填写学号。') $null 'registration asks for a student number' | Out-Null
+        Capture 'register-invalid'
+        Fill $window { param($e) $e.Current.AutomationId -eq 'account-register-student' } 'X000001' 'type a different example on the registration form'
+        Press $window { param($e) $e.Current.AutomationId -eq 'account-register-submit' } 'registration checks the next field'
+        Find $window (Is $A::NameProperty '请填写真实姓名。') $null 'missing name error' | Out-Null
+        Press $window '返回' 'back to login'
+        $number=Find $window (Is $A::AutomationIdProperty 'account-login-student') $null 'the original draft is present'
+        if ($number.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -cne 'X000000') {throw 'login draft was lost upon returning'}
+        Press $window '返回' 'back to profile'
+    }
+    Press $window '关于 StuDev' 'show the active data release'
+    Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name.EndsWith("数据 $($release.version)") } 'show the release ID independently of the app version' | Out-Null
+    Capture 'release-version'
+    Press $window '返回' 'return from About'
     Press $window { param($e) $e.Current.AutomationId -eq 'menu:profile:appearance' } 'open appearance'
     Press $window '搜索下移' 'move search below knowledge'
     Find $window (Both $Pressable (Is $A::NameProperty '搜索上移')) { param($e) $e.Current.IsEnabled } 'search can now move up' | Out-Null
@@ -640,10 +689,17 @@ try {
     }
     if ($RoutesOnly) {
         Press $window 'AI' 'open the saved route links'
-        foreach ($case in @(@('楼内位置','1 层 · 教1-101'), @('楼内跨层','2 层 · 教1-201'), @('同一教室','1 层 · 教1-101'))) {
+        # The released network reaches these two classroom doors. A distinct room has a real path,
+        # while trying to route to oneself should only present the locations.
+        foreach ($case in @(@('楼内位置','教1-101'), @('楼内跨层','教1-201'), @('同一教室','教1-101'))) {
             PressText $window $case[0] 'follow a public route link'
-            Find $window (Is $A::NameProperty '同在教1') $null 'same building access presents locations' 30 | Out-Null
-            Find $window (Is $A::NameProperty "目的地：$($case[1])") $null 'the requested room remains the destination' | Out-Null
+            if ($case[0] -eq '同一教室') {
+                Find $window (Is $A::NameProperty '同在教1') $null 'identical room presents locations' 30 | Out-Null
+                Find $window (Is $A::NameProperty "目的地：1 层 · $($case[1])") $null 'same room location' | Out-Null
+            } else {
+                Find $window (Is $A::NameProperty "到 $($case[1])") $null 'walk to the door of the requested classroom' 30 | Out-Null
+                Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '^步行 (?:不到 1|\d+) 分钟 · [1-9]' } 'an actual indoor walk with a positive distance' 30 | Out-Null
+            }
             if ($window.FindFirst($Tree::Descendants, (Both (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) (Is $A::NameProperty '0 米')))) { throw 'indoor location produced a zero-metre road' }
             Capture $case[0]
             Press $window 'AI' 'return to the same saved route links'
@@ -657,7 +713,7 @@ try {
         Find $window (Is $A::NameProperty '没有找到出发地。') $null 'invalid explicit origin does not use GPS' | Out-Null
         Press $window 'AI' 'return to route links'
         PressText $window '跨楼骑行' 'follow the cycling route'
-        Find $window (Is $A::NameProperty '道路路线到教2入口') $null 'road guidance ends at the real entrance' 30 | Out-Null
+        Find $window (Is $A::NameProperty '路线终点为教2入口') $null 'road guidance ends at the real entrance' 30 | Out-Null
         Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '^骑行 (?:不到 1|\d+) 分钟 · [1-9]' } 'the URL retains cycling and a positive measured road distance' | Out-Null
         Find $window (Is $A::NameProperty '进入教2后，前往1 层 · 教2-101') $null 'the indoor target follows the measured road leg' | Out-Null
         Capture 'route-entrance'
@@ -678,7 +734,7 @@ try {
     Fill $window $null 'B240402' 'search a class'
     InWindow (Find $window $Editable $null 'the class input') 'the class picker input fits the compact window'
     Capture 'compact-class-picker'
-    Press $window 'B240402' 'choose B240402' 30
+    Press $window { param($e) $e.Current.AutomationId -eq 'B240402' } 'choose B240402' 30
     foreach ($scale in '周', '学期', '待办', '天') {
         Press $window $scale "the $scale view" 30
         if ($scale -eq '周') {
@@ -698,11 +754,58 @@ try {
             Alive 'the compact term calendar has room for all seven weekdays'
         }
         if ($scale -eq '待办') {
+            if (@($window.FindAll($Tree::Descendants, (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text))) | Where-Object { $_.Current.Name.StartsWith('暂无待办') }).Count -ne 1) { throw 'Expected one empty-state label.' }
+            if ($window.FindFirst($Tree::Descendants, (Both $Pressable (Is $A::NameProperty '周五前 交实验报告')))) { throw 'Example tasks are not saved tasks.' }
             Fill $window { param($e) $e.Current.Name -eq '添加待办' } 'Smoke task' 'type in the compact task input'
             InWindow (Find $window $Editable { param($e) $e.Current.Name -eq '添加待办' } 'the task input') 'the compact task input is fully visible'
             InWindow (Find $window (Both $Pressable (Is $A::NameProperty '添加')) $null 'the add-task action') 'the add-task action fits beside the input'
             Capture 'compact-task-input'
             Fill $window { param($e) $e.Current.Name -eq '添加待办' } '' 'clear the isolated task draft'
+            $taskFile = Join-Path $home_ 'tasks.json'
+            if ($window.FindFirst($Tree::Descendants, (Both $Pressable (Is $A::NameProperty '添加到待办')))) { throw 'Suggestions must be collapsed initially.' }
+            if ($window.FindFirst($Tree::Descendants, (Both $Pressable (Is $A::NameProperty '待办建议')))) {
+                Press $window '待办建议' 'open suggestions independently of saved tasks'
+                Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -match '^\d+月\d+日 (实验|考试)$' } 'the original event date, not a deadline' | Out-Null
+                Capture 'compact-task-offers'
+                Press $window '添加到待办' 'preview a suggested task'
+                Press $window '取消' 'cancel adding the suggested task'
+                if ((Test-Path $taskFile) -and (Get-Content $taskFile -Raw | ConvertFrom-Json)) { throw 'Cancelled suggestion created a task.' }
+                Press $window '添加到待办' 'preview the suggestion again'
+                Press $window '保存' 'explicitly save one task'
+                $saved = @(Get-Content $taskFile -Raw | ConvertFrom-Json)
+                if ($saved.Count -ne 1 -or !$saved[0].title -or !$saved[0].course -or $saved[0].due -or $saved[0].date -or $null -ne $saved[0].start -or $saved[0].remind) {
+                    throw 'A recommendation should create exactly one linked, unscheduled task after explicit consent.'
+                }
+                Alive 'saved suggestion has no date, deadline or reminder'
+                Press $window $saved[0].title 'open the saved suggestion'
+                Press $window '删除' 'review deletion'
+                Find $window (Is $A::NameProperty '删除待办？') $null 'confirm task deletion' | Out-Null
+                Press $window '取消' 'keep the task'
+                Press $window '安排时间' 'choose a time for the saved task'
+                Press $window '找一段空闲' 'preview the available slots'
+                if (@(Get-Content $taskFile -Raw | ConvertFrom-Json)[0].date) { throw 'Previewing slots scheduled a task.' }
+                Press $window '明天' 'schedule the task for tomorrow'
+                Press $window '准时' 'request one on-time reminder'
+                $scheduled = @(Get-Content $taskFile -Raw | ConvertFrom-Json)[0]
+                if (!$scheduled.date -or $null -eq $scheduled.start -or $scheduled.due -or $scheduled.remind.Count -ne 1 -or $scheduled.remind[0] -ne 0) {
+                    throw 'The task must have one reminder on the selected plan and no deadline.'
+                }
+                Press $window '不安排时间' 'remove the plan'
+                $unscheduled = @(Get-Content $taskFile -Raw | ConvertFrom-Json)[0]
+                if ($unscheduled.date -or $null -ne $unscheduled.start -or $unscheduled.remind) { throw 'Removing the plan kept its reminders.' }
+                Press $window '关闭' 'return to the saved tasks'
+            }
+            Fill $window { param($e) $e.Current.Name -eq '添加待办' } '周五前 还书' 'enter an actual quick task'
+            Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name.EndsWith(' 截止') } 'preview the deadline before saving' | Out-Null
+            Press $window '添加' 'confirm the quick task'
+            $draft = Find $window $Editable { param($e) $e.Current.Name -eq '添加待办' } 'the cleared task draft'
+            if ($draft.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value.Length) { throw 'The saved title stayed in the task input.' }
+            Press $window '完成 · 还书' 'complete only the selected task'
+            Press $window '已完成 1 项' 'inspect its completed state'
+            Press $window '标为未完成 · 还书' 'restore the same task'
+            $quick = @(Get-Content $taskFile -Raw | ConvertFrom-Json | Where-Object title -EQ '还书')
+            if ($quick.Count -ne 1 -or !$quick[0].due.date -or $quick[0].done) { throw 'The typed deadline, task identity or undo state was lost.' }
+            Alive 'saving clears the input and undo preserves the quick task'
         }
     }
     ExamHistory
@@ -745,11 +848,10 @@ try {
     Alive 'search results'
     Fill $window { param($e) $e.Current.Name -eq '搜索' } '' 'browse community without a query'
     Press $window '社区' 'open the shared community search scope'
-    $sources = Find $window (Is $A::NameProperty '来源') { param($e) $e.Current.ControlType -eq [System.Windows.Automation.ControlType]::ComboBox } 'the community sources'
-    $sources.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Press $window '来源' 'the community sources'
     Find $A::RootElement (Is $A::NameProperty '南邮历年资料') { param($e) $e.Current.ProcessId -eq $app.Id } 'the exam archive source has its published name' | Out-Null
     Find $A::RootElement (Is $A::NameProperty '南邮生存手册') { param($e) $e.Current.ProcessId -eq $app.Id } 'the survival guide source has its published name' | Out-Null
-    $sources.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+    Press $window '关闭' 'dismiss community sources'
     Press $window '知识' 'the knowledge board'
     FilterSheet
     $input = Find $window $Editable { param($e) $e.Current.Name -eq '筛选课程' } 'the course input' 60

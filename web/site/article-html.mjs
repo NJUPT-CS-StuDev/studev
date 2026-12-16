@@ -34,6 +34,9 @@ const attribute = (text) => String(text).replace(/&/g, '&amp;').replace(/"/g, '&
 export async function articleHtml(markdown, image = async () => undefined) {
   const highlighter = await prepare();
   let page = html(markdown);
+  // Authored checklists are read-only article content, never editable personal tasks.
+  page = page.replace(/<input type="checkbox" disabled( checked)?>/g, (_, checked) =>
+    `<span class="article-check" role="img" aria-label="${checked ? '已完成' : '未完成'}">${checked ? '✓' : ''}</span>`);
   // Code in the page's own colours, light and dark.
   const blocks = [...page.matchAll(/<pre data-language="([^"]*)"><code>([\s\S]*?)<\/code><\/pre>/g)];
   const coloured = await Promise.all(blocks.map(async ([, language, code]) => {

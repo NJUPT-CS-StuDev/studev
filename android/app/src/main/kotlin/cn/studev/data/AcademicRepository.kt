@@ -43,7 +43,9 @@ class AcademicRepository internal constructor(
     private val fetchBytes: (String) -> ByteArray = Companion::download,
 ) {
     /** All semester and offline views of this release share one calendar and its complete editorial edition. */
-    val guide get() = year.get()?.guide ?: CampusGuide.bundled
+    private val edition get() = checkNotNull(year.get()) { "尚未读取校历" }
+    val guide get() = edition.guide
+    val help get() = edition.help
     /** First draw and local edits only open installed files. Network reads run separately. */
     internal val stored by lazy { AcademicRepository(context, release, bundled, year) { throw IOException("未保存此项校园数据") } }
     internal fun forSemester(semester: CalendarTerm?): AcademicRepository {
@@ -125,13 +127,14 @@ class AcademicRepository internal constructor(
         file.parentFile?.mkdirs(); file.writeBytes(bytes)
         bytes
     }
+    private fun File.readLock() = locks[(absolutePath.hashCode() and Int.MAX_VALUE) % locks.size]
+
     suspend fun bytes(path: String): ByteArray = withContext(Dispatchers.IO) {
         require(path.isNotBlank() && !path.startsWith('/') && path.none { it in "\\:%?#" } && path.split('/').none { it == ".." || it == "." || it.isEmpty() })
         val file = local(path)
         // Coalesce same-file reads across repository instances without a single
         // release-wide lock blocking all unrelated data behind one download.
-        val lock = locks[(file.absolutePath.hashCode() and Int.MAX_VALUE) % locks.size]
-        lock.withLock {
+        file.readLock().withLock {
         coroutineContext.ensureActive()
         // The bundled release is already local. Do not wait for the network to use it.
         val sameComponent = when {
@@ -223,11 +226,16 @@ class AcademicRepository internal constructor(
         out.map { it!! }
     }
     @PublishedApi internal suspend fun <T> decode(path: String, parse: (String) -> T): T = withContext(Dispatchers.Default) {
-        val text = bytes(path).decodeToString()
-        try { parse(text) }
+        val observed = bytes(path)
+        try { parse(observed.decodeToString()) }
         catch (failure: IllegalArgumentException) {
-            // A well-formed error response must not become a permanent offline observation.
-            withContext(Dispatchers.IO) { local(path).delete() }
+            // A later retry may already have replaced the rejected bytes.
+            withContext(Dispatchers.IO) {
+                val file = local(path)
+                file.readLock().withLock {
+                    if (file.isFile && file.readBytes().contentEquals(observed)) file.delete()
+                }
+            }
             throw failure
         }
     }
@@ -308,6 +316,7 @@ class AcademicRepository internal constructor(
     companion object {
         internal val retired = kotlinx.coroutines.flow.MutableSharedFlow<DataRelease>(extraBufferCapacity = 1)
         private val locks = Array(64) { Mutex() }
+        private val activation = Mutex()
         private val V5_MAP_FILES = setOf("space/仙林/entities.json","space/仙林/model.json","space/仙林/network.json",
             "space/仙林/twin/manifest.json","space/仙林/twin/twin.pack")
         /** A gap between two wanted blocks this small is cheaper to read through than to ask for twice. */
@@ -351,14 +360,27 @@ class AcademicRepository internal constructor(
             val active = runCatching {
                 releaseFromManifest(saved.readText())?.takeIf { it.newerThan(packaged) }
             }.getOrNull()
-            AcademicRepository(context.applicationContext, active ?: packaged, packaged) { address ->
+            fun reader(release: DataRelease) = AcademicRepository(context.applicationContext, release, packaged) { address ->
                 onDownload?.invoke()
                 download(address)
             }
+            // Pre-upgrade snapshots can lack an editorial edition. Never mix them with bundled copy.
+            if (active != null) {
+                val cached = reader(active)
+                try {
+                    cached.stored.calendar()
+                    return@withContext cached
+                } catch (_: IOException) {
+                    // The saved pointer outlived its calendar.
+                } catch (_: IllegalArgumentException) {
+                    // The installed app has a newer contract.
+                }
+            }
+            reader(packaged).also { it.stored.calendar() }
         }
         suspend fun bundled(context: Context): AcademicRepository = withContext(Dispatchers.IO) {
             val release = requirePackagedV5(packagedText(context))
-            AcademicRepository(context.applicationContext, release, release)
+            AcademicRepository(context.applicationContext, release, release).also { it.stored.calendar() }
         }
         /** Only the campus host selects the active snapshot. An unavailable host leaves local files intact. */
         suspend fun discover(context: Context, klass: String? = null): AcademicRepository? =
@@ -433,7 +455,14 @@ class AcademicRepository internal constructor(
                 }
                 map.await()
             }
-            CampusV5Files(context.filesDir).activate(Json.encodeToString(release))
+            // Foreground checks and WorkManager verify in parallel. Reopen only local
+            // files at commit so a slow reader cannot undo a newer withdrawal.
+            activation.withLock {
+                val latest = open(context)
+                if (!release.newerThan(latest.release)) return latest
+                coroutineContext.ensureActive()
+                CampusV5Files(context.filesDir).activate(Json.encodeToString(release))
+            }
             WidgetRefreshWorker.refresh(context)
             return repository
         }

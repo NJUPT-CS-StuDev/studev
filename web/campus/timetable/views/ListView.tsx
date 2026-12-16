@@ -1,22 +1,15 @@
 import { schedule as words } from '../../../../design/strings.json';
-// The same line as a list: one's tasks by when they are due, with the exams among them, since an exam is the
-// hardest deadline there is. A task is added here in one line, what it says of its day, time and course shown as it
-// is typed. A task is held and dragged to put it elsewhere in its group, or into today, tomorrow or no day at all.
+import { TaskIdeas } from './TaskIdeas';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { eventsOn, type CampusEvent, type Timeline } from '@/world/events';
+import type { Timeline } from '@/world/events';
 import { courseIdentity } from '@/world/courses';
 import { courseToneStyle, timelineTones } from '@/timetable/model/courseColors';
-import { examAgenda, examPlace } from '@/world/exams';
 import { courseName, courseShort } from '@/world/names';
-import { DROP_GROUPS, moveTask, newTaskId, parseQuickTask, saveTask, saveTasks, taskGroup, taskOrder, TASK_GROUPS, toggleDone, type QuickTask, type Task, type TaskGroup } from '@/world/tasks';
-import { dayWord as dayOf, daysBetween, hm, minutesOf, type Moment } from '@/world/time';
+import { DROP_GROUPS, moveTask, newTaskId, parseQuickTask, saveTask, saveTasks, taskGroup, taskOrder, TASK_GROUPS, TASK_NOT_SAVED, toggleDone, type QuickTask, type Task, type TaskGroup } from '@/world/tasks';
+import { dayWord as dayOf, hm, type Moment } from '@/world/time';
 import { Bell, Note, Steps } from '@/ui/Icons';
-import { readHints, suggestTasks, TASK_EXAMPLES, writeHints } from '@/world/suggestions';
+import { readHints, writeHints } from '@/world/suggestions';
 
-const examGroup = (date: string, now: Moment): TaskGroup => {
-    const days = daysBetween(now.date, date);
-    return days === 0 ? 'today' : days === 1 ? 'tomorrow' : days <= 7 ? 'week' : 'later';
-};
 const dayWord = (date: string, now: Moment) => dayOf(date, now.date);
 /** What a row says on its right: when it is planned, and when it is due; red once it is late. */
 function whenOf(task: Task, now: Moment): { text: string; tone: '' | 'late' | 'today' } {
@@ -39,41 +32,37 @@ function readBack(quick: QuickTask, now: Moment, courses: Map<string, string>): 
 interface Drag { id: string; from: TaskGroup; pointer: number; y: number; dy: number; width: number; left: number; top: number; target: { group: TaskGroup; index: number } | null }
 const HOLD = 320;
 
-export function ListView({ line, now, courses, onTask, onOpen }: { line: Timeline; now: Moment; courses: Map<string, string>; onTask: (task: Task) => void; onOpen: (event: CampusEvent) => void }) {
+export function ListView({ line, now, courses, onTask }: { line: Timeline; now: Moment; courses: Map<string, string>; onTask: (task: Task) => void }) {
+    const [failed, setFailed] = useState(false);
     const [draft, setDraft] = useState('');
     const [showDone, setShowDone] = useState(false);
     const [drag, setDrag] = useState<Drag | null>(null);
     const [hints, setHints] = useState(readHints);
     // Groups folded away, as a list keeps them closed while one works on another.
     const [folded, setFolded] = useState<TaskGroup[]>([]);
-    // One course at a time, by its name: its tasks and its exams, the rest set aside.
     const [only, setOnly] = useState<string | null>(null);
     const tones = useMemo(() => timelineTones(line), [line]);
     const listRef = useRef<HTMLDivElement>(null);
     const hold = useRef<{ timer: number; pointer: number; x: number; y: number; id: string; row: HTMLElement } | null>(null);
     const nameOf = (task: Task) => task.course ? courses.get(task.course) ?? null : null;
     const allTop = line.tasks.filter(task => !task.parent);
-    const allExams = examAgenda(line.exams, now).upcoming;
-    // The courses there is something open for, in the order they first come up.
-    const filters = [...new Set([...allTop.filter(task => !task.done).map(nameOf), ...allExams.map(exam => courseName(exam.course.name))].filter((name): name is string => name !== null))];
+    const filters = [...new Set(allTop.filter(task => !task.done).map(nameOf).filter((name): name is string => name !== null))];
     const shown = only !== null && filters.includes(only) ? only : null;
     const top = shown === null ? allTop : allTop.filter(task => nameOf(task) === shown);
     const open = top.filter(task => !task.done).sort(taskOrder);
     const done = top.filter(task => task.done).sort((left, right) => (right.done ?? '').localeCompare(left.done ?? ''));
-    const exams = shown === null ? allExams : allExams.filter(exam => courseName(exam.course.name) === shown);
     const steps = (task: Task) => line.tasks.filter(item => item.parent === task.id);
     const quickCourses = useMemo(() => [...new Map(line.meetings.map(meeting => [courseIdentity(meeting), { identity: courseIdentity(meeting), names: [courseName(meeting.course.name), courseShort(meeting.course.name)] }])).values()], [line.meetings]);
     const quick = draft.trim() ? parseQuickTask(draft, now, quickCourses) : null;
-    const suggested = suggestTasks(line, now, hints.setAside);
-    const setAside = (key: string) => setHints(writeHints(current => ({ ...current, setAside: [...current.setAside, key] })));
     const said = quick ? readBack(quick, now, courses) : [];
     const add = () => {
         if (!quick?.title) return;
         const { marks, ...task } = quick;
         // A task just added goes first in its group, where it is seen; with a course picked, it is that course's.
         const course = task.course ?? (shown === null ? undefined : [...courses].find(([, value]) => value === shown)?.[0]);
-        saveTask({ id: newTaskId(), ...task, ...(course ? { course } : {}), order: -Date.now() });
-        setDraft('');
+        const saved = saveTask({ id: newTaskId(), ...task, ...(course ? { course } : {}), order: -Date.now() });
+        setFailed(!saved);
+        if (saved) setDraft('');
     };
     const grouped = (key: TaskGroup) => open.filter(task => taskGroup(task, now) === key);
 
@@ -124,7 +113,7 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
             if (pending && event.pointerId === pending.pointer) { clearTimeout(pending.timer); hold.current = null; }
             if (!drag || event.pointerId !== drag.pointer) return;
             const task = open.find(item => item.id === drag.id);
-            if (task && drag.target) saveTasks(moveTask(task, drag.target.group, drag.target.index, grouped(drag.target.group), now));
+            if (task && drag.target) setFailed(!saveTasks(moveTask(task, drag.target.group, drag.target.index, grouped(drag.target.group), now)));
             // The click that ends a drag is not a tap on the row.
             const swallow = (stop: MouseEvent) => { stop.stopPropagation(); stop.preventDefault(); };
             window.addEventListener('click', swallow, { capture: true, once: true });
@@ -147,7 +136,7 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
             <div key={task.id} className={`trow-i p${task.priority ?? 0}`}
                 {...(slot ? { 'data-slot': 'task', 'data-group': slot.group, 'data-index': slot.index } : {})}
                 onPointerDown={slot ? event => onPointerDown(event, task) : undefined} onContextMenu={slot ? event => event.preventDefault() : undefined}>
-                <button className={`tcheck ${task.done ? 'on' : ''}`} aria-label={task.done ? '标为未完成' : '完成'} onClick={() => toggleDone(task)} />
+                <button className={`tcheck ${task.done ? 'on' : ''}`} aria-label={task.done ? '标为未完成' : '完成'} onClick={() => setFailed(!toggleDone(task))} />
                 <button className="tmain" onClick={() => onTask(task)}>
                     <b className={task.done ? 'task-done' : ''}>{task.title}</b>
                     <span className="tmeta">
@@ -165,6 +154,7 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
     const dropLine = (key: TaskGroup, index: number) => drag?.target?.group === key && drag.target.index === index ? <div key={`drop-${index}`} className="tdrop" /> : null;
     return (
         <div className={`tlist ${drag ? 'dragging' : ''}`} ref={listRef}>
+            {failed && <p role="alert">{TASK_NOT_SAVED}</p>}
             <div className="tadd">
                 <div className="sfield">
                     <input value={draft} placeholder={words.todoHint} aria-label={words.addTodo} enterKeyHint="done"
@@ -174,40 +164,23 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
                 {quick && <p className="tread">{said.length
                     ? <>{said.map(item => <span key={item}>{item}</span>)}<b>{quick.title}</b></>
                     : <small>没有读出日期，会放进“还没排日期”</small>}</p>}
-                {!draft && !open.length && <p className="tread examples">{TASK_EXAMPLES.map(example => <button key={example} onClick={() => setDraft(example)}>{example}</button>)}</p>}
                 {open.length > 1 && !hints.dragTold && <p className="thint">按住一件事可以拖动，拖到“今天”“明天”就改了日期<button aria-label="知道了" onClick={() => setHints(writeHints(current => ({ ...current, dragTold: true })))}>×</button></p>}
             </div>
-            {filters.length > 1 && <div className="tfilter" role="tablist" aria-label="按课程看">
-                <button role="tab" aria-selected={shown === null} className={shown === null ? 'on' : ''} onClick={() => setOnly(null)}>全部</button>
+            {filters.length > 1 && <div className="tfilter" role="group" aria-label="按课程看">
+                <button aria-pressed={shown === null} className={shown === null ? 'on' : ''} onClick={() => setOnly(null)}>全部</button>
                 {filters.map(name => {
                     const identity = [...courses].find(([, value]) => value === name)?.[0];
-                    return <button key={name} role="tab" aria-selected={shown === name} className={shown === name ? 'on' : ''} style={identity && tones.has(identity) ? courseToneStyle(tones.get(identity)!) : undefined} onClick={() => setOnly(shown === name ? null : name)}>{courseShort(name)}</button>;
+                    return <button key={name} aria-pressed={shown === name} className={shown === name ? 'on' : ''} style={identity && tones.has(identity) ? courseToneStyle(tones.get(identity)!) : undefined} onClick={() => setOnly(shown === name ? null : name)}>{courseShort(name)}</button>;
                 })}
             </div>}
-            {suggested.length > 0 && !drag && shown === null && <section className="tgroup suggest">
-                <h3 className="sh">从你的安排里</h3>
-                {suggested.map(({ key, task }) => <div key={key} className="trow-i">
-                    <button className="tplus" aria-label="加上" onClick={() => saveTask({ id: newTaskId(), ...task, order: -Date.now() })}>+</button>
-                    <span className="tmain"><b>{task.title}</b><span className="tmeta">{task.course && courses.get(task.course) && <i className="tcourse" style={tones.has(task.course) ? courseToneStyle(tones.get(task.course)!) : undefined}>{courseShort(courses.get(task.course)!)}</i>}<em>{dayWord(task.due!.date, now)} 截止</em></span></span>
-                    <button className="tskip" aria-label="不用" onClick={() => setAside(key)}>×</button>
-                </div>)}
-            </section>}
             {TASK_GROUPS.map(({ key, name }) => {
                 const tasks = grouped(key).filter(task => task.id !== drag?.id);
-                const dated = key === 'overdue' || key === 'someday' ? [] : exams.filter(exam => examGroup(exam.date, now) === key);
                 const target = Boolean(drag) && DROP_GROUPS.includes(key);
-                if (!tasks.length && !dated.length && !target) return null;
+                if (!tasks.length && !target) return null;
                 return (
                     <section key={key} className={`tgroup ${key} ${drag && !accepts(key, drag.from) ? 'closed' : ''}`}>
-                        <h3 className="sh"><button className="sh-fold linen-disclosure" aria-expanded={!!drag || !folded.includes(key)} onClick={() => setFolded(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}>{name}<span>{tasks.length + dated.length || ''}</span></button></h3>
+                        <h3 className="sh"><button className="sh-fold linen-disclosure" aria-expanded={!!drag || !folded.includes(key)} onClick={() => setFolded(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}>{name}<span>{tasks.length || ''}</span></button></h3>
                         {(!folded.includes(key) || drag) && <>
-                        {dated.map(exam => {
-                            const event = eventsOn(line, exam.date).find(item => item.exam?.id === exam.id);
-                            return <button key={exam.id} className="trow-i exam" onClick={() => event && onOpen(event)}>
-                                <span className="tag">考试</span>
-                                <span className="tmain"><b>{courseName(exam.course.name)}</b><span className="tmeta"><em className={key === 'today' ? 'today' : ''}>{dayWord(exam.date, now)} {hm(minutesOf(exam.start))} · {examPlace(exam)}</em></span></span>
-                            </button>;
-                        })}
                         {tasks.flatMap((task, index) => [dropLine(key, index), row(task, { group: key, index })])}
                         {tasks.length > 0 && dropLine(key, tasks.length)}
                         {!tasks.length && target && <div className={`tempty ${drag?.target?.group === key ? 'on' : ''}`} data-slot="empty" data-group={key} data-index={0}>{key === 'someday' ? '放到这里，去掉日期' : `放到这里，改到${name}`}</div>}
@@ -215,11 +188,17 @@ export function ListView({ line, now, courses, onTask, onOpen }: { line: Timelin
                     </section>
                 );
             })}
-            {!open.length && !exams.length && <p className="empty">没有要做的事。在上面输入一件，回车就加上了。</p>}
             {done.length > 0 && <section className="tgroup done">
                 <button className="sh tdone-h linen-disclosure" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>已完成 {done.length} 项</button>
                 {showDone && done.map(task => row(task))}
             </section>}
+            {!drag && shown === null && <TaskIdeas line={line} today={now.date} ignored={hints.setAside}
+                onResolve={key => {
+                    writeHints(current => ({ ...current, setAside: [...new Set([...current.setAside, key])].slice(-200) }));
+                    const saved = readHints();
+                    setHints(saved);
+                    return saved.setAside.includes(key);
+                }} />}
             {drag && dragging && <div className="tfloat" style={{ top: drag.top + drag.dy, left: drag.left, width: drag.width }}>{row(dragging)}</div>}
         </div>
     );

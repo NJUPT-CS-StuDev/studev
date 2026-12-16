@@ -43,20 +43,11 @@ public sealed class Tasks
 
     public void Put(PersonalTask item)
     {
-        PutMany([item]);
-    }
-    public void PutMany(IEnumerable<PersonalTask> items)
-    {
-        var changed = items.ToList();
-        foreach (var item in changed)
-        {
-            if (item.Date is not null && item.Start is null) throw new ArgumentException("执行安排需要开始时间。");
-            if (string.IsNullOrWhiteSpace(item.Title)) throw new ArgumentException("写下要做的事。");
-            if (item.Date is not null && !DateOnly.TryParseExact(item.Date, "yyyy-MM-dd", out _) || item.Due is not null && !DateOnly.TryParseExact(item.Due.Date, "yyyy-MM-dd", out _)) throw new ArgumentException("日期无效。");
-            if (item.Start is < 0 or > 1439 || item.End is < 1 or > 1440 || item.Start is not null && item.End <= item.Start || item.Due?.Time is < 0 or > 1439) throw new ArgumentException("时间无效。");
-        }
-        var ids = changed.Select(t => t.Id).ToHashSet(); var stamp = Me.Preferences.Stamp();
-        Write(All.Where(t => !ids.Contains(t.Id)).Concat(changed.Select(t => t with { Modified = stamp })).ToList());
+        if (item.Date is not null && item.Start is null) throw new ArgumentException("执行安排需要开始时间。");
+        if (string.IsNullOrWhiteSpace(item.Title)) throw new ArgumentException("写下要做的事。");
+        if (item.Date is not null && !DateOnly.TryParseExact(item.Date, "yyyy-MM-dd", out _) || item.Due is not null && !DateOnly.TryParseExact(item.Due.Date, "yyyy-MM-dd", out _)) throw new ArgumentException("日期无效。");
+        if (item.Start is < 0 or > 1439 || item.End is < 1 or > 1440 || item.Start is not null && item.End <= item.Start || item.Due?.Time is < 0 or > 1439) throw new ArgumentException("时间无效。");
+        Write([.. All.Where(t => t.Id != item.Id), item with { Modified = Me.Preferences.Stamp() }]);
     }
     public void Toggle(PersonalTask item) => Put(item with { Done = item.Done is null ? Me.Preferences.Stamp() : null });
     public void Delete(string id)
@@ -83,7 +74,6 @@ public static class TaskRules
     public static readonly string[] DropGroups = ["today", "tomorrow", "someday"];
     public static readonly (int Minutes, string Name)[] TimedReminders = [(0, "准时"), (15, "提前 15 分钟"), (60, "提前 1 小时"), (1440, "提前 1 天")];
     public static readonly (int Minutes, string Name)[] DayReminders = [(8 * 60, "当天 8:00"), (12 * 60, "当天 12:00"), (20 * 60, "当天 20:00")];
-    public static readonly string[] Examples = ["明天下午3点 交毛概作业 !!", "周五前 交实验报告", "晚上8点到10点 自习", "下周三 答辩 #"];
     public static string NewId() => Guid.NewGuid().ToString();
     public static readonly string[] GroupNames = ["未完成", "今天", "明天", "未来 7 天", "更晚", "未安排"];
     public static List<PersonalTask> Merge(List<PersonalTask> mine, List<PersonalTask> theirs)

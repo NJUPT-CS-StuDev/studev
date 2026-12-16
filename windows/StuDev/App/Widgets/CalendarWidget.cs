@@ -73,7 +73,7 @@ public sealed partial class CalendarWidget : DeskWidget
         {
             if (e.Task is { } task)
             {
-                var box = TaskMark.Create(false, task.Priority ?? 0, () => campus.Tasks.Toggle(task));
+                var box = TaskMark.Create(task, () => campus.Tasks.Toggle(task));
                 box.HorizontalAlignment = HorizontalAlignment.Left; box.Margin = new Thickness(-6, 0, 0, 0);
                 Row(box, task.Title, null, Words(Clock.Hm(e.Start), "muted"), () => TaskDetail(campus, task, now));
                 continue;

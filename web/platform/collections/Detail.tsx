@@ -1,3 +1,4 @@
+import { Select } from '@hicancan/linen-ui';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CalendarClock, ClipboardList, Copy, Download, FileArchive, Pencil, Plus, Settings2, Trash2, Undo2, UsersRound } from 'lucide-react';
 import { api, errorText, read } from '../api';
@@ -180,13 +181,13 @@ function RoundBoard({ detail, round, version, authorize, refresh }: {
                 {results && (rows.length > 0 || selected) && <button type="button" className="cw-button cw-primary" onClick={() => setExporting(true)}><FileArchive size={16} />打包附件</button>}
             </div></div>
             <div className="cw-board-controls">
-                <label>提交状态 <select value={filter} onChange={event => { setFilter(event.target.value); setLimit(25); }}>
+                <label>提交状态 <Select value={filter} onChange={event => { setFilter(event.target.value); setLimit(25); }}>
                     <option value="all">全部状态</option><option value="submitted">已提交</option><option value="late">补交</option>{selected && <option value="missing">未提交</option>}
                     {round.requireReview && <><option value="pending_review">待审核</option><option value="accepted">已通过</option><option value="rejected">已退回</option></>}
-                </select></label>
-                {hasGroups && !activeGroup && <label>查看方式 <select value={flat ? 'flat' : 'grouped'} onChange={event => { setFlat(event.target.value === 'flat'); setLimit(25); }}>
+                </Select></label>
+                {hasGroups && !activeGroup && <label>查看方式 <Select value={flat ? 'flat' : 'grouped'} onChange={event => { setFlat(event.target.value === 'flat'); setLimit(25); }}>
                     <option value="grouped">按组织分组</option><option value="flat">按学号平铺</option>
-                </select></label>}
+                </Select></label>}
                 {message && <span role="status">{message}</span>}{actionError && <span role="alert" className="cw-failure">{actionError}</span>}
             </div>
             {loadError && <div className="cw-inline"><p className="cw-failure" role="alert">{loadError}</p><button type="button" className="cw-button" onClick={() => retry(attempt + 1)}>重试</button></div>}

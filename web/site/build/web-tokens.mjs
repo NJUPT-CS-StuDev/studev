@@ -49,7 +49,7 @@ export default function webTokens() {
         const target = new URL('tokens.css', createCodegenDir());
         await writeFile(target, renderWebTokens(JSON.parse(await readFile(source, 'utf8'))));
         addWatchFile(source);
-        injectScript('page-ssr', `import '@hicancan/linen-ui/style.css'; import ${JSON.stringify(fileURLToPath(target).replaceAll('\\', '/'))};`);
+        injectScript('page-ssr', `import ${JSON.stringify(fileURLToPath(target).replaceAll('\\', '/'))};`);
       },
     },
   };

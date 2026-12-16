@@ -1,3 +1,4 @@
+import { Input, requestConfirmation } from '@hicancan/linen-ui';
 import { useState } from 'react';
 import { schedule as words } from '../../../../design/strings.json';
 import { manual } from './reader';
@@ -31,7 +32,7 @@ export function ManualExam({ term, plan, index, busy, onSave }: {
         {fields.map(([field, label, type]) => {
             const optional = field === 'code' || field === 'campus' || field === 'location';
             return <label key={field} className={field === 'name' || field === 'date' || field === 'code' ? 'full' : undefined}>
-                {label}<input type={type} name={field} defaultValue={row?.[field]} required={!optional}
+                {label}<Input type={type} name={field} defaultValue={row?.[field]} required={!optional}
                     maxLength={field === 'code' || field === 'campus' ? 40 : 120}
                     placeholder={optional ? words.examOptional : undefined} />
             </label>;
@@ -39,8 +40,11 @@ export function ManualExam({ term, plan, index, busy, onSave }: {
         {changed && <p className="full" role="alert">日程已更新，请重新打开这场考试。</p>}
         <div className="personal-actions full">
             <button type="submit" disabled={busy || changed} className="ib primary">{words.examSave}</button>
-            {row && <button className="text-action danger" disabled={busy || changed} type="button" onClick={() => {
-                if (window.confirm('删除「' + row.name + '」这场手动添加的考试？')) onSave(manual(term, before, index));
+            {row && <button className="text-action danger" disabled={busy || changed} type="button" onClick={async () => {
+                if (await requestConfirmation({
+                    title: '删除「' + row.name + '」这场手动添加的考试？',
+                    accept: '删除', cancel: '取消', destructive: true,
+                })) onSave(manual(term, before, index));
             }}>{words.removeExam}</button>}
         </div>
     </form>;

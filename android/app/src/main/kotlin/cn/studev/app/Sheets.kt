@@ -7,15 +7,24 @@ import cn.studev.design.ScheduleCopy
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Chip
 import dev.linen.ui.Choice
+import dev.linen.ui.Field
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import dev.linen.ui.ChoiceOption
+import dev.linen.ui.ToggleRow
 import dev.linen.ui.Ink
 import dev.linen.ui.Chevron
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
-import androidx.activity.compose.BackHandler
+import dev.linen.ui.EmptyState
+import dev.linen.ui.LineIcon
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
-import dev.linen.ui.Toggle
 import dev.linen.ui.topHairline
+import cn.studev.timetable.LabCourses
 import cn.studev.timetable.personal.*
 import android.app.UiModeManager
 import android.content.Intent
@@ -219,7 +228,11 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             ActionButton("在地图上看", modifier = Modifier.weight(1f)) { onClose(); route.map(place = event.room, at = date to event.start) }
             ActionButton("去这里", go = true, modifier = Modifier.weight(1f)) { onClose(); route.map(nav = event.room) }
         } else Spacer(Modifier.height(12.dp))
-        if (lab != null) line.holidays[date]?.let { Plain("这天是$it，实验表上仍有安排，请以老师通知为准", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp)) }
+        if (lab != null) line.holidays[date]?.let { holiday ->
+            state.repository?.help?.get("labHoliday")?.let {
+                Plain("这天是$holiday。$it", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
+            }
+        }
         if (exam != null) {
             Exams.changesOf(record, exam).forEach { change ->
                 KeyRow(if (change.change == "added") "新发布" else "改过", Exams.versionTime(record!!.history.first { it.id == change.version }), if (change.change == "changed") Exams.changeLines(change).joinToString("\n") else null)
@@ -239,7 +252,9 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
             Together("合班", meeting.classes, meeting.teaching_class.size)
         }
         TeacherRow(event.teachers) { teacher -> onClose(); route.timetable("teacher", teacher) }
-        if (lab != null) KeyRow("来源", Exams.sheetName(lab.source), "实验中心排课表，${dateLabel(java.time.LocalDate.parse(Exams.publishedOn(lab.source)))} 的版本；调整以老师通知为准")
+        if (lab != null) KeyRow("来源", Exams.sheetName(lab.source),
+            "${dateLabel(java.time.LocalDate.parse(Exams.publishedOn(lab.source)))} 的版本" +
+                state.repository?.help?.get("labSource")?.let { "。$it" }.orEmpty())
         if (Names.isRoom(event.room)) KeyRow(if (exam != null) "考场" else "教室", "$roomName 的课表", chevron = true, onClick = { onClose(); route.timetable("room", event.room!!) })
         val courseTitle = Names.course(event.meeting?.course?.name ?: event.lab?.course?.name ?: event.exam?.course?.name ?: event.name)
         val courseCode = event.meeting?.course?.code ?: event.lab?.course?.code ?: event.exam?.course?.code
@@ -274,7 +289,8 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
                 LaunchedEffect(Unit) { focus.requestFocus() }
                 fun save() { if (typed.isNotBlank() && typed.trim() != currentCourseName) { model.renameCourse(id, typed.trim()); naming = null } }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    cn.studev.timetable.Field(typed, "课程名称", Modifier.weight(1f).focusRequester(focus), onDone = ::save) { naming = it.take(60) }
+                    Field(typed, "课程名称", { naming = it.take(60) }, Modifier.weight(1f).focusRequester(focus),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }))
                     TextAction("保存名称", ::save, enabled = typed.isNotBlank() && typed.trim() != currentCourseName)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -322,28 +338,28 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
     val choices = settings.labs
     val sheets = state.labs.distinctBy(Labs::sheet)
     fun update(change: (LabChoices) -> LabChoices) = model.setLabs(change)
-    PlainSheet("实验安排", onClose) {
-        Plain("实验单独选。增删理论课，这里的实验安排照旧。", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
-        settings.labs.classes.forEach { name -> KeyRow("其他班", name, trailing = { Chip("移除", { update { it.copy(classes = it.classes - name) } }) }) }
-        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            cn.studev.timetable.Field(extraClass, "添加其他班实验，如 B240402", Modifier.weight(1f)) { extraClass = it.uppercase() }
-            Chip("添加", { val name = extraClass.trim(); if (Regex("^[A-Z]\\d{6}(\\([A-Z]{2}\\))?$").matches(name)) { update { it.copy(classes = (it.classes + name).distinct()) }; extraClass = "" } else model.tell("请填写完整班级号") })
+    PlainSheet("实验安排", onClose, back = onClose, backLabel = "返回") {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Plain("实验单独选。增删理论课，这里的实验安排照旧。", 13.sp, Ink.muted, modifier = Modifier.padding(bottom = 8.dp))
+            settings.labs.classes.forEach { name -> KeyRow("其他班", name, trailing = { Chip("移除", { update { it.copy(classes = it.classes - name) } }) }) }
+            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field(extraClass, "添加其他班实验", { extraClass = it.uppercase() }, Modifier.weight(1f), hint = "如 B240402")
+                Chip("添加", { val name = extraClass.trim(); if (Regex("^[A-Z]\\d{6}(\\([A-Z]{2}\\))?$").matches(name)) { update { it.copy(classes = (it.classes + name).distinct()) }; extraClass = "" } else model.tell("请填写完整班级号") })
+            }
+            sheets.forEach { lab ->
+                val name = Labs.sheet(lab)
+                val on = name !in choices.off
+                ToggleRow(name, on, note = "${dateLabel(java.time.LocalDate.parse(Exams.publishedOn(lab.source)))} 的版本 · 你的班有 ${state.labs.count { Labs.sheet(it) == name }} 次") {
+                    next -> update { if (next) it.copy(off = it.off - name) else it.copy(off = (it.off + name).distinct()) }
+                }
+            }
+            if (sheets.isEmpty()) Plain("暂时没在实验表里找到你的班级。", 13.sp, Ink.faint)
+            KeyRow(null, "有新版实验表，或你的班不在里面", "在浏览器提交，审核后更新课表", chevron = true, onClick = { browser.openUri(collectionLink(BuildConfig.FORM_DATA)) })
+            if (state.labs.isNotEmpty()) {
+                Plain("全部实验", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                LabCourses(state.labs, choices, update = model::setLabs)
+            }
         }
-        sheets.forEach { lab ->
-            val name = Labs.sheet(lab)
-            val on = name !in choices.off
-            KeyRow(null, name, "${dateLabel(java.time.LocalDate.parse(Exams.publishedOn(lab.source)))} 的版本 · 你的班有 ${state.labs.count { Labs.sheet(it) == name }} 次",
-                trailing = { Toggle(on) { next -> update { if (next) it.copy(off = it.off - name) else it.copy(off = (it.off + name).distinct()) } } })
-        }
-        if (sheets.isEmpty()) Plain("暂时没在实验表里找到你的班级。", 13.sp, Ink.faint)
-        KeyRow(null, "有新版实验表，或你的班不在里面", "在浏览器提交，审核后更新课表", chevron = true, onClick = { browser.openUri(collectionLink(BuildConfig.FORM_DATA)) })
-        val dropped = state.labs.filter { Labs.courseKey(it) in choices.drop }.distinctBy(Labs::courseKey)
-        if (dropped.isNotEmpty()) Plain("去掉的实验", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-        dropped.forEach { lab -> val key = Labs.courseKey(lab)
-            KeyRow(null, Names.course(lab.course.name), "整门实验", trailing = { TextAction("恢复", { update { it.copy(drop = it.drop - key) } }) }) }
-        val skipped = state.labs.filter { it.id in choices.skip }
-        if (skipped.isNotEmpty()) Plain("已隐藏的实验安排", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-        skipped.forEach { lab -> KeyRow(null, Names.course(lab.course.name), "${dateLabel(java.time.LocalDate.parse(lab.date))} ${lab.start} · ${lab.project}", trailing = { TextAction("恢复", { update { it.copy(skip = it.skip - lab.id) } }) }) }
     }
 }
 
@@ -356,17 +372,18 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
     }
     var background by remember { mutableStateOf(cn.studev.device.BackgroundSettings.status(context)) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { background = cn.studev.device.BackgroundSettings.status(context) }
-    val title = when (section) { "widgets" -> "桌面小组件"; "appearance" -> "外观"; "permissions" -> "提醒与权限"; "about" -> "关于 StuDev"; else -> "个人中心" }
+    val current = Navigation.profile.flatten().firstOrNull { it.id == section }
+    val title = current?.label ?: ACCOUNT_MENU_TITLE
+    val symbol: (@Composable () -> Unit)? = if (current == null) null else ({ LineIcon(current.icon) })
     val back = { section = "home" }
     PlainSheet(title, onClose, back = back.takeUnless { section == "home" }, backLabel = "返回") {
-        BackHandler(enabled = section != "home", onBack = back)
         key(section) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (section == "home") ProfileMenu(state, settings, model, { section = it }) { onClose(); onAccount() }
             if (section == "appearance") {
-            Row(Modifier.fillMaxWidth().topHairline(Ink.line).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Plain("主题", 14.sp, Ink.muted, modifier = Modifier.width(80.dp))
-                Choice(listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色"), settings.theme) { next ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Plain("主题", 14.sp, Ink.muted)
+                Choice("主题", listOf(ChoiceOption("system", "跟随系统"), ChoiceOption("light", "浅色"), ChoiceOption("dark", "深色")), settings.theme) { next ->
                     model.settings.update { it.copy(theme = next) }
                     if (Build.VERSION.SDK_INT >= 31) context.getSystemService(UiModeManager::class.java).setApplicationNightMode(when (next) { "dark" -> UiModeManager.MODE_NIGHT_YES; "light" -> UiModeManager.MODE_NIGHT_NO; else -> UiModeManager.MODE_NIGHT_AUTO })
                     else (context as? android.app.Activity)?.recreate()
@@ -378,34 +395,34 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
                 Spacer(Modifier.width(12.dp))
                 Plain(OrderingCopy.pinned, 13.sp, Ink.muted)
             }
-            OrderEditor(nav.order, nav.hidden, PrimaryTabs.labels,
+            OrderEditor(nav.order, nav.hidden, PrimaryTabs.labels, icons = Navigation.entries,
                 onOrder = { model.settings.setNavigation(nav.copy(order = it)) },
                 onHidden = { model.settings.setNavigation(nav.copy(hidden = it)) })
             if (nav != PrimaryTabs()) TextAction(OrderingCopy.reset, { model.settings.setNavigation(PrimaryTabs()) })
             }
             if (section == "permissions") {
-            KeyRow(null, "课前提醒", "课程、实验和考试开始前提醒", trailing = { Toggle(settings.reminders) { on ->
+            ToggleRow("课前提醒", settings.reminders, note = "课程、实验和考试开始前提醒") { on ->
                 model.updatePhone { it.copy(reminders = on) }
                 if (on && !background.notificationsEnabled) cn.studev.device.BackgroundSettings.openNotifications(context)
-            } })
+            }
             if (settings.reminders) {
                 Plain("提前时间", 13.sp, Ink.muted, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
-                Choice(listOf("5" to "5 分钟", "10" to "10 分钟", "15" to "15 分钟", "30" to "30 分钟"), settings.leadMinutes.toString()) { value -> model.updatePhone { it.copy(leadMinutes = value.toInt()) } }
+                Choice("提醒提前时间", listOf(ChoiceOption("5", "5 分钟"), ChoiceOption("10", "10 分钟"), ChoiceOption("15", "15 分钟"), ChoiceOption("30", "30 分钟")), settings.leadMinutes.toString()) { value -> model.updatePhone { it.copy(leadMinutes = value.toInt()) } }
             }
-            KeyRow(null, "通知权限", if (background.notificationsEnabled) "已允许" else "未允许，提醒无法显示", chevron = true, onClick = { cn.studev.device.BackgroundSettings.openNotifications(context) })
-            KeyRow(null, "后台导航", if (background.batteryExempt) "已允许在息屏后继续导航" else "允许在息屏后继续导航", chevron = true, onClick = {
+            KeyRow(null, "通知权限", if (background.notificationsEnabled) "已允许" else "未允许，提醒无法显示", leading = symbol, chevron = true, onClick = { cn.studev.device.BackgroundSettings.openNotifications(context) })
+            KeyRow(null, "后台导航", if (background.batteryExempt) "已允许在息屏后继续导航" else "允许在息屏后继续导航", leading = symbol, chevron = true, onClick = {
                 if (background.batteryExempt) cn.studev.device.BackgroundSettings.openOemStartup(context) else cn.studev.device.BackgroundSettings.requestBatteryExemption(context)
             })
             }
             if (section == "widgets") {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val views = listOf("auto" to "自适应", "next" to "下一项安排", "day" to "当天", "week" to "本周", "term" to "本学期")
-                SelectionField("课表显示范围", settings.widgetView, views) { value -> model.settings.update { it.copy(widgetView = value) } }
+                val views = listOf(ChoiceOption("auto", "自适应"), ChoiceOption("next", "下一项安排"), ChoiceOption("day", "当天"), ChoiceOption("week", "本周"), ChoiceOption("term", "本学期"))
+                FormPicker("课表显示范围", settings.widgetView, views) { value -> model.settings.update { it.copy(widgetView = value) } }
             }
-            KeyRow(null, "添加课表小组件", "查看课程、实验和考试", chevron = true, onClick = {
+            KeyRow(null, "添加课表小组件", "查看课程、实验和考试", leading = symbol, chevron = true, onClick = {
                 if (!cn.studev.widget.CampusWidget.pin(context, settings.widgetView)) model.tell("这台手机要从桌面添加：长按空白处，打开窗口小工具，找到 StuDev")
             })
-            KeyRow(null, "添加待办小组件", "查看待办和考试，勾选已完成的待办", chevron = true, onClick = {
+            KeyRow(null, "添加待办小组件", "查看近期待办，勾选已完成的事项", leading = symbol, chevron = true, onClick = {
                 if (!cn.studev.widget.CampusWidget.pin(context, "list")) model.tell("长按桌面空白处，打开窗口小工具，找到 StuDev 待办")
             })
             }
@@ -420,15 +437,22 @@ private fun courseLine(course: cn.studev.data.Course?, assessment: Boolean) = co
     var query by remember { mutableStateOf("") }
     val hits = remember(query, state.classes) {
         val needle = query.trim().uppercase()
-        if (needle.isEmpty()) emptyList() else state.classes.filter { "${it.name} ${it.major.orEmpty()}".uppercase().contains(needle) }.take(30)
+        if (needle.isEmpty()) emptyList() else state.classes.filter { "${it.name} ${it.major.orEmpty()}".uppercase().contains(needle) }
     }
     PlainSheet(ScheduleCopy.chooseClass, onBack, back = onBack, backLabel = "返回") {
-        Plain(if (state.classes.isEmpty()) ScheduleCopy.classUnavailable else ScheduleCopy.classHint, 14.sp, Ink.muted)
-        if (state.classes.isEmpty()) return@PlainSheet
-        cn.studev.timetable.SearchField(query, "比如 B240402", Modifier.padding(top = 8.dp, bottom = 8.dp)) { query = it }
-        if (query.isNotBlank() && hits.isEmpty()) Plain(ScheduleCopy.noClass, 14.sp, Ink.muted)
-        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-            hits.forEach { item -> KeyRow(null, item.name, listOfNotNull(item.major, item.campus).joinToString(" · "), onClick = { onPick(item.id) }) }
+        if (state.classes.isEmpty()) {
+            Plain(ScheduleCopy.classUnavailable, 14.sp, Ink.muted)
+            return@PlainSheet
+        }
+        LazyColumn(Modifier.fillMaxWidth()) {
+            item {
+                state.repository?.help?.get("classHint")?.let { Plain(it, 14.sp, Ink.muted) }
+                Field(query, "班级或专业", { query = it }, Modifier.padding(vertical = 8.dp), hint = "比如 B240402")
+            }
+            if (query.isNotBlank() && hits.isEmpty()) item { EmptyState(ScheduleCopy.noClass) }
+            items(hits, key = { it.id }) { item ->
+                KeyRow(null, item.name, listOfNotNull(item.major, item.campus).joinToString(" · "), onClick = { onPick(item.id) })
+            }
         }
     }
 }

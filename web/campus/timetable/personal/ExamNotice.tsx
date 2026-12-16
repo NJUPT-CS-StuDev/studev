@@ -1,4 +1,4 @@
-import { guide } from '@/world/edition';
+import { guide, help } from '@/world/config';
 import './personal.css';
 import { Info } from 'lucide-react';
 import { schedule as words } from '../../../../design/strings.json';
@@ -53,9 +53,10 @@ export function ExamNotice({ courses, known, personal, term, record, reference, 
     const imported = plan.exams;
     const mine = imported && !showClass;
     const mixed = mine && !imported.at && rows.retained.length > 0;
-    const prompt = mine || reference.length ? null
-        : !academicData(term).examsPublished ? words.examNoPublic : !classId ? words.examStartLocal
-        : record ? guide.missing : words.examCheckClass;
+    const empty = !mine && !reference.length;
+    const prompt = !empty ? null
+        : !academicData(term).examsPublished ? [words.examUnpublished, help.examNoPublic].filter(Boolean).join('。')
+        : !classId ? help.examStartLocal : record ? guide.missing : words.examCheckClass;
     const count = upcoming.length;
     const manual = mixed ? upcoming.filter(e => rows.exams.some(x => x.id === e.id)).length : 0;
     const recorded = useMemo(() => [...known.exams, ...known.skippedExams ?? []], [known]);
@@ -63,11 +64,11 @@ export function ExamNotice({ courses, known, personal, term, record, reference, 
     return <section className="exam-source">
         <div className="exam-scope">
             <div>
-                <h2>{mixed ? words.examMixed : mine || prompt ? words.examMine : words.examClass}
-                    {!prompt && !mixed && (count > 0 || !hidden) && <> · {count ? `${count} 场待考` : words.examNoneAhead}</>}</h2>
-                <small>{prompt ?? (!mine ? classId : imported.at ? when(imported.at) + ' 导入' : mixed
+                <h2>{mixed ? words.examMixed : mine || empty ? words.examMine : words.examClass}
+                    {!empty && !mixed && (count > 0 || !hidden) && <> · {count ? `${count} 场待考` : words.examNoneAhead}</>}</h2>
+                {(!empty || prompt || hidden || showClass) && <small>{empty ? prompt : (!mine ? classId : imported.at ? when(imported.at) + ' 导入' : mixed
                     ? !count ? words.examNoneAhead : `${words.examManual} ${manual} 场 · ${words.examClass} ${count - manual} 场` : words.examManual)}
-                    {hidden > 0 && ` · 另有 ${hidden} 场已隐藏`}{showClass && ' · 个人提醒不变'}</small>
+                    {hidden > 0 && ` · 另有 ${hidden} 场已隐藏`}{showClass && ' · 个人提醒不变'}</small>}
             </div>
             <div className="personal-actions">
                 {imported && reference.length > 0 && <button className="text-action" onClick={onSwitch}>{showClass ? '回到我的考试' : '查看班级参考'}</button>}

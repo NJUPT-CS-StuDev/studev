@@ -6,7 +6,6 @@ import dev.linen.ui.ActionButton
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
-import androidx.activity.compose.BackHandler
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,7 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import dev.linen.ui.ConfirmDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,11 +54,10 @@ else plan.courses?.rows.orEmpty().map {
 data class Decision(val title: String, val text: String, val act: () -> Unit)
 @Composable fun Confirm(decision: Decision?, dismiss: () -> Unit) {
     if (decision == null) return
-    AlertDialog(onDismissRequest = dismiss, containerColor = Ink.paper,
-        title = { Plain(decision.title, 19.sp) },
-        text = { Plain(decision.text, 14.sp, Ink.muted, modifier = Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextAction("确认", { dismiss(); decision.act() }) },
-        dismissButton = { TextAction("取消", dismiss, muted = true) })
+    ConfirmDialog(decision.title, decision.text, "确认", "取消", onCancel = dismiss) {
+        dismiss()
+        decision.act()
+    }
 }
 private data class Preview(val next: Plan, val rows: Projection, val exams: Boolean, val changes: List<ImportChange>)
 
@@ -80,7 +78,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         "exams" to MenuItem(plan.exams?.describe() ?: ScheduleCopy.examHint) { open("exams") },
         "labs" to settings.klass?.let { MenuItem { open("labs") } },
         "run" to effectiveRule?.let { rule ->
-            MenuItem(detail = if (runOn) "目标 ${rule.required} 次" else null, checked = runOn) {
+            MenuItem(note = if (runOn) "目标 ${rule.required} 次" else null, checked = runOn) {
                 model.setRun { it.copy(on = !runOn) }
             }
         },
@@ -149,7 +147,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         val settings by model.settings.state.collectAsState()
         val back = goBack ?: close
         when (page) {
-            "layers" -> cn.studev.timetable.LayerSheet(settings, model, back)
+            "layers" -> cn.studev.timetable.LayerSheet(settings, model, back, close)
             "calendar" -> cn.studev.timetable.CalendarSheet(state, settings, model, back)
             "labs" -> LabSheet(state, settings, model, back)
         }
@@ -170,13 +168,12 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
         return
     }
     PlainSheet(heading, close, back = goBack, backLabel = "返回") {
-        BackHandler(enabled = goBack != null, onBack = goBack ?: close)
         key(page, draft) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val current = state.term
             if (page != "sync") Plain("${current.year}–${current.year + 1} 学年 · 第${"一二三"[current.number - 1]}学期", 13.sp, Ink.muted)
-            error?.let { Plain(it, 14.sp, marks().danger) }
-            if (busy) Plain("处理中…", 14.sp)
+            error?.let { dev.linen.ui.Notice(it, marks().danger) }
+            if (busy) dev.linen.ui.ProgressLine("处理中…")
             if (draft != null) {
                 val kinds = if (draft.exams) "个人考表" else "个人课表"
                 val next = labels(draft.next, draft.exams)
@@ -186,7 +183,7 @@ private data class Preview(val next: Plan, val rows: Projection, val exams: Bool
                     val waiting = draft.rows.pending
                     if (draft.rows.matched.isNotEmpty()) Plain(draft.rows.matched.size.toString() + " " + ScheduleCopy.reviewMatched, 14.sp, Ink.muted)
                     if (waiting > 0) Plain(waiting.toString() + " " + ScheduleCopy.reviewPending + "。" + ScheduleCopy.reviewLater, 14.sp)
-                    ExamReviews(repo.guide, term, draft.next, draft.rows) { apply ->
+                    ExamReviews(repo.guide, repo.help, term, draft.next, draft.rows) { apply ->
                         run {
                             val nextPlan = apply()
                             val nextRows = repo.stored.project(nextPlan)

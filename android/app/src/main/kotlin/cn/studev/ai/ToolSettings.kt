@@ -10,19 +10,20 @@ import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
 import dev.linen.ui.Toggle
+import dev.linen.ui.ToggleRow
+import dev.linen.ui.Field
+import dev.linen.ui.Notice
+import dev.linen.ui.ConfirmDialog
+import dev.linen.ui.ProgressLine
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.UUID
@@ -83,7 +84,7 @@ internal object CampusToolPreferences {
                 Disclosure(label, opened == label, note = "$count 项已启用") { opened = if (it) label else null }
                 if (opened == label) for ((id, name) in tools) {
                     val on = id !in disabled
-                    KeyRow(null, name.jsonPrimitive.content, trailing = { Toggle(on) { enable(id, it) } }, onClick = { enable(id, !on) })
+                    ToggleRow(name.jsonPrimitive.content, on) { enable(id, it) }
                 }
             }
             Plain(AssistantCopy.externalTools, 14.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
@@ -104,9 +105,9 @@ internal object CampusToolPreferences {
     val scope = rememberCoroutineScope()
     var source by remember(original.id) { mutableStateOf(original) }
     var connecting by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     val valid = source.name.isNotBlank() && RemoteMcp.endpoint(source.url) != null
-    val shape = RoundedCornerShape(Linen.Radius.control.dp)
     fun changed(next: RemoteServer) { source = next; notice = "" }
     fun candidate(): RemoteServer {
         val clean = source.copy(name = source.name.trim(), url = source.url.trim(), key = source.key.trim())
@@ -114,19 +115,19 @@ internal object CampusToolPreferences {
     }
     PlainSheet(if (existing) AssistantCopy.externalTools else AssistantCopy.addExternal, onBack, back = onBack, backLabel = "返回") {
         Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(source.name, { changed(source.copy(name = it.take(60))) }, Modifier.fillMaxWidth(),
-                label = { Text("名称") }, singleLine = true, enabled = !connecting, shape = shape)
-            OutlinedTextField(source.url, { next ->
+            Field(source.name, "名称", { changed(source.copy(name = it.take(60))) }, enabled = !connecting)
+            Field(source.url, "HTTPS 地址", { next ->
                 val url = next.take(2_048)
                 changed(source.copy(url = url, key = if (url.trim() == source.url.trim()) source.key else ""))
-            }, Modifier.fillMaxWidth(), label = { Text("HTTPS 地址") }, singleLine = true, enabled = !connecting, shape = shape)
-            OutlinedTextField(source.key, { changed(source.copy(key = it.take(2_048))) }, Modifier.fillMaxWidth(),
-                label = { Text("访问密钥（可选）") }, singleLine = true, enabled = !connecting, shape = shape,
-                visualTransformation = PasswordVisualTransformation())
+            }, enabled = !connecting,
+                problem = if (source.url.isNotBlank() && RemoteMcp.endpoint(source.url) == null) "请输入有效的 HTTPS 地址" else null)
+            Field(source.key, "访问密钥（可选）", { changed(source.copy(key = it.take(2_048))) }, enabled = !connecting, password = true)
             Plain("开启后，工具会收到请求里的内容，当前模型会看到工具返回的结果。", 12.sp, Ink.muted, lineHeight = 18.sp)
-            if (notice.isNotEmpty()) Plain(notice, 12.sp, marks().danger)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextAction(if (connecting) "正在连接…" else "连接并启用", {
+            if (notice.isNotEmpty()) Notice(notice, marks().danger)
+            if (connecting) ProgressLine("正在连接…")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Linen.Space.m.dp)) {
+                TextAction("连接并启用", {
+                    if (connecting) return@TextAction
                     val current = candidate()
                     connecting = true
                     notice = ""
@@ -141,8 +142,13 @@ internal object CampusToolPreferences {
                     }
                 }, enabled = valid && !connecting)
                 TextAction("保存", { save(candidate()) }, enabled = valid && !connecting, muted = true)
-                if (existing) TextAction("移除", remove, enabled = !connecting, muted = true)
+                if (existing) TextAction("移除", { confirming = true }, enabled = !connecting, muted = true)
             }
         }
+    }
+    if (confirming) ConfirmDialog("移除 MCP 服务？", "将移除「${original.name}」及其工具。", "确认移除", "取消",
+        onCancel = { confirming = false }, destructive = true) {
+        confirming = false
+        remove()
     }
 }

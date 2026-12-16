@@ -99,6 +99,12 @@ public static class Choices
         file = System.Text.RegularExpressions.Regex.Replace(file, @"^\d{4}-\d{2}-\d{2}-", "");
         return System.Text.RegularExpressions.Regex.Replace(file, @"\d{4}-\d{4}学年第[一二]学期", "").Replace("-学生用表", "");
     }
+    public static string LabSource(Lab lab)
+    {
+        var title = LabSheet(lab);
+        return lab.Source.Length >= 10 && DateOnly.TryParseExact(lab.Source[..10], "yyyy-MM-dd", out var date)
+            ? $"{title} · {date:yyyy年M月d日}" : title;
+    }
     public static string LabCourse(Lab lab) => $"{LabSheet(lab)}:{System.Text.RegularExpressions.Regex.Replace(lab.Course.Name.Normalize(System.Text.NormalizationForm.FormKC).Trim().ToLowerInvariant(), @"\s+", " ")}";
     public static List<Lab> Labs(IEnumerable<Lab> labs, LabChoices? choices) => labs.Where(l =>
         choices?.Off?.Contains(LabSheet(l)) != true && choices?.Drop?.Contains(LabCourse(l)) != true && choices?.Skip?.Contains(l.Id) != true).ToList();

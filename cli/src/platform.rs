@@ -1,6 +1,7 @@
 //! One platform session per origin. Public reads never consult the credential store.
 use crate::http;
 use anyhow::{Context, Result, bail, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -147,6 +148,12 @@ impl Endpoint {
         let mut request = self
             .client
             .request(Method::from_bytes(verb.as_bytes())?, url.clone());
+        let ai = url.path() == "/api/platform/ai";
+        let avatar =
+            url.path().starts_with("/api/platform/members/") && url.path().ends_with("/avatar");
+        if ai {
+            request = request.header("Accept", "text/event-stream");
+        }
         if let Some(v) = payload {
             request = request.json(v);
         }
@@ -158,21 +165,42 @@ impl Endpoint {
             .await
             .map_err(|_| anyhow::anyhow!("platform unavailable"))?;
         let status = resp.status();
-        let csv = resp
+        let mime = resp
             .headers()
             .get("content-type")
             .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.starts_with("text/csv"));
+            .and_then(|v| v.split(';').next())
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
         let bytes = http::read_bytes(
             resp,
-            if status.is_success() {
-                32 * 1024 * 1024
-            } else {
+            if !status.is_success() {
                 65536
+            } else if ai || avatar {
+                2 * 1024 * 1024
+            } else {
+                32 * 1024 * 1024
             },
         )
         .await?;
-        let value = if csv && status.is_success() {
+        let value = if ai && status.is_success() {
+            ensure!(
+                mime == "text/event-stream",
+                "StuDev AI 响应格式错误，可能已消耗额度。"
+            );
+            crate::ai::answer(&bytes)?
+        } else if avatar && status.is_success() {
+            ensure!(
+                !bytes.is_empty()
+                    && matches!(
+                        mime.as_str(),
+                        "image/jpeg" | "image/png" | "image/gif" | "image/webp"
+                    ),
+                "invalid avatar"
+            );
+            json!({"type":mime,"size":bytes.len(),"base64":STANDARD.encode(&bytes)})
+        } else if mime == "text/csv" && status.is_success() {
             json!({"csv":String::from_utf8(bytes)?})
         } else {
             serde_json::from_slice(&bytes)

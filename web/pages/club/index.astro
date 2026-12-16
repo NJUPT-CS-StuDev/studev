@@ -2,7 +2,7 @@
 import { getCollection } from 'astro:content';
 import SiteLayout from '../../site/SiteLayout.astro';
 import RecruitmentGroup from '../../site/RecruitmentGroup.astro';
-import { PRODUCT_CONFIG } from '../../campus/world/product';
+import { recruitment } from '../../site/recruitment';
 
 const sections = [['study', '学习'], ['develop', '开发'], ['life', '生活']] as const;
 const lists = await Promise.all(sections.map(async ([key, label]) => {
@@ -32,7 +32,7 @@ const ICONS: Record<string, string> = {
       <h1>南邮计软网安学生发展中心</h1>
       <p>计算机学院 · 软件学院 · 网络空间安全学院</p>
     </header>
-    {PRODUCT_CONFIG.SHOW_RECRUITMENT && <RecruitmentGroup />}
+    {recruitment.open && <RecruitmentGroup />}
     <div class="club-sections">
       {lists.map(({ key, label, entries }) => (
         <section class:list={['club-sec', key]}>

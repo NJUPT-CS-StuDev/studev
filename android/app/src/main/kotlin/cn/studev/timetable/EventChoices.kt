@@ -1,14 +1,9 @@
 package cn.studev.timetable
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,23 +12,7 @@ import cn.studev.me.CampusSettings
 import cn.studev.world.*
 import dev.linen.ui.*
 
-private val rules = listOf("must" to Words.must, "prefer" to Words.prefer, "allow" to Words.allow)
-
-@Composable
-private fun Rules(selected: String, pick: (String) -> Unit) {
-    BoxWithConstraints {
-        if (maxWidth >= (92 + 156 * LocalDensity.current.fontScale).dp) Choice(rules, selected, pick)
-        else Column(Modifier.selectableGroup()) {
-            for ((key, text) in rules) Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp).selectable(key == selected, role = Role.RadioButton) { pick(key) },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                RadioButton(key == selected, null)
-                Plain(text, 14.sp)
-            }
-        }
-    }
-}
+private val rules = listOf(ChoiceOption("must", Words.must), ChoiceOption("prefer", Words.prefer), ChoiceOption("allow", Words.allow))
 
 @Composable
 fun EventChoices(event: LineEvent, line: CampusLine, store: CampusSettings, overlaps: List<LineEvent>) {
@@ -58,10 +37,10 @@ fun EventChoices(event: LineEvent, line: CampusLine, store: CampusSettings, over
         }
     }
     if (open) Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (repeat) Choice(listOf("once" to Words.once, "series" to if (lab) Words.lab else Words.course),
+        if (repeat) Choice("应用范围", listOf(ChoiceOption("once", Words.once), ChoiceOption("series", if (lab) Words.lab else Words.course)),
             if (series) "series" else "once") { series = it == "series" }
         val picked = if (series) inherited ?: Schedule.defaultAvoid(event) else current.avoid!!
-        Rules(picked, ::choose)
+        Choice(Words.title, rules, picked, onSelect = ::choose)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Plain(Words.labels.getValue(picked + "Note"), 13.sp, Ink.muted, modifier = Modifier.weight(1f))
             if ((if (series) inherited else sitting?.avoid) != null) {

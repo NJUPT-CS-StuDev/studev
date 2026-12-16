@@ -11,7 +11,7 @@ fn main() {
         .map(|s| &s["endpoint"])
         .collect();
     let client = serde_json::json!({
-        "attachmentOrigins":endpoints,"version":product["version"], "origin":product["origin"], "campusOrigin":product["campusOrigin"]
+        "attachmentOrigins":endpoints,"version":product["version"], "origin":product["origin"], "campusOrigin":product["campusOrigin"],"campus":product["campus"]["id"]
     });
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("client.json"),

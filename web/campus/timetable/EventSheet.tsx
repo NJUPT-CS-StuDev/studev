@@ -1,4 +1,5 @@
-import { guide } from '@/world/edition';
+import { Input, requestConfirmation } from '@hicancan/linen-ui';
+import { guide, help } from '@/world/config';
 import { CourseExams } from './personal/RelatedExams';
 import { useEffect, useRef, useState } from 'react';
 import { schedule as copy } from '../../../design/strings.json';
@@ -171,7 +172,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
             <Sheet title={<><span className="tag lab">实验</span>{event.name}</>} {...dress} onClose={onClose}>
                 {facts && <div className="meta">{courseLine({ credits: facts.credits, nature: facts.nature })}</div>}
                 <div className="meta strong">{when} · {name ?? lab.place}</div>
-                {dayOff && <div className="meta">这天是{dayOff}，实验表照常排了这一次，以老师通知为准</div>}
+                {dayOff && help.labHoliday && <div className="meta">这天是{dayOff}。{help.labHoliday}</div>}
                 {go}
                 <div className="kv"><span className="k">项目</span><span className="v">{lab.project}{lab.group !== null && <small>第 {lab.group} 组</small>}</span></div>
                 {/排|[（(]/.test(lab.location) && <div className="kv"><span className="k">座位</span><span className="v">{lab.location.replaceAll(',', '、')}</span></div>}
@@ -179,7 +180,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
                 {teachers}
                 {isRoom(event.room) && <a className="kv" href={whoLink('room', event.room!)}><span className="k">教室</span><span className="v">{name} 的课表</span><Chevron /></a>}
                 {course}
-                <div className="kv"><span className="k">来源</span><span className="v">{sheetName(lab.source)}<small>实验中心排课表，{dateLabel(publishedOn(lab.source))} 的版本；调整以老师通知为准</small></span></div>
+                <div className="kv"><span className="k">来源</span><span className="v">{sheetName(lab.source)}<small>{dateLabel(publishedOn(lab.source))} 的版本{help.labSource && '。' + help.labSource}</small></span></div>
                 {choices}
                 {isMe && <button className="kv" onClick={() => onSkipLab(event)}><span className="k" /><span className="v danger">不上这次实验</span></button>}
                 {isMe && <button className="kv" onClick={() => onDropLab(event)}><span className="k" /><span className="v danger">不上这门实验<small>共 {line.labs.filter(other => labCourseKey(other) === labCourseKey(lab)).length} 次，可在「日程管理」的「实验安排」中恢复</small></span></button>}
@@ -211,7 +212,12 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
                     </span>
                 </div>}
                 {choices}
-                {isMe && <button className="kv" onClick={() => { if (window.confirm('不参加这场考试？移除后将不再提醒，可在考试页恢复。')) onSkipExam(event); }}><span className="k" /><span className="v danger">不参加这场考试</span></button>}
+                {isMe && <button className="kv" onClick={async () => {
+                    if (await requestConfirmation({
+                        title: '不参加这场考试？', detail: '移除后将不再提醒，可在考试页恢复。',
+                        accept: '不参加', cancel: '取消', destructive: true,
+                    })) onSkipExam(event);
+                }}><span className="k" /><span className="v danger">不参加这场考试</span></button>}
             </Sheet>
         );
     }
@@ -241,7 +247,7 @@ export function EventSheet({ event, line, now, isMe, record, campus, order, onCl
             {isMe && meeting && !meeting.teaching_class.id.startsWith('custom:') && (naming === null
                 ? <button className="kv" onClick={() => setNaming(event.name)}><span className="k">名称</span><span className="v">{event.name}</span><span className="text-action">编辑名称</span></button>
                 : <><div className="kv rename">
-                    <input className="tf" aria-label="课程显示名称" maxLength={60} autoFocus value={naming} onChange={change => setNaming(change.target.value)} onKeyDown={key => { if (key.key === 'Enter' && !key.nativeEvent.isComposing && naming.trim() && naming.trim() !== event.name) { onRename(event, naming.trim()); setNaming(null); } }} />
+                    <Input aria-label="课程显示名称" maxLength={60} autoFocus value={naming} onChange={change => setNaming(change.target.value)} onKeyDown={key => { if (key.key === 'Enter' && !key.nativeEvent.isComposing && naming.trim() && naming.trim() !== event.name) { onRename(event, naming.trim()); setNaming(null); } }} />
                     <TextAction disabled={!naming.trim() || naming.trim() === event.name} onClick={() => { onRename(event, naming.trim()); setNaming(null); }}>保存名称</TextAction>
                 </div><TextAction muted onClick={() => setNaming(null)}>取消</TextAction>{line.names?.[courseIdentity(meeting)] && <TextAction muted onClick={() => { onRename(event, null); setNaming(null); }}>恢复原名</TextAction>}</>)}
             {choices}

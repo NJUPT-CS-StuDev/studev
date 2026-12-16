@@ -15,7 +15,7 @@ public static partial class Reader
     [LibraryImport("studev_core", EntryPoint = "studev_free")]
     private static partial void Free(nint response, int length);
 
-    private static unsafe T Read<T>(JsonTypeInfo<T> type, Action<Utf8JsonWriter> write, byte[]? document = null)
+    internal static unsafe T Read<T>(JsonTypeInfo<T> type, Action<Utf8JsonWriter> write, byte[]? document = null)
     {
         using var input = new MemoryStream();
         input.Position = 4;

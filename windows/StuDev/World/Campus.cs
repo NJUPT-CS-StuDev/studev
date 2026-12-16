@@ -35,8 +35,9 @@ public sealed class Campus
     public List<TeachingClass> Classes => Current?.Classes ?? [];
     public TeachingTerm? Term => Line?.Term;
     public List<TeachingPeriod> Periods => Line?.Periods ?? [];
-    private CalendarFile dates = new([]);
-    public List<CalendarTerm> Calendar => dates.Terms;
+    private CalendarFile? dates;
+    public List<CalendarTerm> Calendar => dates?.Terms ?? [];
+    public string? Advice(string key) => dates?.Advice(key);
     public List<Lab> ClassLabs => Current?.Personal.ClassLabs ?? [];
     public List<Lab> PersonalLabs => Current?.Personal.PersonalLabs ?? [];
     public List<TeachingMeeting> BaseMeetings => Current?.Personal.BaseMeetings ?? [];
@@ -87,8 +88,8 @@ public sealed class Campus
     public async Task<CampusLine?> SharedLine()
     {
         if (Selected is { Plan.Empty: true }) return Line;
-        if (Repository is not { } repo || Term is not { } term) return null;
-        var shared = await PersonalLine.Read(repo.Stored, Preferences, new(new(), ""), Preferences.Class, term, Periods, dates, new ScheduleReads());
+        if (Repository is not { } repo || Term is not { } term || dates is not { } calendar) return null;
+        var shared = await PersonalLine.Read(repo.Stored, Preferences, new(new(), ""), Preferences.Class, term, Periods, calendar, new ScheduleReads());
         shared.Line.Tasks = Tasks.Live.ToList();
         return shared.Line;
     }
@@ -96,8 +97,7 @@ public sealed class Campus
     /** Someone else's line through the term, as Android's TimetableScreen gathers it: their lessons, labs and exams. */
     public async Task<CampusLine?> LineOf(Who who)
     {
-        if (Repository is not { } repo || Term is not { } term) return null;
-        var calendar = dates;
+        if (Repository is not { } repo || Term is not { } term || dates is not { } calendar) return null;
         var meetings = who.Type switch
         {
             "class" => (await repo.Schedule(who.Id)).Meetings,
@@ -119,7 +119,7 @@ public sealed class Campus
             "course" => (await repo.AllExams()).Where(x => Names.Course(x.Course.Name) == who.Id).ToList(),
             _ => [],
         };
-        return new CampusLine(term, Periods, meetings, labs, exams, CampusLine.HolidaysOf(calendar.Terms), calendar.Guide) { Order = Line?.Order ?? CampusLine.LayerOrder, HiddenLayers = Line?.HiddenLayers ?? [] };
+        return new CampusLine(term, Periods, meetings, labs, exams, CampusLine.HolidaysOf(calendar.Terms), calendar) { Order = Line?.Order ?? CampusLine.LayerOrder, HiddenLayers = Line?.HiddenLayers ?? [] };
     }
     /** After a failure: start again from the release kept on disk, or the site's latest. */
     /** Asks every page to draw again, as after a change only the page itself knows of. */
@@ -148,17 +148,15 @@ public sealed class Campus
         finally { updating = null; Changed?.Invoke(); }
     }
 
-    private async Task Fetch(Repository? source = null)
+    private async Task Fetch(Repository? source = null, bool reopen = false)
     {
         var version = ++generation;
         try
         {
-            var release = source ?? root ?? await Data.Repository.Open();
-            var reads = new ScheduleReads();
+            var release = source ?? (reopen ? null : root) ?? await Data.Repository.Open();
             var files = source == null ? release.Stored : release;
             // A new snapshot is only activated after reading its complete academic year.
-            var calendar = source != null ? await files.Calendar()
-                : await reads.Read(ScheduleSource.Calendar, files.Calendar) ?? new CalendarFile([]);
+            var calendar = await files.Calendar();
             var entries = calendar.Terms.Where(t => t.Schedule != null).Cast<CalendarTerm?>().DefaultIfEmpty().ToList();
             if (entries[0] != null && !entries.Any(t => t?.Schedule?.Teaching == release.Release.Teaching))
                 throw new InvalidDataException("学期不在校历内");
@@ -174,14 +172,19 @@ public sealed class Campus
                     entry != null && entry.Start != term.Weeks[0].Start) throw new InvalidDataException();
                 var local = new PlanStore(term.Term).Read();
                 var personal = await PersonalLine.Read(facts, Preferences, local, Preferences.Class, term, periods, calendar, parts);
-                return new(repo, personal, await classes ?? [], reads.Missing.Concat(parts.Missing).ToHashSet());
+                return new(repo, personal, await classes ?? [], parts.Missing.ToHashSet());
             }
             var terms = await Task.WhenAll(entries.Select(Read));
             if (version != generation || terms.Any(t => t.Personal.Selected.Local.Owner != (Account.Shared.User?.Id ?? ""))) return;
             var next = terms.ToDictionary(t => t.Source.Release.Teaching);
             var sync = terms.Any(t => !year.ContainsKey(t.Source.Release.Teaching) || t.Personal.Selected.Local is { Dirty: true } or { Revision: null });
             foreach (var item in terms) item.Personal.Line.Tasks = Tasks.Live.ToList();
-            release.Activate();
+            if (!release.TryActivate())
+            {
+                loading = Fetch(reopen: true);
+                await loading;
+                return;
+            }
             root = release;
             dates = calendar;
             year = next;

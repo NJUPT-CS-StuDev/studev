@@ -13,7 +13,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cn.studev.app.CampusGlyph
+import cn.studev.app.NavEntry
+import dev.linen.ui.LineIcon
 import cn.studev.design.OrderingCopy
 import dev.linen.ui.Ink
 import dev.linen.ui.Plain
@@ -22,6 +23,7 @@ import dev.linen.ui.topHairline
 @Composable
 internal fun OrderEditor(
     order: List<String>, hidden: Collection<String>, labels: Map<String, String>,
+    icons: Map<String, NavEntry> = emptyMap(),
     onOrder: (List<String>) -> Unit, onHidden: (Set<String>) -> Unit,
 ) {
     order.forEachIndexed { at, id -> key(id) {
@@ -33,17 +35,18 @@ internal fun OrderEditor(
             }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(shown, null)
                 Spacer(Modifier.width(12.dp))
+                icons[id]?.let { LineIcon(it.icon); Spacer(Modifier.width(10.dp)) }
                 Plain(name, 15.sp)
             }
             @Composable fun Move(by: Int, icon: String, label: String) {
                 val enabled = at + by in order.indices
                 IconButton(enabled = enabled, modifier = Modifier.semantics { contentDescription = name + label },
                     onClick = { onOrder(order.toMutableList().apply { add(at + by, removeAt(at)) }) }) {
-                    CampusGlyph(icon, 18.dp, if (enabled) Ink.muted else Ink.muted.copy(alpha = .35f))
+                    LineIcon(icon, color = if (enabled) Ink.muted else Ink.muted.copy(alpha = .35f))
                 }
             }
-            Move(-1, "up", OrderingCopy.up)
-            Move(1, "down", OrderingCopy.down)
+            Move(-1, "ArrowUp", OrderingCopy.up)
+            Move(1, "ArrowDown", OrderingCopy.down)
         }
     } }
 }

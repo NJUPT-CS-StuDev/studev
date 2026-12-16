@@ -51,26 +51,59 @@ public sealed class Repository
     public string? ExamTerm => Release.Exams == Release.Teaching ? Release.Exams : null;
     public string? LabTerm => Release.Labs == Release.Teaching ? Release.Labs : null;
 
-    /** Discovery does not activate a release: the semester clock must be readable first. */
-    public static Task<Repository> Open()
+    // The tray and a separately launched window can finish downloads out of order.
+    // Serialize only the local receipt comparison and replacement, never the downloads.
+    private static T WithReceipt<T>(Func<DataRelease?, T> apply)
     {
-        if (File.Exists(ActiveRelease))
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Root.ToUpperInvariant())));
+        using var gate = new Mutex(false, @"Local\StuDev.Campus." + key);
+        try { gate.WaitOne(); }
+        catch (AbandonedMutexException) { /* Storage.Write replaces the receipt atomically. */ }
+        try
         {
+            DataRelease? current = null;
+            if (File.Exists(ActiveRelease))
+            {
+                try
+                {
+                    var saved = ReadRelease(File.ReadAllText(ActiveRelease));
+                    if (Valid(saved)) current = saved;
+                }
+                catch (Exception error) when (error is InvalidDataException or JsonException) { }
+                if (current == null) File.Delete(ActiveRelease);
+            }
+            return apply(current);
+        }
+        finally { gate.ReleaseMutex(); }
+    }
+
+    /** Discovery does not activate a release: the semester clock must be readable first. */
+    public static async Task<Repository> Open()
+    {
+        while (WithReceipt(current => current) is { } release)
+        {
+            var bundle = packaged.Value?.Source;
+            if (bundle != null && !Newer(release, bundle.Release)) return bundle;
             try
             {
-                var release = ReadRelease(File.ReadAllText(ActiveRelease));
-                if (Valid(release))
+                if (StartupFacts(release).All(HasFact))
                 {
-                    var bundle = packaged.Value?.Source;
-                    if (bundle != null && !Newer(release, bundle.Release)) return Task.FromResult(bundle);
-                    if (StartupFacts(release).All(HasFact)) return Task.FromResult(new Repository(release));
+                    // An older client may have activated a calendar with a different contract.
+                    var cached = new Repository(release);
+                    await cached.Stored.Calendar();
+                    return cached;
                 }
             }
             catch (Exception error) when (error is IOException or InvalidDataException or JsonException) { }
-            // This is only the v5 data receipt, not user settings or schedules.
-            try { File.Delete(ActiveRelease); } catch (IOException) { }
+            // A newer validated receipt may have arrived while the old calendar was being checked.
+            if (WithReceipt(current =>
+            {
+                if (current?.Version != release.Version) return false;
+                File.Delete(ActiveRelease);
+                return true;
+            })) break;
         }
-        return packaged.Value is { } bundled ? Task.FromResult(bundled.Source) : Discover();
+        return packaged.Value is { } bundled ? bundled.Source : await Discover();
     }
 
     // Both semesters and the search index use one immutable ZIP directory. Every
@@ -156,8 +189,13 @@ public sealed class Repository
                 && V5Path(release.SearchStableBase, "search"));
     }
 
-    public void Activate()
-        => Storage.Write(ActiveRelease, JsonSerializer.Serialize(Release, FactsJson.Default.DataRelease));
+    public bool TryActivate() => WithReceipt(current =>
+    {
+        if (current?.Version == Release.Version) return true;
+        if (current != null && Newer(current, Release)) return false;
+        Storage.Write(ActiveRelease, JsonSerializer.Serialize(Release, FactsJson.Default.DataRelease));
+        return true;
+    });
 
     private static string MediaRoot => Path.Combine(Root, "media");
 
@@ -409,7 +447,7 @@ public sealed class Repository
     public async Task<CalendarFile> Calendar()
     {
         if (calendar != null) return calendar;
-        var file = await Read("calendar.json", FactsJson.Default.CalendarFile, c => c.Terms != null);
+        var file = await Read("calendar.json", FactsJson.Default.CalendarFile, c => c.Valid());
         return calendar = file with { Terms = file.Terms.OrderBy(t => t.Start, StringComparer.Ordinal).ToList() };
     }
     public Task<List<Exam>> AllExams() => ExamTerm is null ? Task.FromResult(new List<Exam>()) : Read($"exams/{ExamTerm}/exams.json", FactsJson.Default.ListExam, ScheduleReads.Valid);

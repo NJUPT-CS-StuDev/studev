@@ -66,7 +66,7 @@ export function validV5Release(value: unknown): value is CampusRelease {
     const asset = (value: unknown, role: keyof typeof TWIN_FILES) =>
         isAssetReceipt(value) && (value as ReleaseAsset).url === twinAssetPath(r.map_base, role);
     const f = r.formats;
-    return name(r.version) && r.version.startsWith(V5_PATH_PREFIX) && r.base === `/data/${r.version}` && typeof r.built_at === 'string'
+    return name(r.version) && r.version.startsWith(V5_PATH_PREFIX) && r.base === `/data/${r.version}` && typeof r.built_at === 'string' && Number.isFinite(Date.parse(r.built_at))
         && name(r.teaching) && name(r.rooms) && (r.exams === null || name(r.exams)) && (r.labs === null || name(r.labs))
         && path(r.map_base, 'space') && path(r.knowledge_base, 'knowledge') && path(r.search_base, 'search') && path(r.texts_base, 'texts')
         && (r.search_stable_base === undefined || (r.search_stable_base !== r.search_base && path(r.search_stable_base, 'search')))
@@ -116,6 +116,16 @@ export function v5ResourcePaths(snapshot: CampusRelease): string[] {
         throw new Error('v5 inventory omitted a required map or core asset');
     }
     return [...unique];
+}
+
+export function older(a: CampusPointer, b: CampusPointer) {
+    const order = Date.parse(a.built_at) - Date.parse(b.built_at);
+    return order < 0 || order === 0 && a.version < b.version;
+}
+
+/** Network reads and decoding happen outside the lock. Re-check the winner just before committing. */
+export function withReleaseLock<T>(commit: () => Promise<T>): Promise<T> {
+    return globalThis.navigator?.locks ? navigator.locks.request(V5_BROWSER_RELEASE_CACHE, commit) : commit();
 }
 
 export function releaseAt<T extends CampusPointer>(release: T, origin: string, local = false): T {

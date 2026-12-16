@@ -26,14 +26,20 @@ export function routeLocation(place: Place, byId: ReadonlyMap<string, Place>): s
         : [floor ? `${floor} 层` : '', routeName(place, byId)].filter(Boolean).join(' · ');
 }
 
-export function routeContext(from: Place | undefined, to: Place, byId: ReadonlyMap<string, Place>) {
-    const access = routingPlace(to, byId), floor = placeFloor(to);
-    const withinBuilding = access.kind === 'building' && from !== undefined && buildingOf(from, byId).id === access.id;
-    // A destination inside a building is entered on foot from its entrance whenever the route stops short of the room.
-    const home = buildingOf(to, byId), indoorDestination = home.kind === 'building' && home.id !== to.id;
-    const building = routeName(access, byId), location = routeLocation(to, byId), homeName = routeName(home, byId);
-    return { access, withinBuilding, indoorDestination, building, floor, location,
-        arrival: access.kind === 'building' ? `${building}入口` : building,
+export function routeContext(from: Place | undefined, to: Place, byId: ReadonlyMap<string, Place>, mode: 'walk' | 'bike' = 'walk') {
+    const access = routingPlace(to, byId), floor = placeFloor(to), home = buildingOf(to, byId);
+    const indoorDestination = home.kind === 'building' && home.id !== to.id;
+    const samePlace = from?.id === to.id;
+    const sameBuilding = home.kind === 'building' && !!from && buildingOf(from, byId).id === home.id;
+    // A floor or a room without an indoor target cannot locate a start at the building entrance.
+    // An explicitly chosen building can, and a mapped door can lead into a real corridor.
+    const indoorWalk = sameBuilding && !samePlace && access.kind !== 'building' && from.kind !== 'floor'
+        && (from.kind === 'building' || routingPlace(from, byId).kind !== 'building');
+    const withinBuilding = sameBuilding && (!indoorWalk || mode === 'bike');
+    const needsRoute = !samePlace && !withinBuilding;
+    const target = routeName(access, byId), location = routeLocation(to, byId), homeName = routeName(home, byId);
+    return { access, withinBuilding, indoorDestination, samePlace, needsRoute, indoorWalk, building: homeName, floor, location,
+        arrival: access.kind === 'building' ? `${target}入口` : target,
         entrance: indoorDestination ? `${homeName}入口` : null,
         continuation: indoorDestination ? `进入${homeName}后，前往${location}` : null,
         fromLocation: from ? routeLocation(from, byId) : null,

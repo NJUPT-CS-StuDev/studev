@@ -10,7 +10,8 @@ import { attendingLabs, labCourseKey, labSheet, personalLabs } from '@/world/lab
 import { offWeekLessons } from '@/timetable/model/weekPattern';
 import { moveTask, parseQuickTask, reminderAt, taskGroup, taskOrder, type Task, type TaskGroup } from '@/world/tasks';
 import { availableSlots } from '@/world/planning';
-import { reportTitle, suggestTasks } from '@/world/suggestions';
+import { taskIdeas } from '@/world/suggestions';
+import { localRequest } from '@/world/localRequest';
 import { mergeTasks, mergeSettings, settingsOf, settingsTaken } from '@/world/sync';
 import { initialModified } from '../../server/contract/merge.mjs';
 import type { Preferences } from '@/world/preferences';
@@ -205,6 +206,7 @@ const taskList: Task[] = [
     { id: 'g', title: '下个月', date: '2026-12-20', start: 0, remind: [60], modified: 'm' },
 ];
 const quickCourses = [...new Map(labMeetings.map(meeting => [courseIdentity(meeting), { identity: courseIdentity(meeting), names: [courseName(meeting.course.name), courseShort(meeting.course.name)] }])).values()];
+const localReader = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('core/target/wasm32-unknown-unknown/release/studev_core.wasm')));
 const taskLine: Timeline = { ...labLine, tasks: taskList };
 const tasks = {
     now: taskNow, list: taskList,
@@ -221,10 +223,9 @@ const tasks = {
     },
     buildings: ['教三', '教三楼', '教3', '教学楼', '图科楼', '楼', '教十'].map(said => ({ said, word: buildingWord(said) })),
     suggestions: [{ now: { date: '2026-09-10', min: 600 }, setAside: [] as string[] }, { now: { date: '2026-10-01', min: 600 }, setAside: [] as string[] }, { now: { date: '2026-11-09', min: 600 }, setAside: [] as string[] }, { now: { date: '2026-11-09', min: 600 }, setAside: ['lab:' + classLabs.filter(lab => lab.date >= '2026-11-09')[0]!.id] }]
-        .map(test => ({ ...test, expected: suggestTasks(taskLine, test.now, test.setAside) })),
+        .map(test => ({ ...test, expected: localRequest(localReader, taskIdeas(taskLine, test.now.date, test.setAside)) })),
     nextLessons: [...new Set(labMeetings.map(meeting => courseIdentity(meeting)))].slice(0, 6).flatMap(course => [{ date: '2026-11-09', min: 934 }, { date: '2026-11-09', min: 935 }, { date: '2026-11-09', min: 600 }, { date: '2026-11-13', min: 1200 }, { date: '2027-01-30', min: 600 }]
         .map(at => { const next = nextLesson(taskLine, course, at, courseIdentity); return { course, now: at, next: next && { date: next.date, start: next.start, id: next.id } }; })),
-    reportTitles: ['实验二：组网与路由器配置', 'Cachelab实验(上)', '数据库设计', '实验3: 进程调度'].map(project => ({ project, title: reportTitle(project) })),
     manual: [{ ...taskList[2]!, order: 1 }, { ...taskList[3]!, order: 0 }, ...taskList.filter((_, at) => at !== 2 && at !== 3)].sort(taskOrder).map(task => task.id),
     moves: ([['d', 'today', 0], ['c', 'tomorrow', 1], ['a', 'tomorrow', 0], ['b', 'someday', 0], ['a', 'later', 0], ['g', 'today', 5]] as [string, TaskGroup, number][]).map(([id, group, index]) => {
         const shown = taskList.filter(task => !task.parent && !task.done && taskGroup(task, taskNow) === group).sort(taskOrder);
@@ -249,7 +250,7 @@ const semantics = {
         { id: 'b', title: '移动复习', date: '2026-11-12', start: 600, end: 660 },
         { title: '仅截止', due_date: '2026-11-14' },
         { id: 'b', title: '标为完成', done: true },
-    ].map(args => ({ args, expected: taskProposal(toolArguments('propose_task', args), taskLine) })),
+    ].map(args => ({ args, expected: taskProposal(toolArguments('propose_task', args), taskLine.tasks) })),
     frames: [[], [{ id: 'early', title: '早起', date: scheduleDate, start: 0, end: 30, modified: 'm' }, { id: 'late', title: '晚间复习', date: scheduleDate, start: 1410, modified: 'm' }]].map(tasks => ({ tasks, expected: weekFrame(eventsOn({ ...labLine, tasks }, scheduleDate), 0, true).bounds })),
     dueReminders: taskList.flatMap(task => (task.due?.remind ?? []).map(remind => ({ id: task.id, remind, at: reminderAt(task, remind, 'due') }))),
     scheduleDate, now: scheduleNow, request: slotRequest,
@@ -350,7 +351,7 @@ const stepCalls = [
     { id: 's12', name: 'find_place', arguments: JSON.stringify({ query: '火星' }) }, { id: 's13', name: 'search', arguments: '{"query":' },
 ];
 const stepResults: [string, unknown][] = [['s1', [{ id: 'a' }, { id: 'b' }]], ['s2', { title: '关于补考报名的通知' }], ['s3', [{ name: '教3' }]], ['s4', { from: '教3', to: '图书馆', distance_m: 652.4 }], ['s5', []], ['s6', { rooms: [{}, {}, {}] }],
-    ['s7', [{}, {}]], ['s8', [{ id: 'a' }]], ['s9', { remembered: true }], ['s10', [{}, {}, {}, {}]], ['s12', []], ['s13', { error: '工具参数无效。' }]];
+    ['s7', [{}, {}]], ['s8', [{ id: 'a' }]], ['s9', { remembered: true }], ['s10', [{"id":"a","title":"交作业"},{"id":"b","title":"检查作业","parent":"a"},{"id":"c","title":"写总结","done":"2026-11-14T10:00:00.000Z"},{"id":"d","title":"复习","deleted":true}]], ['s12', []], ['s13', { error: '工具参数无效。' }]];
 const stepCases = [stepCalls, stepCalls.slice(0, 4)].map(calls => { const results = new Map(stepResults.filter(([id]) => calls.some(call => call.id === id) && (calls.length > 4 || id !== 's4'))); const steps = stepsOf(calls, results); return { calls, results: Object.fromEntries(results), steps, line: stepsLine(steps) }; });
 // Remembering: a line each, the same thing again changes nothing, an empty thing is refused.
 const memoryCases = [['', '在准备考研'], ['- 在准备考研', ' 在准备考研。 '], ['- 在准备考研\n\n', '喜欢  早上学习'], ['', '   ']].map(([text, fact]) => { try { return { text, fact, next: remembered(text!, fact!) }; } catch (failure) { return { text, fact, error: (failure as Error).message }; } });
@@ -386,5 +387,5 @@ const glance = {
 const campus = campusFrame(read<{ buildings: { geometry: import('geojson').Geometry }[]; context: { geometry: import('geojson').Geometry }[] }>(`${base}/space/仙林/model.json`));
 const sun = [['2026-11-14', 480], ['2026-11-14', 720], ['2026-11-14', 1020], ['2026-06-21', 360], ['2026-06-21', 780], ['2026-12-22', 750], ['2028-03-01', 600], ['2026-03-20', 1140]]
     .map(([date, min]) => ({ date, min, ...sunAt(date as string, min as number, campus) }));
-writeFileSync('scripts/parity/golden.json', JSON.stringify({ campusTimes, practice, examHistory: examHistoryCases, frame: campus, sun, glance, materials: { cases: materialCases, counts: materialCounts }, answers, entities, finding, routing, steps: stepCases, memory: memoryCases, settingsSync, thread, chats, assistant: assistantCases, semantics, courses, tasks, labs, places, labels, from, recommend, hoursCases, runDays: line.run!.days, lastLesson: lastDay, around, tones, sharing, source: { release: release.version, teaching: release.teaching }, term, periods, calendar, run, schedules, days, moments, rooms: { days: roomDays, cases: rooms }, edgeCases: { lastClasses, colours, names, compactPlaces, attendanceExams, examAttendance, examReminders } }, null, 1) + '\n');
+writeFileSync('scripts/parity/golden.json', JSON.stringify({ campusTimes, practice, examHistory: examHistoryCases, frame: campus, sun, glance, materials: { cases: materialCases, counts: materialCounts }, answers, entities, finding, routing, steps: stepCases, memory: memoryCases, settingsSync, thread, chats, assistant: assistantCases, semantics, courses, tasks, labs, places, labels, from, recommend, hoursCases, runDays: line.run!.days, lastLesson: lastDay, around, tones, sharing, term, periods, calendar, run, schedules, days, moments, rooms: { days: roomDays, cases: rooms }, edgeCases: { lastClasses, colours, names, compactPlaces, attendanceExams, examAttendance, examReminders } }, null, 1) + '\n');
 console.log(JSON.stringify({ schedules: schedules.length, days: days.length, moments: moments.length, rooms: rooms.length }));

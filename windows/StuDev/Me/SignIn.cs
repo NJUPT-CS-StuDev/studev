@@ -1,6 +1,5 @@
-// Signing in to one's StuDev account: student number, password, and the six digits of an authenticator when one is
-// set; registration and account management stay in the application. A forgotten password mails a reset link.
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using StuDev.Data;
 using StuDev.Ui;
@@ -9,121 +8,141 @@ namespace StuDev.Me;
 
 public static class SignIn
 {
+    private const string Offline = "暂时连不上 StuDev，请检查网络后重试。";
+
+    private static FormField Input(string label, Control editor, string id, string? help = null)
+    {
+        AutomationProperties.SetAutomationId(editor, id);
+        var field = new FormField(label, editor, help);
+        if (editor is TextBox text) text.TextChanged += (_, _) => field.Error = null;
+        if (editor is PasswordBox password) password.PasswordChanged += (_, _) => field.Error = null;
+        return field;
+    }
+
+    private static void Invalid(FormField field, string reason)
+    {
+        field.Error = reason;
+        field.Editor.Focus(FocusState.Programmatic);
+    }
+
+    private static PasswordBox Password() => new() { FontSize = 14.5, MinHeight = Paint.Number("size", "control") };
+
     public static void Show(Action? signedIn = null)
     {
-        var student = Kit.Field("", "学号", "学号");
-        var password = new PasswordBox { PlaceholderText = "密码", MinHeight = 40, FontSize = 14.5 };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(password, "密码");
-        var totp = Kit.Field("", "动态验证码或恢复码", "动态验证码或恢复码");
+        var student = Kit.Field("", "", "学号");
+        var password = Password();
+        var totp = Kit.Field("", "", "动态验证码或恢复码");
         totp.MaxLength = 64;
-        totp.Visibility = Visibility.Collapsed;
-        var said = Kit.Text("", Role.Label, "danger", wrap: true);
-        Tap? go = null;
-        var signingIn = false;
+        var number = Input("学号", student, "account-login-student");
+        var secret = Input("密码", password, "account-login-password");
+        var factor = Input("动态验证码或恢复码", totp, "account-login-factor");
+        factor.Visibility = Visibility.Collapsed;
+        var status = new StatusView();
+        var busy = false;
         var active = true;
+        var controls = new List<Control> { student, password, totp };
+        var go = Kit.Action("登录", Go, go: true);
+        go.HorizontalAlignment = HorizontalAlignment.Stretch;
+        AutomationProperties.SetAutomationId(go, "account-submit");
+        var register = Kit.TextAction("还没有账号？注册 StuDev", Register);
+        AutomationProperties.SetAutomationId(register, "account-register");
+        var forgot = Kit.TextAction("忘记密码？发送重置链接", Forgot);
+        register.HorizontalAlignment = forgot.HorizontalAlignment = HorizontalAlignment.Center;
+        controls.AddRange([go, register, forgot]);
+
+        void Busy(bool value)
+        {
+            busy = value;
+            foreach (var control in controls) control.IsEnabled = !value;
+        }
         async void Go()
         {
-            if (signingIn || student.Text.Trim().Length == 0 || password.Password.Length == 0) return;
-            var challenged = totp.Visibility == Visibility.Visible;
-            if (challenged && totp.Text.Trim().Length == 0) { totp.Focus(FocusState.Programmatic); return; }
-            signingIn = true; go!.IsEnabled = false; said.Text = "";
-            student.IsEnabled = password.IsEnabled = totp.IsEnabled = false;
-            ((TextBlock)go.Content).Text = "正在登录…";
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(go, "正在登录…");
-            var focusFactor = false;
+            if (!active || busy) return;
+            status.Clear();
+            if (string.IsNullOrWhiteSpace(student.Text)) { Invalid(number, "请填写学号。"); return; }
+            if (password.Password.Length == 0) { Invalid(secret, "请填写密码。"); return; }
+            var challenged = factor.Visibility == Visibility.Visible;
+            if (challenged && string.IsNullOrWhiteSpace(totp.Text)) { Invalid(factor, "请填写动态验证码或恢复码。"); return; }
+
+            Busy(true);
+            status.Show(MessageKind.Progress, "正在登录…");
             try
             {
                 await Account.Shared.SignIn(student.Text, password.Password, challenged ? totp.Text : "");
-                if (active)
-                {
-                    App.Window?.Close();
-                    if (signedIn is not null) signedIn();
-                    else if (Account.Shared.CachedState is { } state && (state.EnrollmentRequired || state.PasswordChangeRequired || state.ProfileRequired || state.MfaRequired)) App.Open("me", "account");
-                }
+                if (!active) return;
+                App.Window?.Close();
+                if (signedIn is not null) signedIn();
+                else if (Account.Shared.CachedState is { } state && (state.EnrollmentRequired || state.PasswordChangeRequired || state.ProfileRequired || state.MfaRequired)) App.Open("me", "account");
             }
             catch (PlatformFailure failure)
             {
-                if (failure.Code == "MFA_REQUIRED")
+                if (!active) return;
+                Busy(false);
+                status.Clear();
+                if (failure.Code.StartsWith("MFA_", StringComparison.Ordinal))
                 {
-                    totp.Visibility = Visibility.Visible;
-                    focusFactor = true;
+                    factor.Visibility = Visibility.Visible;
+                    if (failure.Code == "MFA_REQUIRED") totp.Focus(FocusState.Programmatic);
+                    else Invalid(factor, failure.Message);
                 }
-                said.Text = failure.Message;
+                else if (failure.Code == "INVALID_STUDENT_ID") Invalid(number, failure.Message);
+                else status.Show(MessageKind.Error, failure.Message);
             }
-            catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException) { said.Text = "暂时连不上 StuDev，请检查网络后重试。"; }
-            finally {
-                signingIn = false; go.IsEnabled = true;
-                student.IsEnabled = password.IsEnabled = totp.IsEnabled = true;
-                ((TextBlock)go.Content).Text = "登录";
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(go, "登录");
-                if (focusFactor && active) totp.Focus(FocusState.Programmatic);
+            catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException)
+            { if (active) status.Show(MessageKind.Error, Offline); }
+            finally { if (active && busy) Busy(false); }
+        }
+        async void Forgot()
+        {
+            if (!active || busy) return;
+            status.Clear();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(student.Text.Trim(), "^[A-Za-z0-9]{6,20}$"))
+            { Invalid(number, "请先填写 6–20 位字母或数字学号。"); return; }
+            Busy(true);
+            status.Show(MessageKind.Progress, "正在请求重置链接…");
+            try
+            {
+                await Account.Forgot(student.Text);
+                if (active) status.Show(MessageKind.Success, "如果这个学号已注册，重置链接会发到绑定的 QQ 邮箱，30 分钟内有效。");
             }
+            catch (PlatformFailure failure) { if (active) status.Show(MessageKind.Error, failure.Message); }
+            catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException)
+            { if (active) status.Show(MessageKind.Error, Offline); }
+            finally { if (active) Busy(false); }
         }
         void ResetFactor()
         {
-            if (signingIn) return;
-            totp.Visibility = Visibility.Collapsed;
+            if (busy) return;
+            factor.Visibility = Visibility.Collapsed;
             totp.Text = "";
-            said.Text = "";
+            status.Clear();
         }
         student.TextChanged += (_, _) => ResetFactor();
         password.PasswordChanged += (_, _) => ResetFactor();
-        password.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Go(); };
-        totp.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Go(); };
-        go = Kit.Action("登录", Go, go: true); go.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var register = Kit.TextAction("还没有账号？注册 StuDev", () => { if (!signingIn) Register(signedIn); });
-        register.HorizontalAlignment = HorizontalAlignment.Center;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(register, "account-register");
-        var forgot = new Tap { Content = Kit.Text("忘记密码？发送重置链接", Role.Label, "brand"), HorizontalAlignment = HorizontalAlignment.Center };
-        forgot.Click += async (_, _) =>
-        {
-            if (signingIn) return;
-            if (!System.Text.RegularExpressions.Regex.IsMatch(student.Text.Trim(), "^[A-Za-z0-9]{6,20}$")) { said.Text = "请先填写学号。"; return; }
-            forgot.IsEnabled = false;
-            try { await Account.Forgot(student.Text); said.Text = "如果这个学号已注册，重置链接会发到绑定的 QQ 邮箱，30 分钟内有效。"; }
-            catch (PlatformFailure failure) { said.Text = failure.Message; }
-            catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException) { said.Text = "暂时连不上 StuDev，请检查网络后重试。"; }
-            finally { forgot.IsEnabled = true; }
-        };
-        var column = new StackPanel { Spacing = 12, Padding = new Thickness(22, 20, 22, 20) };
-        column.Children.Add(Pages.SheetHead(Pages.SheetTitle("登录 StuDev"), () => App.Window?.Close()));
-        column.Children.Add(Kit.Text("登录后可使用 AI 免费额度，并在手机和电脑间同步待办。", Role.Label, "muted", wrap: true));
-        column.Children.Add(student); column.Children.Add(password); column.Children.Add(totp);
-        column.Children.Add(said); column.Children.Add(go); column.Children.Add(forgot); column.Children.Add(register);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(student, "account-login-student");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(password, "account-login-password");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(totp, "account-login-factor");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(go, "account-submit");
-        App.Window?.Sheet(column, 420, () => { active = false; password.Password = ""; totp.Text = ""; });
+        password.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Go(); } };
+        totp.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Go(); } };
+        var column = Kit.Column(12, Kit.Notice("登录后可使用 AI 免费额度，并在手机和电脑间同步待办。"),
+            number, secret, factor, status, go, forgot, register);
+        App.Window?.Sheet("登录 StuDev", column, 420, () => { active = false; password.Password = ""; totp.Text = ""; });
     }
 
-    private static void Register(Action? signedIn)
+    private static void Register()
     {
-        var column = new StackPanel { Spacing = 14, Padding = new Thickness(22, 20, 22, 22) };
-        column.Children.Add(Pages.SheetHead(Pages.SheetTitle("注册 StuDev"), () => App.Window?.Close()));
-        column.Children.Add(Kit.Text("注册后可用同一账号登录网页、手机和电脑。", Role.Label, "muted", wrap: true));
-        TextBox Field(string label, string id, int max)
-        {
-            var field = Kit.Field("", "", label); field.MaxLength = max;
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(field, id);
-            column.Children.Add(Kit.Column(5, Kit.Text(label, Role.Caption, "muted"), field)); return field;
-        }
-        PasswordBox Password(string label, string id)
-        {
-            var field = new PasswordBox { MaxLength = 256, FontSize = 14.5, MinHeight = Paint.Number("size", "control") };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(field, label);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(field, id);
-            column.Children.Add(Kit.Column(5, Kit.Text(label, Role.Caption, "muted"), field)); return field;
-        }
-        var student = Field("学号", "account-register-student", 20);
-        var realName = Field("真实姓名", "account-register-name", 40);
-        var nickname = Field("昵称（选填）", "account-register-nickname", 40);
-        column.Children.Add(Kit.Text("不填则使用默认昵称。其他成员可以看到你的头像、昵称和签名。", Role.Caption, "muted", wrap: true));
-        var qq = Field("QQ 号", "account-register-qq", 12);
-        column.Children.Add(Kit.Text("QQ 邮箱用于接收通知、重置密码和确认注销，QQ 头像可用作 StuDev 头像。姓名、学号和联系方式仅本人和有权限的管理员可见。", Role.Caption, "muted", wrap: true));
-        var password = Password("密码", "account-register-password");
-        var confirm = Password("确认密码", "account-register-confirm");
-        column.Children.Add(Kit.Text("密码需要 12–256 个字符，请勿使用学校统一身份认证密码。", Role.Caption, "muted", wrap: true));
+        var student = Kit.Field("", "", "学号");
+        var realName = Kit.Field("", "", "真实姓名");
+        var nickname = Kit.Field("", "", "昵称（选填）");
+        var qq = Kit.Field("", "", "QQ 号");
+        var password = Password();
+        var confirm = Password();
+        student.MaxLength = 20;
+        realName.MaxLength = nickname.MaxLength = 40;
+        qq.MaxLength = 12;
+        var number = Input("学号", student, "account-register-student");
+        var name = Input("真实姓名", realName, "account-register-name");
+        var alias = Input("昵称（选填）", nickname, "account-register-nickname", "留空将使用默认昵称。其他成员可以看到你的头像、昵称和签名。");
+        var contact = Input("QQ 号", qq, "account-register-qq", "QQ 邮箱用于接收通知、重置密码和确认注销，QQ 头像可用作 StuDev 头像。姓名、学号和联系方式仅本人和有权限的管理员可见。");
+        var secret = Input("密码", password, "account-register-password", NewPassword.Help);
+        var repeat = Input("确认密码", confirm, "account-register-confirm");
         var busy = false; var active = true;
         var agree = new CheckBox
         {
@@ -131,35 +150,66 @@ public static class SignIn
             HorizontalAlignment = HorizontalAlignment.Stretch,
             MinWidth = 0
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(agree, "同意用户协议与隐私政策");
-        column.Children.Add(agree);
-        Tap? submit = null;
-        var links = Kit.Line(18, Kit.TextAction("用户协议", async () => await Windows.System.Launcher.LaunchUriAsync(new Uri($"{Repository.Site}/terms/"))), Kit.TextAction("隐私政策", async () => await Windows.System.Launcher.LaunchUriAsync(new Uri($"{Repository.Site}/privacy/"))));
-        column.Children.Add(links);
-        var status = Kit.Text("", Role.Label, "danger", wrap: true); column.Children.Add(status);
+        AutomationProperties.SetName(agree, "同意用户协议与隐私政策");
+        var links = Kit.Picks(Kit.TextAction("用户协议", async () => await Windows.System.Launcher.LaunchUriAsync(new Uri($"{Repository.Site}/terms/"))),
+            Kit.TextAction("隐私政策", async () => await Windows.System.Launcher.LaunchUriAsync(new Uri($"{Repository.Site}/privacy/"))));
+        var status = new StatusView();
+        var controls = new List<Control> { student, realName, nickname, qq, password, confirm, agree };
+        var submit = Kit.Action("创建账号", Create, true);
+        submit.HorizontalAlignment = HorizontalAlignment.Right;
+        AutomationProperties.SetAutomationId(submit, "account-register-submit");
+        var back = Kit.TextAction("已有账号？返回登录", () => App.Window?.Back());
+        controls.AddRange([submit, back]);
+        void Busy(bool value)
+        {
+            busy = value;
+            foreach (var control in controls) control.IsEnabled = !value;
+        }
         async void Create()
         {
-            if (busy) return;
-            if (agree.IsChecked != true) { status.Text = "请先阅读并同意用户协议与隐私政策。"; return; }
-            if (password.Password != confirm.Password) { status.Text = "两次输入的密码不一致。"; return; }
-            busy = true; agree.IsEnabled = submit!.IsEnabled = false; status.Text = "正在注册…"; status.Foreground = Paint.Brush("muted");
-            student.IsEnabled = realName.IsEnabled = nickname.IsEnabled = qq.IsEnabled = password.IsEnabled = confirm.IsEnabled = false;
+            if (busy || !active) return;
+            status.Clear();
+            if (string.IsNullOrWhiteSpace(student.Text)) { Invalid(number, "请填写学号。"); return; }
+            if (string.IsNullOrWhiteSpace(realName.Text)) { Invalid(name, "请填写真实姓名。"); return; }
+            if (string.IsNullOrWhiteSpace(qq.Text)) { Invalid(contact, "请填写 QQ 号。"); return; }
+            if (NewPassword.Problem(password.Password) is { } problem) { Invalid(secret, problem); return; }
+            if (password.Password != confirm.Password) { Invalid(repeat, "两次输入的密码不一致。"); return; }
+            if (agree.IsChecked != true)
+            {
+                status.Show(MessageKind.Error, "请先阅读并同意用户协议与隐私政策。");
+                agree.Focus(FocusState.Programmatic);
+                return;
+            }
+            Busy(true);
+            status.Show(MessageKind.Progress, "正在注册…");
             try
             {
                 await Account.Register(student.Text, realName.Text, nickname.Text, qq.Text, password.Password);
-                if (active) Show(signedIn);
+                if (active) App.Window?.Back();
             }
-            catch (Exception failure) when (failure is PlatformFailure or HttpRequestException or TaskCanceledException)
-            { status.Text = failure is PlatformFailure platform ? platform.Message : "暂时连不上 StuDev，请检查网络后重试。"; status.Foreground = Paint.Brush("danger"); }
-            finally
+            catch (PlatformFailure failure)
             {
-                busy = false; agree.IsEnabled = submit.IsEnabled = true;
-                student.IsEnabled = realName.IsEnabled = nickname.IsEnabled = qq.IsEnabled = password.IsEnabled = confirm.IsEnabled = true;
+                if (!active) return;
+                Busy(false);
+                status.Clear();
+                var field = failure.Code switch
+                {
+                    "INVALID_STUDENT_ID" or "STUDENT_ID_ALREADY_REGISTERED" => number,
+                    "INVALID_REAL_NAME" => name,
+                    "INVALID_NICKNAME" => alias,
+                    "INVALID_QQ" or "QQ_ALREADY_REGISTERED" => contact,
+                    "PASSWORD_POLICY" => secret,
+                    _ => null
+                };
+                if (field != null) Invalid(field, failure.Message);
+                else status.Show(MessageKind.Error, failure.Message);
             }
+            catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException)
+            { if (active) status.Show(MessageKind.Error, Offline); }
+            finally { if (active && busy) Busy(false); }
         }
-        submit = Kit.Action("创建账号", Create, true); submit.HorizontalAlignment = HorizontalAlignment.Right;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(submit, "account-register-submit"); column.Children.Add(submit);
-        column.Children.Add(Kit.TextAction("已有账号？返回登录", () => { if (!busy) Show(signedIn); }));
-        App.Window?.Sheet(column, 460, () => { active = false; password.Password = confirm.Password = ""; });
+        var column = Kit.Column(14, Kit.Notice("注册后可用同一账号登录网页、手机和电脑。"),
+            number, name, alias, contact, secret, repeat, agree, links, status, submit, back);
+        App.Window?.Sheet("注册 StuDev", column, 460, () => { active = false; password.Password = confirm.Password = ""; });
     }
 }

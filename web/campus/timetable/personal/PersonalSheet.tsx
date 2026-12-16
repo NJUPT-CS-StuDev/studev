@@ -1,7 +1,8 @@
-import { guide } from '@/world/edition';
+import { requestConfirmation } from '@hicancan/linen-ui';
+import { guide } from '@/world/config';
 import { ScheduleSync } from './ScheduleSync';
 import { ManualExam } from './ManualExam';
-import { BookOpen, CalendarDays, Cloud, FileSpreadsheet, LockKeyhole, Users, FlaskConical, Footprints, CalendarArrowDown, Layers } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 import { Menu } from '@/me/Menu';
 import { writtenPlace } from '@/world/exams';
 import { ClassPicker } from '../ClassPicker';
@@ -151,17 +152,17 @@ export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule
                 })}>确认导入{title[preview.kind]}</button></div>
         </> : page === 'schedule' ? <>
             <Menu page="schedule" actions={{
-                class: { icon: Users, open: () => setPage('class'), detail: classId || '未选择' },
-                lessons: { icon: BookOpen, open: () => setPage('lessons'), note: words.courseActions },
-                labs: classId ? { icon: FlaskConical, open: () => setPage('labs') } : undefined,
-                run: rule ? { icon: Footprints, checked: !!runOn, open: () => updateRun(term, rule, { on: !runOn }),
+                class: { open: () => setPage('class'), detail: classId || '未选择' },
+                lessons: { open: () => setPage('lessons'), note: words.courseActions },
+                labs: classId ? { open: () => setPage('labs') } : undefined,
+                run: rule ? { checked: !!runOn, open: () => updateRun(term, rule, { on: !runOn }),
                     detail: runOn ? `${rule.required} 次` : undefined } : undefined,
-                layers: { icon: Layers, open: () => setPage('layers') },
-                calendar: { icon: CalendarArrowDown, open: () => setPage('calendar'), detail: '.ics' },
-                courses: { icon: CalendarDays, open: () => setPage('courses'),
+                layers: { open: () => setPage('layers') },
+                calendar: { open: () => setPage('calendar'), detail: '.ics' },
+                courses: { open: () => setPage('courses'),
                     note: plan.courses ? when(plan.courses.at) + ' 导入' : words.courseHint },
-                exams: { icon: FileSpreadsheet, open: () => setPage('exams'), note: plan.exams ? examCount(plan.exams) : words.examHint },
-                sync: { icon: Cloud, open: () => setPage('sync'), detail: status },
+                exams: { open: () => setPage('exams'), note: plan.exams ? examCount(plan.exams) : words.examHint },
+                sync: { open: () => setPage('sync'), detail: status },
             }} />
         </> : page === 'courses' || page === 'exams' ? <>
             {page === 'exams' && !!plan.exams?.added?.length && <div className="manual-exams">
@@ -177,8 +178,11 @@ export function PersonalSheet({ personal, term, prefs, loaded, start = 'schedule
                     <input type="file" disabled={busy} accept={page === 'exams' ? '.xlsx,.xls,.txt,.dbf' : '.pdf'} onChange={e => {
                         const file = e.target.files?.[0]; e.target.value = ''; if (file) void choose(page, file);
                     }} /></label>
-                {imported?.at && <button className="text-action danger" disabled={busy} onClick={() => {
-                    if (!window.confirm('移除导入的' + title[page] + '？手动添加的安排和原文件都会保留。')) return;
+                {imported?.at && <button className="text-action danger" disabled={busy} onClick={async () => {
+                    if (!await requestConfirmation({
+                        title: '移除导入的' + title[page] + '？', detail: '手动添加的安排和原文件都会保留。',
+                        accept: '移除', cancel: '取消', destructive: true,
+                    })) return;
                     void run(async () => save(page === 'exams' ? await forgetExams(plan) : { ...plan, courses: undefined }));
                 }}>清除{title[page]}</button>}
                 {page === 'exams' && <button className="text-action" data-action="manual" onClick={() => { setIndex(undefined); setPage('manual'); }}>{words.addExam}</button>}

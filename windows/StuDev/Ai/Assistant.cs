@@ -7,9 +7,6 @@ using System.Text.RegularExpressions;
 
 namespace StuDev.Ai;
 
-/** A task drafted, to be confirmed; `Call` is the tool call that drafted it, so it shows in that answer. */
-public sealed record TaskProposal(World.PersonalTask Task, string? Id, string? Expected, string Key, string Call, bool Saved = false);
-
 /** The campus situation shared with the model. */
 public sealed record Situation(int? Week, string? Klass, string Campus, string? Memory, string? Instructions = null)
 {
@@ -25,6 +22,7 @@ public sealed class Assistant(JsonObject contract, List<JsonObject> tools)
 {
     /** How many times the model may look things up for one question. */
     public const int Rounds = 8;
+    internal static DateOnly ToolDate(string value) => System.Text.RegularExpressions.Regex.IsMatch(value, @"^\d{4}-\d{2}-\d{2}$") && DateOnly.TryParseExact(value, "yyyy-MM-dd", out var d) ? d : throw new ArgumentException("日期无效。");
     private static readonly Lazy<Assistant> BuiltIn = new(() => Load(Path.Combine(AppContext.BaseDirectory, "world")));
     private static readonly TimeZoneInfo Nanjing = TimeZoneInfo.FindSystemTimeZoneById("China Standard Time");
     private static readonly string[] Weekdays = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"];

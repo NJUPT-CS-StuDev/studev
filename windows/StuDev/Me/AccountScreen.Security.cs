@@ -17,22 +17,22 @@ public sealed partial class AccountScreen
             var factor = Kit.Field(code, "动态验证码或恢复码", "动态验证码或恢复码"); factor.MaxLength = 64;
             AutomationProperties.SetAutomationId(factor, "account-factor");
             factor.TextChanged += (_, _) => { code = factor.Text; EnableControls(); };
-            page.Children.Add(Kit.Column(6, Kit.Text("动态验证码或恢复码", Role.Caption, "muted"), factor)); Watch(factor);
+            page.Children.Add(new FormField("动态验证码或恢复码", factor)); Watch(factor);
         }
 
         page.Children.Add(Pages.Section("修改密码"));
-        SecretField(page, "新密码", newPassword, text => newPassword = text, "account-new-password");
-        SecretField(page, "确认新密码", confirmPassword, text => confirmPassword = text, "account-confirm-password");
-        page.Children.Add(Kit.Text("密码须为 12 至 256 个字符，请勿使用学校统一身份认证密码。", Role.Caption, "muted", wrap: true));
+        var next = SecretField(page, "新密码", newPassword, text => newPassword = text, "account-new-password", NewPassword.Help);
+        var repeat = SecretField(page, "确认新密码", confirmPassword, text => confirmPassword = text, "account-confirm-password");
         Action(page, "修改密码并重新登录", "account-change-password", () =>
         {
-            if (newPassword != confirmPassword) { error = "两次输入的新密码不一致。"; UpdateStatus(); return; }
+            if (NewPassword.Problem(newPassword) is { } problem) { next.Error = problem; next.Editor.Focus(FocusState.Programmatic); return; }
+            if (newPassword != confirmPassword) { repeat.Error = "两次输入的新密码不一致。"; repeat.Editor.Focus(FocusState.Programmatic); return; }
             Run("正在修改密码…", async () =>
             {
                 await Account.Shared.ChangePassword(password, newPassword, code);
                 ClearSecrets(); notice = "密码已修改，请重新登录。";
             });
-        }, () => state is not null && password.Length > 0 && newPassword.Length >= 12 && confirmPassword.Length > 0 && (!me.TotpEnabled || code.Trim().Length > 0));
+        }, () => state is not null && password.Length > 0 && newPassword.Length > 0 && confirmPassword.Length > 0 && (!me.TotpEnabled || code.Trim().Length > 0));
 
         page.Children.Add(Kit.Hairline());
         page.Children.Add(Pages.Section("认证器验证"));

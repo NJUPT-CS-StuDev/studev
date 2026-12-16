@@ -22,10 +22,10 @@ import { roomLabel } from '@/world/names';
 import { addDays, dateLabel, daysBetween, momentNow, startOfWeek, WEEKDAYS, weekdayOf, type Moment } from '@/world/time';
 import { useUrl, useWide } from '@/app/useUrl';
 import { Back, Chevron } from '@/ui/Icons';
-import { CampusHeader } from '@/app/CampusHeader';
+import { CampusUtilities } from '@/app/CampusHeader';
 import { parseWho, useTimeline, type Who } from './useTimeline';
 import { schedule as words } from '../../../design/strings.json';
-import { Button, Notice, Tabs } from '@hicancan/linen-ui';
+import { Button, Notice, Page, PageHeader, StatusView, Tabs, requestConfirmation } from '@hicancan/linen-ui';
 import { layers as layerWords } from '../../../design/strings.json';
 import { LayerSheet } from './LayerSheet';
 import { DayView } from './views/DayView';
@@ -40,10 +40,15 @@ import type { Task } from '@/world/tasks';
 import { labCourseKey } from '@/world/labs';
 import '../campus.css';
 
-// The list is one's own: tasks by when they are due, exams among them.
 const SCALES = [['day', '天'], ['week', '周'], ['term', '学期'], ['exam', '考试'], ['list', words.todo]] as const;
 type Scale = typeof SCALES[number][0];
 const whoTitle = (who: Exclude<Who, { type: 'me' }>) => who.type === 'teacher' ? `${who.id} 老师` : who.type === 'room' ? roomLabel(who.id) : who.id;
+
+export function PendingTimetable() {
+    return <div className="sd page campus-entry timetable-page" aria-busy="true">
+        <Page><PageHeader title={words.title} utilities={<CampusUtilities />} /></Page>
+    </div>;
+}
 
 export default function TimetableApp() {
     const route = useUrl();
@@ -160,10 +165,13 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
     }, [sheetOpen, set, who.type]);
 
     const display = useMemo(() => loaded ? visibleLine(loaded.line, who.type === 'me' ? prefs.hiddenLayers : []) : null, [loaded, who.type, prefs.hiddenLayers]);
-    if (who.type === 'me' && personal.fault) return <div className="sd page campus-entry"><div className="wrap">
-        <p role="alert">{personal.fault}</p><button className="ib" onClick={() => location.reload()}>重试</button>
-        <button className="ib" onClick={() => setManage('schedule')}>{words.management}</button>{manager}</div></div>;
-    if (!loaded || !display) return <div className="sd page campus-entry timetable-page" aria-busy="true"><div className="wrap"><CampusHeader className="ph"><h1>{words.title}</h1></CampusHeader></div></div>;
+    if (who.type === 'me' && personal.fault) return <div className="sd page campus-entry timetable-page">
+        <Page><PageHeader title={words.title} utilities={<CampusUtilities />}
+            actions={<Button onClick={() => setManage('schedule')}>{words.management}</Button>} />
+            <StatusView state="error" title={personal.fault} action={<Button onClick={() => location.reload()}>{words.retry}</Button>} />
+        </Page>{manager}
+    </div>;
+    if (!loaded || !display) return <PendingTimetable />;
 
     const { term } = loaded;
     const unconfigured = who.type === 'me' && !prefs.class && !personal.plan.courses && !personal.plan.exams &&
@@ -189,8 +197,7 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
     const pending = line.tasks.filter(task => !task.parent && !task.done).length;
     const { upcoming } = examAgenda(line.exams, now);
     const examsAhead = upcoming.length;
-    // The list's subtitle counts what is on it: things to do, and exams still ahead.
-    const subtitle = scale === 'list' ? [pending ? `${pending} 项待办` : '暂无待办', examsAhead ? `${examsAhead} 场考试待考` : ''].filter(Boolean).join(' · ')
+    const subtitle = scale === 'list' ? (pending ? `${pending} 项待办` : '暂无待办')
         : scale === 'exam' ? (isMe ? yearName : examsPublished ? `公开考表 · 显示 ${examsAhead} 场` : words.examUnpublished) : scale === 'term'
         ? `${nowWeek ? `第 ${nowWeek} / ${duration} 周` : `${duration} 周`}${last ? ` · 课上到 ${dateLabel(last)}` : ''}`
         : scale === 'week' ? `${ahead === 1 ? '下周 · ' : ahead > 1 ? `${ahead} 周后 · ` : ''}${dateLabel(monday)} – ${dateLabel(addDays(monday, 6))}` : week ? `第 ${week} 周` : '假期';
@@ -222,14 +229,18 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
     const ends = personal.plan.last ?? {};
     const ending = lesson && open && isMe ? {
         active: Boolean(ends[lesson.teaching_class.id]),
-        choose: () => {
+        choose: async () => {
             const id = lesson.teaching_class.id;
             const bounds = { ...ends };
             if (bounds[id]) delete bounds[id];
             else {
                 const end = endOf(lesson, open.date);
                 const changes = affected(term, loaded.uncut, line.holidays, id, end);
-                if (!window.confirm(`将 ${end.name} 的 ${open.date} 第 ${end.period} 节设为最后一节？\n保留本次课，隐藏后续 ${changes.length} 次上课，实验和考试不变。\n${changes.slice(0, 6).join('\n')}`)) return;
+                if (!await requestConfirmation({
+                    title: `将 ${end.name} 的 ${open.date} 第 ${end.period} 节设为最后一节？`,
+                    detail: `保留本次课，隐藏后续 ${changes.length} 次上课，实验和考试不变。\n${changes.slice(0, 6).join('\n')}`,
+                    accept: '提前结课', cancel: '取消',
+                })) return;
                 bounds[id] = end;
             }
             personal.save({ ...personal.plan, last: bounds }); setOpen(null);
@@ -245,34 +256,21 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
 
     return (
         <div className="sd page campus-entry timetable-page" data-scale={scale} ref={page}>
-            {/* One width for every scale: the title, buttons and tabs stay put when switching. */}
-            <div className="wrap">
-                <header className="ph">
-                    <div className="ph-lead">
-                        {!isMe && <CampusHeader><button className="back" onClick={() => set({ who: null, scale: null, preview: null }, { push: true })}><Back />我的课表</button></CampusHeader>}
-                        {isMe ? <CampusHeader><h1>{title}</h1></CampusHeader> : <h1>{title}</h1>}
-                        <div className="ph-sub">
-                            <div className="date-caption">
-                                {scale !== 'term' && scale !== 'list' &&
-                                    <SemesterChoice selected={term.weeks[0]!.start} active={active} onSelect={selectSemester} />}
-                                <span>{subtitle}{isMe && wide && scale !== 'exam' && prefs.class ? ` · ${prefs.class}` : ''}</span>
-                            </div>
-                            {isMe && !wide && <button className="text-action ph-manage" onClick={() => setManage('schedule')}>{words.management}</button>}
-                        </div>
-                    </div>
-                    {isMe && wide && <div className="acts">
-                        <button className="ib" onClick={() => setManage('schedule')}>{words.management}</button>
-                    </div>}
-                </header>
-                <div className="tabs-bar">
-                    <Tabs className="scale-tabs" label={words.views} selected={scale}
+            <Page>
+                <PageHeader compact={!wide || scale === 'week'} title={title} detail={subtitle + (isMe && wide && scale !== 'exam' && prefs.class ? ' · ' + prefs.class : '')}
+                    utilities={<CampusUtilities />}
+                    leading={!isMe && <Button variant="text" onClick={() => set({ who: null, scale: null, preview: null }, { push: true })}><Back />我的课表</Button>}
+                    scope={scale !== 'list' && <SemesterChoice selected={term.weeks[0]!.start} active={active} onSelect={selectSemester} />}
+                    actions={isMe && <Button variant={wide ? 'plain' : 'text'} onClick={() => setManage('schedule')}>{words.management}</Button>}
+                    navigation={<Tabs label={words.views} selected={scale}
                         items={SCALES.filter(([key]) => key !== 'list' || isMe).map(([key, label]) => ({
                             key, label: <span title={label + ' · 按 ' + ({ day: 'D', week: 'W', term: 'S', exam: 'E', list: 'L' })[key]}>{label}</span>,
                         }))}
-                        onSelect={key => set({ scale: key, mode: null })} />
-                    {(wide || scale === 'week') && dateNav}
-                </div>
-                {!wide && scale !== 'week' && dateNav && <div className="view-nav">{dateNav}</div>}
+                        onSelect={key => set({ scale: key, mode: null })} />}
+                    toolbar={scale === 'term' && isMe
+                        ? <Button variant={termMode === 'run' ? 'primary' : wide ? 'plain' : 'text'} aria-pressed={termMode === 'run'}
+                            onClick={() => set({ mode: termMode === 'run' ? null : 'run' })}>{termMode === 'run' ? '完成' : '排早锻炼'}</Button>
+                        : dateNav} />
                 {isMe && attendanceError && <p role="alert">{attendanceError}</p>}
                 {selectionFailed && preview && <p role="alert">没能保存这门课，请检查浏览器可用空间后再试。</p>}
                 {error && <p role="status" className="fine">{error} <button className="text-action" onClick={loaded.retry}>{words.retry}</button></p>}
@@ -288,15 +286,15 @@ function Timetable({ semester, route, now, picked, focusTerm }: {
                 </Notice>}
                 {!empty && scale === 'day' && <DayView line={display} attending={line} day={day} now={now} isMe={isMe} record={record} order={prefs.layers ?? LAYER_ORDER} onPick={date => set({ t: date === now.date ? null : date })} onOpen={openEvent} onTask={openTask} />}
                 {!empty && scale === 'week' && <WeekView unconfigured={unconfigured} onDay={date => set({ scale: 'day', t: date, preview: null }, { push: true })} onLayers={isMe ? () => setLayering(true) : undefined} line={display} attending={line} day={day} now={now} wide={wide} record={record} previewRows={previewRows} order={prefs.layers ?? LAYER_ORDER} onOpen={openEvent} onTask={openTask} />}
-                {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} onOpen={openEvent} />}
-                {(scale === 'term' || scale === 'exam') && <TermView onLayers={() => setLayering(true)} terms={loaded.calendar} runRule={loaded.run} runLink={loaded.runLink} notice={loaded.notice} display={display} key={`${scale}:${term.term}:${classId}`} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={classId ? record : null} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' ? 'run' : 'course'} onSemester={selectSemester} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
+                {scale === 'list' && isMe && <ListView line={line} now={now} courses={courses} onTask={openTask} />}
+                {(scale === 'term' || scale === 'exam') && <TermView onLayers={() => setLayering(true)} terms={loaded.calendar} runRule={loaded.run} runLink={loaded.runLink} notice={loaded.notice} display={display} key={`${scale}:${term.term}:${classId}`} examScope={isMe && classId ? `${term.term}:${personal.plan.exams && !showClass ? 'personal' : 'class'}:${classId}` : undefined} line={line} now={now} isMe={isMe && !showClass} record={classId ? record : null} recordFailed={recordFailed} onRecordRetry={() => setRecordAttempt(current => current + 1)} practice={loaded.classInfo?.practice ?? []} examPage={scale === 'exam'} mode={termMode === 'run' ? 'run' : 'course'} onMode={next => set({ mode: next === 'course' ? null : next })} onExams={() => set({ scale: 'exam', mode: null }, { push: true })} onPick={date => set({ t: date, scale: 'week', mode: null }, { push: true })} onOpen={openEvent} onExamChoices={mine.examChoices} />}
                 {preview && previewRows.length > 0 && <PreviewDock rows={previewRows} mine={line.meetings} week={week} added={prefs.timetable?.[term.term]?.added.includes(preview) ?? false}
                     onCancel={() => { setSelectionFailed(false); set({ preview: null }); }}
                     onAdd={() => {
                         try { selectGroup(term.term, previewRows); setSelectionFailed(false); set({ preview: null }); }
                         catch { setSelectionFailed(true); }
                     }} />}
-            </div>
+            </Page>
             {manager}
             {editing && <TaskSheet key={editing.id} task={editing} line={line} onClose={() => setTaskId(null)} />}
             {open && <EventSheet event={open} line={line} now={now} isMe={isMe && !showClass} onLast={ending} record={record} campus={loaded.classInfo?.campus ?? null} order={(prefs.layers ?? LAYER_ORDER).filter(kind => !isMe || scale === 'exam' || scale === 'list' || !prefs.hiddenLayers?.includes(kind))} onClose={() => setOpen(null)} onOpen={setOpen}

@@ -9,7 +9,9 @@ import { courseIdentity } from '@/world/courses';
 import { availableSlots } from './planning';
 import { changePreference, eventPreference, preferenceKey } from './schedule';
 import { reminderAt, type Task } from './tasks';
-import { calendarFile, taskEntries } from '@/timetable/model/calendar';
+import { readFileSync } from 'node:fs';
+import { localRequest } from './localRequest';
+import { calendarRequest, taskEntries } from '@/timetable/model/calendar';
 import type { CalendarTerm } from './data';
 
 const meetings = golden.labs.meetings as unknown as TeachingMeeting[];
@@ -40,7 +42,8 @@ describe('independent attendance, deadlines and planning', () => {
         expect(dueOn(visible, '2026-11-13')).toEqual([]);
         expect(eventsOn(visible, '2026-11-12').some(e => e.task)).toBe(false);
         expect(visibleLine(personal, [])).toBe(personal);
-        const file = calendarFile('任务', taskEntries(personal), new Date('2026-11-12T00:00:00Z'));
+        const reader = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('core/target/wasm32-unknown-unknown/release/studev_core.wasm')));
+        const { text: file } = localRequest(reader, calendarRequest('任务', taskEntries(personal), new Date('2026-11-12T00:00:00Z'))) as { text: string };
         expect(file.match(/BEGIN:VEVENT/g)).toHaveLength(2);
         expect(file).toContain('TRANSP:TRANSPARENT');
         expect(file).toContain('SUMMARY:截止 · 写报告');

@@ -8,7 +8,7 @@ using StuDev.Timetable.Personal;
 
 namespace StuDev.Data;
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(DataRelease))]
 [JsonSerializable(typeof(CampusGuide))]
 [JsonSerializable(typeof(TeachingTerm))]
@@ -44,6 +44,9 @@ public sealed partial class FactsJson : JsonSerializerContext;
 [JsonSerializable(typeof(Remote))]
 [JsonSerializable(typeof(Plan))]
 [JsonSerializable(typeof(ImportDraft))]
+[JsonSerializable(typeof(List<TaskSuggestion>))]
+[JsonSerializable(typeof(IEnumerable<CalendarEntry>))]
+[JsonSerializable(typeof(CalendarDocument))]
 [JsonSerializable(typeof(List<PersonalTask>))]
 [JsonSerializable(typeof(PersonalTask))]
 [JsonSerializable(typeof(Dictionary<string, TimetableEdits>))]

@@ -1,4 +1,4 @@
-import { api, avatarImg, busy, el, errorText, initPasswordToggles, message, q, safeNext, type Session } from './api';
+import { api, avatarImg, busy, checkPassword, passwordError, el, errorText, initPasswordToggles, message, q, safeNext, type Session } from './api';
 const status = q<HTMLElement>('[data-auth-status]');
 const login = q<HTMLFormElement>('[data-login-form]');
 const register = q<HTMLFormElement>('[data-register-form]');
@@ -12,9 +12,35 @@ function resetLoginFactor() {
     input.required = false;
     q('[data-login-totp]').hidden = true;
 }
-function showTab(name: string) { resetLoginFactor(); login.hidden = name !== 'login'; register.hidden = name !== 'register'; document.querySelectorAll<HTMLButtonElement>('[data-auth-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.authTab === name))); message(status); }
-document.querySelectorAll<HTMLButtonElement>('[data-auth-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.authTab || 'login')));
-if (new URLSearchParams(location.search).get('tab') === 'register') showTab('register');
+function authTitle(title: string) {
+    q('[data-auth-title]').textContent = title;
+    document.title = title + ' — StuDev';
+}
+function showTab(name: string) {
+    resetLoginFactor();
+    login.hidden = name !== 'login';
+    register.hidden = name !== 'register';
+    for (const tab of authTabs) {
+        const selected = tab.dataset.authTab === name;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        if (selected) authTitle(tab.textContent!.trim());
+    }
+    message(status);
+}
+const authTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-auth-tab]'));
+for (const tab of authTabs) {
+    tab.addEventListener('click', () => showTab(tab.dataset.authTab!));
+    tab.addEventListener('keydown', event => {
+        if (event.altKey || event.metaKey || event.ctrlKey || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? authTabs.length - 1
+            : (authTabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : -1) + authTabs.length) % authTabs.length;
+        authTabs[index]!.click();
+        authTabs[index]!.focus();
+    });
+}
+showTab(new URLSearchParams(location.search).get('tab') === 'register' ? 'register' : 'login');
 q<HTMLInputElement>('#login-student-id').addEventListener('input', resetLoginFactor);
 q<HTMLInputElement>('#login-student-id').addEventListener('change', resetLoginFactor);
 q<HTMLInputElement>('#login-password').addEventListener('input', resetLoginFactor);
@@ -85,14 +111,29 @@ catch (e) {
     }
     message(status, errorText(e), 'error');
 } });
-register.addEventListener('submit', async (e) => { e.preventDefault(); const b = q<HTMLButtonElement>('button[type=submit]', register); try {
-    if (q<HTMLInputElement>('#register-password').value !== q<HTMLInputElement>('#register-confirm').value)
-        throw new Error('两次输入的密码不一致。');
-    await busy(b, async () => { const qq = q<HTMLInputElement>('#register-qq').value.trim();const studentId=q<HTMLInputElement>('#register-student-id').value.trim().toUpperCase(); await api('/auth/register', { qq, studentId, realName: q<HTMLInputElement>('#register-real-name').value.trim(), password: q<HTMLInputElement>('#register-password').value, nickname: q<HTMLInputElement>('#register-nickname').value.trim() }); register.reset(); showTab('login'); q<HTMLInputElement>('#login-student-id').value = studentId; q<HTMLInputElement>('#login-password').focus(); message(status, '账号注册成功，请使用学号和新密码登录。', 'success'); });
-}
-catch (e) {
-    message(status, errorText(e), 'error');
-} });
+register.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!checkPassword(register)) return;
+    const button = q<HTMLButtonElement>('button[type=submit]', register);
+    const password = q<HTMLInputElement>('#register-password');
+    const studentId = q<HTMLInputElement>('#register-student-id').value.trim().toUpperCase();
+    try {
+        await busy(button, async () => {
+            await api('/auth/register', {
+                qq: q<HTMLInputElement>('#register-qq').value.trim(), studentId,
+                realName: q<HTMLInputElement>('#register-real-name').value.trim(),
+                password: password.value, nickname: q<HTMLInputElement>('#register-nickname').value.trim(),
+            });
+            register.reset();
+            showTab('login');
+            q<HTMLInputElement>('#login-student-id').value = studentId;
+            q<HTMLInputElement>('#login-password').focus();
+            message(status, '账号注册成功，请使用学号和新密码登录。', 'success');
+        });
+    } catch (error) {
+        passwordError(error, password, status);
+    }
+});
 q<HTMLButtonElement>('button[type=submit]', login).disabled = false;
 q<HTMLButtonElement>('button[type=submit]', register).disabled = false;
 
@@ -109,7 +150,7 @@ const deleteForm = q<HTMLFormElement>('[data-delete-form]');
 function onlyForm(form: HTMLFormElement, title: string) {
     login.hidden = true; register.hidden = true; form.hidden = false;
     q('.p-auth-tabs').hidden = true;
-    q('.p-auth h1').textContent = title;
+    authTitle(title);
     history.replaceState(null, '', location.pathname);
 }
 const resetToken = mailed.get('reset');
@@ -117,16 +158,17 @@ const deleteToken = mailed.get('delete');
 if (resetToken) {
     onlyForm(resetForm, '设置新密码');
     resetForm.addEventListener('submit', async (e) => { e.preventDefault(); const b = q<HTMLButtonElement>('button[type=submit]', resetForm); try {
+        if (!checkPassword(resetForm)) return;
         const password = q<HTMLInputElement>('#reset-password').value;
-        if (password !== q<HTMLInputElement>('#reset-confirm').value) throw new Error('两次输入的密码不一致。');
         await busy(b, async () => {
             const done = await api<{ studentId: string }>('/auth/password/reset', { token: resetToken, password });
+            resetForm.reset();
             resetForm.hidden = true; login.hidden = false; q('.p-auth-tabs').hidden = false; q('.p-auth h1').textContent = '登录';
             q<HTMLInputElement>('#login-student-id').value = done.studentId;
             q<HTMLInputElement>('#login-password').focus();
             message(status, '新密码已设置，请用它登录。', 'success');
         });
-    } catch (e) { message(status, errorText(e), 'error'); } });
+    } catch (e) { passwordError(e, q<HTMLInputElement>('#reset-password'), status); } });
 } else if (deleteToken) {
     onlyForm(deleteForm, '注销账号');
     deleteForm.addEventListener('submit', async (e) => { e.preventDefault(); const b = q<HTMLButtonElement>('button[type=submit]', deleteForm); try {
@@ -148,7 +190,7 @@ function showForgot(open: boolean) {
     login.hidden = open;
     register.hidden = true;
     tabs.hidden = open;
-    q('[data-auth-title]').textContent = open ? '找回密码' : '登录';
+    authTitle(open ? '找回密码' : '登录');
     q('[data-forgot-ask]').hidden = false;
     q('[data-forgot-sent]').hidden = true;
     if (open) {

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Button, Choice } from '@hicancan/linen-ui';
-import { primary } from '../../../design/navigation.json';
+import { navigation, primaryIcons } from '@/world/navigation';
 import { ordering as words } from '../../../design/strings.json';
 import { appearanceName, APPEARANCES, readAppearance, setAppearance } from '@/world/appearance';
 import { OrderEditor } from '@/ui/OrderEditor';
 import { Sheet } from '@/ui/Sheet';
 
+const { primary } = navigation;
 const labels: Record<string, string> = Object.fromEntries(primary.slice(1).flat());
 const defaults = { order: Object.keys(labels), hidden: primary[2]!.map(pair => pair[0]!) };
 
@@ -27,7 +28,7 @@ export function AppearanceMenu({ onBack, onClose }: { onBack: () => void; onClos
             items={APPEARANCES.map(([key]) => ({ key, label: appearanceName[key] }))}
             onSelect={value => { setTheme(value); setAppearance(value); }} />
         <div className="order-heading"><strong>{words.title}</strong><span className="menu-detail">{words.pinned}</span></div>
-        <OrderEditor {...nav} labels={labels} onOrder={order => save({ ...nav, order })} onHidden={hidden => save({ ...nav, hidden })} />
+        <OrderEditor {...nav} labels={labels} icons={primaryIcons} onOrder={order => save({ ...nav, order })} onHidden={hidden => save({ ...nav, hidden })} />
         {changed && <Button className="wide" onClick={() => save(defaults)}>{words.reset}</Button>}
     </Sheet>;
 }

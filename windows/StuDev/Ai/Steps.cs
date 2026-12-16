@@ -32,12 +32,24 @@ public static class Steps
             case "route":
             {
                 var from = Text(Field(result, "from")); var to = Text(Field(result, "to"));
-                var metres = Field(result, "distance_m") is JsonValue d && d.TryGetValue<double>(out var m) ? $" · {Math.Round(m, MidpointRounding.AwayFromZero)} 米" : "";
-                return $"{(from.Length > 0 ? from : Text(args["from"]))} → {(to.Length > 0 ? to : Text(args["to"]))}{metres}";
+                var arrival = Text(Field(result, "arrival"));
+                var distance = Field(result, "distance_m") as JsonValue;
+                double? metres = distance is null ? null : distance.TryGetValue<long>(out var whole) ? whole
+                    : distance.TryGetValue<double>(out var m) ? Math.Round(m, MidpointRounding.AwayFromZero) : null;
+                var detail = Text(Field(result, "scope")) switch
+                {
+                    "same-place" => " · 起点和终点相同",
+                    "within-building" => $" · 同在{Text(Field(result, "building"))}",
+                    _ when metres is not null => $" · {metres} 米" + (arrival.Length > 0 ? $" · 到{arrival}" : ""),
+                    _ => ""
+                };
+                return $"{(from.Length > 0 ? from : Text(args["from"]))} → {(to.Length > 0 ? to : Text(args["to"]))}{detail}";
             }
             case "timeline": return Days(Text(args["from"]), Text(args["to"]));
             case "exams": return Field(result, "exams") is JsonArray exams && done ? $"{exams.Count} 场" : "";
-            case "list_tasks": return done ? $"{Count(result)} 个" : "";
+            case "list_tasks":
+                return done && result is JsonArray tasks
+                    ? $"{tasks.OfType<JsonObject>().Count(t => t["parent"] == null && t["done"] == null && t["deleted"]?.ToJsonString() != "true")} 项未完成" : "";
             case "suggest_slots": return $"{Days(Text(args["from"]), Text(args["to"]))} · {Number(args["minutes"])} 分钟" + (done ? $" · {Count(result)} 个空档" : "");
             case "free_rooms":
                 return $"{Day(Text(args["date"]))} {(args["minute"] is JsonValue min && min.TryGetValue<int>(out var at) ? Clock.Hm(at) : "")}" + (args["building"] is { } b && Text(b).Length > 0 ? $" · {Text(b)}" : "") + (done ? $" · {Count(Field(result, "rooms"))} 间" : "");

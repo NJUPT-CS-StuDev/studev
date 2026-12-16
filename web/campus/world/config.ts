@@ -2,14 +2,13 @@ import {
     version, base, built_at, teaching, exams, labs, rooms, map_version, data_version, knowledge_version,
     map_base, knowledge_base, search_base, texts_base, formats,
 } from '../../../.data/campus-release.json';
-import { bindGuide } from './edition';
 import * as bundle from '../../../.data/campus-release.json';
 import product from '../../../product.json';
 import { readYear, validYear, semesterAt, type AcademicYear } from './semester';
 import { momentNow } from './time';
 import { PRODUCT_CONFIG } from './product';
 import { readsV5Formats } from './formats';
-import { CAMPUS_POINTER_V5_PATH, V5_BROWSER_RELEASE_CACHE, releaseAt, validV5Release, type CampusPointer } from './release';
+import { CAMPUS_POINTER_V5_PATH, V5_BROWSER_RELEASE_CACHE, older, withReleaseLock, releaseAt, validV5Release, type CampusPointer } from './release';
 
 /** A release this build can read: valid, and in the encodings it reads. */
 const readable = (value: unknown): value is CampusPointer => validV5Release(value) && readsV5Formats(value.formats);
@@ -33,17 +32,12 @@ declare const __ACADEMIC_YEAR__: AcademicYear;
 const packaged: Snapshot = { release: local, year: __ACADEMIC_YEAR__ };
 if (!validYear(packaged.year, local)) throw new Error('invalid academic year in app package');
 
-function older(a: CampusPointer, b: CampusPointer) {
-    const order = Date.parse(a.built_at) - Date.parse(b.built_at);
-    return order < 0 || order === 0 && a.version < b.version;
-}
-
 function kept(): Snapshot | undefined {
     try {
         const value = JSON.parse(localStorage.getItem(CAMPUS_RELEASE_CACHE) ?? 'null');
-        // Earlier readers cached the clocks alone. Re-read that release rather than restoring withdrawn text.
-        if (value?.entry === entry && readable(value.release) && value.year?.guide && validYear(value.year, value.release)
-            && !older(value.release, packaged.release)) return { release: value.release, year: value.year };
+        const year = { help: {}, ...value?.year };
+        if (value?.entry === entry && readable(value.release) && validYear(year, value.release)
+            && !older(value.release, packaged.release)) return { release: value.release, year };
     } catch { /* Site storage can be disabled. */ }
 }
 const installed = (browser && !import.meta.env.DEV && kept()) || packaged;
@@ -64,9 +58,13 @@ function discoverCampus() {
         if (previous.release.version === release.version || older(release, previous.release)) return previous;
         const base = new URL(release.base, product.campusOrigin).href;
         const year = await readYear(base, release, signal);
-        const snapshot = { release, year };
-        try { localStorage.setItem(CAMPUS_RELEASE_CACHE, JSON.stringify({ entry, ...snapshot })); } catch { /* Keep the active snapshot in memory. */ }
-        return snapshot;
+        return withReleaseLock(async () => {
+            const current = kept() ?? installed;
+            if (current.release.version === release.version || older(release, current.release)) return current;
+            const snapshot = { release, year };
+            try { localStorage.setItem(CAMPUS_RELEASE_CACHE, JSON.stringify({ entry, ...snapshot })); } catch { /* Keep the selected edition in memory. */ }
+            return snapshot;
+        });
     }).catch(() => undefined).finally(() => { discovering = undefined; });
     return { pointer, snapshot };
 }
@@ -76,7 +74,7 @@ const opensCampus = browser && !import.meta.env.DEV && navigator.onLine && docum
 const discovery = opensCampus ? latestCampusRelease() : undefined;
 const ready = discovery && await Promise.race([discovery.pointer, new Promise<undefined>(resolve => setTimeout(resolve, 320))]);
 const selected = (discovery && ready && await discovery.snapshot) ?? installed;
-bindGuide(selected.year.guide);
+export const { guide, help } = selected.year;
 export const SCHOOL_YEAR = selected.year.semesters;
 export const SCHOOL_CALENDAR = selected.year.calendar;
 export const semesterOn = (date: string) => semesterAt(SCHOOL_YEAR, date);

@@ -24,7 +24,7 @@
     "data:publish": "node scripts/data/publish.ts",
     "test:campus": "vitest run --exclude scripts/data/package-facts.test.ts",
     "test:data": "vitest run scripts/data/package-facts.test.ts",
-    "golden": "esbuild scripts/parity/generate.ts --bundle --platform=node --format=esm --packages=external --alias:@=./web/campus --loader:.json=json --outfile=node_modules/.cache/parity/generate.mjs --log-level=warning && node node_modules/.cache/parity/generate.mjs",
+    "golden": "node scripts/parity/run.mjs",
     "typecheck": "astro sync && tsc --noEmit",
     "release": "pwsh scripts/release/release.ps1"
   },
@@ -34,7 +34,7 @@
     "@astrojs/sitemap": "^3.7.4",
     "@dimforge/rapier3d-compat": "0.21.0",
     "@edgeone/pages-blob": "^0.0.17",
-    "@hicancan/linen-ui": "https://github.com/hicancan/linen-ui/releases/download/v0.1.3/hicancan-linen-ui-0.1.3.tgz",
+    "@hicancan/linen-ui": "https://github.com/hicancan/linen-ui/releases/download/v0.2.1/hicancan-linen-ui-0.2.1.tgz",
     "@local-runtime-mcp/browser-extension": "https://github.com/hicancan/local-runtime-mcp/releases/download/v19.3.3/local-runtime-mcp-web-sdk-19.3.3.tgz",
     "@noble/hashes": "^2.4.0",
     "astro": "^7.4.12",

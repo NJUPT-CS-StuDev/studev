@@ -1,8 +1,8 @@
 ---
 import { Image, getImage } from 'astro:assets';
-import qrCode from '../assets/recruitment/qq-2026.png';
+import { recruitment } from './recruitment';
 
-const groupNumber = '1097757336';
+const { groupNumber, year, qrCode } = recruitment;
 const groupAvatar100 = `https://p.qlogo.cn/gh/${groupNumber}/${groupNumber}/100/`;
 const groupAvatar640 = `https://p.qlogo.cn/gh/${groupNumber}/${groupNumber}/640/`;
 const fullQr = await getImage({ src: qrCode, format: 'png' });
@@ -23,7 +23,7 @@ const fullQr = await getImage({ src: qrCode, format: 'png' });
         referrerpolicy="no-referrer"
       />
       <div>
-        <h2 id="recruitment-title">2026 招新群</h2>
+        <h2 id="recruitment-title">{year} 招新群</h2>
         <p class="recruitment-number"><span>QQ</span> <span data-group-number>{groupNumber}</span></p>
       </div>
     </div>
@@ -37,13 +37,13 @@ const fullQr = await getImage({ src: qrCode, format: 'png' });
     </div>
   </div>
   <a class="recruitment-qr" href={fullQr.src} data-qr-open aria-label="放大招新群二维码" aria-haspopup="dialog" aria-controls="recruitment-dialog">
-    <Image src={qrCode} width={224} height={224} densities={[1, 2, 3]} format="png" alt="2026 学生发展中心招新 QQ 群二维码，群号 1097757336" loading="eager" />
+    <Image src={qrCode} width={224} height={224} densities={[1, 2, 3]} format="png" alt={`${year} 学生发展中心招新 QQ 群二维码，群号 ${groupNumber}`} loading="eager" />
     <span>QQ 扫码加入</span>
   </a>
 </section>
 
-<dialog id="recruitment-dialog" class="recruitment-dialog" aria-labelledby="qr-dialog-title">
-  <div class="qr-dialog-header">
+<dialog id="recruitment-dialog" class="linen-panel recruitment-dialog" data-wide aria-labelledby="qr-dialog-title">
+  <header class="qr-dialog-header">
     <div class="recruitment-head">
       <img
         class="recruitment-group-avatar"
@@ -57,7 +57,7 @@ const fullQr = await getImage({ src: qrCode, format: 'png' });
         referrerpolicy="no-referrer"
       />
       <div>
-        <h2 id="qr-dialog-title">2026 招新群</h2>
+        <h2 id="qr-dialog-title">{year} 招新群</h2>
         <p>QQ {groupNumber}</p>
       </div>
     </div>
@@ -66,18 +66,19 @@ const fullQr = await getImage({ src: qrCode, format: 'png' });
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
       </button>
     </form>
-  </div>
-  <Image src={qrCode} width={640} height={640} densities={[1, 1.5]} format="png" alt="使用 QQ 扫码加入 2026 学生发展中心招新群" loading="lazy" />
+  </header>
+  <Image src={qrCode} width={640} height={640} densities={[1, 1.5]} format="png" alt={`使用 QQ 扫码加入 ${year} 学生发展中心招新群`} loading="lazy" />
 </dialog>
 
 <script>
+  import { presentDialog } from '@hicancan/linen-ui';
   const qrLink = document.querySelector<HTMLAnchorElement>('[data-qr-open]');
   const dialog = document.querySelector<HTMLDialogElement>('#recruitment-dialog');
   qrLink?.addEventListener('click', (event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (!dialog || typeof dialog.showModal !== 'function') return;
     event.preventDefault();
-    dialog.showModal();
+    presentDialog(dialog);
   });
   dialog?.addEventListener('click', (event) => {
     const bounds = dialog.getBoundingClientRect();
@@ -110,19 +111,6 @@ const fullQr = await getImage({ src: qrCode, format: 'png' });
   .recruitment-qr img { display: block; width: 196px; height: 196px; border-radius: 10px; background: var(--asset-paper); }
   .recruitment-qr:hover { color: var(--blue); }
   .recruitment-qr:focus-visible, .qr-close:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 4px; }
-  .recruitment-dialog {
-    width: min(680px, calc(100vw - 32px));
-    max-width: none;
-    max-height: calc(100dvh - 32px);
-    padding: 20px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--paper);
-    color: var(--ink);
-    font-family: var(--font-sans);
-  }
-  .recruitment-dialog::backdrop { background: var(--scrim); }
-  .qr-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
   .qr-dialog-header .recruitment-head { margin-bottom: 0; }
   .qr-dialog-header .recruitment-group-avatar { width: 44px; height: 44px; }
   .qr-dialog-header h2 { margin: 0; font-size: 1.05rem; font-weight: 500; line-height: 1.3; }

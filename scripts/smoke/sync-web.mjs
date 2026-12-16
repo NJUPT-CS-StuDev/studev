@@ -60,7 +60,7 @@ export async function scheduleSync(browser, origin, term, output, terms) {
             localStorage.setItem('studev_session_renewed_at', String(Date.now()));
         }, session.user);
         await page.goto(origin.href, { waitUntil: 'domcontentloaded' });
-        await page.locator('.timetable-page .ph').getByRole('button', { name: '日程管理', exact: true }).click();
+        await page.locator('.timetable-page .linen-header').getByRole('button', { name: '日程管理', exact: true }).click();
         await button(/^日程同步/).click();
         await toggle.waitFor();
         assert.equal(await toggle.getAttribute('aria-checked'), 'false');
@@ -85,8 +85,9 @@ export async function scheduleSync(browser, origin, term, output, terms) {
         await button('保留本机修改').waitFor();
         assert.deepEqual((await local()).plan, end(4));
         await dialog.screenshot({ path: join(output, 'sync-compare.png') });
-        page.on('dialog', prompt => prompt.accept());
+        const confirm = page.locator('.linen-panel');
         await button('采用云端修改').click();
+        await confirm.getByRole('button', { name: '采用云端修改' }).click();
         await synced.waitFor();
         assert.deepEqual((await local()).plan, end(5));
 
@@ -114,6 +115,10 @@ export async function scheduleSync(browser, origin, term, output, terms) {
         assert.equal(await options.evaluate(row => row.parentElement.open), false);
         await options.click();
         await button(remove).click();
+        await confirm.getByRole('button', { name: '取消' }).click();
+        assert.deepEqual((await local()).plan, end(7));
+        await button(remove).click();
+        await confirm.getByRole('button', { name: '移除', exact: true }).click();
         await dialog.getByRole('switch', { checked: false }).waitFor();
         assert.deepEqual(await local(), { plan: end(7) });
         const remote = await exchange({ account, client: 'windows', tasks: [], schedules: (terms.length ? terms : [term]).map(term => ({ term })) });

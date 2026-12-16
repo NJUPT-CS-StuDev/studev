@@ -19,7 +19,7 @@ internal static class RelatedExams
             catch (InvalidDataException e) { PersonalSheet.Error(e); }
         });
 
-    internal static async Task Show(StackPanel parent, Selection selected, CampusGuide guide, string term)
+    internal static async Task Show(StackPanel parent, Selection selected, CalendarFile calendar, string term)
     {
         var campus = Campus.Shared;
         if (selected.Uncut.Count == 0 || campus.Repository is not { } repo || repo.ExamTerm != term) return;
@@ -34,7 +34,7 @@ internal static class RelatedExams
         result.Children.Add(Kit.Disclosure($"{Copy.Schedule("relatedTitle")} · {groups.Count} 门", false, open =>
             body.Visibility = open ? Visibility.Visible : Visibility.Collapsed));
         result.Children.Add(body);
-        body.Children.Add(Kit.Text(guide.Related, Role.Label, "muted", wrap: true));
+        body.Children.Add(Kit.Text(calendar.Guide.Related, Role.Label, "muted", wrap: true));
         foreach (var group in groups)
         {
             var detail = group.Sessions > 1 ? $"{group.Sessions} 个时间" : $"{group.Options.Count} 个考场";
@@ -47,7 +47,7 @@ internal static class RelatedExams
                 options.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
                 if (!open || options.Children.Count != 0) return;
                 var note = group.Sessions > 1 ? "relatedMultiple" : group.Options.Count > 1 ? "relatedRooms" : "relatedOne";
-                options.Children.Add(Kit.Text(Copy.Schedule(note), Role.Label, "muted", wrap: true));
+                if (calendar.Advice(note) is { } hint) options.Children.Add(Kit.Text(hint, Role.Label, "muted", wrap: true));
                 foreach (var row in group.Options)
                     options.Children.Add(Kit.Row(Copy.Schedule("relatedAdd"),
                         Kit.Text($"{row.Date} {row.Start}–{row.End} · {row.Location}", Role.Body, wrap: true), () => Confirm(term, selected, row)));

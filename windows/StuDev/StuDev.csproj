@@ -43,11 +43,10 @@
     <!-- The kernels and the contracts every client reads, taken from where they are made, never copied by hand. -->
     <Compile Include="..\kernels\bindings\*.cs" Link="Kernels\%(Filename)%(Extension)" />
     <None Include="..\kernels\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\server\contract\tools.json;..\..\design\tool-menu.json;..\..\design\permission-modes.json;..\..\server\contract\assistant.json;..\..\design\channels.json" Link="world\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\server\contract\tools.json;..\..\server\contract\password.json;..\..\design\tool-menu.json;..\..\design\permission-modes.json;..\..\server\contract\assistant.json;..\..\design\channels.json" Link="world\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\product.json" Link="product.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\design\navigation.json" Link="design\navigation.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\design\strings.json" Link="design\strings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="..\..\campus\guide.json" Link="campus\guide.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\design\tokens.json" Link="design\tokens.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\web\assets\logo.png" Link="Assets\logo.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\web\public\assets\hicancan-avatar.png" Link="Assets\hicancan-avatar.png" CopyToOutputDirectory="PreserveNewest" />

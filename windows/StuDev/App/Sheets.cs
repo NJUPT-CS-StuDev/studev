@@ -2,145 +2,52 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using StuDev.Ui;
 
 namespace StuDev;
 
 public sealed partial class Shell
 {
-    // Menus keep their anchor and one card as the student moves down the tree.
-    // A form takes the centre. Returning rebuilds the parent from current data.
-    private sealed record Page(string Title, Action<StackPanel> Fill)
-    {
-        public string Focus = "";
-        public double Offset;
-    }
-    private readonly Stack<Page> trail = new();
-    private readonly Border card = new() { Shadow = new ThemeShadow(), Translation = new(0, 0, 48) };
-    private readonly Grid scrim = new();
-    private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        HorizontalScrollMode = ScrollMode.Disabled, IsTabStop = true, TabFocusNavigation = KeyboardNavigationMode.Cycle };
-    private Control? opener;
-    private bool anchored;
-
-    private void SetupSheets()
-    {
-        scrim.Tapped += (_, _) => Close();
-        card.Child = scroll;
-        layer.Children.Add(scrim);
-        layer.Children.Add(card);
-        root.SizeChanged += (_, _) => PlaceCard();
-        root.KeyDown += (_, e) =>
-        {
-            if (e.Key != Windows.System.VirtualKey.Escape || !SheetOpen) return;
-            e.Handled = true;
-            Back();
-        };
-    }
-
-    private void PlaceCard()
-    {
-        if (!SheetOpen) return;
-        var narrow = root.ActualWidth < 600;
-        var side = anchored && !narrow;
-        var right = 12.0;
-        var top = 56.0;
-        if (side && opener is { IsLoaded: true })
-        {
-            var corner = opener.TransformToVisual(root).TransformPoint(new(opener.ActualWidth, opener.ActualHeight));
-            right = Math.Clamp(root.ActualWidth - corner.X, 12, Math.Max(12, root.ActualWidth - card.Width - 12));
-            top = Math.Clamp(corner.Y + 8, 8, Math.Max(8, root.ActualHeight - 240));
-        }
-        scrim.Background = side ? Paint.Clear : Paint.Brush("scrim");
-        card.HorizontalAlignment = side ? HorizontalAlignment.Right : HorizontalAlignment.Center;
-        card.VerticalAlignment = side ? VerticalAlignment.Top : narrow ? VerticalAlignment.Bottom : VerticalAlignment.Center;
-        card.Margin = side ? new(0, top, right, 0) : new(0);
-        card.MaxWidth = Math.Max(0, root.ActualWidth - (narrow ? 0 : 24));
-        card.MaxHeight = Math.Max(0, side ? root.ActualHeight - top - 12 : root.ActualHeight * .91);
-        var radius = Paint.Number("radius", "sheet");
-        card.CornerRadius = narrow ? new(radius, radius, 0, 0) : new(radius);
-        card.BorderThickness = new Thickness(side || Paint.Dark ? 1 : 0);
-    }
-
-    private void Remember()
-    {
-        if (!SheetOpen) opener = FocusManager.GetFocusedElement(root.XamlRoot) as Control;
-        else if (anchored && trail.TryPeek(out var page))
-        {
-            page.Offset = scroll.VerticalOffset;
-            page.Focus = FocusManager.GetFocusedElement(root.XamlRoot) is Control item ? AutomationProperties.GetName(item) : "";
-        }
-    }
+    // Linen owns placement, return navigation, scrolling, focus and unsaved form contents.
+    // The application only knows how to refresh a menu whose backing data changed.
+    private readonly PanelHost layer = new("返回", "关闭");
+    private Control Trigger => FocusManager.GetFocusedElement(root.XamlRoot) as Control ?? me;
+    private Action<StackPanel>? visibleMenu;
 
     internal void Menu(string title, Action<StackPanel> fill)
     {
-        Remember();
-        trail.Push(new Page(title, fill));
-        DrawMenu();
+        var body = Kit.Column(8);
+        fill(body);
+        var previous = visibleMenu;
+        visibleMenu = fill;
+        layer.Menu(Trigger, title, body, 416, () => visibleMenu = previous);
     }
 
     internal void RefreshMenu()
     {
-        if (!anchored || !SheetOpen) return;
-        Remember();
-        DrawMenu();
+        if (!layer.IsMenu || visibleMenu == null) return;
+        var control = Trigger;
+        var id = AutomationProperties.GetAutomationId(control);
+        var label = AutomationProperties.GetName(control);
+        var focus = control.FocusState;
+        var body = Kit.Column(8);
+        visibleMenu(body);
+        if (id.Length > 0 || label.Length > 0)
+            body.Loaded += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!body.IsLoaded) return;
+                Pages.Find(body, c => c.IsEnabled && (id.Length > 0
+                    ? AutomationProperties.GetAutomationId(c) == id : AutomationProperties.GetName(c) == label))
+                    ?.Focus(focus == FocusState.Keyboard ? FocusState.Keyboard : FocusState.Programmatic);
+            });
+        layer.Refresh(body);
     }
 
-    private void DrawMenu()
-    {
-        var page = trail.Peek();
-        var label = Pages.SheetTitle(page.Title);
-        label.VerticalAlignment = VerticalAlignment.Center;
-        var head = trail.Count > 1 ? (UIElement)Kit.Line(8, Kit.Button("返回", Back, Icons.Back, iconOnly: true), label) : label;
-        var content = Kit.Column(8, Pages.SheetHead(head, Close));
-        content.Padding = new Thickness(20, 18, 20, 16);
-        page.Fill(content);
-        Present(content, 380, page);
-    }
+    public void Sheet(string title, FrameworkElement content, double width = 460, Action? closed = null)
+        => layer.Sheet(Trigger, title, content, width, closed);
 
-    public void Sheet(FrameworkElement content, double width = 460, Action? closed = null)
-    {
-        Remember();
-        Present(content, width, null, closed);
-    }
-
-    private void Present(FrameworkElement content, double width, Page? menu, Action? closed = null)
-    {
-        closing?.Invoke();
-        closing = closed;
-        anchored = menu != null;
-        card.Width = width;
-        card.Background = Paint.Brush("paper");
-        card.BorderBrush = Paint.Brush("line");
-        AutomationProperties.SetAutomationId(card, anchored ? "personal-menu" : "sheet");
-        content.Loaded += (_, _) =>
-        {
-            if (!ReferenceEquals(scroll.Content, content)) return;
-            scroll.ChangeView(null, menu?.Offset ?? 0, null, true);
-            var target = menu is { Focus.Length: > 0 } ? Pages.Find(content, c => AutomationProperties.GetName(c) == menu.Focus) : null;
-            (target ?? Pages.Find(content, c => c is TextBox { Text.Length: 0 }) ?? scroll).Focus(FocusState.Programmatic);
-        };
-        scroll.Content = content;
-        layer.Visibility = Visibility.Visible;
-        PlaceCard();
-    }
-
-    internal void Back()
-    {
-        if (anchored) trail.TryPop(out _);
-        if (trail.Count == 0) Close(); else DrawMenu();
-    }
-
-    public new void Close()
-    {
-        if (!SheetOpen) return;
-        layer.Visibility = Visibility.Collapsed;
-        scroll.Content = null;
-        trail.Clear();
-        if (opener is { IsLoaded: true }) opener.Focus(FocusState.Programmatic);
-        opener = null;
-        var done = closing; closing = null; done?.Invoke();
-    }
-    public bool SheetOpen => layer.Visibility == Visibility.Visible;
+    internal void RefreshSheet(FrameworkElement content) => layer.Refresh(content);
+    internal void Back() => layer.Back();
+    public new void Close() => layer.Close();
+    public bool SheetOpen => layer.IsOpen;
 }

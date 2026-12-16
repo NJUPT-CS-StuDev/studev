@@ -7,6 +7,12 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
+import cn.studev.world.Task
+
+/** A delayed second tap cannot reopen a completed task or act on a removed item. */
+internal fun taskToComplete(tasks: List<Task>, id: String) = tasks.firstOrNull {
+    it.id == id && it.parent == null && it.done == null && it.deleted != true
+}
 
 /** A task ticked off on the home screen is done in the app too, and every widget redraws. */
 class ToggleTask : ActionCallback {
@@ -14,7 +20,7 @@ class ToggleTask : ActionCallback {
         val id = parameters[TASK] ?: return
         cn.studev.account.Accounts.get(context).current()
         val store = cn.studev.me.TaskStore(context)
-        store.all.value.firstOrNull { it.id == id }?.let(store::toggleDone)
+        taskToComplete(store.all.value, id)?.let(store::toggleDone)
         CampusWidget.refreshAll(context)
     }
 }

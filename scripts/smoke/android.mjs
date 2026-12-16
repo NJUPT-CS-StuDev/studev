@@ -23,8 +23,7 @@ const product = JSON.parse(readFileSync(join(root, 'product.json'), 'utf8'));
 const origin = product.origin;
 const release = JSON.parse(readFileSync(join(root, '.data/campus-release.json'), 'utf8'));
 const data = join(root, 'public/data', release.version);
-const guide = JSON.parse(readFileSync(join(data, 'calendar.json'), 'utf8')).guide
-    ?? JSON.parse(readFileSync(join(root, 'campus/guide.json'), 'utf8'));
+const { guide } = JSON.parse(readFileSync(join(data, 'calendar.json'), 'utf8'));
 const knowledge = JSON.parse(readFileSync(join(data, 'knowledge/knowledge.json'), 'utf8'));
 const ownSchedule = JSON.parse(readFileSync(join(data, `teaching/${release.teaching}/classes/B240402.json`), 'utf8')).meetings;
 const { schedule: scheduleCopy } = JSON.parse(readFileSync(join(root, 'design/strings.json'), 'utf8'));
@@ -184,6 +183,19 @@ async function screen() {
         const bounds = attrs.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
         return bounds && +bounds[3] > +bounds[1] && +bounds[4] > +bounds[2] ? [{ ...attrs, text: attrs.text ?? '', words: `${attrs.text}|${attrs['content-desc']}`, left: +bounds[1], top: +bounds[2], right: +bounds[3], bottom: +bounds[4], x: (+bounds[1] + +bounds[3]) / 2, y: (+bounds[2] + +bounds[4]) / 2 }] : [];
     });
+}
+async function chooseSemester(label, step) {
+    // Compose can expose the radio role and its caption on distinct accessibility nodes.
+    const scope = node => node['content-desc'] === '切换学期';
+    const area = await find(scope, 'the semester switch is available');
+    const contains = (box, point) => box.left <= point.x && point.x <= box.right && box.top <= point.y && point.y <= box.bottom;
+    const radio = (node, nodes) => node.text.startsWith(label)
+        && nodes.some(control => control.class === 'android.widget.RadioButton' && contains(control, node));
+    const current = await screen();
+    if (!current.some(node => radio(node, current) && contains(area, node))) {
+        await tap(scope, 'open the compact semester picker');
+    }
+    await tap(radio, step);
 }
 async function healthy(step, nodes, quiet = false) {
     nodes ??= await screen();
@@ -387,7 +399,7 @@ async function referenceGroups() {
     await healthy('large reference groups and the course homepage');
 }
 async function pickFilter(label, value) {
-    await tap(node => node['content-desc'].startsWith(`${label}：`), `open the ${label} dropdown`);
+    await tap(node => node['content-desc'] === label && node.clickable === 'true', `open the ${label} dropdown`);
     await tap(value, `choose ${value} in the ${label} filter`);
 }
 async function knowledgeFilters() {
@@ -416,7 +428,7 @@ async function knowledgeFilters() {
 }
 async function managedCourses() {
     await link('/', 'open the personal timetable');
-    await tap('未登录', 'the labeled personal entry');
+    await tap('个人中心', 'the labeled personal entry');
     await tap('日程管理', 'open schedule from the profile');
     await tap('课程', 'one list for public and personal courses');
     await tap('提前结课', 'the last lesson belongs to courses');
@@ -596,7 +608,7 @@ async function conversationWelcome() {
     await healthy('the AI entry, without sending a prompt');
 }
 async function shareAcceptance() {
-    await tap('未登录', 'open the first-level personal menu');
+    await tap('个人中心', 'open the first-level personal menu');
     await scrollFind('分享 StuDev', 'sharing is available in the first-level menu', 8, 1, .28);
     await scrollTap('关于 StuDev', 'open about from the first-level menu');
     await find('产品介绍', 'the product introduction');
@@ -610,7 +622,7 @@ async function shareAcceptance() {
 async function personalViews() {
     await conversationWelcome();
     await tap('日程', 'back to the timetable');
-    await tap('未登录', 'the labeled personal profile button');
+    await tap('个人中心', 'the labeled personal profile button');
     await find('日程管理', 'the personal settings home');
     await tap('外观', 'edit the primary navigation');
     await tap('搜索下移', 'move search below knowledge');
@@ -631,7 +643,7 @@ async function personalViews() {
     await tap(node => node.text === '好' || node.text === '稍后', 'close the update answer');
     await scrollTap('关于 StuDev', 'open About from the profile');
     // A fresh install already on the published snapshot has no separate update manifest.
-    await find(node => node.text.includes(`App ${product.version} · 数据 ${release.data_version}`), 'the installed app and expected campus data versions');
+    await find(node => node.text.includes(`App ${product.version} · 数据 ${release.version}`), 'the installed app and expected campus data versions');
     await healthy('personal settings show the selected class, account and released version');
     await capture('personal-settings');
     adb('shell', 'input', 'keyevent', '4');
@@ -782,7 +794,7 @@ for (const [scale, name] of [['天', 'day'], ['周', 'week'], ['学期', 'term']
     await capture(`timetable-${name}`);
 }
 await tap('学期', 'open the academic year calendar');
-await tap(node => node.text.startsWith('第一学期'), 'open the published first term');
+await chooseSemester('第一学期', 'open the published first term');
 await scrollTap(node => node.text.includes('算法与数据结构设计') || node.words.includes('算法与数据结构设计'), 'open the real practice course details');
 await find('无固定课时', 'practice notes match the term');
 await find(node => node['content-desc'] === '陈兴国 的课表', 'the practice teacher links to a timetable');
@@ -793,7 +805,7 @@ await scrollTap(node => node.words.includes('算法与数据结构设计'), 'ope
 await tap('恢复这门课', 'restore the practice course');
 await find(node => node.text.startsWith('第一学期'), 'return from practice details');
 await capture('timetable-first-term');
-await tap(node => node.text.startsWith('第二学期'), 'open the published second term');
+await chooseSemester('第二学期', 'open the published second term');
 const firstDay = node => node['content-desc']?.startsWith('2月22日');
 const anchor = await find(firstDay, 'locate the first day of spring');
 await tap('排早锻炼', 'plan on the existing spring calendar without a notice');
@@ -815,8 +827,9 @@ await find('第 1 周', 'the upcoming semester starts at week one');
 await find(node => node.words.includes('编译原理'), 'actual first week of B240402');
 await capture('timetable-spring-week');
 await tap('今天', 'leave the semester preview');
-await find(node => node.text === '第一学期 · 本学期', 'today follows the current semester');
-await tap('第二学期', 'select spring directly from week view');
+await find(node => node.text.startsWith('第一学期'), 'today follows the current semester');
+await find(node => node.words.includes('本学期'), 'the current term has a separate annotation');
+await chooseSemester('第二学期', 'select spring directly from week view');
 await find('第 1 周', 'spring opens to the official first week');
 await tap('今天', 'return to the actual week before checking exam history');
 await examHistory();

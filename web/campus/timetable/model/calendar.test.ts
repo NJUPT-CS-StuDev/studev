@@ -1,9 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { localRequest } from '@/world/localRequest';
 import { addDays } from '@/world/time';
 import { describe, expect, it } from 'vitest';
 import type { Exam, TeachingMeeting, TeachingPeriod, TeachingTerm } from '@/world/facts';
 import type { Timeline } from '@/world/events';
 import type { CalendarTerm } from '@/world/data';
-import { calendarFile, daysOffEntries, examEntries, lessonEntries } from './calendar';
+import { calendarRequest, daysOffEntries, examEntries, lessonEntries } from './calendar';
+
+const reader = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('core/target/wasm32-unknown-unknown/release/studev_core.wasm')));
+const calendarFile = (...params: Parameters<typeof calendarRequest>) => (localRequest(reader, calendarRequest(...params)) as { text: string }).text;
 
 const term = { term: '2026-2027-1', weeks: [1, 2, 3, 4, 5].map(week => ({ week, start: addDays('2026-08-31', (week - 1) * 7), end: addDays('2026-08-31', week * 7 - 1) })) } as TeachingTerm;
 const periods = [{ period: 1, start: '08:00', end: '08:45' }, { period: 2, start: '08:50', end: '09:35' }] as TeachingPeriod[];

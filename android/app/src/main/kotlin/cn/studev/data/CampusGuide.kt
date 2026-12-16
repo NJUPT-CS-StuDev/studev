@@ -2,9 +2,12 @@ package cn.studev.data
 
 import kotlinx.serialization.Serializable
 
+private val unsupported = Regex("""[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]""")
+internal fun editorialText(s: String) = s.isNotBlank() && !unsupported.containsMatchIn(s)
+
 @Serializable data class SchoolLink(val label: String, val url: String) {
     init {
-        require(label.isNotBlank() && '\n' !in label && '\r' !in label &&
+        require(editorialText(label) && editorialText(url) &&
             Regex("""https?://(?:[a-z0-9-]+\.)*njupt\.edu\.cn/[^\s\\]*""").matches(url))
     }
 }
@@ -17,14 +20,10 @@ import kotlinx.serialization.Serializable
     val exams: List<String>, val courses: List<String>, val short_courses: Map<String, String>,
 ) {
     init {
-        fun text(s: String) = s.isNotBlank() && '\n' !in s && '\r' !in s
-        require(listOf(title, check, personal, official, assistant, missing, review, related).all(::text))
-        require((notices.values + listOf(exams, courses)).all { it.isNotEmpty() && it.all(::text) })
-        require(short_courses.all { (name, label) -> text(name) && text(label) })
+        require(listOf(title, check, personal, official, assistant, missing, review, related).all(::editorialText))
+        require((notices.values + listOf(exams, courses)).all { it.isNotEmpty() && it.all(::editorialText) })
+        require(short_courses.all { (name, label) -> editorialText(name) && editorialText(label) })
         require(notices.keys.all { term -> Regex("""[0-9]{4}-[0-9]{4}-[12]""").matches(term) &&
             term.take(4).toInt() + 1 == term.substring(5, 9).toInt() })
-    }
-    companion object {
-        val bundled by lazy { dataJson.decodeFromString<CampusGuide>(cn.studev.design.bundledGuide) }
     }
 }

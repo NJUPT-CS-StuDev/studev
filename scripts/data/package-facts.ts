@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { validGuide } from '../../web/campus/world/guide.ts';
+import { helpSlots, validGuide, validHelp } from '../../web/campus/world/guide.ts';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TeachingTerm, TeachingPeriod, TeachingClass, TeachingMeeting, Exam, ExamChange, ExamSource, ExamVersion, Lab, Room, Building, Campus } from '../../web/campus/world/facts.ts';
@@ -26,13 +26,17 @@ export function readGuide(source: string) {
         ts.forEachChild(node, visit);
     }
     visit(ts.parseJsonText('campus/guide.json', source));
-    if (!validGuide(value)) throw new Error('Invalid campus/guide.json');
-    return value;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid campus/guide.json');
+    const { help = {}, ...guide } = value as Record<string, unknown>;
+    if (!validGuide(guide)) throw new Error('Invalid campus/guide.json');
+    if (!validHelp(help) || !Object.keys(help).every(k => helpSlots.some(slot => slot === k)))
+        throw new Error('Invalid campus/guide.json help');
+    return { guide, help };
 }
 
 /** Package facts while deriving academic room indexes from canonical map ids. */
 export async function packageFacts(dir: string, out: string, index: FactTerms, mapPlaces: MapPlace[]) {
-    const guide = readGuide(await readFile(new URL('../../campus/guide.json', import.meta.url), 'utf8'));
+    const edition = readGuide(await readFile(new URL('../../campus/guide.json', import.meta.url), 'utf8'));
     const clocks = (await readdir(join(dir, 'teaching'), { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name);
     if (!clocks.length || index.teaching.some(id => !clocks.includes(id))) throw new Error('missing semester clock');
     const semesters = [];
@@ -45,7 +49,7 @@ export async function packageFacts(dir: string, out: string, index: FactTerms, m
     const calendar = await read<{ terms: { number: number; start: string }[] }>(join(dir, 'calendar.json'));
     const byStart = new Map(semesters.map(item => [item.start, item]));
     if (byStart.size !== semesters.length) throw new Error('two semesters start on the same day');
-    await write(join(out, 'calendar.json'), { ...calendar, guide, terms: calendar.terms.map(entry => {
+    await write(join(out, 'calendar.json'), { ...calendar, ...edition, terms: calendar.terms.map(entry => {
         const item = byStart.get(entry.start);
         return item ? { ...entry, schedule: { teaching: item.teaching, exams: !!item.exams, labs: !!item.labs } } : entry;
     }) });

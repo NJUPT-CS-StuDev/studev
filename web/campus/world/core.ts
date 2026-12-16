@@ -11,6 +11,7 @@ interface Runtime {
     studev_mornings(ptr: number, length: number): number;
     studev_class_exam(ptr: number, length: number): number;
     studev_exam_agenda(ptr: number, length: number): number;
+    studev_slots(ptr: number, length: number): number;
     studev_visits(ptr: number, length: number): number;
     studev_history(ptr: number, length: number): number;
     studev_reminders(ptr: number, length: number): number;

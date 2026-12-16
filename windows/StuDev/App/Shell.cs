@@ -24,7 +24,6 @@ public sealed partial class Shell : Window
     private AppWindowPresenter? previousWorldPresenter;
     private GridLength previousHeaderHeight;
     private readonly StackPanel nav = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Stretch };
-    private readonly Grid layer = new() { Visibility = Visibility.Collapsed };
     private readonly Dictionary<string, Screen> screens = new();
     private readonly Me.AccountAvatar face = new(28);
     private readonly TextBlock faceName = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
@@ -36,7 +35,6 @@ public sealed partial class Shell : Window
     private readonly ColumnDefinition inset = new() { Width = new GridLength(140) };
     private FrameworkElement? wordmark;
     private string shown = "";
-    private Action? closing;
     private bool seenForeground;
 
     public Shell()
@@ -63,7 +61,7 @@ public sealed partial class Shell : Window
         themeToggle.Ground(Paint.Clear, Paint.Brush("surfaceSunken"));
         themeToggle.Click += (_, _) => Me.Appearance.Set((Me.Appearance.Current + 1) % 3);
         Grid.SetColumn(themeToggle, 3); bar.Children.Add(themeToggle);
-        var shareIcon = Kit.Icon(CampusStyle.Glyph("share"), 17, "muted", 24, 1.8); shareIcon.Margin = new Thickness(0, 1, 0, 0);
+        var shareIcon = Kit.LineIcon(PersonalMenu.Find("profile", "share").Icon, 17); shareIcon.Margin = new Thickness(0, 1, 0, 0);
         var shareRow = Kit.Line(5, shareIcon, shareLabel);
         shareRow.VerticalAlignment = shareLabel.VerticalAlignment = VerticalAlignment.Center;
         share.Content = shareRow; share.Height = 34; share.MinWidth = 36; share.CornerRadius = new CornerRadius(8);
@@ -100,7 +98,6 @@ public sealed partial class Shell : Window
             e.Handled = true;
             if (!e.KeyStatus.WasKeyDown) world.ToggleFullscreen();
         };
-        SetupSheets();
         root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => RenewOnInput()), true);
         root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, _) => RenewOnInput()), true);
         root.ActualThemeChanged += (_, _) => Turned();
@@ -245,9 +242,8 @@ public sealed partial class Shell : Window
                 status.Text = "已选中链接，可手动复制";
             }
         }, go: true);
-        var content = Kit.Column(12, Pages.SheetHead(Pages.SheetTitle("分享 StuDev"), Close), url, copy, status);
-        content.Padding = new Thickness(22, 18, 22, 12);
-        Sheet(content, 420);
+        var content = Kit.Column(12, url, copy, status);
+        Sheet("分享 StuDev", content, 420);
     }
 
     private void ThemeButton()
@@ -257,14 +253,7 @@ public sealed partial class Shell : Window
         var label = $"外观：{names[current]}（点击切换为{names[(current + 1) % 3]}）";
         AutomationProperties.SetName(themeToggle, label);
         ToolTipService.SetToolTip(themeToggle, label);
-        var brush = Paint.Brush("muted");
-        if (current == 0)
-        {
-            var canvas = new Canvas { Width = 24, Height = 24 };
-            canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 16, Height = 16, Stroke = brush, StrokeThickness = 1.6, Margin = new Thickness(4) });
-            canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), "M12 4a8 8 0 0 1 0 16Z"), Fill = brush });
-            themeToggle.Content = new Viewbox { Width = 18, Height = 18, Child = canvas, IsHitTestVisible = false };
-        }
+        if (current == 0) themeToggle.Content = Kit.LineIcon(PersonalMenu.Find("profile", "appearance").Icon);
         else
         {
             var data = current == 1
@@ -279,12 +268,12 @@ public sealed partial class Shell : Window
         nav.Children.Clear();
         var entries = Me.PrimaryTabs.Visible().ToArray();
         if (entries.Length == 1 && shown == entries[0].Key) return;
-        foreach (var (key, label) in entries)
+        foreach (var (key, label, icon) in entries)
         {
             var on = key == shown;
             var tone = on ? "brand" : "muted";
             var words = Kit.Text(label, Role.Label, tone, bold: on); words.FontSize = 14; words.VerticalAlignment = VerticalAlignment.Center;
-            var glyph = Kit.Icon(CampusStyle.Glyph(key), 17, tone, 24, 1.8); glyph.Margin = new Thickness(0, 1, 0, 0);
+            var glyph = Kit.LineIcon(icon, 17, tone); glyph.Margin = new Thickness(0, 1, 0, 0);
             var content = Kit.Line(6, glyph, words);
             content.VerticalAlignment = VerticalAlignment.Center;
             var tap = new Tap(Paint.Clear, Paint.Brush("surfaceSunken")) { Content = content, Padding = new Thickness(12, 0, 12, 0), Height = 34, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Center };

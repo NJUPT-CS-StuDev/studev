@@ -43,25 +43,17 @@ internal static class Reminders
     {
         var campus = Campus.Shared;
         var now = CampusDay.Now();
-        var plans = new List<(string Id, string Title, string? Room, DateTime At, DateTime Start)>();
+        var plans = new List<Reminder>();
         if (Device.Settings.Reminders && campus.LiveLine is { } line)
         {
             var lead = Math.Clamp(Device.Settings.Lead, 1, 120);
             for (var d = 0; d < 2; d++)
                 foreach (var e in line.On(DateOnly.FromDateTime(now).AddDays(d)).Where(e => e.Kind is "class" or "lab" or "exam"))
-                    plans.Add(($"{e.Id}", $"{(e.Kind == "exam" ? "考试" : e.Kind == "lab" ? "实验" : "上课")}还有 {lead} 分钟 · {e.Name}", e.Room, At(e.Date, e.Start).AddMinutes(-lead), At(e.Date, e.Start)));
+                    plans.Add(new(e.Id, $"{(e.Kind == "exam" ? "考试" : e.Kind == "lab" ? "实验" : "上课")}还有 {lead} 分钟 · {e.Name}", e.Room, At(e.Date, e.Start).AddMinutes(-lead), At(e.Date, e.Start)));
         }
-        foreach (var task in campus.Tasks.Live.Where(t => t.Parent is null && t.Done is null))
-            foreach (var (anchor, list) in new[] { ("plan", task.Remind ?? []), ("due", task.Due?.Remind ?? []) })
-                foreach (var remind in list)
-                {
-                    if (TaskRules.ReminderAt(task, remind, anchor) is not { } at) continue;
-                    var day = Clock.Parse(anchor == "due" ? task.Due!.Date : task.Date!);
-                    var time = anchor == "due" ? task.Due!.Time ?? 1439 : task.Start ?? 0;
-                    plans.Add(($"task:{task.Id}:{anchor}:{remind}", anchor == "due" ? $"截止提醒 · {task.Title}" : remind == 0 ? $"待办开始 · {task.Title}" : $"执行提醒 · {task.Title}", null, At(at.Date, at.Min), At(day, time)));
-                }
+        plans.AddRange(Reminder.ForTasks(campus.Tasks));
         var changed = false;
-        foreach (var plan in plans.Where(p => p.At <= now && now < p.Start && !Sent.Contains(p.Id)))
+        foreach (var plan in plans.Where(p => p.Due(now) && !Sent.Contains(p.Id)))
         {
             var builder = new AppNotificationBuilder().AddText(plan.Title).AddText(plan.Room is not null ? Names.Room(plan.Room) : "打开 StuDev 查看详情");
             if (plan.Room is not null && Names.Placed(plan.Room)) builder.AddButton(new AppNotificationButton($"导航到 {Names.Room(plan.Room)}").AddArgument("nav", plan.Room));
@@ -69,7 +61,7 @@ internal static class Reminders
             Sent.Add(plan.Id); changed = true;
         }
         if (!changed) return;
-        // Only what could still come round is kept: the last two days' ids.
+        // Keep deduplication keys only while the corresponding reminders are active.
         var keep = plans.Select(p => p.Id).ToHashSet();
         Sent.RemoveWhere(id => !keep.Contains(id));
         Storage.Write(Storage.PathFor(File), JsonSerializer.Serialize(Sent.ToList(), DeviceJson.Default.ListString));

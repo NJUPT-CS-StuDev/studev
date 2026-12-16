@@ -1,6 +1,10 @@
-using System.Text;
+using System.Text.Json;
+using StuDev.Data;
+using StuDev.Timetable.Personal;
 
 namespace StuDev.World;
+
+public sealed record CalendarDocument(string Text);
 
 public sealed record CalendarEntry(string Uid, string Summary, string Date, int? Start = null, int? End = null, string Location = "", string Description = "", List<int>? Reminders = null, bool Transparent = false, string? Last = null, string? Until = null, List<string>? Skip = null);
 
@@ -20,6 +24,8 @@ public static class Calendar
     public static List<CalendarEntry> Entries(CampusLine line, IReadOnlySet<string> kinds, IReadOnlyCollection<string>? reminders = null)
     {
         var entries = new List<CalendarEntry>();
+        // A hidden view layer only affects the screen. The personal line has already applied
+        // course removals, attendance and end dates. Only the export choices filter it further.
         line = line.Full;
         if (kinds.Contains("lessons"))
         {
@@ -55,34 +61,14 @@ public static class Calendar
         }
         return entries;
     }
-    private static string Text(string text) => text.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "\\n");
-    private static string Day(string date) => date.Replace("-", "");
-    private static string Local(string date, int minutes) => Clock.Parse(date).ToDateTime(TimeOnly.MinValue).AddMinutes(minutes).ToString("yyyyMMdd'T'HHmmss");
+
     public static string File(string name, IEnumerable<CalendarEntry> entries, DateTimeOffset stamp)
-    {
-        var lines = new List<string> { "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//studev//ZH-CN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:" + Text(name), "X-WR-TIMEZONE:Asia/Shanghai", "BEGIN:VTIMEZONE", "TZID:Asia/Shanghai", "BEGIN:STANDARD", "DTSTART:19700101T000000", "TZOFFSETFROM:+0800", "TZOFFSETTO:+0800", "TZNAME:CST", "END:STANDARD", "END:VTIMEZONE" };
-        foreach (var e in entries)
+        => Reader.Read(StorageJson.Default.CalendarDocument, writer =>
         {
-            lines.AddRange(["BEGIN:VEVENT", "UID:" + Text(e.Uid) + "@studev", "DTSTAMP:" + stamp.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'")]);
-            if (e.Start is { } start) lines.AddRange(["DTSTART;TZID=Asia/Shanghai:" + Local(e.Date, start), "DTEND;TZID=Asia/Shanghai:" + Local(e.Date, e.End!.Value)]);
-            else lines.AddRange(["DTSTART;VALUE=DATE:" + Day(e.Date), "DTEND;VALUE=DATE:" + Day(Clock.Text(Clock.Parse(e.Last ?? e.Date).AddDays(1)))]);
-            if (e.Until is not null) lines.Add("RRULE:FREQ=WEEKLY;UNTIL=" + Local(e.Until, e.End!.Value - 480) + "Z");
-            if (e.Skip?.Count > 0) lines.Add("EXDATE;TZID=Asia/Shanghai:" + string.Join(",", e.Skip.Select(date => Local(date, e.Start!.Value))));
-            lines.Add("SUMMARY:" + Text(e.Summary)); if (e.Transparent) lines.Add("TRANSP:TRANSPARENT");
-            if (e.Location.Length > 0) lines.Add("LOCATION:" + Text(e.Location)); if (e.Description.Length > 0) lines.Add("DESCRIPTION:" + Text(e.Description));
-            foreach (var reminder in e.Reminders ?? []) lines.AddRange(["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + Text(e.Summary), "TRIGGER:" + (reminder < 0 ? "" : "-") + "PT" + Math.Abs(reminder) + "M", "END:VALARM"]);
-            lines.Add("END:VEVENT");
-        }
-        lines.Add("END:VCALENDAR"); return string.Join("\r\n", lines.Select(Fold)) + "\r\n";
-    }
-    internal static string Fold(string line)
-    {
-        var result = new StringBuilder(); var bytes = 0; var limit = 75;
-        foreach (var rune in line.EnumerateRunes())
-        {
-            if (bytes + rune.Utf8SequenceLength > limit) { result.Append("\r\n "); bytes = 0; limit = 74; }
-            result.Append(rune.ToString()); bytes += rune.Utf8SequenceLength;
-        }
-        return result.ToString();
-    }
+            writer.WriteString("kind", "ical");
+            writer.WriteString("name", name);
+            writer.WriteString("stamp", stamp);
+            writer.WritePropertyName("entries");
+            JsonSerializer.Serialize(writer, entries, StorageJson.Default.IEnumerableCalendarEntry);
+        }).Text;
 }

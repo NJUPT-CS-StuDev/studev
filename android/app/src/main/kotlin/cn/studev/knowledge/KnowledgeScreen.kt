@@ -1,7 +1,12 @@
 package cn.studev.knowledge
 
 import dev.linen.ui.ActionButton
+import dev.linen.ui.ErrorNotice
+import dev.linen.ui.ProgressLine
+import dev.linen.ui.EmptyState
 import dev.linen.ui.Choice
+import dev.linen.ui.ChoiceOption
+import dev.linen.ui.PickerSearch
 import dev.linen.ui.Chevron
 import dev.linen.ui.Disclosure
 import dev.linen.ui.Ink
@@ -53,7 +58,6 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import cn.studev.app.*
 import cn.studev.me.PersonalSettings
-import cn.studev.timetable.SearchField
 import cn.studev.world.Doc
 import cn.studev.world.DocAnchor
 import cn.studev.world.DocAnchors
@@ -195,7 +199,7 @@ private fun materialParts(blocks: List<JsonObject>): List<MatPart> {
     return parts
 }
 
-@Composable fun KnowledgeScreen(route: Route, state: AcademicState, settings: PersonalSettings) {
+@Composable fun KnowledgeScreen(route: Route, state: AcademicState, settings: PersonalSettings, onReload: () -> Unit) {
     val context = LocalContext.current
     val repo = state.repository
     var knowledge by remember(repo) { mutableStateOf<KnowledgeIndex?>(null) }
@@ -218,6 +222,10 @@ private fun materialParts(blocks: List<JsonObject>): List<MatPart> {
             Log.e("Knowledge", "Could not read knowledge/knowledge.json or curriculum/courses.json from release ${repo.release.version}", e)
             failed = true
         }
+        catch (e: cn.studev.data.DataCorruptionException) {
+            Log.e("Knowledge", "Knowledge failed data validation", e)
+            failed = true
+        }
         catch (e: SerializationException) {
             Log.e("Knowledge", "Could not decode knowledge/knowledge.json or curriculum/courses.json from release ${repo.release.version}", e)
             failed = true
@@ -225,19 +233,9 @@ private fun materialParts(blocks: List<JsonObject>): List<MatPart> {
     }
 
     val index = knowledge
-    if (failed) {
-        Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Plain("暂时打不开课程资料", 14.sp, Ink.muted)
-                TextAction("重试", { loadRevision++ }, refresh = true)
-            }
-        }
-        return
-    }
     if (index == null) {
-        Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
-            Plain("正在打开知识…", 14.sp, Ink.muted)
-        }
+        val issue = if (repo == null) state.error else "暂时打不开课程资料".takeIf { failed }
+        CampusStatus("正在打开知识…", issue) { if (repo == null) onReload() else loadRevision++ }
         return
     }
 
@@ -254,7 +252,7 @@ private fun materialParts(blocks: List<JsonObject>): List<MatPart> {
     }
 
     if (course == null) {
-        KnowledgeHome(index, curriculum, route, state.classes.firstOrNull { it.id == settings.klass }) { route.knowledge(course = it) }
+        KnowledgeHome(index, curriculum, repo?.help?.get("graph"), route, state.classes.firstOrNull { it.id == settings.klass }) { route.knowledge(course = it) }
         return
     }
 
@@ -275,7 +273,7 @@ private fun materialParts(blocks: List<JsonObject>): List<MatPart> {
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         CampusHeader(Modifier.bottomHairline(Ink.line).padding(horizontal = 14.dp)) {
-            Plain("‹ 知识", 14.sp, Ink.brand, FontWeight.Medium, Modifier.clickable { route.knowledge() }.padding(vertical = 4.dp))
+            TextAction("返回知识", { route.knowledge() })
             if (topic != null || material != null) {
                 Row(Modifier.weight(1f).heightIn(min = 44.dp).clickable { showOutline = true }.semantics { contentDescription = "课程目录：${course.name}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Plain(course.name, 15.sp, courseTone.fg, FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false), maxLines = 1)
@@ -293,6 +291,7 @@ private fun materialParts(blocks: List<JsonObject>): List<MatPart> {
             try { text = repo?.bytes("knowledge/$relPath")?.decodeToString() ?: throw IOException("No knowledge repository") }
             catch (e: CancellationException) { throw e }
             catch (e: IOException) { Log.e("Knowledge", "Could not read $relPath", e); textErr = true }
+            catch (e: cn.studev.data.DataCorruptionException) { Log.e("Knowledge", "Invalid $relPath", e); textErr = true }
         }
 
         key(relPath) {
@@ -301,8 +300,11 @@ private fun materialParts(blocks: List<JsonObject>): List<MatPart> {
         Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 748.dp).fillMaxWidth().then(anchors)
             .verticalScroll(scrollState).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when {
-                textErr -> Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Plain(topic?.title ?: material?.title ?: course.name, 22.sp, weight = FontWeight.SemiBold); Plain("暂时打不开这份内容", 14.sp, Ink.muted); TextAction("重试", { textRevision++ }, refresh = true) }
-                text == null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Plain(topic?.title ?: material?.title ?: course.name, 22.sp, weight = FontWeight.SemiBold); Plain("正在打开…", 14.sp, Ink.muted) }
+                textErr || text == null -> {
+                    Plain(topic?.title ?: material?.title ?: course.name, 22.sp, weight = FontWeight.SemiBold)
+                    if (textErr) ErrorNotice("暂时打不开这份内容", "重试") { textRevision++ }
+                    else ProgressLine("正在打开…")
+                }
                 topic != null -> TopicDetail(topic, text!!, index, course, courseTone, onDocLink, imageBytes, { path -> repo?.bytes("knowledge/$path")?.decodeToString() }) { t, m, a ->
                     route.knowledge(course = course.id, topic = t, material = m, anchor = a)
                 }
@@ -355,6 +357,7 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
 @Composable private fun KnowledgeHome(
     index: KnowledgeIndex,
     curriculum: List<CurriculumCourse>,
+    graphHelp: String?,
     route: Route,
     person: cn.studev.data.TeachingClass?,
     onOpen: (String) -> Unit,
@@ -440,17 +443,21 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
     var showPlanned by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        CampusHeader { Plain("知识", 22.sp, weight = FontWeight.SemiBold) }
-        SearchField(query, if (view == "graph") "搜索课程或代码" else "搜索课程、代码或章节") { choose("q", it) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Choice(listOf("list" to "课程目录", "graph" to "课程关系"), view) { choose("view", it) }
-            TextAction("筛选", { filterDraft = KnowledgeFilterDraft(planYear, major, grade, category, nature, !filters.containsKey("cohort"), !filters.containsKey("major")) }, muted = true)
+        CampusControls {
+            Column(verticalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
+                CampusHeader { Plain("知识", 22.sp, weight = FontWeight.SemiBold) }
+                SearchField(query, if (view == "graph") "搜索课程或代码" else "搜索课程、代码或章节") { choose("q", it) }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Choice("课程视图", listOf(ChoiceOption("list", "课程目录"), ChoiceOption("graph", "课程关系")), view) { choose("view", it) }
+                    TextAction("筛选", { filterDraft = KnowledgeFilterDraft(planYear, major, grade, category, nature, !filters.containsKey("cohort"), !filters.containsKey("major")) }, muted = true)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Plain("${planYear}级 · $major", 12.sp, Ink.muted, modifier = Modifier.weight(1f))
+                    if (advanced > 0) Plain("$advanced 项筛选", 12.sp, Ink.muted)
+                }
+                if (view == "graph") FormPicker("查看课程", graphFocus, listOf(ChoiceOption("all", "全部关系")) + overview.choices.map { ChoiceOption(it.code, it.name) }, search = PickerSearch("搜索课程", "没有匹配的课程")) { choose("focus", it) }
+            }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Plain("${planYear}级 · $major", 12.sp, Ink.muted, modifier = Modifier.weight(1f), maxLines = 1)
-            if (advanced > 0) Plain("$advanced 项筛选", 12.sp, Ink.muted)
-        }
-        if (view == "graph") SelectionField("查看课程", graphFocus, listOf("all" to "全部关系") + overview.choices.map { it.code to it.name }) { choose("focus", it) }
 
         if (view == "graph") {
             val doc = buildString {
@@ -463,7 +470,7 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
             }
             val linked = relations.nodes.mapNotNull { compiledByCode[it.code] }.distinctBy { it.id }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Plain("箭头表示作者整理的建议先修顺序，学期安排以培养方案为准。", 12.sp, Ink.muted)
+                graphHelp?.let { Plain(it, 12.sp, Ink.muted) }
                 if (relations.edges.isEmpty()) Plain("当前筛选暂无已收录的先修关系。课程仍可在课程目录查看。", 14.sp, Ink.muted)
                 else DocText(doc)
                 if (relations.unlinked > 0 && relations.edges.isNotEmpty()) Plain("仅显示已收录的关系，未连线课程仍可在课程目录查看。", 12.sp, Ink.muted)
@@ -487,12 +494,12 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 if (groupedByTerm.isEmpty()) {
-                    item { Plain("没有符合当前筛选条件的课程", 14.sp, Ink.faint, modifier = Modifier.padding(vertical = 24.dp)) }
+                    item { EmptyState("没有符合当前筛选条件的课程") }
                 }
                 groupedByTerm.forEach { (header, groupCourses) ->
                     val (termKey, termTitle, termSub) = header
                     item(key = "h-$termKey") {
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Plain(termTitle, 16.sp, Ink.text, FontWeight.SemiBold)
                             Plain(termSub, 12.sp, Ink.muted)
                         }
@@ -526,37 +533,31 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
     }
     filterDraft?.let { draft ->
         PlainSheet("筛选课程", { filterDraft = null }) {
-            Column(Modifier.verticalScroll(rememberScrollState()).weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SelectionField("入学年份", draft.cohort, cohorts.map { it to "$it 级" }, Modifier.weight(1f)) { cohort ->
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Linen.Space.l.dp)) {
+                PickerGrid { cell ->
+                    FormPicker("入学年份", draft.cohort, cohorts.map { ChoiceOption(it, "$it 级") }, cell) { cohort ->
                         val validMajors = courseMajors(curriculum, cohort)
                         val nextMajor = if (draft.inheritMajor) catalogScope(curriculum, person?.grade, person?.major, cohort, null).second else draft.major.takeIf { it in validMajors } ?: "全部专业"
                         filterDraft = draft.copy(cohort = cohort, major = nextMajor, inheritCohort = false)
                     }
-                    SelectionField("专业", draft.major, courseMajors(curriculum, draft.cohort).map { it to it }, Modifier.weight(1f)) { filterDraft = draft.copy(major = it, inheritMajor = false) }
+                    FormPicker("专业", draft.major, courseMajors(curriculum, draft.cohort).map { ChoiceOption(it, it) }, cell, PickerSearch("搜索专业", "没有匹配的专业")) { filterDraft = draft.copy(major = it, inheritMajor = false) }
+                    FormPicker("学年", draft.grade, GRADE_OPTIONS.map { ChoiceOption(it.first, if (it.first == "全部") "全部学年" else it.first) }, cell) { filterDraft = draft.copy(grade = it) }
+                    FormPicker("课程类别", draft.category, listOf("全部", "专业基础课", "专业课", "通识教育课").map { ChoiceOption(it, it) }, cell) { filterDraft = draft.copy(category = it) }
+                    FormPicker("修读要求", draft.nature, listOf("全部", "必修", "限选").map { ChoiceOption(it, it) }, cell) { filterDraft = draft.copy(nature = it) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SelectionField("学年", draft.grade, GRADE_OPTIONS.map { it.first to if (it.first == "全部") "全部学年" else it.first }, Modifier.weight(1f)) { filterDraft = draft.copy(grade = it) }
-                    SelectionField("课程类别", draft.category, listOf("全部", "专业基础课", "专业课", "通识教育课").map { it to it }, Modifier.weight(1f)) { filterDraft = draft.copy(category = it) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SelectionField("修读要求", draft.nature, listOf("全部", "必修", "限选").map { it to it }, Modifier.weight(1f)) { filterDraft = draft.copy(nature = it) }
-                    Spacer(Modifier.weight(1f))
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextAction("重置", {
-                    val defaults = catalogScope(curriculum, person?.grade, person?.major, null, null)
-                    filterDraft = KnowledgeFilterDraft(defaults.first, defaults.second, "全部", "全部", "全部", true, true)
-                }, muted = true)
-                Spacer(Modifier.weight(1f))
-                TextAction("取消", { filterDraft = null }, muted = true)
-                ActionButton("应用筛选", go = true) {
-                    val next = route.knowledgeFilters - setOf("cohort", "major", "grade", "category", "nature", "focus")
-                    val scopeValues = buildMap { if (!draft.inheritCohort) put("cohort", draft.cohort); if (!draft.inheritMajor) put("major", draft.major) }
-                    val advancedValues = mapOf("grade" to draft.grade, "category" to draft.category, "nature" to draft.nature).filterValues { it != "全部" }
-                    route.knowledgeFilters = next + scopeValues + advancedValues
-                    filterDraft = null
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
+                    TextAction("重置", {
+                        val defaults = catalogScope(curriculum, person?.grade, person?.major, null, null)
+                        filterDraft = KnowledgeFilterDraft(defaults.first, defaults.second, "全部", "全部", "全部", true, true)
+                    }, muted = true)
+                    TextAction("取消", { filterDraft = null }, muted = true)
+                    ActionButton("应用筛选", go = true) {
+                        val next = route.knowledgeFilters - setOf("cohort", "major", "grade", "category", "nature", "focus")
+                        val scopeValues = buildMap { if (!draft.inheritCohort) put("cohort", draft.cohort); if (!draft.inheritMajor) put("major", draft.major) }
+                        val advancedValues = mapOf("grade" to draft.grade, "category" to draft.category, "nature" to draft.nature).filterValues { it != "全部" }
+                        route.knowledgeFilters = next + scopeValues + advancedValues
+                        filterDraft = null
+                    }
                 }
             }
         }
@@ -703,7 +704,7 @@ private fun referencePreviews(blocks: List<JsonObject>): Map<String, ReferencePr
             Plain("${refs.size} 处", 12.sp, Ink.muted)
         }
         if (refs.size > 3) Plain(if (expanded) "收起" else "展开全部 ${refs.size} 处", 13.sp, Ink.brand, modifier = Modifier.clickable { expanded = !expanded }.padding(vertical = 8.dp))
-        if (previewError) KeyRow(null, "暂时看不了题目预览", trailing = { TextAction("重试", { attempt++ }, refresh = true) })
+        if (previewError) ErrorNotice("暂时看不了题目预览", "重试") { attempt++ }
         (if (expanded) refs else refs.take(3)).forEach { ref ->
             val preview = previews[ref.anchor]
             val title = preview?.let { listOf(it.context, it.title).filter(String::isNotBlank).joinToString(" · ") } ?: ref.heading

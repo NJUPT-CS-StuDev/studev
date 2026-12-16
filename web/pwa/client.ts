@@ -1,6 +1,6 @@
 import product from '../../product.json';
-import { version as packaged } from '../../.data/campus-release.json';
-import { CAMPUS_RELEASE_V5_PATH, V5_BROWSER_RELEASE_CACHE, V5_DATA_CACHE } from '../campus/world/release';
+import { presentDialog } from '@hicancan/linen-ui';
+import { CAMPUS_RELEASE_V5_PATH, V5_DATA_CACHE } from '../campus/world/release';
 
 interface InstallEvent extends Event {
     prompt(): Promise<void>;
@@ -19,6 +19,7 @@ let installEvent: InstallEvent | undefined;
 let registration: ServiceWorkerRegistration | undefined;
 let applying = false;
 let ready = false;
+let edition: string | undefined;
 
 const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // The entries link straight to the APK; with the script loaded they open the panel, which
@@ -34,7 +35,7 @@ if (iPhone) {
 }
 
 function openPanel() {
-    panel?.showModal();
+    if (panel) presentDialog(panel);
     void fetch(new URL(CAMPUS_RELEASE_V5_PATH, product.campusOrigin), { cache: 'no-cache' }).then(response => response.ok ? response.json() : null).then((data: { bytes?: number } | null) => {
         const copy = document.querySelector<HTMLElement>('[data-pwa-size]');
         if (copy && data?.bytes && Number.isFinite(data.bytes)) {
@@ -86,22 +87,24 @@ function watchWorker(worker: ServiceWorker | null) {
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
     async function prepare() {
+        const { DATA_RELEASE } = await import('../campus/world/config');
+        edition = DATA_RELEASE.version;
         try {
             const marker = await (await caches.open(V5_DATA_CACHE)).match('/__studev_offline_ready__');
-            const current = JSON.parse(localStorage.getItem(V5_BROWSER_RELEASE_CACHE) ?? 'null')?.release?.version ?? packaged;
-            ready = !!marker && (await marker.json()).version === current;
+            ready = !!marker && (await marker.json()).version === edition;
         } catch { ready = false; }
         connectionStatus();
         if (!ready && navigator.onLine) {
             const worker = (await navigator.serviceWorker.ready).active;
-            worker?.postMessage({ type: 'SAVE_OFFLINE', all: false });
+            worker?.postMessage({ type: 'SAVE_OFFLINE', version: edition, all: false });
         }
     }
     void prepare();
     window.addEventListener('online', prepare);
     navigator.serviceWorker.addEventListener('message', event => {
         const message = event.data;
-        if (message?.type === 'OFFLINE_SAVING') { if (status) status.textContent = '正在保存，请保持页面打开…'; if (save) save.disabled = true; }
+        if (!edition || message?.version !== edition) return;
+        if (message.type === 'OFFLINE_SAVING') { if (status) status.textContent = '正在保存，请保持页面打开…'; if (save) save.disabled = true; }
         if (message?.type === 'OFFLINE_READY') {
             ready = true; connectionStatus();
             if (status && message.all) status.textContent = '完整校园数据已保存，可离线使用。';
@@ -127,7 +130,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
 save?.addEventListener('click', () => {
     const worker = navigator.serviceWorker?.controller || registration?.active;
-    if (worker) worker.postMessage({ type: 'SAVE_OFFLINE', all: true });
+    if (worker && edition) worker.postMessage({ type: 'SAVE_OFFLINE', version: edition, all: true });
 });
 refresh?.addEventListener('click', () => {
     const waiting = registration?.waiting;

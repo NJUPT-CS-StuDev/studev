@@ -18,9 +18,7 @@ import dev.linen.ui.*
         return
     }
     val on = progress.enabled
-    KeyRow(null, Words.toggle, trailing = { Toggle(on) { sync.toggle(local.owner, it) } }) {
-        sync.toggle(local.owner, !on)
-    }
+    ToggleRow(Words.toggle, on) { sync.toggle(local.owner, it) }
     if (!on) {
         Plain(Words.scope + Words.files, 14.sp, Ink.muted)
         return
@@ -32,8 +30,7 @@ import dev.linen.ui.*
         Plain(change.client?.let { Words.labels.getValue(it) + " · " + what } ?: what, 14.sp)
     }
     if (progress.status == "error") {
-        Plain(Words.failed, 14.sp, Ink.muted)
-        TextAction(Words.retry, sync::retry)
+        ErrorNotice(Words.failed, Words.retry, sync::retry)
     }
     fun label(id: String) = if (id.endsWith("-1")) "第一学期" else "第二学期"
     progress.conflict?.let { dispute ->

@@ -29,6 +29,8 @@ import androidx.glance.text.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import cn.studev.MainActivity
 import cn.studev.account.PLATFORM_ORIGIN
@@ -51,7 +53,7 @@ private val KEY = stringPreferencesKey("line")
  * The calendar widget and the list widget, the app's two kinds of view on the home screen, as on the Windows desktop.
  * The calendar shows the next lesson, a day, the week or the term, as its size or the person's preference has it; the
  * three calendar receivers differ only in the size they start at, since not every launcher resizes a widget once it
- * is placed. The list shows what is late and what falls in the coming week, with the exams, ticked off where it is.
+ * is placed. The list shows what is late and what falls in the coming week, with a checkbox for each saved task.
  * Both read the same published line, made with the shared glance rules.
  */
 open class CampusWidget : GlanceAppWidget() {
@@ -75,7 +77,12 @@ open class CampusWidget : GlanceAppWidget() {
             return manager.requestPinAppWidget(ComponentName(context, receiver), null, null)
         }
 
-        suspend fun refreshAll(context: Context, scheduleBoundary: Boolean = true, clock: Clock = Clock.systemUTC()): Instant? = withContext(Dispatchers.IO) {
+        // A slow background refresh must not overwrite a newer task check or attendance change.
+        private val publishing = Mutex()
+        suspend fun refreshAll(context: Context, scheduleBoundary: Boolean = true, clock: Clock = Clock.systemUTC()): Instant? =
+            publishing.withLock { publishAll(context, scheduleBoundary, clock) }
+
+        private suspend fun publishAll(context: Context, scheduleBoundary: Boolean, clock: Clock): Instant? = withContext(Dispatchers.IO) {
             val manager = GlanceAppWidgetManager(context)
             val placed = all.flatMap { widget -> manager.getGlanceIds(widget.javaClass).map { widget to it } }
             if (placed.isEmpty()) return@withContext null
@@ -85,13 +92,14 @@ open class CampusWidget : GlanceAppWidget() {
             val settings = CampusSettings(context).state.value
             val now = clock.instant()
             val moment = now.atZone(CampusDay.zone).let { Moment(it.toLocalDate(), it.hour * 60 + it.minute) }
+            val tasks = cn.studev.me.TaskStore.live(cn.studev.me.TaskStore(context).all.value)
             val snapshot = try {
-                val tasks = cn.studev.me.TaskStore.live(cn.studev.me.TaskStore(context).all.value)
                 AcademicRepository.open(context).stored.timetable(settings, tasks)
             } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             val line = snapshot?.line
             val json = when {
-                line == null -> placeholder("StuDev", "打开应用查看日程")
+                line == null -> JsonObject(placeholder("StuDev", "打开应用查看日程") + mapOf(
+                    "theme" to JsonPrimitive(settings.theme), "tasks" to taskGroups(tasks, moment)))
                 else -> published(line, settings.hiddenLayers, moment, settings.widgetView, settings.theme, settings.layers, snapshot.missing.unread(snapshot.plan))
             }.toString()
             if (account.presence.value.owner != settings.owner) return@withContext null
@@ -101,7 +109,7 @@ open class CampusWidget : GlanceAppWidget() {
             }
             // Replace the boundary job only after publishing; replacing a currently
             // running boundary worker cancels that worker's coroutine.
-            val boundary = (line?.let { Glance.nextChange(it, moment) } ?: Moment(moment.date.plusDays(1), 0)).let { it.date.atStartOfDay(CampusDay.zone).plusMinutes(it.min.toLong()).toInstant() }
+            val boundary = Glance.nextChange(line, moment, tasks).let { it.date.atStartOfDay(CampusDay.zone).plusMinutes(it.min.toLong()).toInstant() }
             if (scheduleBoundary) WidgetRefreshWorker.at(context, boundary, now)
             boundary
         }
@@ -126,7 +134,7 @@ private fun row(event: LineEvent, tones: Map<String, Int>, meetings: List<cn.stu
     event.room?.takeIf(Names::placed)?.let { put("nav", it) }
 }
 
-private fun published(attending: CampusLine, hidden: List<String>, now: Moment, view: String, theme: String, order: List<String>, unavailable: String?) = buildJsonObject {
+internal fun published(attending: CampusLine, hidden: List<String>, now: Moment, view: String, theme: String, order: List<String>, unavailable: String?) = buildJsonObject {
     val line = attending.visible(hidden)
     val tones = CourseTones.of(attending)
     val due = line.dueOn(now.date).filter { it.done == null }
@@ -143,27 +151,8 @@ private fun published(attending: CampusLine, hidden: List<String>, now: Moment, 
         put("week", week.week); put("current", week.days.any { it.date == now.date })
         put("days", buildJsonArray { week.days.forEach { day -> addJsonObject { put("lessons", day.lessons); put("exam", day.exam); put("off", day.off); put("today", day.date == now.date); put("past", day.date < now.date) } } })
     } } })
-    // The list: the app's own groups of what is late and the coming week, exams in the group of their day.
-    val examsAhead = (0L..Glance.EXAM_DAYS.toLong()).map { now.date.plusDays(it) }.flatMap { date -> line.on(date).filter { it.kind == "exam" && (date > now.date || it.end > now.min) } }
-    fun examGroup(event: LineEvent) = when (val days = java.time.temporal.ChronoUnit.DAYS.between(now.date, event.date).toInt()) { 0 -> "today"; 1 -> "tomorrow"; in 2..6 -> "week"; else -> "later" }
-    val dueTasks = Glance.due(line, now)
-    put("list", buildJsonArray { Tasks.GROUPS.forEach { (key, name) ->
-        val tasks = dueTasks.filter { Tasks.group(it, now) == key }
-        val exams = examsAhead.filter { examGroup(it) == key }
-        if (tasks.isEmpty() && exams.isEmpty()) return@forEach
-        addJsonObject {
-            put("name", name)
-            put("items", buildJsonArray {
-                exams.forEach { exam -> addJsonObject { put("kind", "exam"); put("title", exam.name); put("when", (if (exam.date == now.date) "今天 " else if (exam.date == now.date.plusDays(1)) "明天 " else "${WEEKDAYS[exam.date.dayOfWeek.value]} ") + hm(exam.start)); put("late", false) } }
-                tasks.forEach { task -> addJsonObject {
-                    put("kind", "task"); put("id", task.id); put("title", task.title); put("priority", task.priority ?: 0); put("late", key == "overdue")
-                    val at = Tasks.at(task)
-                    val minute = if (task.date != null && task.date == at?.first && task.start != null) task.start else at?.second?.takeIf { it < 1440 }
-                    put("when", at?.let { (date, _) -> dayWord(java.time.LocalDate.parse(date), now.date) + (minute?.let { " ${hm(it)}" } ?: "") } ?: "")
-                } }
-            })
-        }
-    } })
+    // Hiding a calendar layer never hides records in the independent task widget.
+    put("tasks", taskGroups(attending.tasks, now))
     put("week", buildJsonArray { Glance.week(line, now).forEach { (date, events) ->
         addJsonObject {
             val count = line.dueOn(date).count { it.done == null }
@@ -174,6 +163,25 @@ private fun published(attending: CampusLine, hidden: List<String>, now: Moment, 
             } })
         }
     } })
+}
+
+internal fun taskGroups(records: List<Task>, now: Moment): JsonArray {
+    val dueTasks = Glance.due(records, now)
+    return buildJsonArray { Tasks.GROUPS.forEach { (key, name) ->
+        val tasks = dueTasks.filter { Tasks.group(it, now) == key }
+        if (tasks.isEmpty()) return@forEach
+        addJsonObject {
+            put("name", name)
+            put("items", buildJsonArray {
+                tasks.forEach { task -> addJsonObject {
+                    put("id", task.id); put("title", task.title); put("priority", task.priority ?: 0); put("late", key == "overdue")
+                    val at = Tasks.at(task)
+                    val minute = if (at != null && task.date == at.first && at.second == (task.end ?: task.start)) task.start else at?.second?.takeIf { it < 1440 }
+                    put("when", at?.let { (date, _) -> dayWord(java.time.LocalDate.parse(date), now.date) + (minute?.let { " ${hm(it)}" } ?: "") } ?: "")
+                } }
+            })
+        }
+    } }
 }
 
 private class Paint(val ink: androidx.glance.unit.ColorProvider, val muted: androidx.glance.unit.ColorProvider, val brand: androidx.glance.unit.ColorProvider, val dark: Boolean)
@@ -366,7 +374,7 @@ private fun examTone(dark: Boolean) = if (dark) Tone(Tokens.Color.Dark.exam, Tok
     }
 }
 
-/** The list: groups of what is late and what falls in the coming week, exams among them; a box ticks a task off here. */
+/** The list: groups of what is late and what falls in the coming week, a box ticks a task off here. */
 @Composable private fun ListBody(context: Context, line: JsonObject) {
     val theme = line.getValue("theme").jsonPrimitive.content
     fun color(light: Color, dark: Color): androidx.glance.unit.ColorProvider = when (theme) {
@@ -374,10 +382,9 @@ private fun examTone(dark: Boolean) = if (dark) Tone(Tokens.Color.Dark.exam, Tok
     }
     val ink = color(Linen.Color.Light.ink, Linen.Color.Dark.ink); val muted = color(Linen.Color.Light.muted, Linen.Color.Dark.muted)
     val brand = color(Tokens.Color.Light.brand, Tokens.Color.Dark.brand); val danger = color(Linen.Color.Light.danger, Linen.Color.Dark.danger)
-    val exam = color(Tokens.Color.Light.exam, Tokens.Color.Dark.exam); val onExam = color(Tokens.Color.Light.onExam, Tokens.Color.Dark.onExam)
     val ring = listOf(color(Linen.Color.Light.faint, Linen.Color.Dark.faint), androidx.glance.unit.ColorProvider(Color(0xFF4F8CFF)), androidx.glance.unit.ColorProvider(Color(0xFFE8A33A)), danger)
     val shape = if (Build.VERSION.SDK_INT >= 31) GlanceModifier.cornerRadius(android.R.dimen.system_app_widget_background_radius) else GlanceModifier
-    val groups = line["list"]?.jsonArray?.map { it.jsonObject }.orEmpty()
+    val groups = line["tasks"]?.jsonArray?.map { it.jsonObject }.orEmpty()
     val size = LocalSize.current
     var room = ((size.height.value - 44f) / 30f).toInt().coerceAtLeast(1)
     Column(GlanceModifier.fillMaxSize().then(shape).background(color(Linen.Color.Light.paper, Linen.Color.Dark.paper)).appWidgetBackground().padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -385,30 +392,28 @@ private fun examTone(dark: Boolean) = if (dark) Tone(Tokens.Color.Dark.exam, Tok
             Text("待办", style = TextStyle(color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
             Text("＋", style = TextStyle(color = muted, fontSize = 18.sp))
         }
-        if (groups.isEmpty()) { Text(line["hint"]?.jsonPrimitive?.content?.takeIf { line["list"] == null } ?: line["unavailable"]?.jsonPrimitive?.content ?: "这一周没有要做的事", style = TextStyle(color = muted, fontSize = 13.sp)); return@Column }
+        if (groups.isEmpty()) { Text(line["hint"]?.jsonPrimitive?.content?.takeIf { line["tasks"] == null } ?: "这一周没有要做的事", style = TextStyle(color = muted, fontSize = 13.sp)); return@Column }
         groups.forEach { group ->
-            // A group's name goes only with at least one of its items under it.
-            if (room < 2) return@forEach
-            Text(group.getValue("name").jsonPrimitive.content, style = TextStyle(color = muted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.padding(top = 4.dp))
-            room--
+            if (room == 0) return@forEach
+            // In a one-row widget keep the actual task.
+            if (room > 1) {
+                Text(group.getValue("name").jsonPrimitive.content, style = TextStyle(color = muted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.padding(top = 4.dp))
+                room--
+            }
             group.getValue("items").jsonArray.map { it.jsonObject }.take(room.coerceAtLeast(0)).chunked(8).forEach { part ->
                 Column(GlanceModifier.fillMaxWidth()) {
                     part.forEach { item ->
                         room--
-                        val isExam = item.getValue("kind").jsonPrimitive.content == "exam"
                         Row(GlanceModifier.fillMaxWidth().height(30.dp).clickable(open(context, "/?scale=list")), verticalAlignment = Alignment.CenterVertically) {
-                            if (isExam) Box(GlanceModifier.cornerRadius(4.dp).background(exam).padding(horizontal = 3.dp)) { Text("考", style = TextStyle(color = onExam, fontSize = 10.sp, fontWeight = FontWeight.Bold)) }
-                            else {
-                                val id = item.getValue("id").jsonPrimitive.content
-                                Box(GlanceModifier.size(26.dp).clickable(actionRunCallback<ToggleTask>(actionParametersOf(TASK to id))), contentAlignment = Alignment.Center) {
-                                    Box(GlanceModifier.size(16.dp).cornerRadius(4.dp).background(ring[item.getValue("priority").jsonPrimitive.int.coerceIn(0, 3)]).padding(1.5.dp)) {
-                                        Box(GlanceModifier.fillMaxSize().cornerRadius(3.dp).background(color(Linen.Color.Light.paper, Linen.Color.Dark.paper))) {}
-                                    }
+                            val id = item.getValue("id").jsonPrimitive.content
+                            Box(GlanceModifier.size(26.dp).clickable(actionRunCallback<ToggleTask>(actionParametersOf(TASK to id))), contentAlignment = Alignment.Center) {
+                                Box(GlanceModifier.size(16.dp).cornerRadius(4.dp).background(ring[item.getValue("priority").jsonPrimitive.int.coerceIn(0, 3)]).padding(1.5.dp)) {
+                                    Box(GlanceModifier.fillMaxSize().cornerRadius(3.dp).background(color(Linen.Color.Light.paper, Linen.Color.Dark.paper))) {}
                                 }
                             }
                             Spacer(GlanceModifier.width(6.dp))
                             Text(item.getValue("title").jsonPrimitive.content, style = TextStyle(color = ink, fontSize = 13.5.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-                            Text(item.getValue("when").jsonPrimitive.content, style = TextStyle(color = if (item.getValue("late").jsonPrimitive.boolean) danger else if (isExam) exam else brand, fontSize = 12.sp), maxLines = 1)
+                            Text(item.getValue("when").jsonPrimitive.content, style = TextStyle(color = if (item.getValue("late").jsonPrimitive.boolean) danger else brand, fontSize = 12.sp), maxLines = 1)
                         }
                     }
                 }

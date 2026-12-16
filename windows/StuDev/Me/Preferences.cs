@@ -65,6 +65,14 @@ public sealed class Preferences
     {
         Change("class", JsonValue.Create(klass));
     }
+    // Accepted and dismissed suggestions share the source event key, independent of editorial titles.
+    public IReadOnlyList<string> SetAside => value["hints"]?["setAside"]?.AsArray().Select(k => (string)k!).ToList() ?? [];
+    public void PutAside(string key)
+    {
+        var hints = Part("hints") as JsonObject ?? [];
+        hints["setAside"] = new JsonArray([.. SetAside.Where(k => k != key).Append(key).TakeLast(200).Select(k => (JsonNode)k)]);
+        Change("hints", hints);
+    }
     public void Adopt(JsonObject next)
     {
         if (JsonNode.DeepEquals(value, next)) return;

@@ -4,7 +4,13 @@ import cn.studev.design.OrderingCopy
 import androidx.compose.ui.platform.LocalUriHandler
 import cn.studev.design.WorldCopy
 import dev.linen.ui.ActionButton
+import dev.linen.ui.Linen
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import dev.linen.ui.Chip
+import dev.linen.ui.LineIcon
 import dev.linen.ui.Ink
 import dev.linen.ui.Plain
 import dev.linen.ui.TextAction
@@ -13,6 +19,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -28,12 +36,6 @@ import android.view.ViewTreeObserver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,29 +56,6 @@ import cn.studev.timetable.TimetableScreen
 import cn.studev.world.CampusLine
 import cn.studev.world.LineEvent
 import cn.studev.world.Moment
-
-@Composable internal fun CampusGlyph(entry: String, size: androidx.compose.ui.unit.Dp, tint: Color) {
-    val glyph = remember(entry) {
-        val path = when (entry) {
-            "timetable" -> Tokens.Glyph.timetable
-            "map" -> Tokens.Glyph.map
-            "knowledge" -> Tokens.Glyph.knowledge
-            "search" -> Tokens.Glyph.search
-            "ai" -> Tokens.Glyph.ai
-            "forms" -> Tokens.Glyph.forms
-            "club" -> Tokens.Glyph.club
-            "up" -> Tokens.Glyph.up
-            "down" -> Tokens.Glyph.down
-            "share" -> Tokens.Glyph.share
-            else -> error("Unknown campus entry: $entry")
-        }
-        ImageVector.Builder(entry, 24.dp, 24.dp, 24f, 24f)
-            .addPath(PathParser().parsePathString(path).toNodes(), stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
-            .build()
-    }
-    Icon(glyph, null, Modifier.size(size), tint = tint)
-}
 
 /** The five campus entries share one shell. */
 @Composable fun CampusApp(deepLink: String?, onDeepLinkHandled: () -> Unit, onAccount: () -> Unit, model: CampusModel) {
@@ -139,7 +118,6 @@ import cn.studev.world.Moment
     val runtime = remember(context) { NavigationRuntime.get(context) }
     val navigation by runtime.state.collectAsStateWithLifecycle()
     LaunchedEffect(navigation.active) { if (navigation.active) route.tab = "map" }
-    val worldSelected = route.tab == "world" || route.tab == "map"
     val playing = LocalCampusVisible.current && route.tab == "world"
     if (playing) WorldImmersiveWindow()
     var gameOpened by remember { mutableStateOf(false) }
@@ -154,11 +132,12 @@ import cn.studev.world.Moment
         val place = places[target] ?: return@walk null
         runCatching { runtime.walk(Endpoint.Position(fix.position), place) }.getOrNull()
     }
-    BackHandler(enabled = route.tab != "timetable" || route.whoType != "me" || route.preview != null) {
+    BackHandler(enabled = route.tab != "timetable" || route.whoType != "me" || route.preview != null || route.canReturnToTerm) {
         when {
             route.tab == "world" -> route.tab = "map"
             route.tab != "timetable" -> route.tab = "timetable"
             route.preview != null -> route.preview = null
+            route.canReturnToTerm -> route.returnToTerm()
             else -> route.myTimetable()
         }
     }
@@ -167,20 +146,8 @@ import cn.studev.world.Moment
     Scaffold(containerColor = Ink.paper,
         contentWindowInsets = if (playing) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
-        if (!playing && !navigation.active && (tabs.size > 1 || route.tab != "timetable")) Column(Modifier.fillMaxWidth().background(Ink.paper)) {
-            Row(Modifier.fillMaxWidth().background(Ink.paper).topHairline(Ink.line).navigationBarsPadding().height(50.dp).selectableGroup()) {
-            tabs.forEach { (key, label) ->
-                val on = if (key == "map") worldSelected else route.tab == key
-                val color = if (on) Ink.brand else Ink.muted
-                Column(Modifier.weight(if (key == "club") 1.3f else 1f).fillMaxHeight().selectable(on, role = Role.Tab) {
-                    if (key == "club" || key == "forms") browser.openUri("$PLATFORM_ORIGIN/$key/") else route.tab = key
-                }.testTag("tab-$key"),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-                    CampusGlyph(key, 20.dp, color)
-                    Plain(if (key == "club") OrderingCopy.center else label, 12.sp, color, if (on) FontWeight.SemiBold else FontWeight.Medium)
-                }
-            }
-            }
+        if (!playing && !navigation.active) CampusTabs(tabs, if (route.tab == "world") "map" else route.tab) { tab ->
+            if (tab == "club" || tab == "forms") browser.openUri("$PLATFORM_ORIGIN/$tab/") else route.tab = tab
         }
     }) { padding ->
         // The bar below counts as room already given: a keyboard rising over it lifts the page only by what it covers beyond.
@@ -188,11 +155,8 @@ import cn.studev.world.Moment
             // The native map keeps its surface while another entry is on top of it.
             if (mapOpened) Box(if (route.tab == "world") Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
                 if (campus == null && route.tab == "map") {
-                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Plain(state.error ?: if (placeError) "暂时打不开校园地图" else "正在打开校园地图…", 15.sp, Ink.muted)
-                        if (placeError || state.error != null) TextAction("重试", {
-                            if (state.error != null) model.load() else placeError = false
-                        })
+                    CampusStatus("正在打开校园地图…", state.error ?: "暂时打不开校园地图".takeIf { placeError }) {
+                        if (state.error != null) model.load() else placeError = false
                     }
                 }
                 campus?.let { loaded -> key(loaded.repository.release.map_base) { MapScreen(route, state, settings, loaded, now, runtime, onPick = { route.tab = "map" }, onHinted = { model.settings.update { it.copy(ballHinted = true) } }) } }
@@ -210,9 +174,9 @@ import cn.studev.world.Moment
                     Surface(Modifier.fillMaxSize(), color = Ink.paper) { TimetableScreen(route, model, state, settings, ready, now, walk, onAccount) { event, line -> open = event to line } }
                 }
                 "knowledge" -> views.SaveableStateProvider("knowledge") {
-                    Surface(Modifier.fillMaxSize(), color = Ink.paper) { cn.studev.knowledge.KnowledgeScreen(route, state, settings) }
+                    Surface(Modifier.fillMaxSize(), color = Ink.paper) { cn.studev.knowledge.KnowledgeScreen(route, state, settings) { model.load() } }
                 }
-                "search" -> Surface(Modifier.fillMaxSize(), color = Ink.paper) { SearchScreen(route, state, model) }
+                "search" -> Surface(Modifier.fillMaxSize(), color = Ink.paper) { SearchScreen(route, state) { model.load() } }
                 "ai" -> Surface(Modifier.fillMaxSize(), color = Ink.paper) { cn.studev.ai.AiScreen(model, route) }
             }
         }
@@ -223,25 +187,62 @@ import cn.studev.world.Moment
     model.update.collectAsStateWithLifecycle().value?.let { news -> UpdateDialog(news, model::closeUpdate) }
 }
 
+/** The optional portal links need more room at large font scales. Preserve both labels and hit targets. */
+@Composable internal fun CampusTabs(tabs: List<NavEntry>, selected: String, select: (String) -> Unit) {
+    if (tabs.size == 1 && selected == tabs.single().id) return
+    val density = LocalDensity.current
+    val measure = rememberTextMeasurer()
+    val labels = remember(tabs) { tabs.map { if (it.id == "club") OrderingCopy.center else it.label } }
+    val minimums = remember(labels, measure, density) {
+        val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        with(density) {
+            labels.map { maxOf(Linen.Size.target.dp.roundToPx(), measure.measure(it, style, softWrap = false).size.width + Linen.Space.xs.dp.roundToPx()) }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().background(Ink.paper).topHairline(Ink.line).navigationBarsPadding()) {
+        val extra = (constraints.maxWidth - minimums.sum()).coerceAtLeast(0)
+        val widths = minimums.mapIndexed { i, px -> px + extra * (i + 1) / tabs.size - extra * i / tabs.size }
+        val scroll = rememberScrollState()
+        LaunchedEffect(widths, selected) {
+            val index = tabs.indexOfFirst { it.id == selected }
+            if (index < 0) return@LaunchedEffect
+            val left = widths.take(index).sum()
+            val right = left + widths[index]
+            scroll.scrollTo(scroll.value.coerceIn(minOf(left, right - constraints.maxWidth), left))
+        }
+        Row(Modifier.horizontalScroll(scroll).selectableGroup()) {
+            tabs.forEachIndexed { index, entry -> key(entry.id) {
+                val on = selected == entry.id
+                val color = if (on) Ink.brand else Ink.muted
+                Column(Modifier.width(with(density) { widths[index].toDp() })
+                    .selectable(on, role = Role.Tab) { if (!on) select(entry.id) }.testTag("tab-${entry.id}")
+                    .heightIn(min = Linen.Size.target.dp).padding(vertical = Linen.Space.xs.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                    LineIcon(entry.icon, size = 20.dp, color = color)
+                    Plain(labels[index], 12.sp, color, if (on) FontWeight.SemiBold else FontWeight.Medium)
+                }
+            } }
+        }
+    }
+}
+
 /** A check for updates answers here, above every sheet and tab, so the answer is seen where it was asked. */
 @Composable private fun UpdateDialog(news: UpdateNews, onClose: () -> Unit) {
     val found = news as? UpdateNews.Found
-    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, containerColor = Ink.paper,
-        title = { androidx.compose.material3.Text(found?.title ?: "正在检查更新") },
-        text = {
-            if (found == null) Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ink.brand)
-                Plain("正在检查更新…", 14.sp, Ink.muted, modifier = Modifier.padding(start = 12.dp))
-            } else Plain(found.detail, 14.sp, Ink.muted, lineHeight = 21.sp)
-        },
-        confirmButton = { if (found != null) TextAction("好", onClose) },
-        dismissButton = { if (found == null) TextAction("取消", onClose, muted = true) })
+    dev.linen.ui.PlainSheet(found?.title ?: "检查更新", onClose) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            if (found == null) dev.linen.ui.ProgressLine("正在检查更新…")
+            else dev.linen.ui.Notice(found.detail)
+        }
+        TextAction(if (found == null) "取消" else "好", onClose)
+    }
 }
 
 @Composable internal fun AppRequired(app: AppRelease) {
     val context = LocalContext.current
     Surface(Modifier.fillMaxSize(), color = Ink.paper) {
-        Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(dev.linen.ui.Linen.Space.xl.dp), verticalArrangement = Arrangement.Center) {
             Plain("请更新到 ${app.versionName}", 24.sp, weight = FontWeight.SemiBold)
             Plain("新版本已发布，下载并安装后即可继续使用 StuDev。", 15.sp, Ink.muted, modifier = Modifier.padding(top = 10.dp, bottom = 24.dp))
             ActionButton("下载 ${app.versionName}", go = true, modifier = Modifier.fillMaxWidth()) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$PLATFORM_ORIGIN/download/"))) }

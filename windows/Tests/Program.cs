@@ -20,6 +20,14 @@ void Equal(string label, object? value, JsonNode? expected)
     var actual = JsonSerializer.SerializeToNode(value, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
     if (!JsonNode.DeepEquals(actual, expected)) failures.Add($"{label}: expected {expected?.ToJsonString()}, got {actual?.ToJsonString()}");
 }
+// Registration and changing a password share these limits. Login accepts an existing password as entered.
+foreach (var (character, min) in new[] { ('x', NewPassword.Min), ('1', NewPassword.NumericMin) })
+{
+    Equal("short new password", NewPassword.Problem(new string(character, min - 1)) != null, true);
+    Equal("minimum new password", NewPassword.Problem(new string(character, min)), null);
+}
+Equal("maximum new password", NewPassword.Problem(new string('c', NewPassword.Max)), null);
+Equal("long new password", NewPassword.Problem(new string('c', NewPassword.Max + 1)) != null, true);
 // The sun, within a billionth of a degree: each runtime's sine and arctangent may round the last bit differently.
 var longitude = (double)golden["frame"]!["longitude"]!;
 var latitude = (double)golden["frame"]!["latitude"]!;
@@ -60,19 +68,25 @@ foreach (var test in golden["examHistory"]!["classes"]!.AsArray())
     Equal("class exam history groups", Exams.HistoryGroups(Exams.History(record)).Select(g => g.Select(v => v.Id)), test["groups"]);
     Equal("class exam history", Exams.History(record).Select(version => new { id = version.Id, time = Exams.VersionTime(version), seen = Exams.VersionSeen(version), impact = Exams.Impact(version.Baseline, version.Changes), changes = version.Changes.Select(change => new { course = change.Course.Name, kind = change.Change, lines = Exams.ChangeLines(change) }) }), test["versions"]);
 }
+var repositoryRoot = new DirectoryInfo(AppContext.BaseDirectory);
+while (repositoryRoot is not null && !Directory.Exists(Path.Combine(repositoryRoot.FullName, "web"))) repositoryRoot = repositoryRoot.Parent;
+if (repositoryRoot is null) throw new InvalidOperationException("Run verification from its source checkout.");
+var nativeRelease = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(repositoryRoot.FullName, ".data", "campus-release.json")), StuDev.Data.FactsJson.Default.DataRelease)!;
+var dataBase = Path.Combine(repositoryRoot.FullName, "public", nativeRelease.Base.TrimStart('/'));
+var yearFile = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(dataBase, "calendar.json")), FactsJson.Default.CalendarFile)!;
 var holidays = CampusLine.HolidaysOf(Read<List<CalendarTerm>>(golden["calendar"]!));
 foreach (var row in golden["edgeCases"]!["lastClasses"]!.AsArray())
 {
     var id = (string)row!["group"]!;
     var end = Read<StuDev.Timetable.Personal.End>(row["end"]!);
     var source = Read<List<TeachingMeeting>>(golden["schedules"]![0]!["meetings"]!);
-    var basis = new CampusLine(term, periods, source, [], [], holidays);
+    var basis = new CampusLine(term, periods, source, [], [], holidays, yearFile);
     var kept = StuDev.Timetable.Personal.End.Finish(term, source, new() { [id] = end });
     Equal("last lesson kept", kept.Where(m => m.TeachingClass.Id == id).Select(m => new { m.Id, m.Weeks }), row["kept"]);
     Equal("later lessons", end.Affected(basis, source, id), row["later"]);
 }
 var meetings = Read<List<TeachingMeeting>>(golden["schedules"]![0]!["meetings"]!);
-var basic = new CampusLine(term, periods, meetings, [], [], holidays)
+var basic = new CampusLine(term, periods, meetings, [], [], holidays, yearFile)
 {
     Run = Read<MorningRun>(golden["run"]!),
     RunDays = Read<List<string>>(golden["runDays"]!),
@@ -81,7 +95,7 @@ var basic = new CampusLine(term, periods, meetings, [], [], holidays)
 {
     var source = meetings[0];
     var custom = new CustomCourse("independent-name", source.Course.Name, [source.Weekday], source.Periods, source.Weeks);
-    var named = new CampusLine(term, periods, [source, .. Choices.CustomMeetings(custom)], [], [], holidays)
+    var named = new CampusLine(term, periods, [source, .. Choices.CustomMeetings(custom)], [], [], holidays, yearFile)
     {
         CourseNames = new() { [CourseIdentity.Key(source.Course.Code, source.Course.Name)] = "PersonalAlias" },
         CourseMeetings = [source],
@@ -118,11 +132,11 @@ foreach (var item in golden["edgeCases"]!["compactPlaces"]!.AsArray())
 foreach (var item in golden["tones"]!.AsArray())
 {
     var schedule = golden["schedules"]!.AsArray().First(s => (string?)s!["class"] == (string?)item!["class"]);
-    var line = new CampusLine(term, periods, Read<List<TeachingMeeting>>(schedule!["meetings"]!), [], [], holidays);
+    var line = new CampusLine(term, periods, Read<List<TeachingMeeting>>(schedule!["meetings"]!), [], [], holidays, yearFile);
     Equal("course tones " + item!["class"], CourseTones.Of(line), item["tones"]);
 }
 var labData = golden["labs"]!;
-var labLine = new CampusLine(term, periods, Read<List<TeachingMeeting>>(labData["meetings"]!), Read<List<Lab>>(labData["labs"]!), [Read<Exam>(labData["exam"]!)], holidays);
+var labLine = new CampusLine(term, periods, Read<List<TeachingMeeting>>(labData["meetings"]!), Read<List<Lab>>(labData["labs"]!), [Read<Exam>(labData["exam"]!)], holidays, yearFile);
 foreach (var day in labData["days"]!.AsArray())
 {
     var events = labLine.On(Clock.Parse(day!["date"]!.GetValue<string>()));
@@ -177,18 +191,45 @@ foreach (var day in tasksData["days"]!.AsArray())
     Equal("tasks on line", labLine.On(date).Select(e => new { kind = e.Kind, name = e.Name, @short = e.Short, start = e.Start, end = e.End, room = e.Room, id = e.Id, lab = e.Lab?.Id }), day["events"]);
     Equal("task deadlines", labLine.DueOn(date).Select(t => t.Id), day["due"]);
 }
+{
+    var exam = labLine.Exams.Single();
+    var date = Clock.Parse(exam.Date);
+    var end = Clock.Minutes(exam.End);
+    foreach (var (at, ended) in new[] {
+        (new Moment(date.AddDays(-1), 1439), false), (new Moment(date, end - 1), false),
+        (new Moment(date, end), true), (new Moment(date, end + 1), true), (new Moment(date.AddDays(1), 0), true) })
+    {
+        var item = StuDev.Ai.ScheduleTools.Exam(exam, at);
+        Equal("exam end at campus minute", (string?)item["date"] == exam.Date && (bool?)item["ended"] == ended && !item.ContainsKey("done"), true);
+    }
+    var actual = labLine.On(date).First(e => e.Exam != null);
+    var plain = StuDev.Ai.ScheduleTools.Event(actual);
+    Equal("only tasks have completion", !plain.ContainsKey("task") && !plain.ContainsKey("done"), true);
+    var task = labLine.Tasks.First(t => t is { Date: not null, Start: not null, Parent: null, Deleted: not true });
+    var planned = labLine.On(Clock.Parse(task.Date!)).First(e => e.Task?.Id == task.Id);
+    foreach (var done in new[] { false, true })
+    {
+        var item = StuDev.Ai.ScheduleTools.Event(planned with { Task = task with { Done = done ? task.Modified : null } });
+        Equal("scheduled task completion", (string?)item["task"] == task.Id && (bool?)item["done"] == done, true);
+    }
+}
 Equal("task order", tasks.Order(TaskRules.Order).Select(t => t.Id), tasksData["order"]);
 foreach (var test in tasksData["nextLessons"]!.AsArray())
 {
     var next = labLine.NextLesson((string)test!["course"]!, new Moment(Clock.Parse((string)test["now"]!["date"]!), (int)test["now"]!["min"]!));
     Equal("next lesson", next is null ? null : new { date = Clock.Text(next.Date), start = next.Start, id = next.Id }, test["next"]);
 }
-foreach (var item in tasksData["reportTitles"]!.AsArray()) Equal("report title", Suggestions.ReportTitle((string)item!["project"]!), item["title"]);
 foreach (var test in tasksData["suggestions"]!.AsArray())
 {
     var at = new Moment(Clock.Parse((string)test!["now"]!["date"]!), (int)test["now"]!["min"]!);
     var got = Suggestions.Suggest(labLine, at, test["setAside"]!.AsArray().Select(k => (string)k!).ToList());
-    Equal("suggestions", got.Select(s => new { key = s.Key, task = new { title = s.Task.Title, course = s.Task.Course, due = new { date = s.Task.Due!.Date } } }), test["expected"]);
+    Equal("suggestions", got.Select(s => new { key = s.Key, title = s.Title, course = s.Course, eventDate = s.EventDate }), test["expected"]);
+    foreach (var suggestion in got)
+    {
+        var saved = suggestion.Accept();
+        Equal("accepted suggestion has no implicit deadline or reminder", saved.Title == suggestion.Title && saved.Course == suggestion.Course
+            && saved is { Due: null, Date: null, Start: null, End: null, Remind: null }, JsonValue.Create(true));
+    }
 }
 var sync = tasksData["sync"]!;
 Equal("task merge", JsonSerializer.SerializeToNode(TaskRules.Merge(sync["mine"]!.Deserialize<List<PersonalTask>>(storageJson)!, sync["theirs"]!.Deserialize<List<PersonalTask>>(storageJson)!), storageJson), sync["merged"]);
@@ -217,16 +258,13 @@ foreach (var test in golden["around"]!.AsArray())
 var semantics = golden["semantics"]!;
 foreach (var test in semantics["cases"]!.AsArray())
 {
-    var line = new CampusLine(term, periods, labLine.Meetings, labLine.Labs, labLine.Exams, holidays) { Preferences = test!["preferences"]!.Deserialize<Dictionary<string, EventChoice>>(storageJson) };
+    var line = new CampusLine(term, periods, labLine.Meetings, labLine.Labs, labLine.Exams, holidays, yearFile) { Preferences = test!["preferences"]!.Deserialize<Dictionary<string, EventChoice>>(storageJson) };
     var date = Clock.Parse((string)semantics["request"]!["from"]!);
     var events = line.On(date);
     Equal("scheduling attitudes", events.Select(e => new { id = e.Id, avoid = e.Avoid, layer = e.Layer }), test["events"]);
     Equal("scheduling layers", CampusLine.Layers(events).Select(l => new { id = l.Event.Id, under = l.Under }), test["layers"]);
     Equal("available slots", Planning.Available(line, semantics["request"]!.Deserialize<SlotRequest>(storageJson)!, new(Clock.Parse((string)semantics["now"]!["date"]!), (int)semantics["now"]!["min"]!)).Take(4), test["slots"]);
 }
-var repositoryRoot = new DirectoryInfo(AppContext.BaseDirectory);
-while (repositoryRoot is not null && !Directory.Exists(Path.Combine(repositoryRoot.FullName, "web"))) repositoryRoot = repositoryRoot.Parent;
-if (repositoryRoot is null) throw new InvalidOperationException("Run verification from its source checkout.");
 var roomReader = new Rooms(periods);
 var roomDays = Read<List<RoomDay>>(golden["rooms"]!["days"]!);
 foreach (var test in golden["rooms"]!["cases"]!.AsArray())
@@ -235,7 +273,6 @@ foreach (var test in golden["rooms"]!["cases"]!.AsArray())
     Equal("room state", new { tier = state.Tier, busy = state.Busy, until = state.Until, minutes = state.Minutes }, new JsonObject { ["tier"] = test["tier"]!.DeepClone(), ["busy"] = test["busy"]!.DeepClone(), ["until"] = test["until"]!.DeepClone(), ["minutes"] = test["minutes"]!.DeepClone() });
 }
 Equal("Windows 5 reads only its own campus entry", StuDev.Data.Repository.CampusEntry.AbsolutePath, JsonValue.Create("/campus-release-v5.json"));
-var nativeRelease = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(repositoryRoot.FullName, ".data", "campus-release.json")), StuDev.Data.FactsJson.Default.DataRelease)!;
 Equal("native route graph pin", nativeRelease.Formats.Wayfind, JsonValue.Create("wayfind-graph/2"));
 Equal("native bundle has v5 data and mandatory formats", Repository.Valid(nativeRelease), JsonValue.Create(true));
 var firstPack = nativeRelease with { Version = "v5-r20261215162914850" };
@@ -266,6 +303,7 @@ foreach (var (name, receipt) in wrongCampusReceipts)
 var nativeMapPath = nativeRelease.MapBase.TrimStart('/');
 var nativeGraph = Path.Combine(repositoryRoot.FullName, "public", nativeMapPath, "仙林", "network.json");
 WayfindNativeParity.Run(nativeGraph, Path.Combine(repositoryRoot.FullName, "node_modules", ".cache", "parity", "navigation.json"));
+var places = Read<List<Place>>(golden["entities"]!); var byId = places.ToDictionary(p => p.Id);
 using (var router = new StuDev.Kernels.Wayfind.Router(File.ReadAllText(nativeGraph)))
 {
     var answer = router.Route("""
@@ -274,20 +312,66 @@ using (var router = new StuDev.Kernels.Wayfind.Router(File.ReadAllText(nativeGra
     var path = JsonNode.Parse(answer)?["routes"]?[0]?["path"]?.AsArray();
     Equal("native wayfind returns authored heights", path is { Count: >= 2 }
         && path.All(node => node?["heightM"] is not null && node?["level"] is not null), JsonValue.Create(true));
+
+    // An ordinary entrance can lead to a mapped door. A floor, or a room without a door, cannot
+    // locate the traveller at the entrance. Cycling must retain the option of a real indoor walk.
+    var door = byId["仙林/教1-101"]; var upstairs = byId["仙林/教1-201"];
+    var other = byId["仙林/教2-101"]; var withoutDoor = byId["仙林/教2-100"];
+    var outside = byId["仙林/2食堂公交站"];
+    static string RouteStep(JsonObject result) => StuDev.Ai.Steps.Of([new("r", "route", "{}")], new() { ["r"] = result })[0].Detail;
+    foreach (var (start, end, mode, canWalk) in new[] {
+        (door, door, "walk", false), (door, upstairs, "bike", true), (door, byId["仙林/教1"], "walk", false),
+        (byId["仙林/教1/2"], door, "walk", false), (withoutDoor, other, "walk", false), (other, withoutDoor, "walk", false)
+    })
+    {
+        var context = Routing.Context(start, end, mode, byId);
+        Equal($"locations only {mode} {start.Id} to {end.Id}", context.WithinBuilding && !context.NeedsRoute
+            && context.IndoorWalk == canWalk && context.SamePlace == (start.Id == end.Id), JsonValue.Create(true));
+        var result = StuDev.Ai.PlaceTools.Route(start, end, mode, byId, () => throw new Exception("A location lookup requested a road"));
+        Equal("indoor AI result", (string?)result["scope"] == "within-building" && (string?)result["building"] == context.Building
+            && result["distance_m"] is null && result["duration_s"] is null && result["arrival"] is null
+            && (string?)result["from_floor"] == Routing.Floor(start) && (string?)result["to_floor"] == Routing.Floor(end)
+            && (string?)result["steps"]![0] == $"起点：{context.FromLocation}" && (string?)result["steps"]![1] == $"目的地：{context.Location}"
+            && ((string)result["url"]!).EndsWith("&mode=bike") == (mode == "bike")
+            && RouteStep(result).EndsWith(" · 同在" + context.Building), JsonValue.Create(true));
+    }
+    Equal("same outdoor place has no building or route", Routing.Context(outside, outside, "walk", byId)
+        is { SamePlace: true, WithinBuilding: false, NeedsRoute: false }, JsonValue.Create(true));
+    var here = StuDev.Ai.PlaceTools.Route(outside, outside, "walk", byId, () => throw new Exception("A place cannot route to itself"));
+    Equal("same outdoor AI result", (string?)here["scope"] == "same-place" && here["distance_m"] is null && here["building"] is null
+        && (string?)here["steps"]![0] == "起点和终点相同" && RouteStep(here).EndsWith(" · 起点和终点相同"), JsonValue.Create(true));
+    foreach (var (start, end, mode, entrance, changeFloor) in new[] {
+        (door, byId["仙林/教1-102"], "walk", false, false), (door, upstairs, "walk", false, true),
+        (byId["仙林/教1"], door, "walk", false, false), (door, other, "bike", true, false), (door, other, "walk", false, false)
+    })
+    {
+        var label = $"{mode} {start.Id} to {end.Id}";
+        Equal("needs real route " + label, Routing.Context(start, end, mode, byId).NeedsRoute, JsonValue.Create(true));
+        var route = Routing.Routes(router, Routing.Endpoint(start, mode, byId), end, mode, byId, 3)[0]!;
+        Equal("measured path " + label, (double)route["distance_m"]! > 0 && (double)route["duration_s"]! > 0
+            && Routing.EntersOnFoot(end, route, byId) == entrance, JsonValue.Create(true));
+        if (changeFloor) Equal("walk crosses floors", route["path"]!.AsArray().Select(p => p!["level"]!.ToString()).Distinct().Count() > 1, JsonValue.Create(true));
+        var result = StuDev.Ai.PlaceTools.Route(start, end, mode, byId, () => router);
+        Equal("measured AI path " + label, (long)result["distance_m"]! == (long)Math.Round((double)route["distance_m"]!, MidpointRounding.AwayFromZero)
+            && (long)result["duration_s"]! > 0 && RouteStep(result).Contains(" 米")
+            && (entrance ? (string?)result["arrival"] == "教2入口" && RouteStep(result).EndsWith(" · 到教2入口")
+                && (string?)result["steps"]!.AsArray()[^2] == "到达教2入口" && (string?)result["steps"]!.AsArray()[^1] == "进入教2后，前往1 层 · 教2-101"
+                : result["arrival"] is null && result["scope"] is null), JsonValue.Create(true));
+    }
 }
-var places = Read<List<Place>>(golden["entities"]!); var byId = places.ToDictionary(p => p.Id);
 foreach (var test in golden["routing"]!.AsArray())
 {
     var sourcePlace = byId[(string)test!["from"]!]; var targetPlace = byId[(string)test["to"]!];
     Equal("route source access", Routing.AccessId(sourcePlace), test["sourceAccess"]);
     Equal("route target access", Routing.AccessId(targetPlace), test["targetAccess"]);
-    Equal("route within building", Routing.SameBuilding(sourcePlace, targetPlace, byId), test["withinBuilding"]);
+    var context = Routing.Context(sourcePlace, targetPlace, "walk", byId);
+    Equal("route within building", context.WithinBuilding, test["withinBuilding"]);
     Equal("route indoor destination", Routing.InBuilding(targetPlace, byId), test["indoorDestination"]);
-    Equal("route building", Routing.Name(Routing.Access(targetPlace, byId), byId), test["building"]);
+    Equal("route building", context.Building, test["building"]);
     Equal("route origin floor", Routing.Floor(sourcePlace), test["fromFloor"]);
     Equal("route destination floor", Routing.Floor(targetPlace), test["toFloor"]);
-    Equal("route position", Routing.Location(targetPlace, byId), test["location"]);
-    Equal("route origin position", Routing.Location(sourcePlace, byId), test["fromLocation"]);
+    Equal("route position", context.Location, test["location"]);
+    Equal("route origin position", context.FromLocation, test["fromLocation"]);
     Equal("route indoor continuation", Routing.InBuilding(targetPlace, byId) ? Routing.Inside(targetPlace, byId) : null, test["continuation"]);
 }
 foreach (var test in golden["finding"]!["queries"]!.AsArray()) Equal("place query", Find.Places(places, (string)test!["query"]!).Select(p => p.Id), test["found"]);
@@ -388,15 +472,14 @@ foreach (var test in golden["memory"]!.AsArray())
     try { Equal("memory", StuDev.Ai.Memory.Remembered((string)test!["text"]!, (string)test["fact"]!), test["next"]); }
     catch (ArgumentException error) { Equal("memory error", error.Message, test!["error"]); }
 }
-var allMaterials = JsonSerializer.Deserialize<List<CourseMaterials>>(File.ReadAllText(Path.Combine(repositoryRoot.FullName, "public", "data", (string)golden["source"]!["release"]!, "materials.json")), factsJson)!;
+var allMaterials = JsonSerializer.Deserialize<List<CourseMaterials>>(File.ReadAllText(Path.Combine(dataBase, "materials.json")), factsJson)!;
 foreach (var test in golden["materials"]!["cases"]!.AsArray()) Same("materials said", Lessons.MaterialsSaid(allMaterials, (string)test!["course"]!), test["said"]);
 foreach (var test in golden["materials"]!["counts"]!.AsArray()) Equal("material counts", Lessons.KindCounts(allMaterials.First(m => m.Course == (string)test!["course"]!).Items).Select(k => new object[] { k.Kind, k.Count }), test!["counts"]);
 // What the AI is told about a course, a schedule and a training plan.
 {
-    var dataBase = Path.Combine(repositoryRoot.FullName, "public", "data", (string)golden["source"]!["release"]!);
     var knowledgeIndex = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(dataBase, "knowledge", "knowledge.json")), StuDev.Data.FactsJson.Default.KnowledgeIndex)!;
     var plan = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(dataBase, "curriculum", "courses.json")), StuDev.Data.FactsJson.Default.ListCurriculumCourse)!;
-    var allMeetings = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(dataBase, "teaching", (string)golden["source"]!["teaching"]!, "meetings.json")), StuDev.Data.FactsJson.Default.ListTeachingMeeting)!;
+    var allMeetings = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(dataBase, "teaching", nativeRelease.Teaching, "meetings.json")), StuDev.Data.FactsJson.Default.ListTeachingMeeting)!;
     var answers = golden["answers"]!;
     foreach (var test in answers["weeks"]!.AsArray()) Equal("weeks text", StuDev.Ai.Answers.WeeksText(test!["weeks"]!.AsArray().Select(w => (int)w!)), test["text"]);
     foreach (var test in answers["keys"]!.AsArray()) Equal("text key", StuDev.Ai.Answers.TextKey((string)test!["id"]!), test["key"]);

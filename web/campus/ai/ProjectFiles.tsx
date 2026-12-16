@@ -1,3 +1,4 @@
+import { Textarea } from '@hicancan/linen-ui';
 import { useEffect, useState } from 'react';
 import { type Folder } from './projects';
 
@@ -53,7 +54,7 @@ export default function ProjectFiles({ root, writable }: { root: Folder; writabl
         <div className="ai-project-heading"><h3>{current.name || root.name}</h3>{path.length > 1 && <button className="btn" disabled={saving} onClick={() => { setPath(path.slice(0, -1)); setOpened(undefined); setEntries([]); setStatus(''); }}>上一级</button>}</div>
         <div className="ai-project-files-list">{entries.map(entry => <button className="kv" key={entry.name} disabled={saving} onClick={() => void open(entry)}><span className="v">{entry.name}</span>{entry.kind === 'directory' && <small>目录</small>}</button>)}</div>
         {opened && <>
-            <label>{opened.file.name}<textarea className="tf" rows={8} readOnly={!writable || saving} value={opened.draft} onChange={event => setOpened({ ...opened, draft: event.target.value })} /></label>
+            <label>{opened.file.name}<Textarea rows={8} readOnly={!writable || saving} value={opened.draft} onChange={event => setOpened({ ...opened, draft: event.target.value })} /></label>
             {writable && <div className="ai-project-actions"><button className="btn go" disabled={saving || opened.draft === opened.original} onClick={() => void save()}>保存文件</button></div>}
         </>}
         {status && <p className="fine" role="status">{status}</p>}

@@ -147,8 +147,9 @@ test('article metadata and Markdown emphasis remain correct', async () => {
   }
 });
 
-test('homepage recruitment entry respects recruitment toggle', async () => {
-  const html = await readFile(join(output, 'index.html'), 'utf8');
+test('the club page publishes the recruitment group and its QR code together', async () => {
+  const club = join(output, 'club', 'index.html');
+  const html = await readFile(club, 'utf8');
   const qrImages = [];
   let dialog;
   let group;
@@ -161,14 +162,17 @@ test('homepage recruitment entry respects recruitment toggle', async () => {
     if (node.tagName === 'img' && attr.alt?.includes('招新')) qrImages.push(attr);
   });
   if (group) {
-    assert.equal(group, '1097757336');
+    assert.match(group, /^[1-9][0-9]+$/);
+    assert(qrImages.some(image => image.alt.includes(group)));
     assert.equal(qrImages.length, 2);
     assert.ok(qrImages.every((attr) => attr.width === attr.height && attr.srcset));
     assert.equal(dialog['aria-labelledby'], 'qr-dialog-title');
     assert.equal(qrLink['aria-controls'], 'recruitment-dialog');
-    assert.ok(existsSync(localFile(qrLink.href, join(output, 'index.html'))));
+    assert.ok(existsSync(localFile(qrLink.href, club)));
   } else {
     assert.equal(qrImages.length, 0);
+    assert.equal(qrLink, undefined);
+    assert.equal(dialog, undefined);
   }
 });
 

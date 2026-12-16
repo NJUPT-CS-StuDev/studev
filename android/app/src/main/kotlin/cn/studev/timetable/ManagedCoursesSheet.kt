@@ -2,12 +2,20 @@ package cn.studev.timetable
 
 import cn.studev.design.ScheduleCopy
 import dev.linen.ui.Choice
+import dev.linen.ui.Field
+import dev.linen.ui.ChoiceOption
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
 import dev.linen.ui.PlainSheet
 import dev.linen.ui.TextAction
-import dev.linen.ui.Toggle
+import dev.linen.ui.ToggleRow
+import dev.linen.ui.Disclosure
+import dev.linen.ui.topHairline
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.Alignment
+import cn.studev.data.Lab
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -73,7 +81,7 @@ import cn.studev.world.*
                     if (!naming) KeyRow("名称", display, trailing = { TextAction("编辑名称", { naming = true }) })
                     else {
                         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Field(name, "课程名称", Modifier.weight(1f).semantics { contentDescription = "课表中的名称" }) { name = it.take(60) }
+                            Field(name, "课表中的名称", { name = it.take(60) }, Modifier.weight(1f), hint = "课程名称")
                             TextAction("保存名称", { model.renameCourse(identity, name.trim()); naming = false }, enabled = name.isNotBlank() && name.trim() != display)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -84,17 +92,7 @@ import cn.studev.world.*
                 }
                 if (labs.isNotEmpty()) {
                     Plain("相关实验", 13.sp, Ink.muted, FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
-                    labs.forEach { lab ->
-                        val sheetOff = Labs.sheet(lab) in settings.labs.off
-                        val courseOff = Labs.courseKey(lab) in settings.labs.drop
-                        val skipped = lab.id in settings.labs.skip
-                        KeyRow(null, "${dateLabel(java.time.LocalDate.parse(lab.date))} ${lab.start}–${lab.end}", "${lab.project} · ${lab.room?.let(Names::room) ?: lab.location.ifBlank { "地点未定" }}" + if (sheetOff || courseOff) " · 已隐藏整${if (sheetOff) "份实验表" else "门实验"}" else "",
-                            trailing = if (!sheetOff && !courseOff) ({ Toggle(!skipped) { on -> model.setLabs { if (on) it.copy(skip = it.skip - lab.id) else it.copy(skip = (it.skip + lab.id).distinct()) } } }) else null)
-                    }
-                    labs.distinctBy(Labs::courseKey).forEach { lab ->
-                        val key = Labs.courseKey(lab)
-                        KeyRow(null, if (key in settings.labs.drop) "恢复这门实验" else "隐藏这门实验", "理论课的选择不受影响", onClick = { model.setLabs { if (key in it.drop) it.copy(drop = it.drop - key) else it.copy(drop = (it.drop + key).distinct()) } })
-                    }
+                    LabCourses(labs, settings.labs, expandedInitially = true, update = model::setLabs)
                 }
                 Spacer(Modifier.height(16.dp))
                 if (custom != null) KeyRow(null, "删除自定义课程", color = marks().danger, onClick = { model.removeCourse(chosen.id); selected = null })
@@ -114,7 +112,7 @@ import cn.studev.world.*
             }
             SearchField(query, "搜索课程、代码或教师") { query = it }
             Spacer(Modifier.height(12.dp))
-            Choice(listOf("visible" to "已显示", "hidden" to "已隐藏"), if (showHidden) "hidden" else "visible") { showHidden = it == "hidden" }
+            Choice("课程显示状态", listOf(ChoiceOption("visible", "已显示"), ChoiceOption("hidden", "已隐藏")), if (showHidden) "hidden" else "visible") { showHidden = it == "hidden" }
             Spacer(Modifier.height(8.dp))
             val rows = courses.filter { course -> (showHidden == course.hidden) && course.meetings.any { meeting ->
                 val identity = Courses.identity(meeting)
@@ -140,4 +138,42 @@ import cn.studev.world.*
             state.catalogError?.let { KeyRow(null, it, trailing = { TextAction("重试", model::openCourseManager, refresh = true) }) }
         }
     }
+}
+
+/** Independent choices for an entire course and its individual sessions, shared by both entry points. */
+@Composable internal fun LabCourses(
+    labs: List<Lab>, choices: LabChoices, expandedInitially: Boolean = false, update: ((LabChoices) -> LabChoices) -> Unit,
+) {
+    val courses = remember(labs) { labs.groupBy(Labs::courseKey) }
+    courses.forEach { (id, sessions) -> key(id) {
+        var expanded by remember { mutableStateOf(expandedInitially) }
+        val first = sessions.first()
+        val name = Names.course(first.course.name)
+        val sheetOff = Labs.sheet(first) in choices.off
+        val participating = !sheetOff && id !in choices.drop
+        val count = sessions.count { it.id !in choices.skip }
+        val note = when {
+            sheetOff -> "已关闭整份实验表"
+            !participating -> "不参加 · 共 ${sessions.size} 次"
+            count == sessions.size -> "共 ${sessions.size} 次"
+            else -> "参加 $count / ${sessions.size} 次"
+        }
+        Row(Modifier.fillMaxWidth().topHairline(Ink.line), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Disclosure(name, expanded, Modifier.weight(1f), note) { expanded = it }
+            // The disclosure and switch are siblings. Neither action can change the other's state.
+            Switch(participating, enabled = !sheetOff, modifier = Modifier.semantics { contentDescription = "参加${name}实验" },
+                colors = SwitchDefaults.colors(checkedTrackColor = Ink.brand), onCheckedChange = { on ->
+                    update { if (on) it.copy(drop = it.drop - id) else it.copy(drop = (it.drop + id).distinct()) }
+                })
+        }
+        if (expanded) sessions.forEach { lab -> key(lab.id) {
+            val date = dateLabel(java.time.LocalDate.parse(lab.date))
+            val location = lab.room?.let(Names::room) ?: lab.location.ifBlank { "地点未定" }
+            ToggleRow(lab.project.ifBlank { name }, participating && lab.id !in choices.skip, enabled = participating,
+                note = "$date ${lab.start}–${lab.end} · $location") { on ->
+                update { if (on) it.copy(skip = it.skip - lab.id) else it.copy(skip = (it.skip + lab.id).distinct()) }
+            }
+        } }
+    } }
 }

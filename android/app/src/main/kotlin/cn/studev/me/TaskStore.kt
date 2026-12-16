@@ -35,27 +35,28 @@ class TaskStore(context: Context) {
     /** Every task kept here, deleted ones included. */
     val all = _all.asStateFlow()
     /** A change reaches the home-screen widget and the phone's reminders as a settings change does. */
-    private fun write(next: List<Task>) {
-        if (owner != account.presence.value.owner) return
-        val current = store ?: return
+    private fun write(next: List<Task>): Boolean {
+        if (owner != account.presence.value.owner) return false
+        val current = store ?: return false
         current.edit().putString("tasks", json.encodeToString(next)).apply()
         _all.value = next
         WidgetRefreshWorker.refresh(context)
         DeviceRefreshWorker.enqueue(context)
+        return true
     }
     private fun stamp() = cn.studev.world.Tasks.stamp(Instant.now())
     fun newId() = UUID.randomUUID().toString()
     /** Adds a task, or changes one: the change is stamped so that the newer side wins a merge. */
-    fun save(task: Task) {
+    fun save(task: Task): Boolean {
         require(task.date == null || task.start != null) { "执行安排需要开始时间；截止日期请填写在截止时间中。" }
-        write(_all.value.filter { it.id != task.id } + task.copy(modified = stamp()))
+        return write(_all.value.filter { it.id != task.id } + task.copy(modified = stamp()))
     }
     /** What a sync brought back, taken as it is: those changes were stamped where they were made. */
     fun adopt(merged: List<Task>) = write(merged)
     /** Several tasks changed at once, as one write. */
-    fun saveAll(changed: List<Task>) {
+    fun saveAll(changed: List<Task>): Boolean {
         val ids = changed.mapTo(HashSet()) { it.id }
-        write(_all.value.filter { it.id !in ids } + changed.map { it.copy(modified = stamp()) })
+        return write(_all.value.filter { it.id !in ids } + changed.map { it.copy(modified = stamp()) })
     }
     /** Deleting keeps a mark, and takes its steps with it. */
     fun delete(id: String) = write(_all.value.map { if (it.id == id || it.parent == id) Task(it.id, it.title, modified = stamp(), deleted = true) else it })

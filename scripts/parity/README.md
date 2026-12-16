@@ -11,6 +11,12 @@ replay its journeys, floor transitions, directions and speech through their nati
 kernels. The traces are local build inputs in `node_modules/.cache/parity`.
 Their graph digest must match the data shipped to each client.
 
+The generator reads the same packaged academic year as the application. Android
+and Windows use the installed data pointer to locate the teaching files. An edit
+to a notice can change the published directory without changing any expected
+schedule, route or search result. A change to an expected answer still needs
+an independent comparison with the previous result.
+
 After installing dependencies and building the native kernels, run from the root
 with an Android emulator or device attached. Compare `golden.json` against the last verified release. A regenerated value alone cannot prove its own correctness.
 

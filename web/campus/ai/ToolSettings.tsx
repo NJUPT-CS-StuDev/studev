@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Toggle, TextAction } from '@/ui/Controls';
+import { Row, Switch } from '@hicancan/linen-ui';
+import { TextAction } from '@/ui/Controls';
 import { campusToolGroups, readToolPreferences, writeToolPreferences, type LocalRuntimeSnapshot, type ToolPreferences } from './toolCatalog';
 import RemoteMcpSettings from './RemoteMcpSettings';
 import { assistant as copy } from '../../../design/strings.json';
@@ -25,18 +26,15 @@ export default function ToolSettings({ free, preferences, runtime, refresh }: Pr
         <h3 className="sh">{copy.campusTools}</h3>
         {campusToolGroups.map(group => <details className="tool-settings-group" key={group.label}>
             <summary className="kv"><span className="v">{group.label}</span><small>{Object.keys(group.tools).filter(name => !preferences.disabledCampus.includes(name)).length} 项已启用</small></summary>
-            {Object.entries(group.tools).map(([name, label]) => <button type="button" className="kv" key={name} role="switch" aria-checked={!preferences.disabledCampus.includes(name)} onClick={() => toggleCampus(name)}>
-                <span className="v">{label}</span><Toggle on={!preferences.disabledCampus.includes(name)} />
-            </button>)}
+            {Object.entries(group.tools).map(([name, label]) => <Row key={name} title={label} checked={!preferences.disabledCampus.includes(name)}
+                onClick={() => toggleCampus(name)} />)}
         </details>)}
         <RemoteMcpSettings />
         <h3 className="sh gap">{copy.experiments}</h3>
         <div className="kv runtime-row">
             <span className="v">{copy.runtime}<span className="runtime-beta">{copy.beta}</span></span>
             <a data-astro-prefetch="false" href={runtimeDownload} target="_blank" rel="noopener noreferrer" aria-label="下载 Local Runtime">{copy.download}</a>
-            <button type="button" role="switch" aria-label={copy.runtime} aria-checked={preferences.localRuntime} onClick={() => save({ ...readToolPreferences(), localRuntime: !preferences.localRuntime })}>
-                <Toggle on={preferences.localRuntime} />
-            </button>
+            <Switch label={copy.runtime} checked={preferences.localRuntime} onChange={localRuntime => save({ ...readToolPreferences(), localRuntime })} />
         </div>
         {preferences.localRuntime && <>
             <p role="status" className="fine">

@@ -1,3 +1,6 @@
+@layer reset, linen;
+@import '@hicancan/linen-ui/style.css';
+
 :root {
   color-scheme: light;
   --max: 1080px;
@@ -20,9 +23,11 @@
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 html { scroll-behavior: smooth; scrollbar-gutter: stable; }
 body { margin: 0; min-width: 320px; line-height: 1.65; }
-a { color: inherit; text-decoration: none; }
-a:hover { color: var(--blue); }
-a:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 2px; }
+@layer reset {
+  a { color: inherit; text-decoration: none; }
+  a:hover { color: var(--blue); }
+  a:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 2px; }
+}
 ::selection { color: var(--selection-ink); background: var(--blue); }
 
 :root { --phone-bar: 50px; }
@@ -217,7 +222,8 @@ body { padding-bottom: calc(var(--phone-bar) + env(safe-area-inset-bottom, 0px))
 .prose .markdown-alert-warning, .prose .markdown-alert-caution { border-left-color: var(--warning); background: var(--alert-warning); }
 .prose .markdown-alert-important { border-left-color: var(--shop); background: var(--alert-important); }
 .prose .task-list-item { list-style: none; margin-left: -22px; }
-.prose .task-list-item input { margin-right: 8px; accent-color: var(--blue); }
+.prose .article-check { display: inline-block; width: 1em; height: 1em; margin-right: var(--space-xs); vertical-align: -.1em; border: 1px solid currentColor; border-radius: .2em; color: var(--brand); line-height: .9; text-align: center; }
+.prose .article-check:empty { color: var(--muted); }
 .prose .math svg { display: inline; max-width: none; height: auto; overflow: visible; }
 .prose .math-display { display: block; margin: 1.6em 0; padding: .4em 0; overflow-x: auto; overflow-y: hidden; text-align: center; -webkit-overflow-scrolling: touch; }
 .prose figure.diagram { margin: 30px 0; padding: 24px; overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--diagram-bg); text-align: center; }

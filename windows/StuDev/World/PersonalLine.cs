@@ -38,7 +38,7 @@ public sealed record PersonalLine(CampusLine Line, List<TeachingMeeting> BaseMee
         var runRule = Mornings.Rule(term, calendar.Terms, notice, saved.Window);
         var run = saved.Scope(runRule);
         var grade = int.TryParse(schedule.Result?.Klass?.Grade, out var year) ? term.Year - year + 1 : 0;
-        var line = new CampusLine(term, periods, End.Finish(term, uncut, local.Plan.Last), Choices.Labs(personalLabs, labChoices), attendingExams, CampusLine.HolidaysOf(calendar.Terms), calendar.Guide)
+        var line = new CampusLine(term, periods, End.Finish(term, uncut, local.Plan.Last), Choices.Labs(personalLabs, labChoices), attendingExams, CampusLine.HolidaysOf(calendar.Terms), calendar)
         {
             CourseMeetings = chosen.Concat(uncut).DistinctBy(m => m.Id).ToList(),
             SkippedExams = skippedExams,

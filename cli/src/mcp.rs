@@ -54,6 +54,24 @@ impl Studev {
     fn visible(&self, s: &Spec) -> bool {
         self.allowed.contains(s.name)
     }
+    fn can_save_suggestion(&self) -> bool {
+        ["task_add", "task_suggestions", "settings_update"]
+            .iter()
+            .all(|&name| self.allowed.contains(name))
+    }
+    fn schema(&self, s: &Spec) -> serde_json::Map<String, serde_json::Value> {
+        let mut schema = commands::schema(s);
+        if s.name == "task_add" && !self.can_save_suggestion() {
+            let fields = schema
+                .get_mut("properties")
+                .unwrap()
+                .as_object_mut()
+                .unwrap();
+            fields.remove("suggestionKey");
+            fields.remove("term");
+        }
+        schema
+    }
 }
 impl ServerHandler for Studev {
     fn get_info(&self) -> ServerConfig {
@@ -71,7 +89,7 @@ impl ServerHandler for Studev {
                 .iter()
                 .filter(|s| self.visible(s))
                 .map(|s| {
-                    Tool::new(s.name, s.help, Arc::new(commands::schema(s))).with_annotations(
+                    Tool::new(s.name, s.help, Arc::new(self.schema(s))).with_annotations(
                         ToolAnnotations::new()
                             .read_only(matches!(s.access, Access::Public | Access::Read))
                             .destructive(s.access == Access::Delete),
@@ -90,13 +108,28 @@ impl ServerHandler for Studev {
             .iter()
             .find(|s| s.name == r.name && self.visible(s))
             .ok_or_else(|| ErrorData::invalid_params("unknown or disabled tool", None))?;
-        let result = match commands::execute(s, &r.arguments.unwrap_or_default(), false).await {
+        let args = r.arguments.unwrap_or_default();
+        if s.name == "task_add"
+            && (args.contains_key("suggestionKey") || args.contains_key("term"))
+            && !self.can_save_suggestion()
+        {
+            return Err(ErrorData::invalid_params(
+                "saving a suggestion is disabled unless task_add, task_suggestions and settings_update are granted",
+                None,
+            ));
+        }
+        let result = match commands::execute(s, &args, false).await {
             Ok(v) => CallToolResult::success(vec![ContentBlock::text(v.to_string())]),
-            Err(e) if s.path[0] == "campus" => {
+            Err(e)
+                if matches!(
+                    s.path[0],
+                    "campus" | "schedule" | "settings" | "sync" | "task" | "ai"
+                ) || matches!(s.name, "collection_files" | "collection_download") =>
+            {
                 CallToolResult::error(vec![ContentBlock::text(e.to_string())])
             }
             Err(_) => CallToolResult::error(vec![ContentBlock::text(
-                "Operation failed; check the configured scope, arguments and service state.",
+                "操作失败，请检查账号权限、输入和服务状态。",
             )]),
         };
         Ok(result.into())
@@ -119,11 +152,35 @@ pub async fn serve(mode: &str) -> Result<()> {
                 .unwrap_or_else(|_| "18789".into())
                 .parse()?;
             ensure!(port != 0, "choose an explicit nonzero port");
+            let limit = if api.allowed.contains("collection_submit") {
+                // Includes Base64 overhead for up to 32 MiB of attachments.
+                48 * 1024 * 1024
+            } else if api.allowed.contains("schedule_project")
+                || api.allowed.contains("schedule_related")
+            {
+                // Callers can supply raw meeting and exam catalogs for offline projection.
+                32 * 1024 * 1024
+            } else if api.allowed.contains("schedule_import") {
+                8 * 1024 * 1024
+            } else if api.allowed.contains("collection_files")
+                || api.allowed.contains("collection_download")
+            {
+                3 * 1024 * 1024
+            } else if api.allowed.iter().any(|s| {
+                s.starts_with("schedule_") || s == "settings_update" || s == "task_suggestions"
+            }) {
+                1024 * 1024
+            } else if api.allowed.contains("ai_ask") {
+                256 * 1024
+            } else {
+                65536
+            };
             let service = StreamableHttpService::<_, LocalSessionManager>::new(
                 move || Ok(api.clone()),
                 Default::default(),
                 StreamableHttpServerConfig::default()
-                    .with_max_request_body_bytes(65536)
+                    // A 5 MiB import expands to ~6.67 MiB in Base64.
+                    .with_max_request_body_bytes(limit)
                     .with_json_response(true),
             );
             let app = Router::new()

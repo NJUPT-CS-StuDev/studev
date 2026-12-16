@@ -64,7 +64,7 @@ export async function loadSpace(campus = CAMPUS): Promise<Space> {
 }
 
 const routeNetworks = new WeakMap<Space, Promise<GraphData>>();
-/** Load the routing graph only for a route that leaves a building. */
+/** A route between mapped doors can use this graph even inside one building. */
 export function loadNetwork(space: Space, campus = CAMPUS): Promise<GraphData> {
     let request = routeNetworks.get(space);
     if (!request) {

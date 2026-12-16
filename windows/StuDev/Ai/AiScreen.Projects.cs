@@ -223,7 +223,7 @@ public sealed partial class AiScreen
 
         if (organizing || showArchived)
         {
-            var tools = Kit.Line(12, Kit.TextAction(organizing ? "取消选择" : "返回对话",
+            var tools = Kit.Picks(Kit.TextAction(organizing ? "取消选择" : "返回对话",
                 () => { showArchived = false; organizing = false; selectedChats.Clear(); DrawSide(); }, colour: "muted"));
             tools.Margin = new Thickness(16, 0, 12, 0);
             if (organizing && selectedChats.Count > 0)
@@ -299,11 +299,10 @@ public sealed partial class AiScreen
         name.MaxLength = 100;
         var course = Kit.Field(resolved?.Course ?? existing?.Course ?? "", "选填，课程名称或代码", "关联课程");
         course.MaxLength = 120;
-        var status = Kit.Text("", Role.Caption, "danger", wrap: true);
-        var body = Kit.Column(10, Pages.SheetHead(Pages.SheetTitle(existing is null ? "新建项目" : "项目设置"), () => App.Window?.Close()),
-            Kit.Column(4, Kit.Text("项目名称", Role.Caption, "muted"), name),
-            Kit.Column(4, Kit.Text("关联课程", Role.Caption, "muted"), course));
-        body.Padding = new Thickness(22, 20, 22, 18);
+        var status = new StatusView();
+        var title = new FormField("项目名称", name);
+        name.TextChanged += (_, _) => title.Error = null;
+        var body = Kit.Column(10, title, new FormField("关联课程", course));
         if (existing is not null)
         {
             body.Children.Add(Kit.Hairline());
@@ -313,7 +312,7 @@ public sealed partial class AiScreen
             {
                 folders.Children.Add(Kit.Text("主目录 · " + path, Role.Caption, "muted", wrap: true));
                 if (resolved is not null) folderActions.Children.Add(Kit.TextAction("项目文件",
-                    () => new ProjectFiles(resolved, true, () => EditProject(existing)).Show(), colour: "ink"));
+                    () => new ProjectFiles(resolved, true).Show(), colour: "ink"));
                 folderActions.Children.Add(Kit.TextAction("重新加载项目文件", () =>
                 {
                     App.Window?.Close();
@@ -335,8 +334,8 @@ public sealed partial class AiScreen
                 referenceActions.Children.Add(
                     Kit.TextAction("查看参考文件", () =>
                     {
-                        try { new ProjectFiles(ProjectFolder.OpenReference(attachment), false, () => EditProject(existing)).Show(); }
-                        catch (Exception failure) when (ProjectFolder.IsProblem(failure)) { status.Text = "暂时无法读取参考文件夹。"; }
+                        try { new ProjectFiles(ProjectFolder.OpenReference(attachment), false).Show(); }
+                        catch (Exception failure) when (ProjectFolder.IsProblem(failure)) { status.Show(MessageKind.Error, "暂时无法读取参考文件夹。"); }
                     }, colour: "ink"));
                 referenceActions.Children.Add(
                     Kit.TextAction("取消授权", () =>
@@ -349,13 +348,13 @@ public sealed partial class AiScreen
             body.Children.Add(folders);
             body.Children.Add(Kit.Hairline());
             body.Children.Add(Kit.Column(2, Kit.Text("指令与记忆", Role.Label, bold: true),
-                Kit.Line(14, Kit.TextAction("编辑项目指令", () => EditProjectInstructions(existing), colour: "ink"),
+                Kit.Picks(Kit.TextAction("编辑项目指令", () => EditProjectInstructions(existing), colour: "ink"),
                     Kit.TextAction("项目记忆", MemorySheet, colour: "ink"))));
         }
         body.Children.Add(status);
         var save = Kit.Action("保存", () =>
         {
-            if (name.Text.Trim().Length == 0) { status.Text = "请输入项目名称。"; return; }
+            if (name.Text.Trim().Length == 0) { title.Error = "请输入项目名称。"; name.Focus(FocusState.Programmatic); return; }
             try
             {
                 var updated = new AiProject(existing?.Id ?? Guid.NewGuid().ToString(), name.Text.Trim(), course.Text.Trim(), existing?.Folder, existing?.Attachments ?? []);
@@ -368,11 +367,11 @@ public sealed partial class AiScreen
                 App.Window?.Close();
                 if (existing is null) EnterProject(updated.Id); else Draw();
             }
-            catch (Exception failure) when (ProjectFolder.IsProblem(failure)) { status.Text = ProjectMessage(failure, "未能保存项目。"); }
+            catch (Exception failure) when (ProjectFolder.IsProblem(failure)) { status.Show(MessageKind.Error, ProjectMessage(failure, "未能保存项目。")); }
         }, true);
         save.HorizontalAlignment = HorizontalAlignment.Right;
         body.Children.Add(save);
-        App.Window?.Sheet(body, 480);
+        App.Window?.Sheet(existing is null ? "新建项目" : "项目设置", body, 480);
     }
 
     private async Task BindProject(AiProject project)
@@ -436,21 +435,20 @@ public sealed partial class AiScreen
             if (observed is { Length: > 8000 }) throw new IOException("项目指令超过 8000 字，请先在文件中整理。");
             var box = Kit.Field(observed ?? "", "写下这个项目里的要求", "项目指令");
             box.MaxLength = 8000; box.AcceptsReturn = true; box.TextWrapping = TextWrapping.Wrap; box.MinHeight = 180;
-            var status = Kit.Text("", Role.Caption, "danger", wrap: true);
+            var status = new StatusView();
             var save = Kit.Action("保存", () =>
             {
                 try
                 {
                     if (folder is not null) folder.SaveInstructions(box.Text, observed);
                     else Storage.Write(Storage.PathFor(LocalInstructions(project.Id)), box.Text);
-                    EditProject(project);
+                    App.Window?.Back();
                 }
-                catch (Exception failure) when (ProjectFolder.IsProblem(failure)) { status.Text = ProjectMessage(failure, "未能保存项目指令。"); }
+                catch (Exception failure) when (ProjectFolder.IsProblem(failure)) { status.Show(MessageKind.Error, ProjectMessage(failure, "未能保存项目指令。")); }
             }, true);
             save.HorizontalAlignment = HorizontalAlignment.Right;
-            var body = Kit.Column(10, Pages.SheetHead(Pages.SheetTitle("项目指令"), () => EditProject(project)), box, status, save);
-            body.Padding = new Thickness(22, 20, 22, 18);
-            App.Window?.Sheet(body, 510);
+            var body = Kit.Column(10, box, status, save);
+            App.Window?.Sheet("项目指令", body, 510);
         }
         catch (Exception failure) when (ProjectFolder.IsProblem(failure))
         { App.Window?.Close(); projectStatus = ProjectMessage(failure, "未能打开项目指令。"); Draw(); }
@@ -459,8 +457,7 @@ public sealed partial class AiScreen
     private void PickSkill()
     {
         if (projects.Find(activeProject) is not { } project) return;
-        var body = Kit.Column(6, Pages.SheetHead(Pages.SheetTitle("选择项目技能"), () => App.Window?.Close()));
-        body.Padding = new Thickness(22, 20, 22, 18);
+        var body = Kit.Column(6);
         void Add(string label, Func<string?> read)
         {
             body.Children.Add(Kit.TextAction(label, () =>
@@ -484,7 +481,7 @@ public sealed partial class AiScreen
             if (body.Children.Count == 1) body.Children.Add(Kit.Text("这个项目暂无技能。", Role.Label, "muted"));
         }
         catch (Exception failure) when (ProjectFolder.IsProblem(failure)) { body.Children.Add(Kit.Text("未能读取项目技能目录。", Role.Label, "muted")); }
-        App.Window?.Sheet(body, 420);
+        App.Window?.Sheet("选择项目技能", body, 420);
     }
 
     private void MoveChats(List<string> ids)
@@ -492,8 +489,7 @@ public sealed partial class AiScreen
         if (Bound(activeProject)) return;
         var sources = chats.Where(chat => ids.Contains(chat.Id) && chat.ProjectId == activeProject && !Running(chat.Id)).ToList();
         if (sources.Count == 0) return;
-        var body = Kit.Column(8, Pages.SheetHead(Pages.SheetTitle("移动到项目"), () => App.Window?.Close()));
-        body.Padding = new Thickness(22, 20, 22, 18);
+        var body = Kit.Column(8);
         var failure = Kit.Text("", Role.Caption, "danger", wrap: true);
         foreach (var target in projects.All.Where(project => project.Id != activeProject))
             body.Children.Add(Kit.TextAction(target.Name, () =>
@@ -517,7 +513,7 @@ public sealed partial class AiScreen
             }, colour: "ink"));
         if (body.Children.Count == 1) body.Children.Add(Kit.Text("暂无其他项目。", Role.Label, "muted"));
         body.Children.Add(failure);
-        App.Window?.Sheet(body, 440);
+        App.Window?.Sheet("移动到项目", body, 440);
     }
 
     private void ImportChat(ProjectFolder target, SavedChat chat)
