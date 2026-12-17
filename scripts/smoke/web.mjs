@@ -667,6 +667,7 @@ async function shortScheduleLabels() {
     const context = await webContext({ viewport: { width: 1625, height: 858 }, colorScheme: 'dark', timezoneId: 'Asia/Shanghai', serviceWorkers: 'block' });
     const page = await context.newPage();
     page.setDefaultTimeout(timeout);
+    await page.clock.setFixedTime(new Date('2026-12-17T10:35:00+08:00'));
     await page.addInitScript(() => {
         localStorage.studev_prefs = JSON.stringify({
             class: 'B240402', run: {
@@ -714,6 +715,36 @@ async function shortScheduleLabels() {
             assert.equal(result.rows.length, 2);
             assert(result.rows.every(row => row.named && row.clear && (row.text || width === 320)), JSON.stringify(result));
             await screenshot(page, 'week-short-' + width);
+        }
+        // A split window needs room for the clock and a separate deadline row.
+        await page.evaluate(() => {
+            localStorage.studev_tasks = JSON.stringify([{
+                id: 'report', title: '实验报告', due: { date: '2026-12-17' }, modified: '2026-12-17T02:00:00Z',
+            }]);
+        });
+        await goto(page, '/?scale=week&t=2026-12-17');
+        await page.locator('.wk[data-due] .week-controls time').waitFor();
+        for (const [width, height] of [[280, 400], [360, 400], [844, 390], [1280, 460]]) {
+            await page.setViewportSize({ width, height });
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            const layout = await page.evaluate(() => {
+                const rect = selector => document.querySelector(selector).getBoundingClientRect();
+                const clock = document.querySelector('.week-controls time');
+                const time = clock.getBoundingClientRect();
+                const due = rect('.wk .due-k');
+                return {
+                    fits: document.documentElement.scrollWidth <= innerWidth,
+                    navigation: rect('.time-nav').bottom <= rect('.wk').top,
+                    clock: clock.textContent === '10:35' && time.height >= parseFloat(getComputedStyle(clock).lineHeight) - 0.5 &&
+                        rect('.wk .layer-action').bottom <= time.top && time.bottom <= due.top,
+                    aligned: [...document.querySelectorAll('.wk .week-date')].every(day =>
+                        Math.abs(day.getBoundingClientRect().bottom - due.top) <= 0.5),
+                    periods: [...document.querySelectorAll('.wk .ax>span')].every(period =>
+                        period.getBoundingClientRect().height >= parseFloat(getComputedStyle(period).lineHeight) - 0.5),
+                };
+            });
+            assert(Object.values(layout).every(Boolean), JSON.stringify({ width, height, layout }));
+            await screenshot(page, 'week-split-' + width);
         }
         // Only Monday and Thursday have a first period. The other columns must
         // reserve the same gap, even when the due-date row reduces the height.

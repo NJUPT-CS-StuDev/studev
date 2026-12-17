@@ -25,10 +25,11 @@ public static class Pages
             choose(key);
         }, list => App.Window?.Sheet(label, list, 440), $"搜索{label}", $"没有匹配的{label}。");
 
-    public static ScrollViewer Frame(UIElement content, double width = 1040, double padding = 32)
+    public static ScrollViewer Frame(UIElement content, double width = 1040, double padding = 32, double bottom = 56)
     {
-        var column = Centre(content, width); column.Padding = new Thickness(padding, 18, padding, 56);
-        return new ScrollViewer { Content = column, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var column = Centre(content, width); column.Padding = new Thickness(padding, 18, padding, bottom);
+        return new ScrollViewer { Content = column, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalContentAlignment = VerticalAlignment.Stretch };
     }
 
     /** One column of at most `width`, the rest shared either side: a star column with a MaxWidth keeps it centred. */

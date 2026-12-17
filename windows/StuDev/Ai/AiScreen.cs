@@ -783,7 +783,29 @@ public sealed partial class AiScreen : Screen
         latestAnswer = latest; ShowLatestControl();
         Grid.SetColumn(latest, 2); bar.Children.Add(latest);
         var dock = Pages.Centre(composer, 768); dock.Padding = new Thickness(14, 6, 14, 14);
-        Grid.SetRow(dock, 2); main.Children.Add(dock);
+        var editor = new ScrollViewer { Content = dock, HorizontalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid.SetRow(editor, 2); main.Children.Add(editor);
+        // The measured chrome includes wrapped controls, selected skills and suggestions.
+        // Scroll the draft first. Only scroll the whole dock if even one line no longer fits.
+        var inputBox = composeInput!;
+        var maxInput = inputBox.MaxHeight;
+        var line = new TextBlock { Text = inputBox.PlaceholderText, FontFamily = inputBox.FontFamily, FontSize = inputBox.FontSize };
+        void FitEditor(object sender, SizeChangedEventArgs args)
+        {
+            var available = Math.Max(0, main.ActualHeight - bar.ActualHeight);
+            var reading = Math.Min(available / 3, bar.ActualHeight + Paint.Number("space", "m"));
+            editor.MaxHeight = available - reading;
+            var chrome = dock.ActualHeight - inputBox.ActualHeight;
+            line.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            var step = Math.Ceiling(line.DesiredSize.Height);
+            var lines = Math.Floor(Math.Min(maxInput, editor.MaxHeight - chrome) / step);
+            inputBox.MaxHeight = Math.Max(1, lines) * step;
+        }
+        dock.SizeChanged += FitEditor;
+        bar.SizeChanged += FitEditor;
+        dock.Loaded += (_, _) => main.SizeChanged += FitEditor;
+        dock.Unloaded += (_, _) => main.SizeChanged -= FitEditor;
         var restoreOffset = readingOffset;
         DispatcherQueue.TryEnqueue(() =>
         {
@@ -848,7 +870,9 @@ public sealed partial class AiScreen : Screen
 
     private FrameworkElement Composer()
     {
-        var box = new TextBox { Text = draft, PlaceholderText = "问点什么", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxLength = 4000, MaxHeight = 200, FontSize = 16, BorderThickness = new Thickness(0), Background = Paint.Clear, Padding = new Thickness(0, 7, 0, 7), VerticalAlignment = VerticalAlignment.Center };
+        var box = new TextBox { Text = draft, PlaceholderText = "问点什么", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            MaxLength = 4000, MinHeight = 0, MaxHeight = 200, FontSize = 16, BorderThickness = new Thickness(0), Background = Paint.Clear,
+            Padding = new Thickness(0), Margin = new Thickness(0, 7, 0, 7), VerticalAlignment = VerticalAlignment.Center };
         composeInput = box;
         box.Resources["TextControlBackgroundFocused"] = Paint.Clear; box.Resources["TextControlBackgroundPointerOver"] = Paint.Clear; box.Resources["TextControlBorderBrushFocused"] = Paint.Clear;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, "问点什么");

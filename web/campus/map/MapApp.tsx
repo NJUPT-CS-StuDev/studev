@@ -364,10 +364,12 @@ export default function MapApp() {
 
     /* Sheet on phones. */
     const base = navId ? 300 : pickedRoom ? 430 : placeId ? (teaching ? 230 : 260) : 190;
-    const viewport = typeof innerHeight === 'number' ? innerHeight : 800;
-    const sheetPeek = peek ?? (snap === 2 ? viewport - 130 : snap === 1 ? Math.max(base, Math.round(viewport * .56)) : base);
+    const sheetPeek = peek !== null ? `${peek}px` : snap === 2 ? '100%' : snap === 1 ? `max(${base}px, 56dvh)` : `${base}px`;
     const drag = useRef<{ y: number; start: number } | null>(null);
-    const gripDown = (event: ReactPointerEvent) => { drag.current = { y: event.clientY, start: sheetPeek }; event.currentTarget.setPointerCapture(event.pointerId); };
+    const gripDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+        drag.current = { y: event.clientY, start: event.currentTarget.parentElement!.getBoundingClientRect().height };
+        event.currentTarget.setPointerCapture(event.pointerId);
+    };
     const gripMove = (event: ReactPointerEvent) => { if (drag.current) setPeek(Math.max(150, drag.current.start + drag.current.y - event.clientY)); };
     const gripUp = (event: ReactPointerEvent) => {
         if (!drag.current) return;
@@ -501,7 +503,7 @@ export default function MapApp() {
     }
 
     return (
-        <div className={`sd mapview ${closed ? 'sheet-closed' : ''}`} style={{ '--peek': `${sheetPeek}px` } as React.CSSProperties}>
+        <div className={`sd mapview ${closed ? 'sheet-closed' : ''}`} style={{ '--peek': sheetPeek } as React.CSSProperties}>
             <div className="canvas" ref={canvas} aria-label="校园模型" />
             <div className="labels" ref={labels} />
             <div className="mapui">
@@ -524,7 +526,6 @@ export default function MapApp() {
                             </svg>;
                         })()}
                     </button>
-                    {hinting && <div className="ball-tip" role="status">拖动小球旋转视角 · 点按回正<br />{matchMedia('(pointer: coarse)').matches ? '双指也能旋转，上下滑动调俯仰' : '也可以按住右键拖动地图'}</div>}
                     {walk ? <div className="walkctl">
                         <button aria-label="上楼" title="上楼（E）" onClick={() => scene?.stepFloor(1)}><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6" /></svg></button>
                         <span>{walk.floor ? `${walk.floor.level}F` : '室外'}</span>
@@ -540,6 +541,7 @@ export default function MapApp() {
                     </button>
                     <button className="tilt" aria-label="我的位置" onClick={locate}><svg viewBox="0 0 24 24" className="target"><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="7.5" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" /></svg></button>
                 </div>
+                {hinting && <div className="ball-tip" role="status">拖动小球旋转视角 · 点按回正<br />{matchMedia('(pointer: coarse)').matches ? '双指也能旋转，上下滑动调俯仰' : '也可以按住右键拖动地图'}</div>}
             </div>
             {walk?.stick && <div className="stick" aria-hidden="true" style={{ left: walk.stick.origin[0], top: walk.stick.origin[1] }}><i style={{ transform: `translate(${walk.stick.point[0] - walk.stick.origin[0]}px,${walk.stick.point[1] - walk.stick.origin[1]}px)` }} /></div>}
             {walk?.passage && <div className="passage" role="status">{walk.passage === 'stairs' ? '走楼梯' : walk.passage === 'lift' ? '乘电梯' : walk.passage === 'blocked' ? '前面过不去' : '穿过门'}</div>}
@@ -551,7 +553,7 @@ export default function MapApp() {
                         onClose={() => { showPlace(null); setSnap(0); setClosed(true); }} />
                     {world && <Ruler periods={world.periods} date={moment.date} min={moment.min} now={now} onChange={min => setMoment(moment.date, min)} />}
                 </div>
-                <div className="mbody" style={{ paddingBottom: wide ? undefined : `${Math.max(0, viewport - 130 - sheetPeek) + 20}px` }}>
+                <div className="mbody">
                     {error || broken ? <div className="empty">地图暂时打不开，请刷新重试。</div> : !world ? <div className="msum">正在打开校园…</div> : body}
                     {notice && <p className="notice" role="status">{notice}<button aria-label="知道了" onClick={() => setNotice(null)}><Cross /></button></p>}
                 </div>

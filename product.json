@@ -27,7 +27,7 @@
     "app": "苏ICP备2026038426号-2A",
     "police": { "number": "苏公网安备32011302323512号", "code": "32011302323512" }
   },
-  "version": "6.1.4",
+  "version": "6.1.5",
   "windows": { "packageId": "top.hicancan.studev" },
   "cli": {
     "archives": {
@@ -40,7 +40,7 @@
   },
   "android": {
     "applicationId": "cn.studev",
-    "versionCode": 124,
+    "versionCode": 125,
     "minSdk": 26
   },
   "campus": {

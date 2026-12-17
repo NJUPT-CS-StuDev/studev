@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.testTag
-import cn.studev.app.CampusControls
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
@@ -67,13 +66,11 @@ class ScheduleHeaderTest {
                     StuDevTheme {
                         CompositionLocalProvider(LocalMeAction provides {}) {
                             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                                CampusControls {
-                                    val (title, detail) = titles.getValue(scale)
-                                    TimetableHeader(title, detail, scale, mine, selected, choices,
-                                        onTerm = { count++; selected = it }, onMyTimetable = {},
-                                        onSchedule = { managed++ }, onSelect = { scale = it },
-                                        onShift = {}, onToday = {})
-                                }
+                                val (title, detail) = titles.getValue(scale)
+                                TimetableHeader(title, detail, scale, mine, selected, choices,
+                                    onTerm = { count++; selected = it }, onMyTimetable = {},
+                                    onSchedule = { managed++ }, onSelect = { scale = it },
+                                    onShift = {}, onToday = {})
                                 Box(Modifier.weight(1f).fillMaxWidth().testTag("body"))
                             }
                         }
@@ -145,9 +142,40 @@ class ScheduleHeaderTest {
     @Test fun splitWindowKeepsAnIndependentAreaForTheWeek() {
         show(600, 2f, height = 260)
         app.onNodeWithTag("body").assertHeightIsAtLeast(138.dp)
-        management().performScrollTo().assertIsDisplayed()
-        app.onNodeWithContentDescription("下一周").performScrollTo().assertIsDisplayed()
-        app.onNodeWithContentDescription("个人中心").assertHasClickAction().performScrollTo().assertIsDisplayed()
+        app.onNodeWithContentDescription("下一周").assertIsDisplayed()
+        app.onNodeWithContentDescription("个人中心").assertHasClickAction().assertIsDisplayed()
+        tab("周").assertIsSelected().assertHeightIsAtLeast(44.dp)
+        app.onNodeWithText("第 16 周").performClick()
+        management().assertIsDisplayed().performClick()
+        app.runOnIdle { assertEquals(1, managed) }
+        management().assertDoesNotExist()
+    }
+
+    @Test fun halfScreenKeepsFullTabsAndTermSelectionWithoutScrollingTheHeader() {
+        show(360, 1f, height = 300)
+        val body = app.onNodeWithTag("body").assertHeightIsAtLeast(168.dp).getBoundsInRoot()
+        val next = app.onNodeWithContentDescription("下一周").assertIsDisplayed().getBoundsInRoot()
+        for (name in listOf("天", "周", "学期", "考试", ScheduleCopy.todo)) {
+            val box = tab(name).assertIsDisplayed().assertHeightIsAtLeast(44.dp).getBoundsInRoot()
+            check(box.top >= next.bottom && box.bottom <= body.top)
+        }
+        app.onNodeWithText("第 16 周").performClick()
+        scope().performClick()
+        radio("第二学期").performClick()
+        app.runOnIdle { assertEquals(spring, selected); assertEquals(1, count) }
+        scope().assertDoesNotExist()
+        tab("周").assertIsSelected().assertIsDisplayed()
+    }
+
+    @Test fun narrowWindowStacksTheWeekButtonsBeforeCrowdingItsTitle() {
+        show(240, 2f, height = 310)
+        val title = app.onNodeWithText("第 16 周").assertIsDisplayed().getBoundsInRoot()
+        val today = app.onNodeWithText("今天").assertIsDisplayed().getBoundsInRoot()
+        val previous = app.onNodeWithContentDescription("上一周").assertIsDisplayed().getBoundsInRoot()
+        val next = app.onNodeWithContentDescription("下一周").assertIsDisplayed().getBoundsInRoot()
+        check(previous.top >= title.bottom && previous.right <= today.left && next.left >= today.right)
+        check(next.right <= app.onNodeWithContentDescription("个人中心").assertIsDisplayed().getBoundsInRoot().left)
+        tab("周").assertIsDisplayed().assertIsSelected()
     }
 
     @Test fun noAssignmentToOthersAndNoChoiceWhenOnlyOneTerm() {

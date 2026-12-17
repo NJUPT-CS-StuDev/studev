@@ -3,6 +3,7 @@ package cn.studev.map
 import cn.studev.design.WorldCopy
 import dev.linen.ui.StepAction
 import dev.linen.ui.RowWithEnd
+import dev.linen.ui.PageControls
 import dev.linen.ui.ActionButton
 import dev.linen.ui.Choice
 import dev.linen.ui.Field
@@ -167,7 +168,6 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
         scene = model?.takeIf { controller.surface != null }?.let { Scene(controller,it) }
     }
     DisposableEffect(scene) { val sceneAtStart = scene; onDispose { sceneAtStart?.destroy() } }
-    val isNow = route.moment == null
     val rooms = state.rooms
     val reader = remember(state.periods) { if (state.periods.isEmpty()) null else RoomReader(state.periods) }
     val schedule = rememberRoomSchedule(moment.date, state.repository.takeIf { rooms != null })
@@ -473,26 +473,8 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
                     }.pointerInput(snap) { detectTapGestures { snap = if (snap > 0) 0 else 1 } }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(32.dp, 3.dp).clip(RoundedCornerShape(2.dp)).background(Ink.line))
                     }
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        RowWithEnd(Modifier.padding(bottom = 4.dp), end = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                StepAction("前一天", previous = true) { route.moment = moment.date.minusDays(1) to moment.min }
-                                TextAction("现在", { route.moment = null }, muted = isNow)
-                                StepAction("后一天", previous = false) { route.moment = moment.date.plusDays(1) to moment.min }
-                                IconButton({ route.place = null; route.floor = null; snap = 0; closed = true },
-                                    Modifier.size(Linen.Size.target.dp).testTag("close-sheet")) {
-                                    Icon(Icons.Outlined.Close, "关闭面板", Modifier.size(18.dp), tint = Ink.muted)
-                                }
-                            }
-                        }) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
-                                Plain(hm(moment.min), 19.sp, weight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
-                                Plain((if (moment.date == now.date) "今天" else WEEKDAYS[moment.date.dayOfWeek.value]) +
-                                    " " + dateLabel(moment.date) + (state.holidays[moment.date]?.let { " · $it" } ?: ""),
-                                    13.sp, Ink.muted, modifier = Modifier.alignByBaseline(), maxLines = 2)
-                            }
-                        }
-                        Ruler(state.periods, moment, now) { route.moment = moment.date to it }
+                    MapTimeControls(route, state, moment, now) {
+                        route.place = null; route.floor = null; snap = 0; closed = true
                     }
                     Box(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                         Panel(route, state, campus, selected, openBuilding, picked, floor, floors, inBuilding, classrooms, roomById, schedule, moment, reader, freeBy, runtime, scene,
@@ -602,14 +584,72 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
     }
 }
 
-@Composable private fun Ruler(periods: List<TeachingPeriod>, moment: Moment, now: Moment, onChange: (Int) -> Unit) {
+@Composable internal fun MapTimeControls(route: Route, state: AcademicState, moment: Moment, now: Moment, close: () -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    val isNow = route.moment == null
+    val date = (if (moment.date == now.date) "今天" else WEEKDAYS[moment.date.dayOfWeek.value]) +
+        " " + dateLabel(moment.date) + (state.holidays[moment.date]?.let { " · $it" } ?: "")
+    val closeButton: @Composable () -> Unit = {
+        IconButton(close, Modifier.size(Linen.Size.target.dp).testTag("close-sheet")) {
+            Icon(Icons.Outlined.Close, "关闭面板", Modifier.size(18.dp), tint = Ink.muted)
+        }
+    }
+    val days: @Composable () -> Unit = {
+        StepAction("前一天", previous = true) { route.moment = moment.date.minusDays(1) to moment.min }
+        TextAction("现在", { route.moment = null }, muted = isNow)
+        StepAction("后一天", previous = false) { route.moment = moment.date.plusDays(1) to moment.min }
+    }
+    val rulerHeight = 23.dp + with(LocalDensity.current) { 15.sp.toDp() }
+    val ruler: @Composable () -> Unit = {
+        Ruler(state.periods, moment, now, Modifier.height(rulerHeight)) { route.moment = moment.date to it }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        // A detached ruler must leave a full target for both the toolbar and the first result.
+        val inlineRuler = maxHeight >= (rulerHeight + Linen.Size.target.dp) * 2
+        Column {
+            PageControls(compact = {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).heightIn(min = Linen.Size.target.dp)
+                        .clickable(role = Role.Button, onClickLabel = "选择时间") { choosing = true },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
+                        Plain(hm(moment.min), 16.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                        Chevron(expanded = true)
+                    }
+                    TextAction("现在", { route.moment = null }, muted = isNow)
+                    closeButton()
+                }
+            }) {
+                RowWithEnd(Modifier.padding(bottom = 4.dp), end = {
+                    Row(verticalAlignment = Alignment.CenterVertically) { days(); closeButton() }
+                }) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
+                        Plain(hm(moment.min), 19.sp, weight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+                        Plain(date, 13.sp, Ink.muted, modifier = Modifier.alignByBaseline())
+                    }
+                }
+                if (!inlineRuler) ruler()
+            }
+            if (inlineRuler) ruler()
+        }
+    }
+    if (choosing) PlainSheet("选择时间", { choosing = false }) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
+            Plain("$date · ${hm(moment.min)}", 16.sp, weight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) { days() }
+            ruler()
+            TextAction("完成", { choosing = false })
+        }
+    }
+}
+
+@Composable private fun Ruler(periods: List<TeachingPeriod>, moment: Moment, now: Moment, modifier: Modifier, onChange: (Int) -> Unit) {
     val mark = marks(); val ink = Ink.text; val sunken = Ink.sunken
     var width by remember { mutableIntStateOf(1) }
     fun pick(x: Float) = (((RULER_START + (x / width).coerceIn(0f, 1f) * (RULER_END - RULER_START)) / 5).roundToInt() * 5)
     val percent = { minutes: Int -> ((minutes.coerceIn(RULER_START, RULER_END) - RULER_START).toFloat() / (RULER_END - RULER_START)) }
-    Box(Modifier.fillMaxWidth().height(38.dp).onSizeChanged { width = it.width }
-        .pointerInput(Unit) { detectTapGestures { onChange(pick(it.x)) } }
-        .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume(); onChange(pick(change.position.x)) } }
+    BoxWithConstraints(modifier.fillMaxWidth().onSizeChanged { width = it.width }
+        .pointerInput(moment.date) { detectTapGestures { onChange(pick(it.x)) } }
+        .pointerInput(moment.date) { detectDragGestures { change, _ -> change.consume(); onChange(pick(change.position.x)) } }
         .drawBehind {
             val top = 9.dp.toPx(); val bar = 8.dp.toPx()
             drawRect(sunken, Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, bar))
@@ -620,9 +660,13 @@ private fun photoLink(place: Place, name: String, within: Place? = null): String
             if (moment.date == now.date) drawRect(mark.now, Offset(percent(now.min) * size.width - 1, 5.dp.toPx()), androidx.compose.ui.geometry.Size(1.5.dp.toPx(), 16.dp.toPx()))
             drawRect(ink, Offset(percent(moment.min) * size.width - 1.5.dp.toPx(), 3.dp.toPx()), androidx.compose.ui.geometry.Size(3.dp.toPx(), 20.dp.toPx()))
         }) {
-        listOf(8, 10, 12, 14, 16, 18, 20).forEach { hour ->
-            val fraction = percent(hour * 60)
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction)) { Plain(hour.toString(), 10.5.sp, Ink.faint, modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = (-2).dp)) }
+        val halfLabel = with(LocalDensity.current) { 10.5.sp.toDp() * .7f }
+        val hours = if (maxWidth * percent(8 * 60) >= halfLabel) 8..20 step 2 else 10..18 step 4
+        for (hour in hours) {
+            val x = maxWidth * percent(hour * 60) - halfLabel
+            Box(Modifier.align(Alignment.BottomStart).offset(x = x).width(halfLabel * 2), contentAlignment = Alignment.Center) {
+                Plain(hour.toString(), 10.5.sp, Ink.faint, maxLines = 1, lineHeight = 15.sp)
+            }
         }
     }
 }

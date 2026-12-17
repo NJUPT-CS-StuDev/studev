@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -192,31 +194,30 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
     fun open(link: String) {
         if (!route.open(link, PLATFORM_ORIGIN)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(cn.studev.app.absolute(link, PLATFORM_ORIGIN)))) }
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        PageControls {
-            CampusHeader {
-                SearchField(route.query, "搜索课程、老师、地点、通知、资料", Modifier.focusRequester(searchFocus)) { route.query = it; route.searchPage = 1 }
-            }
-            Spacer(Modifier.height(6.dp))
+    var showFilters by remember(channel.id) { mutableStateOf(false) }
+    val channelsBar: @Composable () -> Unit = {
+        TextTabs(channels.map { it.id to it.label }, channel.id, gap = 12.dp) { next ->
+            if (route.within?.startsWith("term/") == true && next != "academic") route.within = null
+            route.scope = next; route.searchSource = null; route.searchType = null; route.searchByDate = false; route.searchPage = 1
+            if (next != "all" && channels.first { it.id == next }.dated != true) route.searchSince = ""
+        }
+    }
+    val sources = when {
+        channel.sources.size > 1 -> channel.sources.mapNotNull { id -> (LABELS[id] ?: facets?.sources?.get(id))?.let { id to it } }
+        channel.dated -> facets?.sources.orEmpty().filterKeys { it !in channel.excluded }.toList()
+        else -> emptyList()
+    }
+    val categories = channel.categories.filterKeys { it in facets?.categories.orEmpty() }.toList()
+    val canFilter = !live && (route.within != null || channel.dated || channel.id == "all" || sources.isNotEmpty() || categories.isNotEmpty())
+    val controls: @Composable () -> Unit = {
+        if (canFilter) {
             route.within?.let { place -> Box(Modifier.padding(bottom = 8.dp)) { Chip(if (place.startsWith("term/")) (if (place.endsWith("-1")) "第一学期 ×" else "第二学期 ×") else "在 ${Names.room(place)} 里 ×", { route.within = null; route.searchPage = 1 }) } }
-            TextTabs(channels.map { it.id to it.label }, channel.id, gap = 12.dp) { next ->
-                if (route.within?.startsWith("term/") == true && next != "academic") route.within = null
-                route.scope = next; route.searchSource = null; route.searchType = null; route.searchByDate = false; route.searchPage = 1
-                if (next != "all" && channels.first { it.id == next }.dated != true) route.searchSince = ""
-            }
-            if (live) return@PageControls
             if (channel.dated || channel.id == "all") {
                 TextFilter("时间范围", SINCE, since) {
                     route.searchSince = it
                     route.searchPage = 1
                 }
             }
-            val sources = when {
-                channel.sources.size > 1 -> channel.sources.mapNotNull { id -> (LABELS[id] ?: facets?.sources?.get(id))?.let { id to it } }
-                channel.dated -> facets?.sources.orEmpty().filterKeys { it !in channel.excluded }.toList()
-                else -> emptyList()
-            }
-            val categories = channel.categories.filterKeys { it in facets?.categories.orEmpty() }.toList()
             if (sources.isNotEmpty() || categories.isNotEmpty() || (channel.dated && !browsing))
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -230,6 +231,23 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
                         route.searchByDate = it; route.searchPage = 1
                     }
                 }
+        }
+    }
+    if (showFilters && canFilter) PlainSheet("搜索筛选", { showFilters = false }) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            controls()
+            TextAction("完成", { showFilters = false }, Modifier.align(Alignment.End))
+        }
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
+        // The field keeps its focus and selection across window and keyboard resizes.
+        CampusHeader {
+            SearchField(route.query, "搜索课程、老师、地点、通知、资料", Modifier.focusRequester(searchFocus)) { route.query = it; route.searchPage = 1 }
+        }
+        PageControls(compact = { FilterTabs(if (canFilter) ({ showFilters = true }) else null, channelsBar) }) {
+            Spacer(Modifier.height(6.dp))
+            channelsBar()
+            controls()
         }
         if (live) { RoomsBrowse(state, route, Modifier.weight(1f), onReload); return@Column }
         if (query.length == 1) { EmptyState("再多输入一个字"); return@Column }

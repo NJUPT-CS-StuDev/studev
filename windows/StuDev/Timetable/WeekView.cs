@@ -123,6 +123,11 @@ public static class WeekView
         {
             var (start, end) = clock[period.Period];
             var number = Kit.Text(period.Period.ToString(), Role.Label, wide ? "ink" : "muted", bold: true); number.FontSize = wide ? 13 : 11; number.VerticalAlignment = VerticalAlignment.Center; number.HorizontalAlignment = HorizontalAlignment.Center;
+            // Each period must fit at least its number. All columns follow the same clock,
+            // so the tightest fraction sets the minimum height of the entire timetable.
+            number.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            var row = grid.RowDefinitions[bodyRow];
+            row.MinHeight = Math.Max(row.MinHeight, Math.Ceiling((number.DesiredSize.Height + 1) / (Y(end) - Y(start))));
             var hours = new TextBlock { Text = period.Start, FontSize = 10, Foreground = Paint.Brush("muted"), TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Typography.SetNumeralAlignment(hours, FontNumeralAlignment.Tabular);
             var cell = new FittedLabel(number, hours, inline: wide);

@@ -543,6 +543,15 @@ function ConversationAcceptance() {
     Capture 'share'
     Press $window '关闭' 'close sharing'
     Press $window 'AI' 'the AI board'
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 480, 330)
+    Start-Sleep -Milliseconds 600
+    $question = { param($e) $e.Current.Name -eq '问点什么' }
+    Fill $window $question ($traceMessages[-1].content -replace '\s+', ' ') 'draft a multiline follow-up without sending'
+    InWindow (Find $window (Is $A::AutomationIdProperty 'ai-provider') $null 'model selector') 'model remains visible below the draft'
+    InWindow (Find $window (Both $Pressable (Is $A::NameProperty '发送')) $null 'send control') 'send remains visible below the draft'
+    Capture 'ai-short-draft'
+    Fill $window $question '' 'clear local draft'
+    [Owned]::ResizeForTest($mainHandle, $app.Id, 1280, 880)
     Press $window '对话选项' 'conversation actions'
     Press $window '重命名' 'open rename'
     Find $window (Both $Editable (Is $A::NameProperty '对话名称')) $null 'title is editable' | Out-Null
@@ -716,6 +725,9 @@ function Test-BundledWeek {
     $dir = Join-Path $home_ 'first-launch'
     New-Item -ItemType Directory -Path $dir | Out-Null
     '{"class":"B240402"}' | Set-Content -LiteralPath (Join-Path $dir 'preferences.json') -Encoding utf8NoBOM
+    $today = [DateTimeOffset]::UtcNow.ToOffset([TimeSpan]::FromHours(8)).ToString('yyyy-MM-dd')
+    ConvertTo-Json -InputObject @(@{id = 'report'; title = 'Report'; due = @{date = $today}; modified = [DateTimeOffset]::UtcNow.ToString('o')}) |
+        Set-Content -LiteralPath (Join-Path $dir 'tasks.json') -Encoding utf8NoBOM
     '{"tray":false}' | Set-Content -LiteralPath (Join-Path $dir 'device.json') -Encoding utf8NoBOM
     $hold = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     $hold.Start()
@@ -732,6 +744,28 @@ function Test-BundledWeek {
         Find $window (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) { param($e) $e.Current.Name -like '*B240402*' } 'packaged class before any online response' 10 | Out-Null
         Find $window (Both $Pressable (Is $A::NameProperty '周')) $null 'packaged week controls' 3 | Out-Null
         Write-Output 'ok  wide first launch renders the bundled timetable before the network responds'
+        $layers = Find $window (Is $A::NameProperty '日程图层') $null 'layer menu on the week axis'
+        $clock = $layers.FindFirst($Tree::Descendants, (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)))
+        $clockHeight = if ($clock) { $clock.Current.BoundingRectangle.Height } else { 0 }
+        [Owned]::ResizeForTest($mainHandle, $app.Id, 480, 330)
+        Start-Sleep -Milliseconds 600
+        foreach ($title in '周', '今天', '日程图层', '截止', 'Report') {
+            InWindow (Find $window (Is $A::NameProperty $title) $null $title) "short window keeps $title visible"
+        }
+        if ($clockHeight -gt 0) {
+            $layers = Find $window (Is $A::NameProperty '日程图层') $null 'compact layer menu'
+            $clock = Find $layers (Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)) $null 'live clock'
+            InWindow $clock 'live clock remains visible above deadlines'
+            if ($clock.Current.BoundingRectangle.Height -lt $clockHeight - 1) { throw 'the deadline row clipped the clock' }
+        }
+        Capture 'timetable-short'
+        $viewer = Find $window (Is $A::IsScrollPatternAvailableProperty $true) {
+            param($item) $item.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).Current.VerticallyScrollable
+        } 'scrollable week'
+        $viewer.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent(-1, 100)
+        Start-Sleep -Milliseconds 600
+        InWindow (Find $window (Is $A::NameProperty '12') $null 'last period') 'the last period is reachable'
+        Capture 'timetable-short-end'
     } finally {
         $hold.Stop()
         if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit(5000) | Out-Null }

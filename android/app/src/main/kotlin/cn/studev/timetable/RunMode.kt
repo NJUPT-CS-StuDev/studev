@@ -5,6 +5,8 @@ import dev.linen.ui.Chip
 import dev.linen.ui.Ink
 import dev.linen.ui.KeyRow
 import dev.linen.ui.Plain
+import dev.linen.ui.PageControls
+import dev.linen.ui.ToolAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,9 +37,9 @@ import java.time.LocalDate
     val mark = marks()
     val colors = listOf(mark.free, mark.exam, Ink.brand.copy(alpha = .52f), Ink.muted.copy(alpha = .24f))
     val labels = listOf("已跑 ${tally.done}", if (plan.adjust < 0) "扣减 ${-plan.adjust}" else "奖励 ${plan.adjust}", "已排 ${tally.planned}", "待排 ${tally.need}")
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Plain(if (left == 0) "已达目标" else "还要跑 $left 次", 19.sp, weight = FontWeight.SemiBold)
-        Plain("目标 ${plan.rule.required} 次", 13.sp, Ink.muted)
+        Plain("目标 ${plan.rule.required} 次", 13.sp, Ink.muted, modifier = Modifier.align(Alignment.CenterVertically))
     }
     SegmentedBar(tally.segments.mapIndexed { i, count -> ProgressSegment(count, colors[i], labels[i]) },
         Modifier.padding(vertical = 12.dp))
@@ -53,24 +55,36 @@ import java.time.LocalDate
 
 @Composable fun RunPanel(plan: RunPlan, line: CampusLine, now: Moment, model: CampusModel, state: AcademicState, link: String?) {
     var editing by remember(line.term.term) { mutableStateOf(false) }
+    var expanded by remember(line.term.term) { mutableStateOf(false) }
     val browser = LocalUriHandler.current
     val rule = plan.rule
     val tally = CampusLine.tally(plan, now)
     val proposed = remember(line, plan, now) { CampusLine.planRuns(plan, line, now) }
     val shortage = CampusLine.tally(plan.copy(days = proposed), now).need
-    RunProgress(plan, tally)
-    FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Plain("${dateLabel(LocalDate.parse(rule.start))} – ${dateLabel(LocalDate.parse(rule.end))} · ${rule.time.joinToString("–")}", 13.sp, Ink.muted, modifier = Modifier.align(Alignment.CenterVertically))
-        if (!link.isNullOrBlank()) TextAction("学校通知 ↗", { runCatching { browser.openUri(link) } })
+    val controls: @Composable ColumnScope.() -> Unit = {
+        RunProgress(plan, tally)
+        FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Plain("${dateLabel(LocalDate.parse(rule.start))} – ${dateLabel(LocalDate.parse(rule.end))} · ${rule.time.joinToString("–")}", 13.sp, Ink.muted, modifier = Modifier.align(Alignment.CenterVertically))
+            if (!link.isNullOrBlank()) TextAction("学校通知 ↗", { runCatching { browser.openUri(link) } })
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton("调整计划", modifier = Modifier.weight(1f)) { editing = true }
+            ActionButton(if (tally.planned > 0) "重新安排" else "自动安排", go = true, modifier = Modifier.weight(1f),
+                enabled = tally.planned > 0 || tally.need > shortage) { model.setRun { it.copy(days = proposed) } }
+        }
+        if (shortage > 0) Plain(if (tally.planned == 0 && tally.need == shortage) "这段时间已没有可排的日期" else "排满还差 $shortage 次", 13.sp, Ink.muted)
+        Spacer(Modifier.height(12.dp))
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ActionButton("调整计划", modifier = Modifier.weight(1f)) { editing = true }
-        ActionButton(if (tally.planned > 0) "重新安排" else "自动安排", go = true, modifier = Modifier.weight(1f),
-            enabled = tally.planned > 0 || tally.need > shortage) { model.setRun { it.copy(days = proposed) } }
+    PageControls(compact = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Plain("已排 ${tally.planned}", 13.sp, Ink.muted, modifier = Modifier.weight(1f))
+            ToolAction("计划", "Sliders") { expanded = true }
+        }
+    }, content = controls)
+    if (expanded) PlainSheet("早锻炼", { expanded = false }) {
+        Column(Modifier.verticalScroll(rememberScrollState()), content = controls)
     }
-    if (shortage > 0) Plain(if (tally.planned == 0 && tally.need == shortage) "这段时间已没有可排的日期" else "排满还差 $shortage 次", 13.sp, Ink.muted)
     if (editing) RunEditor(plan, line, state, model) { editing = false }
-    Spacer(Modifier.height(12.dp))
 }
 
 @Composable private fun RunEditor(plan: RunPlan, line: CampusLine, state: AcademicState, model: CampusModel, close: () -> Unit) {

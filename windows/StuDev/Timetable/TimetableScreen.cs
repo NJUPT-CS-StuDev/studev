@@ -21,6 +21,7 @@ public sealed partial class TimetableScreen : Screen
     private int calendarBoundary = 1440;
     private Action? refreshTimeline;
     private readonly HashSet<(string, string?)> openPractices = [];
+    private bool compact;
     private bool wide = true;
     private string? keyboardGroup;
     /** Room for a task open beside the list. */
@@ -71,9 +72,9 @@ public sealed partial class TimetableScreen : Screen
         SizeChanged += (_, e) =>
         {
             var width = e.NewSize.Width;
-            var layout = (width >= 900, width >= 1100);
-            if (layout == (wide, roomy)) return;
-            (wide, roomy) = layout;
+            var layout = (width < Paint.Number("layout", "compact"), width >= 900, width >= 1100);
+            if (layout == (compact, wide, roomy)) return;
+            (compact, wide, roomy) = layout;
             Draw();
         };
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
@@ -318,7 +319,7 @@ public sealed partial class TimetableScreen : Screen
         }
 
         var tabs = Kit.Tabs(ScalesShown, scale, next => { RememberKeyboard("scale"); Show(next); },
-            separateBefore: "list", label: "日程视图");
+            gap: compact ? Paint.Number("space", "xs") : 22, separateBefore: compact ? null : "list", label: "日程视图");
         var header = new PageHeader(title, subtitle, semester, Kit.Picks(actions.ToArray()), tabs, toolbar)
         {
             Margin = new Thickness(0, 0, 0, Paint.Number("space", scale == "week" ? "m" : "l"))
@@ -375,6 +376,7 @@ public sealed partial class TimetableScreen : Screen
         var empty = hidden && scale is ("week" or "day") && previewRows is not { Count: > 0 };
         if (empty)
             page.Children.Add(Pages.Empty(Copy.Layer("hidden"), Kit.TextAction(Copy.Layer("choose"), () => LayerSheet.Show(campus))));
+        UIElement content = page;
         if (!empty && scale == "week")
         {
             var sheet = new Grid();
@@ -395,12 +397,9 @@ public sealed partial class TimetableScreen : Screen
                 if (Day(display) != day) Draw();
                 else if (Clock.WeekStart(now.Date) == monday) sheet.Children[1] = Week();
             };
-            var column = Pages.Centre(sheet, 1040);
-            column.Padding = new Thickness(wide ? 24 : 14, 18, wide ? 24 : 14, 16);
-            Children.Add(column);
-            return;
+            content = sheet;
         }
-        if (!empty && scale == "day")
+        else if (!empty && scale == "day")
         {
             FrameworkElement Today() => DayView.Make(display, day, now, Open, OpenTask, date => { picked = date == now.Date ? null : date; Draw(); }, mine);
             var index = page.Children.Count;
@@ -413,7 +412,7 @@ public sealed partial class TimetableScreen : Screen
             _ => ListView.Make(campus, line, now, OpenTask, roomy),
         });
         if (scale == "exam" && recordError is { } recordMessage) page.Children.Add(Kit.TextAction($"{recordMessage} · 重试", () => { recordError = null; _ = GatherRecord(campus.Repository, recordClass); Draw(); }));
-        var nextFrame = Pages.Frame(page, padding: wide ? 24 : 14);
+        var nextFrame = Pages.Frame(content, padding: wide ? 24 : 14, bottom: scale == "week" ? 16 : 56);
         frame = nextFrame;
         frameView = (who, term.Term, scale);
         var keep = scroll.GetValueOrDefault(frameView);

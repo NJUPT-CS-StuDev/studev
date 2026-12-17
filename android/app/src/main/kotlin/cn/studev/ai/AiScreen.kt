@@ -224,7 +224,7 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             if (unavailable) Plain("当前模型已停用或移除，请重新选择。", 12.sp, marks().danger, modifier = Modifier.padding(horizontal = 8.dp))
             Composer(view.draft, { view.draft = it.take(4000) }, onSend = { ask(view.draft) }, onStop = { view.job?.cancel() },
-                onTools = { keyboard?.hide(); configuringTools = true }, busy = busy, canSend = !unavailable && (view.selection.provider != null || presence != AccountPresence.Loading), focus = composeFocus) {
+                  onTools = { keyboard?.hide(); configuringTools = true }, busy = busy, canSend = !unavailable && (view.selection.provider != null || presence != AccountPresence.Loading), focus = composeFocus, docked = shown.isNotEmpty()) {
                 ChatModelPicker(catalog, view.selection, freeService, enabled = true,
                     manage = { keyboard?.hide(); configuringModels = true }) { next ->
                     view.selection = next
@@ -472,12 +472,14 @@ private data class CallInspection(val step: Steps.Step, val arguments: String, v
 
 /** The composer keeps the model choice next to the send control. */
 @Composable private fun Composer(value: String, onChange: (String) -> Unit, onSend: () -> Unit, onStop: () -> Unit, onTools: () -> Unit,
-    busy: Boolean, canSend: Boolean, focus: FocusRequester, model: @Composable () -> Unit) {
+    busy: Boolean, canSend: Boolean, focus: FocusRequester, docked: Boolean, model: @Composable () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Column(Modifier.fillMaxWidth().shadow(8.dp, shape, ambientColor = Color.Black.copy(alpha = .08f), spotColor = Color.Black.copy(alpha = .08f)).clip(shape).background(Ink.paper).border(1.dp, Ink.line.copy(alpha = .6f), shape)
         .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
         val ink = Ink.text
-        androidx.compose.foundation.text.BasicTextField(value, onChange, Modifier.fillMaxWidth().heightIn(min = 32.dp, max = 160.dp)
+        // Measure the send/model row first. Only the editable area scrolls when the keyboard opens.
+        val editor = if (docked) Modifier.weight(1f, fill = false) else Modifier
+        androidx.compose.foundation.text.BasicTextField(value, onChange, editor.fillMaxWidth().heightIn(min = 32.dp, max = 160.dp)
             .focusRequester(focus).semantics { contentDescription = "问点什么" }.padding(top = 5.dp, bottom = 2.dp, end = 8.dp),
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 24.sp, color = ink),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(ink), decorationBox = { inner -> if (value.isEmpty()) Plain("问点什么", 16.sp, Ink.faint); inner() })

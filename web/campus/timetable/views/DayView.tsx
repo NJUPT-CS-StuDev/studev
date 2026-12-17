@@ -134,7 +134,7 @@ export function DayView({ line, attending, day, now, isMe, record, order, onPick
                 {hours.map(time => <div key={time}><div className="hl" style={{ top: y(time) }} />{!(awake && Math.abs(time - now.min) < 16) && <div className="hn" style={{ top: y(time) }}>{time / 60}:00</div>}</div>)}
                 {links.map(({ start, end, center, leadNow }) =>
                     <a key={start} className="gapbtn" style={{ top: center }} href={roomsAt(day, start)}>
-                        {leadNow ? '现在有空' : `空 ${durationText(end - start)}`} · 看这时的空教室<Chevron />
+                        <span>{leadNow ? '现在有空' : `空 ${durationText(end - start)}`} · </span>看这时的空教室<Chevron />
                     </a>)}
                 {/* Everything on, at its own time, back to front: what is behind shows beside what is in front. */}
                 {layered.map(({ event, under, labelStart, labelEnd }, i) => {

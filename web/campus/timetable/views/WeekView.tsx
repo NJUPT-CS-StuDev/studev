@@ -46,9 +46,15 @@ export function WeekView({ line, attending, unconfigured, day, now, wide, record
     const empty = !hasDue && !hints.length && !ghosts.length && !events.some(items => items.length);
     const hidden = empty && line !== attending && days.some(date => eventsOn(attending, date).length || dueOn(attending, date).length);
     const guides = line.periods.map(period => px(minutesOf(period.start)));
+    // Every slot needs at least one whole number. Long breaks and outlying
+    // events change the fraction of the axis occupied by a normal period.
+    const shortest = Math.min(1, ...[...clock.values()].map(({ start, end }) => y(end) - y(start)).filter(length => length > 0));
     const lines = line.periods.map(period => <div key={period.period} className="hl" style={{ top: percent(y(minutesOf(period.start))) }} />);
     return (
-        <div className="wk" role="region" aria-label="周课表" data-columns={columns} data-due={hasDue || undefined} style={{ gridTemplateColumns: (wide ? '66px' : '34px') + ' repeat(' + columns + ', minmax(0, 1fr))' }}>
+        <div className="wk" role="region" aria-label="周课表" data-columns={columns} data-due={hasDue || undefined} style={{
+            gridTemplateColumns: (wide ? '66px' : '34px') + ' repeat(' + columns + ', minmax(0, 1fr))',
+            gridTemplateRows: `max-content max-content minmax(${Math.ceil((wide ? 16 : 14) / shortest)}px, 1fr)`,
+        }}>
             <div className="corner">
                 <div className="week-controls">
                     {onLayers && <LayerButton open={onLayers} />}
@@ -60,10 +66,10 @@ export function WeekView({ line, attending, unconfigured, day, now, wide, record
                 const holiday = line.holidays.get(date);
                 const tasks = dues[index]!;
                 const [task] = tasks;
-                const when = holiday ?? (Number(date.slice(5, 7)) + '/' + Number(date.slice(8)));
+                const dayNumber = Number(date.slice(8));
                 return <div key={date} className={'dh' + (date === now.date ? ' today' : '') + (index >= 5 ? ' weekend' : '')}>
                     <button className="week-date" aria-label={date + ' ' + WEEKDAYS[index + 1] + '，查看当天'} onClick={() => onDay(date)}>
-                        {WEEKDAYS[index + 1]}<small>{hasDue && !wide ? Number(date.slice(8)) : when}</small>
+                        {WEEKDAYS[index + 1]}<small>{hasDue && !wide ? dayNumber : holiday ?? <><span>{Number(date.slice(5, 7))}/</span>{dayNumber}</>}</small>
                     </button>
                     {task && <div className="due">
                         {tasks.length === 1 || wide ? <button className={task.done ? 'task-done' : ''} onClick={() => onTask(task)} title={task.title} aria-label={task.title}>{task.done ? '✓ ' + task.title : task.title}</button> : null}

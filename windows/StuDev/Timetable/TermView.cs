@@ -142,11 +142,10 @@ public static class TermView
         var layers = new CalendarLayers(line.Order, editing);
         var present = new HashSet<string>();
         var grid = new Grid { ColumnSpacing = 3, RowSpacing = 3 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 28 });
         for (var i = 0; i < 7; i++) grid.ColumnDefinitions.Add(new ColumnDefinition());
         var rowIndex = 0;
-        void NewRow(GridLength height) { grid.RowDefinitions.Add(new RowDefinition { Height = height }); }
-        NewRow(GridLength.Auto);
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         if (mine)
         {
             var control = new Tap(null, Paint.Brush("surfaceSunken")) { Content = Kit.LineIcon(PersonalMenu.Find("schedule", "layers").Icon),
@@ -161,7 +160,7 @@ public static class TermView
         var matrix = Teaching.Grid(line.Term, selected, following);
         foreach (var week in matrix.Rows)
         {
-            NewRow(new GridLength(30));
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, MinHeight = 30 });
             var current = week.Days.Any(day => day.Part == DayPart.Term && day.Date == now.Date);
             var wn = Kit.Text(week.Label, Role.Caption, current ? "brand" : week.Number < 0 ? "muted" : "faint", bold: current);
             wn.FontSize = week.Number < 0 ? 11 : 11.5;
@@ -347,6 +346,8 @@ public static class TermView
         content.Children.Add(words);
         if (paint.Count > 1)
         {
+            // Keep the date centred and leave the markers their own line even at larger text sizes.
+            words.Margin = new Thickness(0, 6, 0, 6);
             var dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 2) };
             foreach (var k in paint.Skip(1))

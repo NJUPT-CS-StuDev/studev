@@ -2,8 +2,8 @@ package cn.studev.timetable
 
 import cn.studev.design.LayersCopy
 import cn.studev.design.ScheduleCopy
-import dev.linen.ui.PageControls
 import dev.linen.ui.ToolAction
+import dev.linen.ui.RowWithEnd
 import dev.linen.ui.TrackSpan
 import dev.linen.ui.ChoiceOption
 import dev.linen.ui.ErrorNotice
@@ -167,11 +167,10 @@ import java.time.LocalDate
             }
         }
     }.statusBarsPadding().padding(horizontal = 16.dp)) {
-        PageControls {
-            TimetableHeader(title, sub, scale, isMe, selected?.start.orEmpty(), terms, ::choose,
-                onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" },
-                onSelect = { route.scale = it; route.termMode = "course" },
-                onShift = { route.day = day.plusDays(it) }, onToday = { route.day = now.date; route.preview = null })
+        TimetableHeader(title, sub, scale, isMe, selected?.start.orEmpty(), terms, ::choose,
+            onMyTimetable = { route.myTimetable() }, onSchedule = { managing = "schedule" },
+            onSelect = { route.scale = it; route.termMode = "course" },
+            onShift = { route.day = day.plusDays(it) }, onToday = { route.day = now.date; route.preview = null }) {
             if (isMe && scale != "list") state.missing.unread(state.selected.plan)?.let { message ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Plain(message, 14.sp, Ink.muted, modifier = Modifier.weight(1f))
@@ -349,8 +348,10 @@ private fun goneSummary(events: List<LineEvent>): String {
     }
     val exam = Exams.agenda(line.exams, now).days(now.date).firstOrNull()
     val mark = marks()
-    Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.weight(1f)) {
+    RowWithEnd(Modifier.fillMaxWidth().padding(bottom = 18.dp), end = if (!Names.placed(event.room)) null else ({
+        ActionButton("去这里", go = true) { route.map(nav = event.room) }
+    })) {
+        Column {
             Plain(caption, 12.5.sp, Ink.muted)
             Plain("${hm(event.start)} ${event.name}", 19.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 2.dp))
             Plain((if (event.room != null) Names.room(event.room) else "课表没写地点") + (walking?.takeIf { !during }?.let { " · 步行${cn.studev.map.Routing.duration(it.seconds)}到${it.arrival}" } ?: ""), 13.5.sp, Ink.muted)
@@ -360,7 +361,6 @@ private fun goneSummary(events: List<LineEvent>): String {
                 Plain("${if (days == 0) "今天" else if (days == 1) "明天" else "$days 天后"} " + exam.third.joinToString("、") { "${Names.course(it.course.name)} ${it.start}" }, 13.sp, maxLines = 1)
             }
         }
-        if (Names.placed(event.room)) ActionButton("去这里", go = true) { route.map(nav = event.room) }
     }
     HorizontalDivider(color = Ink.line, modifier = Modifier.padding(bottom = 18.dp))
 }
@@ -556,9 +556,9 @@ private fun goneSummary(events: List<LineEvent>): String {
             val week = matrix.rows[index]
             val current = week.days.any { it.part == DayPart.Term && it.date == now.date }
             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Plain(week.label, if (week.number < 0) 11.sp else 11.5.sp,
-                    if (current) Ink.brand else if (week.number < 0) Ink.muted else Ink.faint,
-                    if (current) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.width(28.dp), maxLines = 1)
+                DayTime(week.label, if (current) Ink.brand else if (week.number < 0) Ink.muted else Ink.faint,
+                    Modifier.width(28.dp), size = if (week.number < 0) 11.sp else 11.5.sp,
+                    weight = if (current) FontWeight.SemiBold else FontWeight.Normal)
                 week.days.forEach { day ->
                     val date = day.date
                     val cell = states[date]
@@ -607,9 +607,10 @@ private fun goneSummary(events: List<LineEvent>): String {
                 else {
                     Plain("${dayHead(first.first)} · ${lead(first.second)}", 14.sp, weight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
                     first.third.forEach { exam ->
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Plain(exam.warning + Names.course(exam.course.name), 13.5.sp, Ink.muted, modifier = Modifier.weight(1f), maxLines = 1)
+                        RowWithEnd(Modifier.fillMaxWidth().padding(top = 4.dp), end = {
                             Plain("${exam.start} · ${Exams.place(exam)}", 13.5.sp, Ink.muted)
+                        }) {
+                            Plain(exam.warning + Names.course(exam.course.name), 13.5.sp, Ink.muted)
                         }
                     }
                 }
@@ -646,7 +647,7 @@ private fun goneSummary(events: List<LineEvent>): String {
 @Composable private fun AheadRow(lead: String, name: String, note: String, onClick: (() -> Unit)?) {
     val base = Modifier.fillMaxWidth().topHairline(Ink.line)
     Row((if (onClick != null) base.clickable(onClick = onClick) else base).padding(vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Plain(lead, 13.sp, Ink.muted, modifier = Modifier.width(56.dp))
+        Plain(lead, 13.sp, Ink.muted, modifier = Modifier.widthIn(min = 56.dp, max = 100.dp))
         Column { Plain(name, 14.5.sp, weight = FontWeight.Medium); Plain(note, 12.5.sp, Ink.muted) }
     }
 }
@@ -657,14 +658,17 @@ private fun goneSummary(events: List<LineEvent>): String {
     val first = clashes.firstOrNull { week != null && week in it.weeks } ?: clashes.firstOrNull()
     val slots = rows.map { "${WEEKDAYS[it.weekday]} ${it.periods.first()}–${it.periods.last()} 节" }.distinct().take(3).joinToString("，")
     Surface(modifier.padding(bottom = 12.dp).fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = Ink.paper, border = BorderStroke(1.dp, Ink.line), shadowElevation = 4.dp) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
+        RowWithEnd(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), end = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextAction("取消", onCancel)
+                ActionButton(if (added) "已加入" else "加入课表", go = true, enabled = !added, onClick = onAdd)
+            }
+        }) {
+            Column {
                 Plain(Names.course(rows.first().course.name), 13.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
                 if (first != null) Plain("与${line.short(first.course.name)}时间冲突", 12.sp, marks().danger, maxLines = 1)
                 else Plain("${rows.first().teachers.joinToString(" ") { it.name }} · $slots", 12.sp, Ink.muted, maxLines = 1)
             }
-            TextAction("取消", onCancel)
-            ActionButton(if (added) "已加入" else "加入课表", go = true, enabled = !added, onClick = onAdd)
         }
     }
 }
@@ -706,10 +710,12 @@ private data class DayCell(val kind: String, val note: String, val interactive: 
         cell.kind == "event" -> Modifier.border(1.dp, mark.free.copy(alpha = .5f), shape)
         else -> Modifier
     }
-    Box(modifier.height(30.dp).padding(horizontal = 1.5.dp).clip(shape).background(fill).then(outline)
+    val dateHeight = with(LocalDensity.current) { 16.sp.toDp() }
+    Box(modifier.height(maxOf(30.dp, dateHeight + 12.dp)).padding(horizontal = 1.5.dp).clip(shape).background(fill).then(outline)
         .semantics { contentDescription = cell.note }.then(if (cell.interactive) Modifier.clickable(onClick = open) else Modifier),
         contentAlignment = Alignment.Center) {
-        Plain(dayLabel(day.date), 12.sp, ink, if (cell.kind in listOf("exam", "event", "hol")) FontWeight.SemiBold else FontWeight.Normal)
+        DayTime(dayLabel(day.date), ink, Modifier.heightIn(max = dateHeight), size = 12.sp,
+            weight = if (cell.kind in listOf("exam", "event", "hol")) FontWeight.SemiBold else FontWeight.Normal)
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             cell.marks.forEach { kind -> Box(Modifier.size(4.dp).background(layerDot(kind), RoundedCornerShape(2.dp))) }
         }

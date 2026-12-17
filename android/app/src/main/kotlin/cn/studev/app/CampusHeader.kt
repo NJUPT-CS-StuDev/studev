@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import dev.linen.ui.LineIcon
 import dev.linen.ui.Plain
+import dev.linen.ui.ToolAction
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.Role
@@ -54,6 +55,14 @@ val LocalMeAction = staticCompositionLocalOf<(() -> Unit)?> { null }
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
             AccountAction(labelWidth.takeIf { it >= Tokens.Size.accountNameMin }?.dp)
         }
+    }
+}
+
+/** Keep navigation and the filter entry on the same line when the full set of filters cannot fit. */
+@Composable internal fun FilterTabs(onFilters: (() -> Unit)?, tabs: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
+        Box(Modifier.weight(1f)) { tabs() }
+        if (onFilters != null) ToolAction("筛选", "Sliders", onClick = onFilters)
     }
 }
 
