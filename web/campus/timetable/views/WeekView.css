@@ -24,7 +24,7 @@ body:has(.timetable-page .wk) {
 }
 
 .sd .wk {
-  flex: 1 0 max(210px, 14rem);
+  flex: 1 0 auto;
   position: relative;
   .week-empty {
     position: absolute; inset-inline: 0; top: 48%; margin: 0 auto;
@@ -32,35 +32,38 @@ body:has(.timetable-page .wk) {
     color: var(--muted); background: var(--paper); font-size: 14px; pointer-events: none;
   }
   display: grid;
-  grid-template-rows: 60px minmax(0, 1fr);
+  --week-head: 60px;
+  --due-row: 0px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   overflow: clip;
   font-variant-numeric: tabular-nums;
+  /* The clock stack and dates share the taller intrinsic row. The deadline
+     row has its own track, including on days without an assignment. */
   .corner, .dh {
-    min-width: 0; display: grid; grid-template-rows: 1fr;
+    min-width: 0; display: grid; grid-row: span 2; grid-template-rows: subgrid;
     text-align: center; border-bottom: 1px solid var(--line);
   }
-  &[data-due] :is(.corner, .dh) { grid-template-rows: 1fr 26px; }
+  &[data-due] { --due-row: 26px; }
   @media (max-height: 680px) {
-    grid-template-rows: 54px minmax(0, 1fr);
-    &[data-due] :is(.corner, .dh) { grid-template-rows: 1fr 22px; }
-    &[data-due] .week-date { min-height: 0; }
+    --week-head: 54px;
+    &[data-due] { --due-row: 22px; }
     &[data-due] .due { padding-block: 0 2px; }
   }
   .corner, .ax { border-right: 1px solid var(--line); }
   .week-controls { position: relative; display: grid; place-content: center; align-content: center; }
   .week-controls time { font-size: 10px; line-height: 1.2; color: var(--now); font-weight: 600; }
-  &[data-due] .week-date { min-height: 32px; }
   .week-date {
+    container: weekday / inline-size;
     display: flex; justify-content: center; align-items: baseline;
-    flex-wrap: wrap; align-content: center; gap: 0 7px; min-height: 40px; white-space: nowrap;
+    flex-wrap: wrap; align-content: center; gap: 0 7px; min-height: calc(var(--week-head) - var(--due-row) - 1px); white-space: nowrap;
     font-size: 13px; font-weight: 600; line-height: 1.35; min-width: 0;
   }
-  .week-date small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .week-date small { font-size: 12px; font-weight: 400; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  @container weekday (width < 34px) { .week-date small span { display: none; } }
   .today, .today small { color: var(--brand); }
   :is(.week-date,.layer-action):hover { background: var(--surface-sunken); color: var(--brand); }
-  .due-k { color: var(--muted); font-size: 11px; align-self: center; }
+  .due-k { color: var(--muted); font-size: 11px; min-height: var(--due-row); display: grid; place-items: center; }
   .due { display: flex; gap: 2px; padding: 1px 2px 3px; min-width: 0; }
   .due button {
     font-size: 11px; text-align: left; padding-inline: 4px;
@@ -72,7 +75,7 @@ body:has(.timetable-page .wk) {
   .ax, .col { position: relative; min-height: 0; }
   .ax > span {
     position: absolute; inset-inline: 0; display: flex; gap: 6px;
-    align-items: center; justify-content: center; font-size: 13px; font-weight: 600;
+    align-items: center; justify-content: center; font-size: 13px; font-weight: 600; line-height: 1.2;
     container-type: size;
   }
   .ax small { font-size: 10px; font-weight: 400; color: var(--muted); line-height: 1.2; text-align: right; }
@@ -100,7 +103,7 @@ body:has(.timetable-page .wk) {
   @container (height < 26px) { .end-time { display: none; } }
   @container (height < 16px) { .ax small { display: none; } }
   @media (max-width: 999.98px) {
-    .week-date { flex-direction: column; align-items: center; font-size: 12px; }
+    .week-date { flex-flow: column nowrap; align-items: center; font-size: 12px; }
     .week-date small { font-size: 11px; }
     .ax > span { flex-direction: column; gap: 0; font-size: 11px; line-height: 1.1; }
     .ax small { font-size: 10px; line-height: 1.1; text-align: center; }

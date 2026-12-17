@@ -198,7 +198,8 @@
   @container (height < 2.4em){.tl .t small{display:none}}
   @container (height < 1.2em){.day-label strong{display:none}}
   .gapbtn{position:absolute;left:10px;right:0;line-height:20px;white-space:nowrap;display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;transform:translateY(-50%)}
-  .gapbtn svg{width:13px;height:13px}
+  .gapbtn span{overflow:hidden;text-overflow:ellipsis}
+  .gapbtn svg{width:13px;height:13px;flex:none}
   .nowl{position:absolute;left:0;right:0;border-top:1.5px solid var(--now);z-index:2;pointer-events:none}
   .nowl b{position:absolute;left:-44px;top:-9px;width:38px;text-align:right;font-size:11.5px;font-weight:600;color:var(--now);background:var(--paper);font-variant-numeric:tabular-nums}
   .gone{font-size:13px;color:var(--muted);padding:0 0 12px}
@@ -206,7 +207,8 @@
   .gone summary span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .empty{color:var(--faint);font-size:14px;padding:32px 0;text-align:center}
   .termg{display:grid;gap:40px;align-items:start}
-  .term{display:grid;grid-template-columns:28px repeat(7,1fr);gap:3px;font-variant-numeric:tabular-nums}
+  .term{display:grid;grid-template-columns:28px repeat(7,minmax(0,1fr));gap:3px;font-variant-numeric:tabular-nums;container:term / inline-size}
+  @container term (width < 228px) { .term .dc{font-size:10px} }
   .th{font-size:11.5px;color:var(--faint);text-align:center;padding-bottom:2px}
   .wn{font-size:11.5px;color:var(--faint);display:flex;align-items:center}
   .wn.cur{color:var(--brand);font-weight:600}
@@ -422,11 +424,11 @@
   .hintrow .ib{color:var(--muted)}
   .within{margin:0 0 10px}
   .rooms{padding-top:12px}
-  .rooms-when{display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums}
-  .rooms-when time{display:flex;align-items:center;flex-wrap:wrap;gap:0 var(--space-xs);min-width:0}
-  .rooms-when .time-nav{flex:none}
-  .rooms-when b{font-size:var(--type-heading-size);font-weight:600;letter-spacing:-.01em}
-  .rooms-when .rdate{font-size:13px;color:var(--muted);word-break:keep-all;text-wrap:balance}
+  .rooms-when{display:flex;align-items:center;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+  .rooms-when time{display:flex;align-items:center;flex-wrap:wrap;gap:0 var(--space-xs);flex:1 1 4rem}
+  .rooms-when .time-nav{flex:none;margin-inline-start:auto}
+  .rooms-when b{font-size:var(--type-heading-size);font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+  .rooms-when .rdate{font-size:13px;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
   .rooms-b{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;font-weight:600;margin:22px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
   .rooms-b span{font-size:12.5px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
   .rooms-b span b{font-weight:600;color:var(--free)}
@@ -703,7 +705,7 @@
 .sd .model-toggle input{width:17px;height:17px;flex:none;accent-color:var(--brand)}.sd .model-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:8px}.sd .model-actions h3{flex:1;margin:0;font-size:15px}.sd .model-actions .linen-input{flex:1;min-width:min(150px,100%)}.sd .model-save{justify-content:flex-end}.sd .model-save [data-variant=danger]{margin-inline-end:auto}
 .ai .ai-title{flex:1;min-width:0;font-size:15px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Nothing asked yet: a greeting, and the box in the middle of the page. */
-.ai.blank .ai-scroll{display:flex}.ai.blank .ai-col{flex:1;display:flex;flex-direction:column;justify-content:center;width:100%}
+.ai.blank .ai-scroll{display:flex;flex-direction:column}.ai.blank .ai-col{flex:none;margin-block:auto;width:100%}
 .ai .ai-hello{display:flex;flex-direction:column;align-items:stretch;gap:16px;padding-bottom:8vh}.ai .ai-hello h1{margin:0 0 6px;text-align:center;font-size:28px;font-weight:600;letter-spacing:-.01em}
 .ai .ai-hello .fine{margin:0;text-align:center}
 .ai .ai-examples{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}.ai .ai-examples button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:5px 11px;border-radius:18px;border:1px solid var(--line);color:var(--muted);font-size:13px;background:var(--paper);transition:background .15s,color .15s}.ai .ai-examples button:hover,.ai .ai-examples button:focus-visible{background:var(--surface-sunken);color:var(--ink)}
@@ -787,7 +789,16 @@
 .ai .ai-compose-mirror mark{border-radius:4px;background:color-mix(in srgb,var(--brand) 16%,transparent);color:var(--brand)}
 .ai .ai-compose .ai-compose-field textarea{position:relative;color:transparent;caret-color:var(--ink);overflow-wrap:anywhere}
 .ai .ai-compose .ai-compose-field textarea::placeholder{color:var(--faint)}
-.ai .ai-compose textarea{flex:1;min-width:0;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:24px;resize:none;max-height:200px;padding:6px 0;outline:none;field-sizing:content}
+.ai .ai-compose textarea{flex:1;min-width:0;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:24px;resize:none;max-height:clamp(36px,30dvh,200px);padding:6px 0;outline:none;field-sizing:content}
+.ai .ai-compose{container:composer / inline-size}
+/* Leave room for the quota or model name before abbreviating tool permissions. */
+@container composer (width < 252px){
+  .ai .ai-tool-prefix{display:none}
+  .ai .ai-tool-trigger,.ai .ai-model-b{padding-inline:2px;gap:2px}
+}
+@container composer (width < 190px){
+  .ai .ai-tool-trigger>svg:last-child,.ai .ai-model-b>svg{display:none}
+}
 .ai .ai-send{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--ink);color:var(--paper);transition:opacity .15s}.ai .ai-send:disabled{opacity:.18}.ai .ai-send svg{width:20px;height:20px;stroke-width:2}
 .ai .ai-send svg rect{fill:currentColor}
 .ai .ai-down{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 4px 14px rgba(0,0,0,.08);animation:sd-fade .2s}.ai .ai-down svg{width:18px;height:18px}

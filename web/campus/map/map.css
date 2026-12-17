@@ -35,9 +35,11 @@
   .passage{position:absolute;left:50%;top:64px;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:12px;font-weight:600;z-index:2;pointer-events:none}
   .you{position:absolute;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 2.5px #FFF,0 1px 4px rgba(0,0,0,.3);will-change:transform;display:none}
   .searchpill{position:absolute;top:12px;left:12px;height:40px;width:min(320px,calc(100% - 80px));border-radius:8px;background:var(--paper);box-shadow:0 1px 3px rgba(0,0,0,.14);display:flex;align-items:center;gap:8px;padding:0 12px 0 58px;color:var(--faint);font-size:14px}
+  .searchpill span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
   .searchpill svg{width:16px;height:16px;flex:none}
   .campus{position:absolute;top:12px;left:12px;height:40px;width:46px;font-size:13px;font-weight:600;z-index:1;color:var(--ink);border-right:1px solid var(--line)}
-  .camctl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;align-items:center;gap:8px}
+  .camctl{position:absolute;right:0;top:0;max-height:100%;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px;overflow:auto;scrollbar-width:none;overscroll-behavior:contain}
+  .camctl>*{flex-shrink:0}
   .tilt{width:36px;height:36px;border-radius:8px;background:var(--paper);box-shadow:0 1px 3px rgba(0,0,0,.14);display:grid;place-items:center}
   .ball{width:56px;height:56px;margin:-8px;touch-action:none;cursor:grab;display:grid;place-items:center;filter:drop-shadow(0 1px 3px rgba(0,0,0,.22))}
   .ball:active{cursor:grabbing}
@@ -51,7 +53,7 @@
   /* The turning arrows: shown while pointed at or held, and once when the map first shows. */
   .ball-turn{fill:none;stroke:var(--muted);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .2s}
   .ball:hover .ball-turn,.ball:active .ball-turn,.ball.hinting .ball-turn{opacity:1}
-  .ball-tip{position:absolute;right:0;top:62px;white-space:nowrap;line-height:1.5;padding:6px 10px;border-radius:8px;background:var(--ink);color:var(--paper);font-size:12.5px;box-shadow:0 2px 8px rgba(0,0,0,.18);animation:sd-fade .2s;pointer-events:none;z-index:4}
+  .ball-tip{position:absolute;right:12px;top:74px;max-width:calc(100% - 24px);line-height:1.5;padding:6px 10px;border-radius:8px;background:var(--ink);color:var(--paper);font-size:12.5px;box-shadow:0 2px 8px rgba(0,0,0,.18);animation:sd-fade .2s;pointer-events:none;z-index:4}
   .tilt svg{width:20px;height:20px;stroke:none;transition:transform .7s var(--ease)}
   .tilt svg .n{fill:var(--danger)}
   .tilt svg .s{fill:var(--faint);opacity:.45}
@@ -62,10 +64,10 @@
   .floors button[aria-pressed=true]{background:var(--brand-container);color:var(--on-brand-container);font-weight:600}
   .floors button i{position:absolute;right:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--free)}
   .floors button[aria-pressed=true] i{display:none}
-  .msheet{position:absolute;background:var(--paper);z-index:3;display:flex;flex-direction:column}
+  .msheet{position:absolute;background:var(--paper);z-index:3;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
   .grip{height:18px;flex:none;position:relative;cursor:grab;touch-action:none}
   .grip:after{content:"";position:absolute;left:50%;top:7px;width:32px;height:3px;margin-left:-16px;border-radius:2px;background:var(--line)}
-  .mbody{flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .mbody{flex:1;min-height:80px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
   .rulerbox{user-select:none}
   .rnow{margin-left:auto;font-size:13px;color:var(--muted);flex:none}
   .msheet[hidden]{display:none}
@@ -133,8 +135,12 @@
   .main-fill{height:calc(100dvh - var(--phone-bar) - env(safe-area-inset-bottom,0px))}
   .sd.mapview{
     .canvas,.labels,.mapui{inset:0}
-    .searchpill,.campus,.camctl{top:calc(12px + env(safe-area-inset-top,0px))}
-    .msheet{left:0;right:0;bottom:0;height:calc(100% - 80px - env(safe-area-inset-top,0px));border-radius:14px 14px 0 0;box-shadow:0 -1px 0 var(--line),0 -6px 20px rgba(0,0,0,.06);transform:translateY(calc(100% - var(--peek,190px)));transition:transform .32s var(--ease)}
+    /* The sheet and map controls share one height, including after a split or safe-area change. */
+    --sheet-height:min(var(--peek),max(0px,100% - 80px - env(safe-area-inset-top,0px)));
+    .searchpill,.campus{top:calc(12px + env(safe-area-inset-top,0px))}
+    .camctl{padding-top:calc(12px + env(safe-area-inset-top,0px))}
+    &:not(.sheet-closed) .camctl{max-height:calc(100% - var(--sheet-height))}
+    .msheet{left:0;right:0;bottom:0;height:var(--sheet-height);border-radius:14px 14px 0 0;box-shadow:0 -1px 0 var(--line),0 -6px 20px rgba(0,0,0,.06);transition:height .32s var(--ease)}
     .msheet.drag{transition:none}
     .rulerbox{padding:0 16px}
     .mbody{padding:0 16px 20px;touch-action:pan-y}

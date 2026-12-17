@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -445,24 +446,36 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
     val graphFocus = if (focus == "all" || overview.choices.any { it.code == focus }) focus else overview.choices.firstOrNull()?.code ?: "all"
     val relations = remember(curriculum, selected, graphFocus) { courseRelations(curriculum, selected, graphFocus) }
     var showPlanned by remember { mutableStateOf(false) }
+    val openFilters = {
+        filterDraft = KnowledgeFilterDraft(planYear, major, grade, category, nature, !filters.containsKey("cohort"), !filters.containsKey("major"))
+    }
+    val courseTabs: @Composable () -> Unit = {
+        TextTabs(listOf("list" to "课程目录", "graph" to "课程关系"), view, label = "课程视图") { choose("view", it) }
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PageControls {
+        CampusHeader {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Keep one editor through resizing. Leave room for a query and its clear button first.
+                val showTitle = maxWidth >= with(LocalDensity.current) { 22.sp.toDp() * 2 + Linen.Type.Body.size.sp.toDp() * 2 } +
+                    Linen.Size.target.dp * 2 + Linen.Space.m.dp
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Linen.Space.m.dp)) {
+                    if (showTitle) Plain("知识", 22.sp, weight = FontWeight.SemiBold)
+                    SearchField(query, if (view == "graph") "搜索课程或代码" else "搜索课程、代码或章节") { choose("q", it) }
+                }
+            }
+        }
+        PageControls(compact = { FilterTabs(openFilters, courseTabs) }) {
             Column(verticalArrangement = Arrangement.spacedBy(Linen.Space.s.dp)) {
-                CampusHeader { Plain("知识", 22.sp, weight = FontWeight.SemiBold) }
-                SearchField(query, if (view == "graph") "搜索课程或代码" else "搜索课程、代码或章节") { choose("q", it) }
-                TextTabs(listOf("list" to "课程目录", "graph" to "课程关系"), view, label = "课程视图") { choose("view", it) }
+                courseTabs()
                 RowWithEnd(Modifier, end = {
                     Row(horizontalArrangement = Arrangement.spacedBy(Linen.Space.s.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (advanced > 0) Plain("$advanced 项筛选", 12.sp, Ink.muted)
-                        ToolAction("筛选", "Sliders") {
-                            filterDraft = KnowledgeFilterDraft(planYear, major, grade, category, nature, !filters.containsKey("cohort"), !filters.containsKey("major"))
-                        }
+                        ToolAction("筛选", "Sliders", onClick = openFilters)
                     }
                 }) {
                     Plain("${planYear}级 · $major", 12.sp, Ink.muted)
                 }
-                if (view == "graph") TextPicker("查看课程", graphFocus, listOf(ChoiceOption("all", "全部关系")) + overview.choices.map { ChoiceOption(it.code, it.name) }, search = PickerSearch("搜索课程", "没有匹配的课程")) { choose("focus", it) }
             }
         }
 
@@ -477,6 +490,7 @@ private fun courseMajors(curriculum: List<CurriculumCourse>, cohort: String): Li
             }
             val linked = relations.nodes.mapNotNull { compiledByCode[it.code] }.distinctBy { it.id }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextPicker("查看课程", graphFocus, listOf(ChoiceOption("all", "全部关系")) + overview.choices.map { ChoiceOption(it.code, it.name) }, search = PickerSearch("搜索课程", "没有匹配的课程")) { choose("focus", it) }
                 graphHelp?.let { Plain(it, 12.sp, Ink.muted) }
                 if (relations.edges.isEmpty()) Plain("当前筛选暂无已收录的先修关系。课程仍可在课程目录查看。", 14.sp, Ink.muted)
                 else DocText(doc)

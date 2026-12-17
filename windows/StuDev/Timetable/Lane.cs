@@ -48,30 +48,24 @@ public sealed partial class Lane : Panel
         return (y - inset, height + 2 * inset, true);
     }
 
-    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
-    {
-        var width = double.IsFinite(available.Width) ? available.Width : 0;
-        var height = double.IsFinite(available.Height) ? available.Height : 0;
-        for (int i = 0; i < Children.Count; i++)
-        {
-            var p = places[i];
-            var slot = Slot(i, height / span);
-            if (Children[i] is EventTile tile) tile.Compact(slot.Compact);
-            Children[i].Measure(p.Kind != Kind.Item ? new(width, double.PositiveInfinity)
-                : new(Math.Max(0, width - p.Left - p.Right), slot.Height));
-        }
-        return new(width, height);
-    }
+    // The parent sets the scale. A scrolling page measures with unlimited height, so
+    // resolve and measure each slot only once its actual share of the grid is known.
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available) =>
+        new(double.IsFinite(available.Width) ? available.Width : 0, double.IsFinite(available.Height) ? available.Height : 0);
+
     protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
     {
         for (int i = 0; i < Children.Count; i++)
         {
             var p = places[i];
             var child = Children[i];
-            var (y, size, _) = Slot(i, final.Height / span);
+            var (y, size, compact) = Slot(i, final.Height / span);
             var mark = p.Kind != Kind.Item;
+            var width = Math.Max(0, final.Width - p.Left - p.Right);
+            if (child is EventTile tile) tile.Compact(compact);
+            child.Measure(new(width, mark ? double.PositiveInfinity : size));
             var height = mark ? child.DesiredSize.Height : Math.Max(1, size);
-            child.Arrange(new(p.Left, mark ? y - height / 2 : y, Math.Max(0, final.Width - p.Left - p.Right), height));
+            child.Arrange(new(p.Left, mark ? y - height / 2 : y, width, height));
         }
         return final;
     }

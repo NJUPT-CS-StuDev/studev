@@ -165,7 +165,7 @@ function ToolPermission({ mode, disabled, change, manage }: { mode: PermissionMo
     const current = toolPermissionModes.find(item => item.id === mode);
     return <div className="ai-tool-permission" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
         onKeyDown={event => { if (event.key === 'Escape') { setOpen(false); event.currentTarget.querySelector('button')?.focus(); } }}>
-        <button type="button" className="ai-tool-trigger" aria-label={`工具权限，${current?.label}`} title="输入 / 查找工具" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>{current && PERMISSION_ICONS[current.id]}工具 · {current?.label} <Chevron /></button>
+        <button type="button" className="ai-tool-trigger" aria-label={`工具权限，${current?.label}`} title="输入 / 查找工具" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>{current && PERMISSION_ICONS[current.id]}<span><span className="ai-tool-prefix">工具 · </span>{current?.label}</span><Chevron /></button>
         {open && <div className="ai-menu ai-permission-menu" role="group" aria-label="工具权限">
             {toolPermissionModes.map(item => <button type="button" aria-pressed={item.id === mode} key={item.id} onClick={() => { change(item.id); setOpen(false); }}>
                 <span className="ai-permission-icon">{PERMISSION_ICONS[item.id]}</span><span className="ai-permission-copy"><b>{item.label}</b><small>{item.description}</small></span>{item.id === mode && <Tick />}

@@ -4,6 +4,7 @@ import cn.studev.design.LayersCopy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,18 +57,21 @@ import java.time.LocalDate
     val soft = hairline.copy(alpha = .65f)
     val weekend = Ink.sunken.copy(alpha = .55f)
     val density = LocalDensity.current
-    val digitLine = with(density) { 12.sp.toDp() }
+    val layerIcon = 18.dp
+    val clockLine = 12.sp
+    val digitLine = with(density) { clockLine.toDp() }
     val stampUnit = with(density) { 11.sp.toDp() }
     val compactHeight = maxOf(26.dp, with(density) { 18.sp.toDp() })
     val hasDue = dues.any { it.isNotEmpty() }
-    val axisWidth = maxOf(36.dp, with(density) { 10.sp.toDp() } * 2)
-    val clockFits = axisWidth >= stampUnit * 2.8f
+    val axisWidth = maxOf(36.dp, with(density) { 10.sp.toDp() } * 2.8f)
     val shape = RoundedCornerShape(8.dp)
     BoxWithConstraints(Modifier.fillMaxSize().border(1.dp, hairline, shape).clip(shape)) {
         val wide = maxWidth >= 720.dp
         val frame = remember(events, mask, wide) { WeekFrame(events.flatten(), mask, wide) }
         val columns = frame.columns
-        val width = (maxWidth - axisWidth).coerceAtLeast(0.dp) / columns
+        // All tracks share the same horizontal viewport, even at very large font scales.
+        val tableWidth = maxOf(maxWidth, axisWidth + stampUnit * 1.4f * columns)
+        val width = (tableWidth - axisWidth) / columns
         val (from, until) = frame.bounds
         val live = now.date in days && now.min in from..until
         val short = maxHeight < 414.dp
@@ -77,7 +81,10 @@ import java.time.LocalDate
         val fullDate = width >= stampUnit * (if (inline) 5.6f else 2.9f)
         val dueHeight = if (hasDue) maxOf(22.dp, with(density) { 14.sp.toDp() } + 4.dp) else 0.dp
         val dateHeight = with(density) { if (inline) 16.sp.toDp() else 16.sp.toDp() + 14.sp.toDp() }
-        val header = maxOf(if (inline) 36.dp else if (short) 54.dp else 62.dp, dateHeight + 6.dp + dueHeight)
+        // The corner and the dates share one row. A deadline occupies a separate row
+        // and cannot borrow space from the clock, even when dates fit on one line.
+        val corner = (if (onLayers != null) layerIcon else 0.dp) + (if (live) digitLine else 0.dp)
+        val header = maxOf(if (inline) 36.dp else if (short) 54.dp else 62.dp, maxOf(corner, dateHeight) + 6.dp + dueHeight)
         // One shared scale for the entire week. Keep one readable line in a two-period class
         // even at accessibility sizes, with the dates pinned while the time grid scrolls.
         val viewport = (maxHeight - header).coerceAtLeast(0.dp)
@@ -87,17 +94,21 @@ import java.time.LocalDate
         val height = maxOf(viewport, (digitLine + 2.dp) / shortestPair)
         fun y(minutes: Int): Dp = height * axis[minutes]
         val gridLines = period.values.map { (start, _) -> y(start) }
-        Column(Modifier.fillMaxSize()) {
+        // If even one readable row cannot fit, let the whole table scroll together.
+        val pin = viewport >= maxOf(compactHeight, digitLine * 2)
+        val horizontal = if (tableWidth > maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+        val table = if (pin) horizontal else horizontal.verticalScroll(rememberScrollState())
+        Column(table.width(tableWidth)) {
             Row(Modifier.fillMaxWidth().height(header).bottomHairline(hairline)) {
                 Column(Modifier.width(axisWidth).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         val control = if (onLayers != null) Modifier.clickable(role = Role.Button, onClick = onLayers) else Modifier
                         Column(control.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            if (onLayers != null) LineIcon(Navigation.entries.getValue("layers").icon, Modifier.semantics { contentDescription = LayersCopy.title })
-                            if (live && clockFits) Plain(hm(now.min), 10.sp, mark.now, FontWeight.SemiBold, lineHeight = 12.sp)
+                            if (onLayers != null) LineIcon(Navigation.entries.getValue("layers").icon, Modifier.semantics { contentDescription = LayersCopy.title }, size = layerIcon)
+                            if (live) Plain(hm(now.min), 10.sp, mark.now, FontWeight.SemiBold, maxLines = 1, lineHeight = clockLine)
                         }
                     }
-                    if (hasDue) Plain("截止", 10.sp, Ink.muted, modifier = Modifier.height(dueHeight))
+                    if (hasDue) Box(Modifier.height(dueHeight), contentAlignment = Alignment.Center) { Plain("截止", 10.sp, Ink.muted, maxLines = 1) }
                 }
                 days.take(columns).forEachIndexed { index, date ->
                     val today = date == now.date
@@ -124,19 +135,19 @@ import java.time.LocalDate
                                 Plain(stamp, 11.sp, if (today) Ink.brand else Ink.muted, maxLines = 1, lineHeight = 14.sp)
                             }
                         }
-                        if (hasDue) Row(Modifier.height(dueHeight).padding(horizontal = 1.dp)) {
+                        if (hasDue) Row(Modifier.height(dueHeight).padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                             tasks.firstOrNull()?.let { task ->
                                 if (tasks.size == 1 || wide) Plain((if (task.done != null) "✓ " else "") + task.title, 10.sp, if (task.done != null) Ink.muted else Ink.text, maxLines = 1,
                                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(Ink.brand.copy(alpha = .09f))
                                         .clickable { onOpen(taskEvent(task, date)) }.padding(horizontal = 2.dp, vertical = 2.dp))
-                                if (tasks.size > 1) Plain(if (wide) "+${tasks.size - 1}" else "${tasks.size} 项", 10.sp, Ink.brand,
+                                if (tasks.size > 1) Plain(if (wide) "+${tasks.size - 1}" else "${tasks.size} 项", 10.sp, Ink.brand, maxLines = 1,
                                     modifier = Modifier.clickable { onDay(date) }.semantics { contentDescription = "查看当天 ${tasks.size} 项待办到期" }.padding(2.dp))
                             }
                         }
                     }
                 }
             }
-            val grid = if (height > viewport) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            val grid = if (pin && height > viewport) Modifier.verticalScroll(rememberScrollState()) else Modifier
             Row(grid.fillMaxWidth().height(height)) {
                 Box(Modifier.width(axisWidth).fillMaxHeight().drawBehind { drawLine(hairline, Offset(size.width, 0f), Offset(size.width, size.height), 1f) }) {
                     var labelEnd = 0.dp
@@ -148,11 +159,10 @@ import java.time.LocalDate
                         val top = y(start) + (slot - labelHeight) / 2
                         if (top < labelEnd || top + labelHeight > height) continue
                         labelEnd = top + labelHeight
-                        val available = if (clockFits) slot.value / density.fontScale else 0f
                         Column(Modifier.fillMaxWidth().height(labelHeight).offset(y = top), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                             Plain(item.period.toString(), 11.sp, Ink.muted, FontWeight.SemiBold, lineHeight = 12.sp)
-                            if (available >= 25) Plain(item.start, 10.sp, Ink.muted, lineHeight = 11.sp)
-                            if (available >= 37) Plain(item.end, 10.sp, Ink.muted, lineHeight = 11.sp)
+                            if (slot >= digitLine + stampUnit + 2.dp) Plain(item.start, 10.sp, Ink.muted, maxLines = 1, lineHeight = 11.sp)
+                            if (slot >= digitLine + stampUnit * 2 + 3.dp) Plain(item.end, 10.sp, Ink.muted, maxLines = 1, lineHeight = 11.sp)
                         }
                     }
                 }

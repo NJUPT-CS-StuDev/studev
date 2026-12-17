@@ -67,7 +67,7 @@ import cn.studev.app.tone
             Box(Modifier.align(Alignment.TopEnd).offset(y = labelTop).padding(3.dp).clip(RoundedCornerShape(3.dp)).background(paper).padding(horizontal = 3.dp)) { Plain("改", 10.sp, mark.warning, FontWeight.SemiBold) }
     }
 }
-/** A clock reading must stay on one line, even in the fixed-width hour gutter. */
+/** Dates, week labels and clock readings stay whole within their calendar cells. */
 @Composable internal fun DayTime(text: String, color: Color, modifier: Modifier = Modifier, size: TextUnit = 11.5.sp, weight: FontWeight = FontWeight.Normal) {
     BasicText(text, modifier, style = TextStyle(color = color, fontSize = size, fontWeight = weight), maxLines = 1,
         autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = size))

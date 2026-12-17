@@ -50,7 +50,7 @@ class TimetableStartupTest {
                     val refreshing = model.state.value
                     assertFalse(refreshing.busy)
                     assertEquals(first.selected, refreshing.selected)
-                    assertEquals(first.labs, refreshing.labs)
+                    assertEquals(first.selected.plan.labs, refreshing.selected.plan.labs)
                     model.chooseClass("B240401")
                     assertTrue(model.state.value.busy)
                     assertTrue(model.state.value.selected.published.isEmpty())
