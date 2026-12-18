@@ -5,7 +5,6 @@ import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createAiService } from '../../server/ai.mjs';
-import product from '../../product.json' with { type:'json' };
 import { exe, fixture, withMcp } from './platform.mjs';
 
 const term = '2026-2027-1';
@@ -220,7 +219,7 @@ test('single-turn StuDev AI uses only the supplied question, once, even on an in
   assert.equal(calls.length,5);
   for(const [i,question] of ['什么是 TCP？','第一行\n第二行','标准输入','询问'].entries()) {
     assert.deepEqual(calls[i+1],{messages:[{role:'user',content:question}],
-      situation:{week:null,class:null,memory:null,campus:product.campus.id},last:true,toolNames:[]});
+      situation:{week:null,class:null,memory:null,campus:null},last:true,toolNames:[]});
     assert.equal(prompts[i].tools,undefined);
     assert.deepEqual(prompts[i].messages.slice(1),calls[i+1].messages);
     assert.doesNotMatch(JSON.stringify(prompts[i]),/loopback|test-identity|测试用户/);
