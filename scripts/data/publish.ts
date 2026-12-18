@@ -71,7 +71,7 @@ export type Deploy = (directory: string, project: Project) => Promise<string | u
 type Stage = 'look up project' | 'upload' | 'create deployment' | 'wait for deployment';
 const transport = ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNABORTED', 'EPIPE', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'];
 const diagnostics = new Set([...transport, 'StorageLimit', 'FileLimit', 'Archive', 'COS', 'CLI', 'NoReceipt', 'DeploymentFailed',
-    'AccessDenied', 'AuthFailure', 'InvalidParameter', 'InternalError', 'ResourceUnavailable',
+    'EndpointCheck', 'TargetProject', 'NoProcess', 'APIRequest', 'LocalArtifact', 'Transport', 'AccessDenied', 'AuthFailure', 'InvalidParameter', 'InternalError', 'ResourceUnavailable',
     'UnauthorizedOperation', 'RequestLimitExceeded', 'FailedOperation']);
 
 function transient(error: unknown) {
@@ -121,13 +121,20 @@ export function readReceipt(projectId: string, exit: number | null, output: stri
         const status = reason.match(/\b(?:http(?: status)?|status(?: code)?|code|error)[: =]+([45]\d\d)\b/i);
         const httpStatus = status ? Number(status[1]) : null;
         const code = /storage limit|storage quota/i.test(reason) ? 'StorageLimit'
-            : /file (count|size) (limit|exceeds)|too many files/i.test(reason) ? 'FileLimit'
+            : /file (count|size) (limit|exceeds)|too many files|too_much_files/i.test(reason) ? 'FileLimit'
             : /deployment failed with status/i.test(reason) ? 'DeploymentFailed'
             : transport.find(key => reason.includes(key))
-            ?? (/timeout of \d+ms exceeded|socket hang up|connection timed out/i.test(reason) ? 'ETIMEDOUT'
-                : /error uploading to COS|COS upload failed/i.test(reason) ? 'COS'
+            ?? (/timeout of \\d+ms exceeded|socket hang up|connection timed out/i.test(reason) ? 'ETIMEDOUT'
+                : /invalid EDGEONE_PAGES_API_TOKEN|validating api endpoint|validate.*endpoint/i.test(reason) ? 'EndpointCheck'
+                : /project id after get.create|this project type does not support|project name is required/i.test(reason) ? 'TargetProject'
+                : /unauthori[sz]ed|invalid credential|access denied|signature.*(invalid|expired)/i.test(reason) ? 'AccessDenied'
+                : /error uploading to COS|COS upload failed|COS temp token|COS parameters/i.test(reason) ? 'COS'
                 : /compressing folder|zipFile/i.test(reason) ? 'Archive'
-                : /npm error|npm ERR!/i.test(reason) ? 'CLI' : 'NoReceipt');
+                : /fetch failed|network error|failed to fetch|network connectivity/i.test(reason) ? 'Transport'
+                : /Cannot find module|npm error|npm ERR!|could not determine executable|command not found|ERESOLVE|ENOTCACHED/i.test(reason) ? 'CLI'
+                : /ENOENT|ENOSPC|EACCES|EISDIR|deploy path not found/i.test(reason) ? 'LocalArtifact'
+                : /failed to create deployment|API request failed/i.test(reason) ? 'APIRequest'
+                : exit == null ? 'NoProcess' : 'NoReceipt');
         throw new UploadError(httpStatus === 522 ? 'gateway timeout' : 'unconfirmed deployment', { code, httpStatus });
     }
     return result.deploymentId as string;
@@ -136,7 +143,7 @@ export function readReceipt(projectId: string, exit: number | null, output: stri
 async function publishDirectory(directory: string, project: Project, token: string) {
     const npm = process.env.npm_execpath;
     if (!npm) throw new Error('run the production publisher with npm run data:publish');
-    const args = [join(dirname(npm), 'npx-cli.js'), '--yes', 'edgeone@1.6.44', 'makers', 'deploy', directory, '-n', project.name, '--json'];
+    const args = [join(dirname(npm), 'npx-cli.js'), '--offline', '--yes', 'edgeone@1.6.44', 'makers', 'deploy', directory, '-n', project.name, '--json'];
     const env: NodeJS.ProcessEnv = {};
     for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'SystemRoot', 'ComSpec', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'NPM_CONFIG_CACHE']) {
         if (process.env[name]) env[name] = process.env[name];
@@ -150,7 +157,21 @@ async function publishDirectory(directory: string, project: Project, token: stri
     let errors = '';
     child.stderr!.on('data', chunk => { errors = (errors + String(chunk)).slice(-16_000); });
     const code = await new Promise<number | null>((done, fail) => { child.once('error', fail); child.once('close', done); });
-    return readReceipt(project.id, code, output, errors);
+    try { return readReceipt(project.id, code, output, errors); }
+    catch (error) {
+        // Never print the tool's raw output. Only these fixed markers can leave this process.
+        const text = output + '\\n' + errors;
+        const phase = [
+            ['wait', /waiting for deployment to complete|Created deployment with Deployment ID/i],
+            ['create', /Creating deployment in /i],
+            ['transfer', /Uploading (zip file|folder) to EdgeOne COS|uploadToEdgeOneCOS|uploadFilesBatch/i],
+            ['project', /Using Project ID:|using existing project/i],
+            ['endpoint', /Validating API endpoint/i],
+            ['start', /Pages Deploy|deploying.*project/i],
+        ].find(([, match]) => (match as RegExp).test(text))?.[0] ?? 'startup';
+        console.log(`Makers CLI checkpoint: phase=${phase}, exit=${Number.isInteger(code) ? code : 'signal'}, stdout=${output.length ? 'present' : 'empty'}, stderr=${errors.length ? 'present' : 'empty'}`);
+        throw error;
+    }
 }
 
 /** Without a receipt, resolve at most one new production deployment. Only a

@@ -35,6 +35,9 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: npm ci
+      # Resolve and test the uploader without production credentials. Publishing uses this cache offline.
+      - name: Prepare pinned EdgeOne uploader
+        run: npx --yes edgeone@1.6.44 --version
       - id: inputs
         run: npm run data:inputs
         env:
