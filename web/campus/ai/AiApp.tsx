@@ -7,7 +7,7 @@
 import { assistant as copy } from '../../../design/strings.json';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { suggestions } from '../../../server/contract/assistant.json';
-import { Button, Input, LineIcon, Row, Textarea } from '@hicancan/linen-ui';
+import { Button, Input, InputGroup, LineIcon, Row, Textarea } from '@hicancan/linen-ui';
 import { primaryIcons } from '@/world/navigation';
 import { requestSession, session } from '../../platform/api';
 import { usePreferences } from '@/app/usePreferences';
@@ -17,10 +17,9 @@ import { hm, momentNow } from '@/world/time';
 import { weekOfDate } from '@/world/events';
 import { ROUNDS, type Situation } from '../../../server/contract/assistant.mjs';
 import { useTimeline } from '@/timetable/useTimeline';
-import { PRODUCT_CONFIG } from '@/world/product';
 import { CampusTools } from '@/world/campusTools';
 import { UnknownReference } from '@/world/answers';
-import { courseName, roomLabel } from '@/world/names';
+import { courseName, roomLabel, unplaced } from '@/world/names';
 import { Again, Back, Bars, Chevron, Compose, Copy, Down, Dots, Magnifier, Pencil, Square, Tick, Up } from '@/ui/Icons';
 import { Sheet } from '@/ui/Sheet';
 import { TextAction } from '@/ui/Controls';
@@ -109,8 +108,12 @@ function resourceLinks({ name, result }: { name: string; result: unknown }): Res
     const value = result as Record<string, unknown> | null;
     if (!value || typeof value !== 'object') return [];
     const place = (id: string, title: string, detail: string): ResourceLink => ({ href: `/map/?place=${encodeURIComponent(id)}`, title, detail, kind: 'map' });
-    if (name === 'free_rooms' && Array.isArray(value.rooms)) return (value.rooms as { room: string; until: number }[]).slice(0, 6)
-        .map(room => place(room.room, roomLabel(room.room), `空到 ${hm(room.until)}`));
+    if (name === 'free_rooms' && Array.isArray(value.rooms)) return (value.rooms as { room: string; campus: string; time: string; until: number; minutes: number }[]).slice(0, 6)
+        .map(room => {
+            const id = encodeURIComponent(room.room), at = hm(room.until - room.minutes);
+            const href = unplaced(room.room) ? `/?who=room:${id}&scale=day&t=${value.date}` : `/map/?place=${id}&t=${value.date}T${at}`;
+            return { href, kind: 'map', title: [room.campus, roomLabel(room.room)].filter(Boolean).join(' · '), detail: room.time };
+        });
     if (name === 'route' && typeof value.url === 'string') return [{ href: value.url, kind: 'map',
         title: `${value.scope === 'within-building' || value.scope === 'same-place' ? '查看' : '导航到'}${String(value.to)}`,
         detail: value.scope === 'same-place' ? '起点和终点相同' : value.scope === 'within-building' ? `同在${String(value.building)}${value.to_floor ? ` · ${String(value.to_floor)} 层` : ''}`
@@ -228,13 +231,13 @@ function Composer({ input, value, onChange, onSend, onStop, busy, canSend, unava
         if (canSend && !busy && question) onSend(question, mentionedTools(question, tools));
     }
     const track = (event: { currentTarget: HTMLTextAreaElement }) => setCaret(event.currentTarget.selectionStart);
-    return <form className="ai-compose" onSubmit={event => { event.preventDefault(); submit(); }} onBlur={event => {
+    return <InputGroup as="form" className="ai-compose" onSubmit={event => { event.preventDefault(); submit(); }} onBlur={event => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setDismissed(slash);
     }}>
         {unavailable && <p id={`${id}-status`} role="status" className="fine ai-model-status">{unavailable}</p>}
-        <div className="ai-compose-field">
+        <div className="ai-compose-field linen-input-slot">
         <Mentions text={value} tools={tools} />
-        <textarea ref={input} aria-label="问点什么" aria-describedby={unavailable ? `${id}-status` : undefined} aria-controls={showing ? id : undefined} aria-activedescendant={showing && at >= 0 ? `${id}-${at}` : undefined} value={value} maxLength={4000} rows={1} placeholder="问点什么"
+        <Textarea ref={input} aria-label="问点什么" aria-describedby={unavailable ? `${id}-status` : undefined} aria-controls={showing ? id : undefined} aria-activedescendant={showing && at >= 0 ? `${id}-${at}` : undefined} value={value} maxLength={4000} rows={1} placeholder="问点什么"
             onChange={event => { setActive(0); setDismissed(-1); onChange(event.target.value); track(event); }} onSelect={track} onClick={track}
             onScroll={event => { const mirror = event.currentTarget.previousElementSibling as HTMLElement | null; if (mirror) mirror.scrollTop = event.currentTarget.scrollTop; }}
             onKeyDown={event => {
@@ -257,7 +260,7 @@ function Composer({ input, value, onChange, onSend, onStop, busy, canSend, unava
         {picker}
         {busy ? <button type="button" className="ai-send" aria-label="停止" onClick={onStop}><Square /></button>
             : <button className="ai-send" aria-label="发送" disabled={!canSend || !question}><Up /></button>}
-    </form>;
+    </InputGroup>;
 }
 
 function ModelPicker({ settings, choice, disabled, answering, select, manage }: { settings: ModelSettings; choice: ModelSelection; disabled: boolean; answering: boolean; select: (model: ModelSelection) => void; manage: () => void }) {
@@ -330,7 +333,7 @@ function ModelPicker({ settings, choice, disabled, answering, select, manage }: 
             <span>{title}</span><Chevron />
         </button>
         {showing && <div ref={menu} className={`ai-menu ai-model-menu${placement.down ? ' down' : ''}`} style={{ maxHeight: placement.height }}>
-            <input ref={search} type="search" role="combobox" aria-label="搜索模型或服务商" aria-expanded="true" aria-autocomplete="list" aria-controls={id} aria-activedescendant={activeId}
+            <Input ref={search} type="search" role="combobox" aria-label="搜索模型或服务商" aria-expanded="true" aria-autocomplete="list" aria-controls={id} aria-activedescendant={activeId}
                 className="ai-model-search" placeholder="搜索模型或服务商" autoComplete="off" value={query} onChange={event => { setQuery(event.target.value); setActive(event.target.value.trim() ? 0 : -1); }}
                 onKeyDown={event => {
                     if (event.nativeEvent.isComposing) return;
@@ -366,11 +369,11 @@ function Editing({ text, onCancel, onSend }: { text: string; onCancel: () => voi
     const [value, setValue] = useState(text);
     const box = useRef<HTMLTextAreaElement>(null);
     useEffect(() => { const el = box.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, []);
-    return <div className="ai-edit">
-        <textarea ref={box} value={value} maxLength={4000} onChange={event => setValue(event.target.value)}
+    return <InputGroup className="ai-edit">
+        <Textarea ref={box} aria-label="编辑消息" value={value} maxLength={4000} onChange={event => setValue(event.target.value)}
             onKeyDown={event => { if (event.key === 'Escape') onCancel(); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (value.trim()) onSend(value.trim()); } }} />
         <div className="ai-edit-btns"><button className="ai-pill" onClick={onCancel}>取消</button><button className="ai-pill go" disabled={!value.trim()} onClick={() => onSend(value.trim())}>发送</button></div>
-    </div>;
+    </InputGroup>;
 }
 
 export default function AiApp() {
@@ -816,7 +819,7 @@ export default function AiApp() {
     }, []);
     useLayoutEffect(() => { if (stuck.current) followAnswer(); }, [chat, reply?.said, reply?.live, drawn, error, reply?.approval]);
 
-    const execute = async (name: string, raw: unknown, call: string, add: (proposal: Proposal) => void): Promise<unknown> => {
+    const execute = async (name: string, raw: unknown, call: string, context: Situation, add: (proposal: Proposal) => void): Promise<unknown> => {
         const args = toolArguments(name, raw), line = latest.current;
         if (name === 'search') return services.query(String(args.query), args.in === undefined ? undefined : String(args.in));
         if (name === 'read') return services.read(String(args.id), args.offset as number | undefined);
@@ -825,7 +828,7 @@ export default function AiApp() {
         if (name === 'curriculum') return services.curriculum(String(args.major), args.grade === undefined ? undefined : String(args.grade));
         if (name === 'find_place') return services.findPlace(String(args.query));
         if (name === 'nearby') return services.nearby(String(args.near), String(args.what));
-        if (name === 'free_rooms') return services.rooms(args);
+        if (name === 'free_rooms') return services.rooms(args, context.campus);
         if (name === 'route') return services.route(args);
         if (name === 'remember') {
             if (!memoryNow.current.on) throw new Error('记忆已关闭。');
@@ -879,7 +882,7 @@ export default function AiApp() {
     const situation = (): Situation => {
         const term = latestTerm.current, today = momentNow().date;
         const note = [project?.course ? `当前课程项目是「${project.name}」。` : '', workspace?.instructions ?? project?.instructions, skill ? `本轮使用技能「${skill.name}」\n${skill.text}` : ''].filter(Boolean).join('\n\n');
-        return { week: term ? weekOfDate(term, today) ?? 0 : null, class: prefs.class ?? null, campus: prefs.campus ?? PRODUCT_CONFIG.CAMPUS.id,
+        return { week: term ? weekOfDate(term, today) ?? 0 : null, class: prefs.class ?? null, campus: prefs.campus || loaded?.classInfo?.campus || null,
             memory: memoryNow.current.on ? scopedMemory.current.text : null, instructions: projectInstructions(note) };
     };
     const availableTools = toolCatalog(situation(), toolPreferences, canUseBrowser ? runtimeStatus.granted : [], remoteTools);
@@ -1011,7 +1014,7 @@ export default function AiApp() {
                         if (controller.signal.aborted) return;
                         if (readToolPreferences().disabledCampus.includes(call.function.name)) throw new Error('这个工具已停用。');
                         value = tool.browser ? { tool: tool.label, data: await invokeBrowserTool(tool.browser, args, controller.signal) }
-                            : tool.remote ? await invokeRemoteTool(tool.remote, args, controller.signal) : await execute(call.function.name, args, call.id, proposal => { run.chat = { ...run.chat, proposals: [...run.chat.proposals, proposal] }; });
+                            : tool.remote ? await invokeRemoteTool(tool.remote, args, controller.signal) : await execute(call.function.name, args, call.id, contextAtSend, proposal => { run.chat = { ...run.chat, proposals: [...run.chat.proposals, proposal] }; });
                     } catch (failure) {
                         controller.signal.throwIfAborted();
                         value = { error: failure instanceof Error ? failure.message : '工具执行失败。', ...(tool?.browser || tool?.remote ? { tool: tool.label } : {}), ...(failure instanceof UnknownReference ? { code: failure.code } : {}) };
@@ -1092,7 +1095,7 @@ export default function AiApp() {
             onDragStart={event => { event.dataTransfer.setData('text/studev-chat', item.id); event.dataTransfer.effectAllowed = 'move'; }}>
             {multi && !workspace && <input type="checkbox" aria-label={`选择${titleOf(item)}`} checked={multi.includes(item.id)} onChange={event => setMulti(event.target.checked ? [...multi, item.id] : multi.filter(id => id !== item.id))} />}
             {renaming === key
-                ? <input className="ai-rename" autoFocus defaultValue={titleOf(item)} maxLength={60} onBlur={event => rename(item, event.target.value, revision)}
+                ? <Input className="ai-rename" autoFocus defaultValue={titleOf(item)} maxLength={60} onBlur={event => rename(item, event.target.value, revision)}
                     onKeyDown={event => { if (event.key === 'Enter') rename(item, event.currentTarget.value, revision); if (event.key === 'Escape') setRenaming(null); }} />
                 : <button className="ai-chat-t" disabled={locked} onClick={() => open(item.id, revision ? projectId : item.project || '', revision ? workspace ?? null : null, revision)} title={titleOf(item)}>{titleOf(item)}{conversations.current.get(item.id)?.reply && <small>{conversations.current.get(item.id)?.reply?.approval ? '等待确认' : '回答中'}</small>}{conflicted && <small>冲突 · {revision?.name.slice(-6)}</small>}</button>}
             {!multi && <button className="ai-chat-more" aria-label="更多" disabled={locked} onClick={() => setMenu(menu === key ? null : key)}><Dots /></button>}
@@ -1109,7 +1112,7 @@ export default function AiApp() {
     return <div className={`sd ai campus-entry ${blank ? 'blank' : ''} ${side ? 'side-open' : ''}`}>
         <aside className="ai-side" aria-label="对话与项目">
             <button className="ai-side-new" disabled={locked || unavailableProject} onClick={() => open(null)}><Compose />新对话</button>
-            <label className="ai-history-search"><Magnifier /><input type="search" placeholder="搜索对话" aria-label="搜索对话" value={search} onChange={event => setSearch(event.target.value)} /></label>
+            <InputGroup className="ai-history-search"><Magnifier /><Input type="search" placeholder="搜索对话" aria-label="搜索对话" value={search} onChange={event => setSearch(event.target.value)} /></InputGroup>
             <nav className="ai-side-list">
                 {(() => {
                     const query = search.trim().toLocaleLowerCase();
@@ -1138,7 +1141,7 @@ export default function AiApp() {
                                             onDragOver={event => { if (carrying(event)) { event.preventDefault(); setDropping(item.id); } }}
                                             onDragLeave={() => setDropping(now => now === item.id ? null : now)} onDrop={event => onProjectDrop(event, item)}>
                                             {renamingProject === item.id
-                                                ? <input className="ai-rename" autoFocus defaultValue={item.name} maxLength={60} onBlur={event => void projectAction(() => renameProject(item, event.target.value))}
+                                                ? <Input className="ai-rename" autoFocus defaultValue={item.name} maxLength={60} onBlur={event => void projectAction(() => renameProject(item, event.target.value))}
                                                     onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') setRenamingProject(null); }} />
                                                 : <button className="ai-chat-t" disabled={locked} title={item.name} aria-expanded={open_} onClick={() => setExpanded(now => now.includes(item.id) ? now.filter(id => id !== item.id) : [...now, item.id])}><FolderGlyph open={open_} />{item.name}</button>}
                                             <button className="ai-chat-more ai-project-new" aria-label={`在${item.name}中新建对话`} title="在此项目中新建对话" disabled={locked} onClick={() => void projectAction(() => chooseProject(item))}><Compose /></button>

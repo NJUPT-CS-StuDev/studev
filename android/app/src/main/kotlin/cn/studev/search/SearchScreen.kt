@@ -156,7 +156,7 @@ private fun marked(text: String, ranges: List<Pair<Int, Int>>, mark: SpanStyle):
             val today = java.time.LocalDate.now(cn.studev.world.CampusDay.zone)
             // Time means when a thing was published, never later than today.
             when {
-                since.isNotEmpty() -> { put("publishedFrom", today.minusDays(since.toLong()).toString()); put("publishedTo", today.toString()); put("includeUndated", false) }
+                since.isNotEmpty() -> { put("publishedFrom", today.minusDays(since.toLong() - 1).toString()); put("publishedTo", today.toString()); put("includeUndated", false) }
                 browsing -> { put("publishedTo", today.toString()); put("includeUndated", true) }
             }
             category?.let { put("category", it) }

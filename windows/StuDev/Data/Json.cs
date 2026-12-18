@@ -19,6 +19,7 @@ namespace StuDev.Data;
 [JsonSerializable(typeof(ClassSchedule))]
 [JsonSerializable(typeof(List<TeachingMeeting>))]
 [JsonSerializable(typeof(RoomIndex))]
+[JsonSerializable(typeof(System.Text.Json.Nodes.JsonObject))]
 [JsonSerializable(typeof(RoomDay))]
 [JsonSerializable(typeof(List<CourseMaterials>))]
 [JsonSerializable(typeof(Dictionary<string, MorningRun>))]

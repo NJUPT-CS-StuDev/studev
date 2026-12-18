@@ -6,13 +6,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { initialize as initializeRouting, Router, type Mode, type Route } from 'wayfind';
 import type { Position } from 'geojson';
 import { PRODUCT_CONFIG } from '@/world/product';
-import type { Room, RoomDay, TeachingPeriod, TeachingTerm } from '@/world/facts';
-import { semesterOn, SCHOOL_CALENDAR } from '@/world/config';
+import type { Room, TeachingPeriod } from '@/world/facts';
+import { SCHOOL_CALENDAR } from '@/world/config';
 import { loadRoomDay, loadRoomIndex } from '@/world/data';
 import { courseName, roomLabel, unplaced } from '@/world/names';
 import { isClassroom, makeRoomReader, type RoomState } from '@/world/rooms';
-import { campusTime, durationText, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
+import { durationText, hm, minutesOf, momentNow, momentText, parseMoment, WEEKDAYS, weekdayOf } from '@/world/time';
 import { useUrl, useWide } from '@/app/useUrl';
+import { useSource } from '@/app/useSource';
+import { TextAction } from '@/ui/Controls';
 import { Chevron, Cross, Magnifier } from '@/ui/Icons';
 import { RoomTime } from '@/app/RoomTime';
 import { Sheet } from '@/ui/Sheet';
@@ -45,21 +47,15 @@ const distance = (a: Position, b: Position) => {
     return Math.hypot((b[0]! - a[0]!) * t * Math.cos(a[1]! * t), (b[1]! - a[1]!) * t) * 6371000;
 };
 
-interface World { space: Space; model: CampusModel; rooms: Room[]; roomById: Map<string, Room>; periods: TeachingPeriod[]; term: TeachingTerm; holidays: Map<string, string>; read: ReturnType<typeof makeRoomReader> }
-
-function useWorld() {
-    const [world, setWorld] = useState<World | null>(null);
-    const [error, setError] = useState<string | null>(null);
-    useEffect(() => {
-        Promise.all([loadSpace(), fetchJson<CampusModel>(`${spaceBase()}/model.json`), loadRoomIndex()]).then(([space, model, index]) => {
-            const { periods } = index;
-            const { term } = semesterOn(momentNow().date);
-            const placedRooms = index.rooms.filter(room => !unplaced(room.id));
-            setWorld({ space, model, rooms: placedRooms, roomById: new Map(placedRooms.map(room => [room.id, room])), periods, term, holidays: holidayMap(SCHOOL_CALENDAR), read: makeRoomReader(periods) });
-        }).catch(reason => setError(reason instanceof Error ? reason.message : String(reason)));
-    }, []);
-    return { world, error };
+async function loadWorld() {
+    const [space, { periods, rooms }] = await Promise.all([loadSpace(), loadRoomIndex()]);
+    const teach = space.byId.get(PRODUCT_CONFIG.CAMPUS.opens)?.centre;
+    if (!teach) throw new Error(`the map data has no ${PRODUCT_CONFIG.CAMPUS.opens}`);
+    const placed = rooms.filter(room => !unplaced(room.id));
+    return { space, teach, rooms: placed, roomById: new Map(placed.map(room => [room.id, room])), periods,
+        holidays: holidayMap(SCHOOL_CALENDAR), read: makeRoomReader(periods) };
 }
+const loadModel = () => fetchJson<CampusModel>(`${spaceBase()}/model.json`);
 
 const buildingOfPlace = (space: Space, place: Place | undefined): Place | null => {
     let current = place;
@@ -80,7 +76,10 @@ function placeIcon(category: string | null | undefined) {
 export default function MapApp() {
     const { params, set } = useUrl();
     const wide = useWide();
-    const { world, error } = useWorld();
+    const campus = useSource(loadWorld);
+    const world = campus.state === 'available' ? campus.value : null;
+    const geometry = useSource(loadModel);
+    const model = geometry.state === 'available' ? geometry.value : null;
     const canvas = useRef<HTMLDivElement>(null);
     const labels = useRef<HTMLDivElement>(null);
     const ball = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -93,9 +92,8 @@ export default function MapApp() {
     const navId = params.get('nav');
     const floorParam = Number(params.get('f')) || null;
     const pitch = params.get('tilt') === '0' ? 0 : 52;
-    const [loadedDay, setDay] = useState<RoomDay | null>(null);
-    // A changed date stops using the previous day's occupancy before its request finishes.
-    const day = loadedDay?.date === moment.date ? loadedDay : null;
+    const occupancy = useSource(loadRoomDay, moment.date);
+    const day = occupancy.state === 'available' && occupancy.value?.date === moment.date ? occupancy.value : null;
     const [me, setMe] = useState<Position | null>(null);
     const origin = params.get('from') ?? '';
     const mode: Mode = params.get('mode') === 'bike' ? 'bike' : 'walk';
@@ -129,33 +127,33 @@ export default function MapApp() {
         observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-appearance'] });
         return () => observer.disconnect();
     }, []);
-    useEffect(() => {
-        let live = true; setDay(null);
-        void loadRoomDay(moment.date).then(value => { if (live) setDay(value); }).catch(() => { if (live) setDay(null); });
-        return () => { live = false; };
-    }, [moment.date]);
-
     useEffect(() => { scene?.resize(); }, [closed, scene]);
 
     /* Scene lifecycle. */
-    const [broken, setBroken] = useState(false);
+    const [sceneFailed, setSceneFailed] = useState(false);
+    const [sceneAttempt, setSceneAttempt] = useState(0);
+    const [labelsUnavailable, setLabelsUnavailable] = useState(false);
+    const entered = useRef<string | null>(null);
     const handlers = useRef({ onBuilding: (_: string) => {}, onRoom: (_: string) => {}, onPlace: (_: string) => {}, onEmpty: () => {}, onView: () => {}, onWalk: (_: WalkView | null) => {} });
     useEffect(() => {
-        if (!world || !canvas.current || !labels.current) return;
+        if (!world || !model || !canvas.current || !labels.current) return;
         let cancelled = false;
-        // The campus opens over the place product.json names; a map without it is a broken release, not a place to guess.
-        const teach = world.space.byId.get(PRODUCT_CONFIG.CAMPUS.opens)?.centre;
-        if (!teach) throw new Error(`the map data has no ${PRODUCT_CONFIG.CAMPUS.opens}`);
-        const instance = new CampusScene(canvas.current, labels.current, `${spaceBase()}/twin`, world.model, [teach[0]! + .0006, teach[1]! - .0002], pitch, {
+        const { teach } = world;
+        const instance = new CampusScene(canvas.current, labels.current, `${spaceBase()}/twin`, model, [teach[0]! + .0006, teach[1]! - .0002], pitch, {
             onBuilding: id => handlers.current.onBuilding(id), onRoom: id => handlers.current.onRoom(id),
-            onPlace: id => handlers.current.onPlace(id), onEmpty: () => handlers.current.onEmpty(), onView: () => handlers.current.onView(), onWalk: walk => handlers.current.onWalk(walk), onFail: () => { if (!cancelled) setBroken(true); },
+            onPlace: id => handlers.current.onPlace(id), onEmpty: () => handlers.current.onEmpty(), onView: () => handlers.current.onView(), onWalk: walk => handlers.current.onWalk(walk),
+            onLabelsUnavailable: setLabelsUnavailable,
+            onFail: error => {
+                console.error('校园三维地图加载失败', error);
+                setSceneFailed(true);
+            },
         });
         instance.whenReady(() => { if (!cancelled) setScene(instance); });
         // The page's bulk downloads for later (the search index) wait for `studev:settled`: the opening view in full detail.
         instance.whenSettled(() => { if (!cancelled) window.dispatchEvent(new Event('studev:settled')); });
-        instance.offerWalking(() => loadNetwork(world.space).then(network => ({ entities: world.space.published, model: world.model, network })));
-        return () => { cancelled = true; instance.destroy(); setScene(null); };
-    }, [world]); // eslint-disable-line react-hooks/exhaustive-deps
+        instance.offerWalking(() => loadNetwork(world.space).then(network => ({ entities: world.space.published, model, network })));
+        return () => { cancelled = true; instance.destroy(); entered.current = null; setScene(null); };
+    }, [world, model, sceneAttempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /* What is selected. */
     const selected = placeId ? world?.space.byId.get(placeId) : undefined;
@@ -163,9 +161,16 @@ export default function MapApp() {
     const pickedRoom = selected?.kind === 'room' ? selected : null;
     const bId = openBuilding?.id ?? null;
     const roomsInBuilding = useMemo(() => world && bId ? world.rooms.filter(room => `${room.campus}/${room.building}` === bId && isClassroom(room)) : [], [bId, world]);
-    const teaching = roomsInBuilding.length > 0 || Boolean(scene && bId && scene.hasFloors(bId));
     const stateOf = useCallback((id: string): RoomState | null => world ? world.read(day, id, moment.min) : null, [day, moment.min, world]);
-    const floors = useMemo(() => scene && bId ? scene.floorsOf(bId) : [], [bId, scene]);
+    // The room list can open a floor before the renderer is ready. The model adds floors without classrooms.
+    const floors = useMemo(() => {
+        const levels = new Set(roomsInBuilding.filter(room => room.floor).map(room => Number(room.floor)));
+        if (bId && model) for (const [id, floor] of Object.entries(model.floors)) {
+            if (id.startsWith(`${bId}/`)) levels.add(floor.level);
+        }
+        return [...levels].sort((a, b) => a - b);
+    }, [bId, model, roomsInBuilding]);
+    const teaching = roomsInBuilding.length > 0 || floors.length > 0;
     const bestFloor = useMemo(() => {
         if (!floors.length) return null;
         let best = floors[0]!, most = -1;
@@ -205,9 +210,9 @@ export default function MapApp() {
 
     /* Labels. */
     useEffect(() => {
-        if (!scene || !world) return;
+        if (!scene || !world || !model) return;
         const out: SceneLabel[] = [];
-        for (const building of world.model.buildings) {
+        for (const building of model.buildings) {
             const place = world.space.byId.get(building.id);
             const name = place?.names[0];
             const at = scene.centreOf(building.id);
@@ -222,11 +227,10 @@ export default function MapApp() {
         }
         scene.setLabels(out);
         if (day) scene.setCounts(new Map([...freeBy].map(([id, row]) => [id, row.free])));
-    }, [scene, world, Boolean(day)]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [scene, world, model, Boolean(day)]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /* Open the selected building, or fly to the selected place. */
     const padding = useMemo(() => wide ? { top: 60, bottom: 60, left: 50, right: 70 } : { top: 70, bottom: 272, left: 28, right: 64 }, [wide]);
-    const entered = useRef<string | null>(null);
     /** A floor's rooms coloured by the shown moment; the picked room stands out. */
     const paintsOf = useCallback((building: string, level: number, picked: string | undefined): RoomPaint[] => {
         if (!world || !scene) return [];
@@ -242,7 +246,7 @@ export default function MapApp() {
     useEffect(() => {
         if (!scene || !world || navId || walk) return;
         const first = entered.current === null;
-        if (bId && floor !== null && scene.hasFloors(bId)) {
+        if (bId && floor !== null && scene.hasFloor(bId, floor)) {
             const key = `${bId}/${floor}/${pickedRoom?.id ?? ''}`;
             if (entered.current !== key) {
                 const rooms = scene.roomsOf(bId, floor);
@@ -261,7 +265,7 @@ export default function MapApp() {
     const walkFloor = walk?.floor ? `${walk.floor.building}/${walk.floor.level}` : walk ? 'outdoors' : null;
     useEffect(() => {
         if (!scene || !walk || !walkFloor) return;
-        if (walk.floor && scene.hasFloors(walk.floor.building)) {
+        if (walk.floor && scene.hasFloor(walk.floor.building, walk.floor.level)) {
             const key = `walk:${walkFloor}`;
             if (entered.current !== key) scene.enter(walk.floor.building, walk.floor.level, paintsOf(walk.floor.building, walk.floor.level, undefined), padding, pitch, null, false);
             entered.current = key;
@@ -307,7 +311,7 @@ export default function MapApp() {
     useEffect(() => {
         if (!scene || !navId || walk) return;
         const path = routes[chosen]?.path, end = path?.[path.length - 1];
-        if (end && end.level > 0 && end.building && scene.hasFloors(end.building)) {
+        if (end && end.level > 0 && end.building && scene.hasFloor(end.building, end.level)) {
             const key = `nav:${end.building}/${end.level}`;
             if (entered.current !== key) scene.enter(end.building, end.level, paintsOf(end.building, end.level, navId), padding, pitch, null, false);
             else scene.paintRooms(paintsOf(end.building, end.level, navId));
@@ -316,12 +320,14 @@ export default function MapApp() {
     }, [chosen, navId, padding, paintsOf, pitch, routes, scene, walk]);
 
     const locate = useCallback(() => {
-        navigator.geolocation?.getCurrentPosition(
-            position => { const at: Position = [position.coords.longitude, position.coords.latitude]; setMe(at); scene?.setMe(at); },
+        if (!navigator.geolocation) { setNotice('当前浏览器不支持定位，请选择出发地。'); return; }
+        navigator.geolocation.getCurrentPosition(
+            position => setMe([position.coords.longitude, position.coords.latitude]),
             () => setNotice('没有拿到你的位置：请允许定位，或选一个出发地。'),
             { enableHighAccuracy: true, timeout: 10000 },
         );
-    }, [scene]);
+    }, []);
+    useEffect(() => { if (me) scene?.setMe(me); }, [me, scene]);
     useEffect(() => { if (navId && !me && !origin) locate(); }, [locate, me, navId, origin]);
 
     // A place and a route are separate destinations. Time and camera settings belong to both.
@@ -380,6 +386,11 @@ export default function MapApp() {
     };
 
     /* Panels. */
+    const at = { day: weekdayOf(moment.date), hour: Math.floor(moment.min / 60), minute: moment.min % 60 };
+    const unknownDay = <>
+        <span>{view.roomDayUnknown}</span>
+        {occupancy.state === 'unavailable' && <TextAction refresh onClick={occupancy.retry}>重试</TextAction>}
+    </>;
     let body = null;
     if (world && destination && routeInfo) {
         const route = routes[chosen] ?? routes[0];
@@ -419,7 +430,7 @@ export default function MapApp() {
         body = <>
             <div className="card-h top"><h2>{roomName}</h2></div>
             <div className="meta">{openBuilding?.names[0]} {floor} 层{room?.seats ? ` · ${room.seats} 座` : ''}{room?.kinds[0] ? ` · ${room.kinds[0].replace(/^(仙林|三牌楼|锁金)/, '')}` : ''}</div>
-            {state && (!day ? <div className="msum">{view.roomDayUnknown}</div> : state.busy ? <div className="state busy"><b>{state.current ? '上课中' : '有人用'}</b>，到 {hm(state.until)}</div> : <div className="state"><b>空闲</b>{state.minutes ? `到 ${hm(state.until)}，还有 ${durationText(state.minutes)}` : '，今天没课了'}</div>)}
+            {state && (!day ? <div className="msum">{unknownDay}</div> : state.busy ? <div className="state busy"><b>{state.current ? '上课中' : '有人用'}</b>，到 {hm(state.until)}</div> : <div className="state"><b>空闲</b>{state.minutes ? `到 ${hm(state.until)}，还有 ${durationText(state.minutes)}` : '，今天没课了'}</div>)}
             {state && day && <PeriodStrip periods={world.periods} state={state} min={moment.min} />}
             <div className="btns">
                 {state && <a className="btn" href={`/?who=room:${encodeURI(pickedRoom.id)}&scale=week&t=${moment.date}`}>这间的课表</a>}
@@ -432,20 +443,20 @@ export default function MapApp() {
     } else if (world && openBuilding && teaching) {
         const inFloor = roomsInBuilding.filter(room => floor === null || Number(room.floor) === floor);
         const free = inFloor.map(room => ({ room, state: stateOf(room.id)! })).filter(item => day && !item.state.busy).sort((a, b) => b.state.minutes - a.state.minutes);
-        const named = scene && floor !== null ? scene.roomsOf(openBuilding.id, floor).map(({ id }) => world.space.byId.get(id)).filter((place): place is Place => Boolean(place)) : [];
+        const named = model?.floors[`${openBuilding.id}/${floor}`]?.rooms.map(({ id }) => world.space.byId.get(id)).filter((place): place is Place => Boolean(place)) ?? [];
         body = <>
             <div className="card-h top"><h2>{openBuilding.names[0]}{floor !== null ? ` ${floor} 层` : ''}</h2></div>
             <a className="kv" href={`/search/?within=${encodeURIComponent(openBuilding.id)}`}><span className="v">整栋楼的安排</span><Chevron /></a>
-            <div className="msum">{inFloor.length ? day ? <><b>{free.length}</b> / {inFloor.length} 间空闲{floor !== null ? ` · 全楼 ${freeBy.get(openBuilding.id)?.free ?? 0} 间` : ''}</> : view.roomDayUnknown : '楼层布局'}</div>
+            <div className="msum">{inFloor.length ? day ? <><b>{free.length}</b> / {inFloor.length} 间空闲{floor !== null ? ` · 全楼 ${freeBy.get(openBuilding.id)?.free ?? 0} 间` : ''}</> : unknownDay : '楼层布局'}</div>
             {inFloor.length > 0 ? roomRows(free) : named.map(place => <button key={place.id} className="rrow" onClick={() => handlers.current.onRoom(place.id)}><span className="m"><span className="a">{(place as Place & { title?: string }).title ?? place.names[0]}</span><span className="b">{place.names[0]}</span></span></button>)}
             {day && inFloor.length > 0 && !free.length && <div className="empty">这一层此刻没有空教室</div>}
         </>;
     } else if (world && selected) {
-        const status = selected.hours ? openingStatus(selected.hours, campusTime()) : null;
+        const status = selected.hours ? openingStatus(selected.hours, at) : null;
         body = <>
             <div className="card-h top"><h2>{displayName(selected, world.space.byId)}</h2></div>
             <div className="meta">{selected.category ?? ''}</div>
-            {status && status.state !== 'unknown' && <div className="state"><b className={status.state === 'closed' ? 'off' : ''}>{openingLabel[status.state]}</b> · 今日 {status.today}</div>}
+            {status && status.state !== 'unknown' && <div className="state"><b className={status.state === 'closed' ? 'off' : ''}>{openingLabel[status.state]}</b> · {moment.date === now.date ? '今日' : WEEKDAYS[at.day]} {status.today}</div>}
             <div className="btns"><button className="btn go" onClick={() => planTo(selected.id)}>去这里</button></div>
             <a className="kv" href={`/search/?within=${encodeURIComponent(selected.id)}`}><span className="v">这里的一切</span><Chevron /></a>
             <a className="kv" href={photoLink(selected, displayName(selected, world.space.byId))}><span className="v">给这里拍张照<small>楼门、入口、店面，大家更好找</small></span><Chevron /></a>
@@ -453,7 +464,6 @@ export default function MapApp() {
         </>;
     } else if (world) {
         // The moment on the ruler decides what is worth going to; rooms are one kind of place among them.
-        const at = { day: weekdayOf(moment.date), hour: Math.floor(moment.min / 60), minute: moment.min % 60 };
         body = <>
             <div className="msum">此刻可以去</div>
             {recommendations(world.space.places, at, (me as [number, number] | null) ?? world.space.byId.get(PRODUCT_CONFIG.CAMPUS.id)!.centre!).map(({ place, distance, status }) => (
@@ -463,10 +473,17 @@ export default function MapApp() {
                     <Chevron />
                 </button>
             ))}
-            {day ? <a className="kv" href={`/search/?scope=room${isNow ? '' : `&t=${momentText(moment)}`}`}><span className="v">{freeRooms.length} 间空教室</span><Chevron /></a> : <div className="msum">{view.roomDayUnknown}</div>}
+            {day ? <a className="kv" href={`/search/?scope=room${isNow ? '' : `&t=${momentText(moment)}`}`}><span className="v">{freeRooms.length} 间空教室</span><Chevron /></a> : <div className="msum">{unknownDay}</div>}
         </>;
     }
     const holiday = world?.holidays.get(moment.date);
+    const retryScene = () => {
+        setSceneFailed(false);
+        setLabelsUnavailable(false);
+        setHinting(false);
+        setWalk(null);
+        setSceneAttempt(n => n + 1);
+    };
 
     const ballDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -554,7 +571,17 @@ export default function MapApp() {
                     {world && <Ruler periods={world.periods} date={moment.date} min={moment.min} now={now} onChange={min => setMoment(moment.date, min)} />}
                 </div>
                 <div className="mbody">
-                    {error || broken ? <div className="empty">地图暂时打不开，请刷新重试。</div> : !world ? <div className="msum">正在打开校园…</div> : body}
+                    {campus.state === 'unavailable' ? <div className="empty" role="alert">
+                        <p>校园地点和教室数据暂时无法加载。</p><TextAction refresh onClick={campus.retry}>重试</TextAction>
+                    </div> : !world ? <div className="msum">正在打开校园…</div> : <>
+                        {(geometry.state === 'unavailable' || sceneFailed) ? <div className="map-issue" role="alert">
+                            {scene ? '三维地图显示不完整。' : '三维地图暂时无法加载。'}
+                            <TextAction refresh onClick={geometry.state === 'unavailable' ? geometry.retry : retryScene}>重试</TextAction>
+                        </div> : labelsUnavailable && scene && <div className="map-issue" role="status">
+                            部分地名可能被建筑遮挡。<TextAction refresh onClick={() => scene.retryLabels()}>重试</TextAction>
+                        </div>}
+                        {body}
+                    </>}
                     {notice && <p className="notice" role="status">{notice}<button aria-label="知道了" onClick={() => setNotice(null)}><Cross /></button></p>}
                 </div>
             </section>
@@ -565,7 +592,7 @@ export default function MapApp() {
                 </a>
             </Sheet>}
             {campusOpen && <Sheet title="校区" onClose={() => setCampusOpen(false)}>
-                <div className="kv"><span className="v"><b>仙林</b><small>{world?.model.buildings.length ?? ''} 栋楼</small></span><span className="rnow">当前</span></div>
+                <div className="kv"><span className="v"><b>仙林</b>{model && <small>{model.buildings.length} 栋楼</small>}</span><span className="rnow">当前</span></div>
                 <div className="kv" style={{ opacity: .55 }}><span className="v"><b>三牌楼</b><small>地图资料收集中 · 敬请期待</small></span></div>
                 <div className="kv" style={{ opacity: .55 }}><span className="v"><b>锁金</b><small>地图资料收集中 · 敬请期待</small></span></div>
             </Sheet>}

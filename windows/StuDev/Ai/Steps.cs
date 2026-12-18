@@ -52,7 +52,14 @@ public static class Steps
                     ? $"{tasks.OfType<JsonObject>().Count(t => t["parent"] == null && t["done"] == null && t["deleted"]?.ToJsonString() != "true")} 项未完成" : "";
             case "suggest_slots": return $"{Days(Text(args["from"]), Text(args["to"]))} · {Number(args["minutes"])} 分钟" + (done ? $" · {Count(result)} 个空档" : "");
             case "free_rooms":
-                return $"{Day(Text(args["date"]))} {(args["minute"] is JsonValue min && min.TryGetValue<int>(out var at) ? Clock.Hm(at) : "")}" + (args["building"] is { } b && Text(b).Length > 0 ? $" · {Text(b)}" : "") + (done ? $" · {Count(Field(result, "rooms"))} 间" : "");
+            {
+                var time = Text(Field(result, "time"));
+                if (time.Length == 0 && args["minute"] is JsonValue min && min.TryGetValue<int>(out var at)) time = Clock.Hm(at);
+                var rooms = !done ? "" : Field(result, "known")?.GetValue<bool>() == false ? "暂无数据"
+                    : $"{Number(Field(result, "total")) ?? Count(Field(result, "rooms")).ToString()} 间";
+                return string.Join(" · ", new[] { $"{Day(Text(args["date"]))} {time}", Text(Field(result, "campus") ?? args["campus"]),
+                    Text(args["building"]), rooms }.Where(v => v.Length > 0));
+            }
             case "propose_task": return Quoted("title");
             case "remember": return Quoted("fact");
             default: return "";

@@ -7,6 +7,7 @@ import { attach, type WalkWorldSources, type CameraUpdate, type FloorGeometry, t
 import tokens from '../../../design/tokens.json';
 import type { RoomTier } from '@/world/rooms';
 import { polygons } from './model/frame';
+import { labelVisibility, type LabelAnchor } from './model/labels';
 
 interface ModelFloor { level: number; plate: Geometry; cores: { kind: string; geometry: Geometry }[]; rooms: { id: string; geometry: Geometry }[] }
 
@@ -17,7 +18,11 @@ export interface CampusModel {
 }
 export interface SceneLabel { id: string; text: string; count?: number; at: Position; height: number; minZoom: number; priority: number; className: string }
 export interface RoomPaint { id: string; tier: RoomTier | 'picked'; label: string; named: boolean }
-export interface SceneHandlers { onBuilding: (id: string) => void; onRoom: (id: string) => void; onPlace: (id: string) => void; onEmpty: () => void; onView: () => void; onWalk: (walk: WalkView | null) => void; onFail: (error: unknown) => void }
+export interface SceneHandlers {
+    onBuilding: (id: string) => void; onRoom: (id: string) => void; onPlace: (id: string) => void; onEmpty: () => void;
+    onView: () => void; onWalk: (walk: WalkView | null) => void;
+    onFail: (error: unknown) => void; onLabelsUnavailable: (unavailable: boolean) => void;
+}
 /** What the page shows while the camera stands at eye height: where the feet are, and the stick being held. */
 export interface WalkView { floor: { building: string; level: number } | null; passage: 'door' | 'stairs' | 'lift' | 'blocked' | null; stick: { origin: [number, number]; point: [number, number] } | null }
 /** The published campus the walking camera stands on: the same files the map already reads. */
@@ -25,7 +30,6 @@ export type WalkSources = Pick<WalkWorldSources, 'entities' | 'model' | 'network
 export type Padding = PaddingOptions;
 
 const FLAT = 0.14;
-const LIFT = 3;
 const EYE = 1.6;
 /** Every shape the model gives a floor is a polygon or several. */
 type Area = FloorGeometry & Geometry;
@@ -91,7 +95,11 @@ export class CampusScene {
     private walkFloor = '';
     /** Building labels the twin last reported as hidden behind something nearer; asked again after every layout. */
     private occluded = new Set<HTMLElement>();
-    private asking = 0;
+    private readonly visibility = labelVisibility<HTMLElement>(points => this.map.visible(points),
+        hidden => this.showLabels(hidden, false), error => {
+            console.warn('无法判断地图地名是否被遮挡', error);
+            this.showLabels(new Set(), true);
+        });
     private me: HTMLElement;
     private meAt: Position | null = null;
 
@@ -120,12 +128,18 @@ export class CampusScene {
                 this.stick = stick;
                 this.reportWalk();
             });
-            const stop = map.onFrame(stats => {
-                if (stats.firstDetailMs === null && !stats.error) return;
-                stop();
-                const waiting = this.settled ?? [];
-                this.settled = null;
-                waiting.forEach(run => run());
+            let failed = false;
+            map.onFrame(stats => {
+                if (this.destroyed || failed) return;
+                if (stats.error) {
+                    failed = true;
+                    handlers.onFail(stats.error);
+                }
+                if (this.settled && (failed || stats.firstDetailMs !== null)) {
+                    const waiting = this.settled;
+                    this.settled = null;
+                    waiting.forEach(run => run());
+                }
             });
             this.ready = true;
             this.queued.splice(0).forEach(run => run());
@@ -236,6 +250,7 @@ export class CampusScene {
     resize() { if (this.ready && !this.destroyed) this.map.resize(); }
     destroy() {
         this.destroyed = true;
+        this.visibility.dispose();
         this.labelHost.removeEventListener('click', this.onLabelClick);
         if (this.labelFrame !== undefined) cancelAnimationFrame(this.labelFrame);
         cancelAnimationFrame(this.animation);
@@ -261,9 +276,7 @@ export class CampusScene {
     /** Every classroom's state at the shown moment: busy rooms light their windows. */
     setRoomStates(states: ReadonlyMap<string, TwinRoomState>) { this.map?.setRoomStates(states); }
 
-    private floorIds(building: string) { return Object.keys(this.model.floors).filter(id => id.startsWith(`${building}/`)); }
-    hasFloors(building: string) { return this.floorIds(building).length > 0; }
-    floorsOf(building: string) { return this.floorIds(building).map(id => this.model.floors[id]!.level).sort((a, b) => a - b); }
+    hasFloor(building: string, level: number) { return Boolean(this.model.floors[`${building}/${level}`]); }
     roomsOf(building: string, level: number) { return this.model.floors[`${building}/${level}`]?.rooms ?? []; }
     centreOf(id: string) {
         const shape = this.byId.get(id);
@@ -426,22 +439,14 @@ export class CampusScene {
         return [top[0], top[1], base + (top[2] - base) * flatten];
     }
     private screen(at: Position, metres: number) { return this.map.project(this.anchor(at, metres)); }
-    /** A word stays only where its anchor can be seen; the answer for one layout arrives by the next frame or so. */
-    private askVisibility(asked: { el: HTMLElement; at: [number, number, number] }[]) {
-        const ask = ++this.asking;
-        // Asked a little above the anchor: a point on the roof itself is a tie with the roof's own depth.
-        void this.map.visible(asked.map(({ at }) => [at[0], at[1], at[2] + LIFT] as [number, number, number])).then(seen => {
-            if (this.destroyed || ask !== this.asking) return;
-            const hidden = new Set(asked.filter((_, i) => !seen[i]).map(item => item.el));
-            if (hidden.size === this.occluded.size && [...hidden].every(id => this.occluded.has(id))) return;
-            this.occluded = hidden;
-            this.viewChanged();
-        }, error => {
-            // Disposing the scene rejects outstanding depth queries, even on a normal Back.
-            if (!this.destroyed && ask === this.asking) this.handlers.onFail(error);
-        });
+    retryLabels() { this.viewChanged(); }
+    private showLabels(hidden: Set<HTMLElement>, unavailable: boolean) {
+        this.handlers.onLabelsUnavailable(unavailable);
+        if (hidden.size === this.occluded.size && [...hidden].every(el => this.occluded.has(el))) return;
+        this.occluded = hidden;
+        this.placeLabels(false);
     }
-    private placeLabels() {
+    private placeLabels(checkDepth = true) {
         if (!this.ready || this.destroyed) return;
         const zoom = this.map.getZoom();
         // Read every size the layout needs in one pass before any word moves: a read after a write forces the
@@ -451,14 +456,14 @@ export class CampusScene {
         const { clientWidth: width, clientHeight: height } = this.host;
         for (const label of unmeasured) { label.w = label.el.offsetWidth; label.h = label.el.offsetHeight; }
         const taken: number[][] = [];
-        const open = this.building && this.hasFloors(this.building);
-        const asked: { el: HTMLElement; at: [number, number, number] }[] = [];
+        const open = this.building !== null;
+        const asked: LabelAnchor<HTMLElement>[] = [];
         for (const label of [...this.labels].sort((a, b) => a.priority - b.priority)) {
             if (zoom < label.minZoom || (open && (label.id === this.building || label.className.includes('place')))) { label.el.style.display = 'none'; continue; }
             const anchor = this.labelAnchor(label, open ? this.flatten : 1);
             const point = this.map.project(anchor);
             if (!point || point.x < -40 || point.x > width + 40 || point.y < 0 || point.y > height) { label.el.style.display = 'none'; continue; }
-            asked.push({ el: label.el, at: anchor });
+            if (checkDepth) asked.push({ el: label.el, at: anchor });
             if (this.occluded.has(label.el)) { label.el.style.display = 'none'; continue; }
             const box = [point.x - label.w / 2 - 4, point.y - label.h / 2 - 6, point.x + label.w / 2 + 4, point.y + label.h / 2 + 2];
             if (taken.some(other => box[0]! < other[2]! && other[0]! < box[2]! && box[1]! < other[3]! && other[1]! < box[3]!)) { label.el.style.display = 'none'; continue; }
@@ -466,7 +471,7 @@ export class CampusScene {
             label.el.style.display = 'block';
             label.el.style.transform = `translate(${(point.x - label.w / 2).toFixed(1)}px,${(point.y - 2 - label.h / 2).toFixed(1)}px)`;
         }
-        this.askVisibility(asked);
+        if (checkDepth) this.visibility.check(asked);
         const roomTop = this.map.floorRoomHeight() ?? 0;
         for (const label of this.roomLabels) {
             const a = this.map.project([label.box[0], label.box[1], roomTop]);

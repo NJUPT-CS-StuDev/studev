@@ -127,6 +127,7 @@
   .hours{margin-top:8px;font-size:13px;color:var(--muted)}
   .hours div{display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
   .notice{display:flex;gap:8px;align-items:center;margin:10px 0 0;font-size:13px;color:var(--warning-ink)}
+  .map-issue{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--warning-ink);font-size:13px}
   .notice button{width:20px;height:20px;flex:none;margin-left:auto}
   .notice svg{width:12px;height:12px}
   .empty.small{padding:14px}

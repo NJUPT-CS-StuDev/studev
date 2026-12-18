@@ -3,7 +3,7 @@ import type { TeachingTerm, TeachingPeriod, ExamPlaceTime, Exam, TeachingMeeting
 import { taskIdeas, type Suggestion } from '@/world/suggestions';
 import { empty, type Plan, type Projection, type Seat, type Related } from '@/world/plan';
 
-function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
+export function read<T>(request: object, file?: ArrayBuffer): Promise<T> {
     return new Promise((resolve, reject) => {
         const worker = new Worker(new URL('./reader.worker.ts', import.meta.url), { type: 'module' });
         const stop = () => { window.clearTimeout(timer); worker.terminate(); };

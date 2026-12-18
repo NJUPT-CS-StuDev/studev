@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
 /** The campus context, instructions and enabled memory, as in server/contract/assistant.mjs. */
-data class Situation(val week: Int?, val klass: String?, val campus: String, val memory: String?, val instructions: String? = null) {
+data class Situation(val week: Int?, val klass: String?, val campus: String?, val memory: String?, val instructions: String? = null) {
     fun toJson() = buildJsonObject {
         put("week", week); put("class", klass); put("campus", campus); put("memory", memory)
         instructions?.let { put("instructions", it) }
@@ -68,10 +68,11 @@ class Assistant(private val contract: JsonObject, val tools: List<JsonObject>) {
             item.getValue("prompt").jsonPrimitive.content)
     }
 
-    /** The reader's campus and class, for example 仙林校区 TEST000001 班的同学. */
+    /** The campus is a preference or a class reference, never a position. */
     private fun who(s: Situation): String {
-        val where = fill(phrase("me", if (s.klass != null) "class" else "noClass"), mapOf("campus" to s.campus, "class" to s.klass))
-        return where + phrase("me", "anyone")
+        val who = fill(phrase("me", if (s.klass != null) "class" else "noClass"), mapOf("class" to s.klass))
+        val campus = s.campus?.let { fill(phrase("me", "campus"), mapOf("campus" to it)) } ?: phrase("me", "unknown")
+        return who + phrase("me", "anyone") + campus
     }
 
     /** What the model is told before the conversation. */

@@ -40,7 +40,7 @@ import { practiceName, practiceProgress, practiceResourceName, practiceTeachers 
 import { changeLines, examHistory, historyGroups, examImpact, examTime, examVersionSeen, examVersionTime } from '@/world/exams';
 import { clusters, eventsOn, holidayMap, lastLesson, layers, meetingAround, nextEvent, nextLesson, overlapping, sharingSlot, planRuns, runTally, weekShown, type EventKind, type Timeline } from '@/world/events';
 import { compactPlace, courseName, courseShort, roomLabel } from '@/world/names';
-import { buildingWord, isClassroom, makeRoomReader } from '@/world/rooms';
+import { isClassroom, makeRoomReader } from '@/world/rooms';
 import { recommendations } from '@/world/recommendations';
 import { openingStatus } from '@/world/hours';
 import { labelRule } from '@/map/model/labels';
@@ -221,7 +221,6 @@ const tasks = {
         merged: [] as Task[],
         stamps: ['2026-11-13T01:00:00Z', '2026-11-13T01:00:00.5Z', '2026-11-13T01:00:00.123456Z'].map(at => ({ at, stamp: new Date(at).toISOString() })),
     },
-    buildings: ['教三', '教三楼', '教3', '教学楼', '图科楼', '楼', '教十'].map(said => ({ said, word: buildingWord(said) })),
     suggestions: [{ now: { date: '2026-09-10', min: 600 }, setAside: [] as string[] }, { now: { date: '2026-10-01', min: 600 }, setAside: [] as string[] }, { now: { date: '2026-11-09', min: 600 }, setAside: [] as string[] }, { now: { date: '2026-11-09', min: 600 }, setAside: ['lab:' + classLabs.filter(lab => lab.date >= '2026-11-09')[0]!.id] }]
         .map(test => ({ ...test, expected: localRequest(localReader, taskIdeas(taskLine, test.now.date, test.setAside)) })),
     nextLessons: [...new Set(labMeetings.map(meeting => courseIdentity(meeting)))].slice(0, 6).flatMap(course => [{ date: '2026-11-09', min: 934 }, { date: '2026-11-09', min: 935 }, { date: '2026-11-09', min: 600 }, { date: '2026-11-13', min: 1200 }, { date: '2027-01-30', min: 600 }]
@@ -317,6 +316,8 @@ const situations: Situation[] = [
     { week: null, class: null, campus: '三牌楼', memory: '' },
     { week: 0, class: null, campus: '仙林', memory: null },
     { week: 12, class: null, campus: '仙林', memory: null },
+    { week: 12, class: null, campus: null, memory: null },
+    { week: 12, class: 'B240402', campus: null, memory: null },
     { week: 3, class: 'B260424', campus: '仙林', memory: null },
 ];
 const assistantCases = { streams, at: askAt, last: completionRequest('deepseek-flash', [{ role: 'user', content: '明天有课吗' }], situations[0]!, askAt, true), situations: situations.map(situation => ({ situation, request: completionRequest('deepseek-flash', [{ role: 'user', content: '明天有课吗' }], situation, askAt) })),
@@ -338,19 +339,22 @@ const settingsMerged = mergeSettings(settingsMine, settingsTheirs);
 const settingsSync = { original: oldSettings, initial: settingsMine, theirs: settingsTheirs, merged: settingsMerged, taken: settingsTaken(initialSettings, settingsMerged) };
 const thread = { steps: threadSteps, frames: threadReplay.frames, chain: threadPath(threadChain([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }], ['x', 'y'])).map(node => [node.id, node.parent]) };
 // Places found by what people call them, and the one a route means.
-const finding = { queries: ['教三', '教三楼', '三食堂', '三食堂门口', '图书馆', '菜鸟驿站', '地铁站', '教3-301', 'luckin', '东门', '麦当劳', '不存在的地方'].map(query => ({ query, found: findPlaces(placeRows, query).map(place => place.id) })),
+const finding = { queries: ['仙林校区 教学楼', '仙林校区教三楼', '三牌楼校区 教学楼', '教三', '教三楼', '三食堂', '三食堂门口', '图书馆', '菜鸟驿站', '地铁站', '教3-301', 'luckin', '东门', '麦当劳', '不存在的地方'].map(query => ({ query, found: findPlaces(placeRows, query).map(place => place.id) })),
     around: [['金鹰湖滨天地', '餐饮'], ['教三', '打印'], ['东门', '快递'], ['三食堂', '咖啡茶饮'], ['图书馆', '交通']].map(([near, what]) => ({ near, what, found: placesAround(placeRows, placeById, placeMeant(placeRows, placeById, near!), what!).map(({ place, metres }) => [place.id, metres]) })),
     meant: ['仙林/教3', '教三', '三食堂门口', '咖啡', '不存在的地方'].map(said => { try { return { said, id: placeMeant(placeRows, placeById, said).id }; } catch (failure) { return { said, error: (failure as Error).message }; } }) };
 // The calls an answer made, including separate retries and why any attempt failed.
+const roomQuery = { date: '2026-11-14', minute: 840, minutes: 120, building: '教三' };
+const roomResult = localRequest(localReader, { kind: 'rooms', index, query: roomQuery, usual: '三牌楼',
+    day: read<RoomDay>(`${base}/rooms/${index.term}/${roomQuery.date}.json`) });
 const stepCalls = [
     { id: 's1', name: 'search', arguments: JSON.stringify({ query: '补考报名', in: '通知' }) }, { id: 's2', name: 'read', arguments: JSON.stringify({ id: '217f18e4a94128cf' }) },
     { id: 's3', name: 'find_place', arguments: JSON.stringify({ query: '教三' }) }, { id: 's4', name: 'route', arguments: JSON.stringify({ from: '教三', to: '图书馆' }) },
-    { id: 's5', name: 'timeline', arguments: JSON.stringify({ from: '2026-11-13', to: '2026-11-19' }) }, { id: 's6', name: 'free_rooms', arguments: JSON.stringify({ date: '2026-11-14', minute: 840, minutes: 120, building: '教三' }) },
+    { id: 's5', name: 'timeline', arguments: JSON.stringify({ from: '2026-11-13', to: '2026-11-19' }) }, { id: 's6', name: 'free_rooms', arguments: JSON.stringify(roomQuery) },
     { id: 's7', name: 'suggest_slots', arguments: JSON.stringify({ from: '2026-11-16', to: '2026-11-20', minutes: 60 }) }, { id: 's8', name: 'search', arguments: JSON.stringify({ query: '补考报名', in: '通知' }) },
     { id: 's9', name: 'remember', arguments: JSON.stringify({ fact: '在准备考研' }) }, { id: 's10', name: 'list_tasks', arguments: '{}' }, { id: 's11', name: 'propose_task', arguments: JSON.stringify({ title: '复习高数' }) },
     { id: 's12', name: 'find_place', arguments: JSON.stringify({ query: '火星' }) }, { id: 's13', name: 'search', arguments: '{"query":' },
 ];
-const stepResults: [string, unknown][] = [['s1', [{ id: 'a' }, { id: 'b' }]], ['s2', { title: '关于补考报名的通知' }], ['s3', [{ name: '教3' }]], ['s4', { from: '教3', to: '图书馆', distance_m: 652.4 }], ['s5', []], ['s6', { rooms: [{}, {}, {}] }],
+const stepResults: [string, unknown][] = [['s1', [{ id: 'a' }, { id: 'b' }]], ['s2', { title: '关于补考报名的通知' }], ['s3', [{ name: '教3' }]], ['s4', { from: '教3', to: '图书馆', distance_m: 652.4 }], ['s5', []], ['s6', roomResult],
     ['s7', [{}, {}]], ['s8', [{ id: 'a' }]], ['s9', { remembered: true }], ['s10', [{"id":"a","title":"交作业"},{"id":"b","title":"检查作业","parent":"a"},{"id":"c","title":"写总结","done":"2026-11-14T10:00:00.000Z"},{"id":"d","title":"复习","deleted":true}]], ['s12', []], ['s13', { error: '工具参数无效。' }]];
 const stepCases = [stepCalls, stepCalls.slice(0, 4)].map(calls => { const results = new Map(stepResults.filter(([id]) => calls.some(call => call.id === id) && (calls.length > 4 || id !== 's4'))); const steps = stepsOf(calls, results); return { calls, results: Object.fromEntries(results), steps, line: stepsLine(steps) }; });
 // Remembering: a line each, the same thing again changes nothing, an empty thing is refused.

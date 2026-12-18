@@ -15,6 +15,7 @@ internal interface CampusCore : Library {
     fun studev_run(bytes: ByteArray, length: Int): Pointer?
     fun studev_free(ptr: Pointer, length: Int)
     fun studev_room_info(words: IntArray, length: Int): Int
+    fun studev_place_scores(words: IntArray, length: Int): Int
     fun studev_hours(words: IntArray, length: Int): Int
     fun studev_run_scope(words: IntArray, length: Int): Int
     fun studev_run_window(words: IntArray, length: Int): Int

@@ -32,7 +32,7 @@ fn request(question: &str) -> Result<Value> {
     );
     let body = json!({
         "messages":[{"role":"user","content":question}],
-        "situation":{"campus":crate::PRODUCT.campus,"week":null,"class":null,"memory":null},
+        "situation":{"campus":null,"week":null,"class":null,"memory":null},
         "last":true,"toolNames":[]
     });
     ensure!(

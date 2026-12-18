@@ -9,7 +9,7 @@ const names = new Set(tools.map(tool => tool.function.name));
 
 /**
  * Teaching week (null unknown, 0 outside one), the chosen class and campus, and memory when the person enables it.
- * @typedef {{ week: number | null, class: string | null, campus: string, memory: string | null, instructions?: string }} Situation
+ * @typedef {{ week: number | null, class: string | null, campus: string | null, memory: string | null, instructions?: string }} Situation
  */
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -26,7 +26,8 @@ const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(val
 /** The person's campus and class, in a phrase. */
 function campusContext(situation) {
     const me = assistant.me;
-    return fill(situation.class ? me.class : me.noClass, situation) + me.anyone;
+    return fill(situation.class ? me.class : me.noClass, situation) + me.anyone
+        + (situation.campus ? fill(me.campus, situation) : me.unknown);
 }
 
 /** What the model is told before the conversation. */
@@ -85,7 +86,7 @@ export function situationError(value) {
     const { week, campus, memory } = value, cls = value.class;
     if (!(week === null || (Number.isInteger(week) && week >= 0 && week <= 30))) return '教学周无效。';
     if (!(cls === null || (typeof cls === 'string' && /^[A-Za-z0-9]{2,16}$/.test(cls)))) return '班级无效。';
-    if (typeof campus !== 'string' || !/^[\u4e00-\u9fa5]{1,8}$/.test(campus)) return '校区无效。';
+    if (campus !== null && (typeof campus !== 'string' || !/^[\u4e00-\u9fa5]{1,8}$/.test(campus))) return '校区无效。';
     if (!(memory === null || (typeof memory === 'string' && memory.length <= 4000))) return '记忆太长了，删掉一些再问。';
     if (value.instructions !== undefined && (typeof value.instructions !== 'string' || value.instructions.length > 12000)) return '指令太长了，请缩短后再问。';
     return null;

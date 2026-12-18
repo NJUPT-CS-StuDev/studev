@@ -1,7 +1,7 @@
 // The knowledge: a course's outline as a tree to stand in, one topic or one source document read in the middle, and
 // beside it what the topic builds on, what builds on it and every question that tested it. A question opens the
 // document where it is and leads back. Everything shown is a link someone can send (?course, ?topic, ?material#题).
-import { Button, Heading, LineIcon, Picker, Select, Tabs } from '@hicancan/linen-ui';
+import { Button, Heading, Input, LineIcon, Picker, Select, Tabs } from '@hicancan/linen-ui';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { read as readDoc, Stream as DocStream } from 'docstream';
 import { docReady } from '@/world/doc';
@@ -275,7 +275,7 @@ function Home({ catalog: { courses: catalog, curriculum }, current, failed, retr
         <CampusHeader className="ph"><Heading title="知识" /></CampusHeader>
         {failed ? <div className="content-failure" role="alert"><p>课程目录暂时无法更新，可以继续浏览已加载的内容。</p><TextAction refresh onClick={retry}>重试</TextAction></div> : null}
         <div className="kn-tools">
-            <input className="kn-search" type="search" value={query} onChange={e => set({ q: e.target.value })} placeholder={view === 'graph' ? '搜索课程或代码' : '搜索课程、代码或章节'} aria-label="筛选课程" />
+            <Input className="kn-search" type="search" value={query} onChange={e => set({ q: e.target.value })} placeholder={view === 'graph' ? '搜索课程或代码' : '搜索课程、代码或章节'} aria-label="筛选课程" />
             <div className="kn-view-row"><Tabs label="视图切换"
                 items={[{ key: 'list', label: '课程目录' }, { key: 'graph', label: '课程关系' }]} selected={view}
                 onSelect={next => set({ view: next === 'list' ? null : next })} />

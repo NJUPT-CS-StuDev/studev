@@ -22,7 +22,7 @@ it('sends campus context without account identity to the chosen provider and rea
     expect(url).toBe('https://api.deepseek.com/chat/completions');
     expect(init).toMatchObject({ credentials: 'omit', redirect: 'error', headers: { Authorization: 'Bearer test-only-provider-key' } });
     const body = JSON.parse(String(init.body)) as { messages: { content: string }[]; tools: { function: { name: string } }[] };
-    expect(body.messages[0]!.content).toMatch(/本学期第 11 周。你在和仙林校区 B240402 班的同学说话/);
+    expect(body.messages[0]!.content).toMatch(/本学期第 11 周。提问的是B240402 班的同学，常用校区是仙林/);
     expect(String(init.body)).not.toMatch(/测试同学|TEST000001/);
     expect(body.tools.map(tool => tool.function.name)).not.toContain('remember');
 });

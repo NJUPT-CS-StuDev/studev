@@ -5,6 +5,7 @@ interface Runtime {
     studev_week_frame(ptr: number, length: number): number;
     studev_week_axis(ptr: number, length: number): number;
     studev_room_info(ptr: number, length: number): number;
+    studev_place_scores(ptr: number, length: number): number;
     studev_hours(ptr: number, length: number): number;
     studev_run_scope(ptr: number, length: number): number;
     studev_run_window(ptr: number, length: number): number;

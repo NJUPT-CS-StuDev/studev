@@ -1,4 +1,4 @@
-import { TextFilter } from '@hicancan/linen-ui';
+import { Input, InputGroup, TextFilter } from '@hicancan/linen-ui';
 import { schedule as words, taskGroups } from '../../../../design/strings.json';
 import { TaskIdeas } from './TaskIdeas';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
@@ -152,11 +152,11 @@ export function ListView({ line, now, courses, onTask }: { line: Timeline; now: 
         <div className={`tlist ${drag ? 'dragging' : ''}`} ref={listRef}>
             {failed && <p role="alert">{TASK_NOT_SAVED}</p>}
             <div className="tadd">
-                <div className="sfield">
-                    <input value={draft} placeholder={words.todoHint} aria-label={words.addTodo} enterKeyHint="done"
+                <InputGroup className="sfield">
+                    <Input value={draft} placeholder={words.todoHint} aria-label={words.addTodo} enterKeyHint="done"
                         onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) add(); }} />
                     {draft.trim() && <button className="ib" onClick={add}>添加</button>}
-                </div>
+                </InputGroup>
                 {quick && <p className="tread">{said.length
                     ? <>{said.map(item => <span key={item}>{item}</span>)}<b>{quick.title}</b></>
                     : <small>未指定日期，将放入「{taskGroups.someday}」</small>}</p>}

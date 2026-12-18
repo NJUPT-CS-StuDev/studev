@@ -131,7 +131,8 @@ internal class Conversations(private val context: Context, private val model: Ca
         val project = projects.firstOrNull { it.id == projectId }
         val instructionText = Instructions.forChat(project)
         val remembered = settings.memory.takeIf { it.on }?.let { project?.memory ?: it.text }
-        val situation = Situation(week, settings.klass, settings.campus, remembered, instructionText)
+        val usual = settings.campus ?: model.state.value.classes.firstOrNull { it.id == settings.klass }?.campus
+        val situation = Situation(week, settings.klass, usual, remembered, instructionText)
         val campus = assistant.toolsFor(situation, CampusToolPreferences.disabled(toolPrefs))
         val names = campus.map(::toolName).toSet()
         val external = remote.values.map { it.definition() }
@@ -142,7 +143,7 @@ internal class Conversations(private val context: Context, private val model: Ca
                 check(model.settings.state.value.memory.on) { "记忆已关闭。" }
                 if (projectId == null) model.settings.update { it.copy(memory = it.memory.copy(text = Memory.remembered(it.memory.text, fact))) }
                 else replaceProjects(projects.map { if (it.id == projectId) it.copy(memory = Memory.remembered(it.memory, fact)) else it })
-            }) { proposal -> view.proposals += proposal }
+            }, propose = { proposal -> view.proposals += proposal }, usual = usual)
         tools.definitions = campus
         var said = ""
         try {

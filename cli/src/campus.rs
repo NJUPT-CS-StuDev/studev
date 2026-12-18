@@ -245,28 +245,27 @@ impl Snapshot {
             let p = q.period.context(ARGUMENT)?;
             bell.interval(p, p).context("unknown teaching period")?.0
         };
-        let mut result = json!({"term":term,"minute":at,"campus":q.campus,"building":q.building,
-            "minimum":q.minimum,"coverage":UNKNOWN,"items":[]});
-        if !self.has(&path) {
-            return Ok(result);
+        let query = Selection {
+            date: date.to_owned(),
+            minute: at,
+            minutes: q.minimum,
+            campus: q.campus.map(str::to_owned),
+            building: q.building.map(str::to_owned),
+        };
+        let d: Option<Day> = if self.has(&path) {
+            Some(self.read(&path).await?)
+        } else {
+            None
+        };
+        let available = index
+            .available(d.as_ref(), &bell, &query, None)
+            .map_err(anyhow::Error::msg)?;
+        let mut result = json!({"term":term,"date":date,"minute":at,"campus":available.campus,"building":q.building,
+            "minimum":q.minimum,"coverage":UNKNOWN,"items":available.rows});
+        if let Some(d) = d {
+            result["coverage"] = json!("published");
+            result["observedAt"] = json!(d.observed_at);
         }
-        let d: Day = self.read(&path).await?;
-        ensure!(d.date == date, "{INVALID}");
-        let rows = index
-            .available(
-                &d,
-                &bell,
-                Selection {
-                    at,
-                    minimum: q.minimum,
-                    campus: q.campus,
-                    building: q.building,
-                },
-            )
-            .context(INVALID)?;
-        result["items"] = Value::Array(rows);
-        result["coverage"] = json!("published");
-        result["observedAt"] = json!(d.observed_at);
         Ok(result)
     }
 
