@@ -109,6 +109,30 @@ export function publicationError(error: unknown, stage: Stage) {
 
 /** The upload CLI streams large campus snapshots to COS. Its output can include
  * signed links. Only a checked receipt or a fixed failure category may escape. */
+const uploaderStages: ReadonlyArray<readonly [string, RegExp]> = [
+    ['wait', /waiting for deployment to complete|Created deployment with Deployment ID/i],
+    ['create', /Creating deployment in /i],
+    ['transfer', /Uploading (zip file|folder) to EdgeOne COS|uploadToEdgeOneCOS|uploadFilesBatch/i],
+    ['project', /Using Project ID:|using existing project/i],
+    ['endpoint', /Validating API endpoint/i],
+    ['start', /Pages Deploy|deploying.*project/i],
+];
+
+/** Keep only a fixed stage, never a provider URL/message, from earlier CLI output.
+ * JSON mode and a long transfer may leave no stage strings in the final 16 KiB. */
+export function uploaderProgress() {
+    let stage = uploaderStages.length;
+    const carry = { stdout: '', stderr: '' };
+    return {
+        observe(stream: keyof typeof carry, raw: string) {
+            const text = (carry[stream] + raw).replace(/\x1b\[[0-9;]*m/g, '');
+            carry[stream] = text.slice(-128);
+            for (let i = 0; i < stage; i++) if (uploaderStages[i]![1].test(text)) { stage = i; break; }
+        },
+        label() { return uploaderStages[stage]?.[0] ?? 'no-recognised-marker'; },
+    };
+}
+
 export function readReceipt(projectId: string, exit: number | null, output: string, errors: string) {
     let result;
     try { result = JSON.parse(output.trim().split(/\r?\n/).at(-1) || 'null'); } catch { /* npm or transport failure */ }
@@ -124,7 +148,7 @@ export function readReceipt(projectId: string, exit: number | null, output: stri
             : /file (count|size) (limit|exceeds)|too many files|too_much_files/i.test(reason) ? 'FileLimit'
             : /deployment failed with status/i.test(reason) ? 'DeploymentFailed'
             : transport.find(key => reason.includes(key))
-            ?? (/timeout of \\d+ms exceeded|socket hang up|connection timed out/i.test(reason) ? 'ETIMEDOUT'
+            ?? (/timeout of \d+ms exceeded|socket hang up|connection timed out/i.test(reason) ? 'ETIMEDOUT'
                 : /invalid EDGEONE_PAGES_API_TOKEN|validating api endpoint|validate.*endpoint/i.test(reason) ? 'EndpointCheck'
                 : /project id after get.create|this project type does not support|project name is required/i.test(reason) ? 'TargetProject'
                 : /unauthori[sz]ed|invalid credential|access denied|signature.*(invalid|expired)/i.test(reason) ? 'AccessDenied'
@@ -152,24 +176,21 @@ async function publishDirectory(directory: string, project: Project, token: stri
     env.EDGEONE_PAGES_API_REGION = 'china';
     env.PAGES_SOURCE = 'skills';
     const child = spawn(process.execPath, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const progress = uploaderProgress();
     let output = '';
-    child.stdout!.on('data', chunk => { output = (output + String(chunk)).slice(-16_000); });
+    child.stdout!.on('data', chunk => { const text = String(chunk); progress.observe('stdout', text); output = (output + text).slice(-16_000); });
     let errors = '';
-    child.stderr!.on('data', chunk => { errors = (errors + String(chunk)).slice(-16_000); });
+    child.stderr!.on('data', chunk => { const text = String(chunk); progress.observe('stderr', text); errors = (errors + text).slice(-16_000); });
     const code = await new Promise<number | null>((done, fail) => { child.once('error', fail); child.once('close', done); });
     try { return readReceipt(project.id, code, output, errors); }
     catch (error) {
         // Never print the tool's raw output. Only these fixed markers can leave this process.
-        const text = output + '\\n' + errors;
-        const phase = [
-            ['wait', /waiting for deployment to complete|Created deployment with Deployment ID/i],
-            ['create', /Creating deployment in /i],
-            ['transfer', /Uploading (zip file|folder) to EdgeOne COS|uploadToEdgeOneCOS|uploadFilesBatch/i],
-            ['project', /Using Project ID:|using existing project/i],
-            ['endpoint', /Validating API endpoint/i],
-            ['start', /Pages Deploy|deploying.*project/i],
-        ].find(([, match]) => (match as RegExp).test(text))?.[0] ?? 'startup';
-        console.log(`Makers CLI checkpoint: phase=${phase}, exit=${Number.isInteger(code) ? code : 'signal'}, stdout=${output.length ? 'present' : 'empty'}, stderr=${errors.length ? 'present' : 'empty'}`);
+        let envelope: 'error' | 'success' | 'other' | 'absent' = 'absent';
+        try {
+            const json = JSON.parse(output.trim().split(/\r?\n/).at(-1) || 'null');
+            if (json && typeof json === 'object') envelope = json.status === 'error' ? 'error' : json.status === 'success' ? 'success' : 'other';
+        } catch { /* only the fixed label is logged */ }
+        console.log(`Makers CLI checkpoint: phase=${progress.label()}, envelope=${envelope}, exit=${Number.isInteger(code) ? code : 'signal'}, stdout=${output.length ? 'present' : 'empty'}, stderr=${errors.length ? 'present' : 'empty'}`);
         throw error;
     }
 }

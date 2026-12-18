@@ -6,9 +6,27 @@ import { createServer } from 'node:http';
 import manuscript from '../../campus/guide.json' with { type: 'json' };
 import { checkProductionWorkflow } from './production-context';
 import { AuthError, MakersError, UploadError } from '@edgeone/makers-sdk';
-import { deployDirectory, publicationError, publishFullV5, readReceipt } from './publish';
+import { deployDirectory, publicationError, publishFullV5, readReceipt, uploaderProgress } from './publish';
 import { readGuide } from './package-facts';
 import { v5Fixture } from './test-v5-fixture';
+
+it('retains only fixed CLI stages across split output and truncation', () => {
+    const progress = uploaderProgress();
+    expect(progress.label()).toBe('no-recognised-marker');
+    progress.observe('stdout', 'Using Proj');
+    progress.observe('stdout', 'ect ID: private-url');
+    progress.observe('stderr', 'x'.repeat(32000));
+    expect(progress.label()).toBe('project');
+    progress.observe('stdout', 'Creating deployment in production');
+    progress.observe('stdout', 'Pages Deploy');
+    expect(progress.label()).toBe('create');
+});
+
+it('classifies an explicit duration timeout without exposing an unrecognised provider message', () => {
+    try { readReceipt('site', 1, JSON.stringify({status:'error', error:'timeout of 15000ms exceeded'}), ''); }
+    catch (e) { expect(publicationError(e, 'upload').message).toContain('ETIMEDOUT'); return; }
+    throw new Error('timeout accepted');
+});
 
 const { help = {}, ...guide } = manuscript as Record<string, unknown>;
 
