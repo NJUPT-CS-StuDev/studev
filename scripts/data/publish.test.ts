@@ -50,6 +50,22 @@ it('accepts only a matching CLI receipt and drops private diagnostics', () => {
     expect(() => readReceipt('existing', 1, secret, 'Request failed with status code 522')).toThrow('gateway timeout');
 });
 
+it.each([
+    ['Invalid EDGEONE_PAGES_API_TOKEN. Please provide a valid API token', 'EndpointCheck'],
+    ['Cannot find module /private/operator/path', 'CLI'],
+    ['Failed to retrieve Project ID after get/create.', 'TargetProject'],
+    ['Failed to get COS temp token', 'COS'],
+    ['Failed to create deployment: private provider detail', 'APIRequest'],
+    ['unrecognized provider wording', 'NoReceipt'],
+])('exposes a fixed category, not the raw uploader message: %s', (reason, category) => {
+    let raised: unknown;
+    try { readReceipt('target', 1, JSON.stringify({status:'error', error: reason + ' https://example.test/?private=1'}), ''); }
+    catch (error) { raised = error; }
+    const safe = publicationError(raised, 'create deployment').message;
+    expect(safe).toContain(category);
+    expect(safe).not.toMatch(/private|example\\.test/);
+});
+
 it.each(['delayed', 'lost', 'unchanged', 'reset', 'unavailable', 'competing', 'moving', 'pending', 'upload', 'wait', 'stale', 'rejected', 'mismatch'] as const)(
     'reconciles an unconfirmed production receipt (%s)', async scenario => {
         const projectId = 'existing';
