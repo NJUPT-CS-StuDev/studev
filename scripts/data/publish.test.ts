@@ -50,7 +50,7 @@ it('accepts only a matching CLI receipt and drops private diagnostics', () => {
     expect(() => readReceipt('existing', 1, secret, 'Request failed with status code 522')).toThrow('gateway timeout');
 });
 
-it.each(['delayed', 'lost', 'unchanged', 'unavailable', 'competing', 'moving', 'pending', 'upload', 'wait', 'stale', 'rejected', 'mismatch'] as const)(
+it.each(['delayed', 'lost', 'unchanged', 'reset', 'unavailable', 'competing', 'moving', 'pending', 'upload', 'wait', 'stale', 'rejected', 'mismatch'] as const)(
     'reconciles an unconfirmed production receipt (%s)', async scenario => {
         const projectId = 'existing';
         const previous = { projectId, env: 'Production', deploymentId: 'old', status: 'Success', usedInProd: true };
@@ -69,6 +69,7 @@ it.each(['delayed', 'lost', 'unchanged', 'unavailable', 'competing', 'moving', '
         const deploy = vi.fn(async () => {
             count++;
             if (scenario === 'lost') return readReceipt(projectId, 1, '', 'response interrupted');
+            if (scenario === 'reset' && count === 1) return readReceipt(projectId, 1, '{"error":"read ECONNRESET"}', '');
             if (scenario === 'upload') throw new UploadError('upload failed');
             if (scenario === 'rejected') throw new AuthError('forbidden', { httpStatus: 403 });
             if (scenario === 'unavailable' || (count === 1 && scenario !== 'wait' && scenario !== 'mismatch')) throw gateway;
@@ -81,18 +82,40 @@ it.each(['delayed', 'lost', 'unchanged', 'unavailable', 'competing', 'moving', '
         const fence = vi.fn(() => { if (scenario === 'stale') throw new Error('main moved'); });
         const delay = vi.fn(async (_ms: number) => {});
         const result = deployDirectory({ listAll, wait }, deploy, projectId, fence, delay);
-        if (scenario === 'delayed' || scenario === 'lost' || scenario === 'unchanged') {
+        if (scenario === 'delayed' || scenario === 'lost' || scenario === 'unchanged' || scenario === 'reset') {
             await expect(result).resolves.toBe('new');
             expect(wait).toHaveBeenCalledExactlyOnceWith({ projectId, deploymentId: 'new' });
             expect(delay.mock.calls).toEqual([[15000], [45000]]);
         } else {
             await expect(result).rejects.toThrow(/Makers did not confirm success/);
-            expect(wait).toHaveBeenCalledTimes(['wait', 'mismatch'].includes(scenario) ? 1 : 0);
+            expect(wait).toHaveBeenCalledTimes(scenario === 'wait' ? 4 : scenario === 'mismatch' ? 1 : 0);
         }
-        const writes = { pending: 0, unavailable: 4, unchanged: 2 } as Record<string, number>;
+        const writes = { pending: 0, unavailable: 4, unchanged: 2, reset: 2 } as Record<string, number>;
         expect(deploy).toHaveBeenCalledTimes(writes[scenario] ?? 1);
-        expect(fence).toHaveBeenCalledTimes(scenario === 'unavailable' ? 3 : ['stale', 'unchanged'].includes(scenario) ? 1 : 0);
+        expect(fence).toHaveBeenCalledTimes(scenario === 'unavailable' ? 3 : ['stale', 'unchanged', 'reset'].includes(scenario) ? 1 : 0);
     });
+
+it('retries an interrupted history or status read without repeating a write', async () => {
+    const gateway = new MakersError('internal URL', { httpStatus: 522 });
+    const row = { projectId: 'site', env: 'Production', deploymentId: 'new', status: 'Success' };
+    let reads = 0;
+    const listAll = async function* () {
+        if (++reads === 1) throw gateway;
+        if (reads > 2) yield row;
+    };
+    const wait = vi.fn().mockRejectedValueOnce(gateway).mockResolvedValue(row);
+    const submit = vi.fn(async () => { throw gateway; });
+    const result = await deployDirectory({ listAll, wait }, submit, 'site', vi.fn(), async () => {});
+    expect(result).toBe('new');
+    expect(wait).toHaveBeenCalledTimes(2);
+    expect(submit).toHaveBeenCalledOnce();
+});
+
+it('reports only fixed diagnostic categories for a failed upload', () => {
+    const error = 'The account storage limit is 5 GiB https://secret.invalid/?key=private';
+    const read = () => { try { readReceipt('site', 1, JSON.stringify({ error }), ''); } catch (e) { return publicationError(e, 'upload'); } };
+    expect(read()?.message).toBe('Makers did not confirm success (upload, UploadError, StorageLimit). Check the project before retrying');
+});
 
 async function startSite() {
     const requests: { path: string; encoding?: string; range?: string; cache?: string; live: boolean }[] = [];
