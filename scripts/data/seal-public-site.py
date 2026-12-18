@@ -41,14 +41,14 @@ def pack(site: Path, output: Path) -> tuple[str, int]:
     archive = output / "campus-site.zip"
     with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED, compresslevel=3) as z:
         for name in sorted(expected):
-            info = zipfile.ZipInfo(name, date_time=(2000, 1, 1, 0, 0, 0))
+            info = zipfile.ZipInfo("site/" + name, date_time=(2000, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 3
             info.external_attr = (stat.S_IFREG | 0o644) << 16
             with (site / name).open("rb") as src, z.open(info, "w") as dst:
                 shutil.copyfileobj(src, dst, length=1024 * 1024)
     with zipfile.ZipFile(archive) as z:
-        if z.namelist() != sorted(expected) or z.testzip() is not None:
+        if z.namelist() != ["site/" + name for name in sorted(expected)] or z.testzip() is not None:
             raise ValueError("invalid sealed archive")
     with archive.open("rb") as f:
         sha = hashlib.file_digest(f, "sha256").hexdigest()

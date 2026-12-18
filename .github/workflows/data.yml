@@ -5,6 +5,12 @@ on:
     branches: [main]
     paths: [campus/guide.json]
   workflow_dispatch:
+    inputs:
+      transport:
+        type: choice
+        description: Official cloud uploader; never change automatically after an ambiguous result
+        options: [sdk, cli]
+        default: sdk
   repository_dispatch:
     types: [upstream-release]
 
@@ -37,6 +43,7 @@ jobs:
       - run: npm ci
       # Resolve and test the uploader without production credentials. Publishing uses this cache offline.
       - name: Prepare pinned EdgeOne uploader
+        if: github.event_name == 'workflow_dispatch' && inputs.transport == 'cli'
         run: npx --yes edgeone@1.6.44 --version
       - id: inputs
         run: npm run data:inputs
@@ -83,6 +90,7 @@ jobs:
         run: npm run data:publish
         env:
           EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+          STUDEV_DATA_TRANSPORT: ${{ github.event_name == 'workflow_dispatch' && inputs.transport || 'sdk' }}
       # Only the sealed public archive and its checksum; never provider metadata/logs.
       - name: Retain only the exact public upload for CI diagnostics
         if: failure() && steps.publish_site.outcome == 'failure'

@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import manuscript from '../../campus/guide.json' with { type: 'json' };
 import { checkProductionWorkflow } from './production-context';
 import { AuthError, MakersError, UploadError } from '@edgeone/makers-sdk';
-import { deployDirectory, publicationError, publishFullV5, readReceipt, uploaderProgress } from './publish';
+import { deployDirectory, publicationError, publishFullV5, readReceipt, uploaderProgress, officialTransport, submitSealedArchive } from './publish';
 import { readGuide } from './package-facts';
 import { v5Fixture } from './test-v5-fixture';
 
@@ -42,6 +42,20 @@ it('separates the initial name lookup from the confirmed project and reads offic
     expect(error('API request failed (503): private message')).toContain('HTTP 503, APIRequest');
     expect(error('connect ECONNREFUSED private host')).toContain('ECONNREFUSED');
     expect(error('Validating API endpoint...')).not.toContain('EndpointCheck');
+});
+
+it('uses only the sealed archive and the exact production project through the default official SDK', async () => {
+    expect(officialTransport(undefined)).toBe('sdk');
+    expect(officialTransport('cli')).toBe('cli');
+    expect(() => officialTransport('auto')).toThrow();
+    const deploy = vi.fn(async (input: any) => { input.onUploadProgress(); return {deploymentId:'dp-sealed',projectId:input.projectId,env:input.env}; });
+    await expect(submitSealedArchive({deploy} as any, '/safe/campus-site.zip', 'fixed')).resolves.toBe('dp-sealed');
+    expect(deploy).toHaveBeenCalledOnce();
+    expect(deploy.mock.calls[0]![0]).toMatchObject({projectId:'fixed',env:'Production',artifact:{archive:'/safe/campus-site.zip'},wait:false});
+});
+it('rejects a wrong project, wrong environment or missing explicit SDK receipt', async () => {
+    for (const r of [{deploymentId:'ok',projectId:'other',env:'Production'},{deploymentId:'ok',projectId:'fixed',env:'Preview'},{deploymentId:'',projectId:'fixed',env:'Production'},{projectId:'fixed',env:'Production'}])
+        await expect(submitSealedArchive({deploy:async()=>r} as any, '/safe/campus-site.zip', 'fixed')).rejects.toThrow();
 });
 
 const { help = {}, ...guide } = manuscript as Record<string, unknown>;

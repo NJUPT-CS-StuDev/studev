@@ -260,6 +260,29 @@ export async function deployDirectory(
     }
 }
 
+export function officialTransport(value: string | undefined): 'sdk' | 'cli' {
+    if (value == null || value === '' || value === 'sdk') return 'sdk';
+    if (value === 'cli') return 'cli';
+    throw new ValidationError('unknown campus publication transport');
+}
+
+/** Direct, fixed-project submission with the official SDK. It never discovers or
+ * creates projects by name. The outer coordinator still owns reconciliation and waiting. */
+export async function submitSealedArchive(deployments: Pick<Deployments, 'deploy'>, archive: string, projectId: string) {
+    let uploaded = false;
+    try {
+        const result = await deployments.deploy({projectId, env: 'Production', artifact: { archive }, wait: false,
+            onUploadProgress: () => { uploaded = true; console.log('Makers SDK confirmed COS upload.'); }});
+        if (!result || result.projectId !== projectId || result.env !== 'Production' || typeof result.deploymentId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(result.deploymentId))
+            throw new ValidationError('unexpected fixed-project deployment receipt');
+        return result.deploymentId;
+    } catch (error) {
+        // Never print the underlying SDK message, signed URL, or credential material.
+        console.log('Makers SDK checkpoint:', uploaded ? 'await-create-receipt' : 'before-confirmed-upload');
+        throw error;
+    }
+}
+
 async function makersDeploy(directory: string, project: Project): ReturnType<Deploy> {
     const token = process.env.EDGEONE_API_TOKEN;
     if (!token) throw new Error('the campus data workflow has no EdgeOne publishing credential');
@@ -283,7 +306,11 @@ async function makersDeploy(directory: string, project: Project): ReturnType<Dep
     const archive = join(sealed, 'campus-site.zip');
     const work = await mkdtemp(join(dirname(directory), 'uploader-'));
     requireCurrentMain();
-    return deployDirectory(makers.deployments, () => publishArchive(archive, work, project, token), project.id, requireCurrentMain);
+    const transport = officialTransport(process.env.STUDEV_DATA_TRANSPORT);
+    console.log('Fixed-project cloud publication transport:', transport);
+    return deployDirectory(makers.deployments, transport === 'sdk'
+        ? () => submitSealedArchive(makers.deployments, archive, project.id)
+        : () => publishArchive(archive, work, project, token), project.id, requireCurrentMain);
 }
 
 interface FullPublication {
