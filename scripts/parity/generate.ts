@@ -346,6 +346,14 @@ const finding = { queries: ['仙林校区 教学楼', '仙林校区教三楼', '
 const roomQuery = { date: '2026-11-14', minute: 840, minutes: 120, building: '教三' };
 const roomResult = localRequest(localReader, { kind: 'rooms', index, query: roomQuery, usual: '三牌楼',
     day: read<RoomDay>(`${base}/rooms/${index.term}/${roomQuery.date}.json`) });
+// This building exists only in Xianlin. A tagged-wire failure must not become the reference answer.
+if (!roomResult || typeof roomResult !== 'object' || !('known' in roomResult) || roomResult.known !== true
+    || !('campus' in roomResult) || roomResult.campus !== '仙林'
+    || !('time' in roomResult) || roomResult.time !== '14:00–16:00'
+    || !('rooms' in roomResult) || !Array.isArray(roomResult.rooms)
+    || !roomResult.rooms.every(row => row.campus === '仙林')) {
+    throw new Error('The released 教三 query must honor the building and exact requested interval.');
+}
 const stepCalls = [
     { id: 's1', name: 'search', arguments: JSON.stringify({ query: '补考报名', in: '通知' }) }, { id: 's2', name: 'read', arguments: JSON.stringify({ id: '217f18e4a94128cf' }) },
     { id: 's3', name: 'find_place', arguments: JSON.stringify({ query: '教三' }) }, { id: 's4', name: 'route', arguments: JSON.stringify({ from: '教三', to: '图书馆' }) },
