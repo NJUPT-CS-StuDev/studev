@@ -170,7 +170,12 @@ export function readReceipt(projectId: string, exit: number | null, output: stri
 async function publishArchive(archive: string, work: string, project: Project, token: string) {
     const npm = process.env.npm_execpath;
     if (!npm) throw new Error('run the production publisher with npm run data:publish');
-    const args = [join(dirname(npm), 'npx-cli.js'), '--offline', '--yes', 'edgeone@1.6.44', 'makers', 'deploy', archive, '-n', project.name, '--json'];
+    // A verified existing link forces the CLI to resolve this ID first and stop non-interactively if it is missing.
+    // Never let its name-only auto-create path choose a target in production.
+    const linked = join(work, '.edgeone');
+    await mkdir(linked);
+    await json(join(linked, 'project.json'), { Name: project.name, ProjectId: project.id });
+    const args = [join(dirname(npm), 'npx-cli.js'), '--offline', '--yes', 'edgeone@1.7.11', 'makers', 'deploy', archive, '-n', project.name, '-e', 'production', '--skip-ai-gateway-sync', '--json'];
     const env: NodeJS.ProcessEnv = {};
     for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'SystemRoot', 'ComSpec', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'NPM_CONFIG_CACHE']) {
         if (process.env[name]) env[name] = process.env[name];
@@ -178,6 +183,7 @@ async function publishArchive(archive: string, work: string, project: Project, t
     env.EDGEONE_PAGES_API_TOKEN = token;
     env.EDGEONE_PAGES_API_REGION = 'china';
     env.PAGES_SOURCE = 'skills';
+    env.CI = 'true';
     const child = spawn(process.execPath, args, { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const progress = uploaderProgress();
     let output = '';
