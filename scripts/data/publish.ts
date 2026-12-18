@@ -69,6 +69,29 @@ type Project = typeof target;
 export type Deploy = (directory: string, project: Project) => Promise<string | undefined>;
 
 type Stage = 'look up project' | 'upload' | 'create deployment' | 'wait for deployment';
+const transport = ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNABORTED', 'EPIPE', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'];
+const diagnostics = new Set([...transport, 'StorageLimit', 'FileLimit', 'Archive', 'COS', 'CLI', 'NoReceipt', 'DeploymentFailed',
+    'AccessDenied', 'AuthFailure', 'InvalidParameter', 'InternalError', 'ResourceUnavailable',
+    'UnauthorizedOperation', 'RequestLimitExceeded', 'FailedOperation']);
+
+function transient(error: unknown) {
+    if (!(error instanceof MakersError) || error instanceof AuthError || error instanceof ValidationError) return false;
+    if (['StorageLimit', 'FileLimit', 'DeploymentFailed'].includes(error.code ?? '')) return false;
+    return error.httpStatus == null
+        ? error instanceof TimeoutError || transport.includes(error.code ?? '')
+        : [408, 502, 503, 504, 522, 524].includes(error.httpStatus);
+}
+
+// A failed history read does not authorize another upload. Repeat only the read.
+async function readMakers<T>(read: () => Promise<T>, delay: (ms: number) => Promise<void> = pause) {
+    for (let attempt = 1; ; attempt++) {
+        try { return await read(); }
+        catch (error) {
+            if (attempt >= 4 || !transient(error)) throw error;
+            await delay(15_000 * attempt);
+        }
+    }
+}
 
 /** Signed COS links, headers and provider messages must not reach a public build log. */
 export function publicationError(error: unknown, stage: Stage) {
@@ -79,8 +102,7 @@ export function publicationError(error: unknown, stage: Stage) {
     if (error instanceof MakersError) {
         const status = error.httpStatus;
         if (status && Number.isInteger(status) && status >= 400 && status < 600) facts.push(`HTTP ${status}`);
-        if (error.code && ['AccessDenied', 'AuthFailure', 'InvalidParameter', 'InternalError', 'ResourceUnavailable',
-            'UnauthorizedOperation', 'RequestLimitExceeded', 'FailedOperation'].includes(error.code)) facts.push(error.code);
+        if (error.code && diagnostics.has(error.code)) facts.push(error.code);
     }
     return new Error(`Makers did not confirm success (${facts.join(', ')}). Check the project before retrying`);
 }
@@ -93,9 +115,20 @@ export function readReceipt(projectId: string, exit: number | null, output: stri
     if (result?.status === 'success' && (result.projectId !== projectId || typeof result.deploymentId !== 'string'
         || !/^[A-Za-z0-9_-]+$/.test(result.deploymentId))) throw new ValidationError('invalid receipt');
     if (exit !== 0 || result?.status !== 'success') {
-        if (/(?:http(?: status)?|code|error|status)\D{0,12}522\b/i.test(output + '\n' + errors))
-            throw new MakersError('gateway timeout', { httpStatus: 522 });
-        throw new UploadError('unconfirmed deployment');
+        // Never log a CLI message or URL. A failed compression attempt may have been
+        // followed by a successful upload, so prefer the final structured error.
+        const reason = typeof result?.error === 'string' ? result.error : output + '\n' + errors;
+        const status = reason.match(/\b(?:http(?: status)?|status(?: code)?|code|error)[: =]+([45]\d\d)\b/i);
+        const httpStatus = status ? Number(status[1]) : null;
+        const code = /storage limit|storage quota/i.test(reason) ? 'StorageLimit'
+            : /file (count|size) (limit|exceeds)|too many files/i.test(reason) ? 'FileLimit'
+            : /deployment failed with status/i.test(reason) ? 'DeploymentFailed'
+            : transport.find(key => reason.includes(key))
+            ?? (/timeout of \d+ms exceeded|socket hang up|connection timed out/i.test(reason) ? 'ETIMEDOUT'
+                : /error uploading to COS|COS upload failed/i.test(reason) ? 'COS'
+                : /compressing folder|zipFile/i.test(reason) ? 'Archive'
+                : /npm error|npm ERR!/i.test(reason) ? 'CLI' : 'NoReceipt');
+        throw new UploadError(httpStatus === 522 ? 'gateway timeout' : 'unconfirmed deployment', { code, httpStatus });
     }
     return result.deploymentId as string;
 }
@@ -121,7 +154,7 @@ async function publishDirectory(directory: string, project: Project, token: stri
 }
 
 /** Without a receipt, resolve at most one new production deployment. Only a
- * confirmed 522 and unchanged history permit resubmission. Every successful
+ * transient transport failure and unchanged history permit resubmission. Every successful
  * deployment must still pass the public snapshot check in publishFullV5. */
 export async function deployDirectory(
     deployments: Pick<Deployments, 'listAll' | 'wait'>, submit: () => Promise<string>, projectId: string,
@@ -138,7 +171,7 @@ export async function deployDirectory(
     };
     let stage: Stage = 'look up project';
     try {
-        const before = await inventory();
+        const before = await readMakers(inventory, delay);
         if ([...before.values()].some(row => row.status === 'Pending' || row.status === 'Process'))
             throw new ConflictError('production deployment in progress');
         let receipt: string | undefined;
@@ -148,12 +181,12 @@ export async function deployDirectory(
                 receipt = await submit();
                 if (!receipt) throw new ValidationError('missing receipt');
             } catch (error) {
-                const timeout = error instanceof MakersError && error.httpStatus === 522;
-                if (!timeout && !(error instanceof UploadError && error.httpStatus == null)) throw error;
+                const retry = transient(error);
+                if (!retry && !(error instanceof UploadError)) throw error;
                 console.log('No confirmed receipt. Checking the production deployment history.');
                 for (const ms of [15_000, attempt * 60_000 - 15_000]) {
                     await delay(ms);
-                    const after = await inventory();
+                    const after = await readMakers(inventory, delay);
                     for (const [id, row] of before) {
                         if (after.get(id)?.status !== row.status) throw new ConflictError('production history changed');
                     }
@@ -164,14 +197,15 @@ export async function deployDirectory(
                         throw new ConflictError('production target changed');
                 }
                 if (receipt) break;
-                if (!timeout || attempt >= 4) throw error;
+                if (!retry || attempt >= 4) throw error;
+                console.log(publicationError(error, stage).message, 'History unchanged. Rechecking main before retry.');
                 fence();
             }
         }
         stage = 'wait for deployment';
         if (before.has(receipt) || !/^[A-Za-z0-9_-]+$/.test(receipt))
             throw new ValidationError('invalid deployment receipt');
-        const result = await deployments.wait({ projectId, deploymentId: receipt });
+        const result = await readMakers(() => deployments.wait({ projectId, deploymentId: receipt }), delay);
         if (result.projectId !== projectId || result.deploymentId !== receipt ||
             result.env !== 'Production' || result.status !== 'Success' || (result.code != null && result.code !== 0))
             throw new ValidationError('unsuccessful deployment');
@@ -186,7 +220,7 @@ async function makersDeploy(directory: string, project: Project): ReturnType<Dep
     if (!token) throw new Error('the campus data workflow has no EdgeOne publishing credential');
     const makers = new Makers({ token, region: 'china', timeout: 180 });
     try {
-        const actual = await makers.projects.get({ projectId: project.id });
+        const actual = await readMakers(() => makers.projects.get({ projectId: project.id }));
         if (actual.projectId !== project.id || actual.name !== project.name || actual.provider !== 'Upload')
             throw new ValidationError('unexpected deployment target');
     } catch (error) {
