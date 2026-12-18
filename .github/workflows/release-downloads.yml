@@ -1,0 +1,119 @@
+name: Distribute signed release
+run-name: Distribute signed release at ${{ inputs.revision }}
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full tested main commit from the signing machine
+        required: true
+        type: string
+      manifest_sha256:
+        description: SHA256 of its sealed SHA256SUMS file
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: official-signed-downloads
+  cancel-in-progress: false
+jobs:
+  distribute:
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: studev-downloads
+    permissions:
+      contents: write
+      actions: write
+    env:
+      RELEASE_REVISION: ${{ inputs.revision }}
+      MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Admit only the tested main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          bash scripts/release/cloud-fence.sh
+          [[ "$MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          # A missing/default, unprotected environment is not a production target.
+          gh api "repos/$GITHUB_REPOSITORY/environments/studev-downloads" > "$RUNNER_TEMP/download-environment.json"
+          if jq -e '.deployment_branch_policy.custom_branch_policies == true' "$RUNNER_TEMP/download-environment.json" >/dev/null; then
+            gh api "repos/$GITHUB_REPOSITORY/environments/studev-downloads/deployment-branch-policies" |
+              jq -e '.total_count == 1 and .branch_policies[0].name == "main" and (.branch_policies[0].type // "branch") == "branch"' >/dev/null
+          else
+            jq -e '.deployment_branch_policy.protected_branches == true' "$RUNNER_TEMP/download-environment.json" >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .protected | grep -Fx true
+          fi
+          version=$(node -p "require('./product.json').version")
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "PACKAGE_ID=$(node -p "require('./product.json').windows.packageId")" >> "$GITHUB_ENV"
+          ci=$(gh run list --workflow ci.yml --branch main --commit "$RELEASE_REVISION" --event push --limit 1 --json databaseId,conclusion,headSha --jq '.[0] | select(.conclusion=="success") | .databaseId')
+          test -n "$ci"
+          test "$(gh run view "$ci" --json headSha --jq .headSha)" = "$RELEASE_REVISION"
+          mkdir -p "$RUNNER_TEMP/official-assets" "$RUNNER_TEMP/official-cli"
+          gh run download "$ci" --pattern 'studev-cli-*' --dir "$RUNNER_TEMP/official-cli"
+      - name: Match all signed release and CI bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,targetCommitish,assets > "$RUNNER_TEMP/official-release.json"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/official-assets"
+          node scripts/release/cloud-distribution.mjs verify "$RUNNER_TEMP/official-assets" "$RUNNER_TEMP/official-cli" "$RUNNER_TEMP/official-release.json"
+      - name: Verify the dedicated download-store configuration and publish versioned copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_DOWNLOAD_ENDPOINT: ${{ vars.R2_DOWNLOAD_ENDPOINT }}
+          R2_DOWNLOAD_BUCKET: ${{ vars.R2_DOWNLOAD_BUCKET }}
+          R2_DOWNLOAD_ACCESS_KEY: ${{ secrets.R2_DOWNLOAD_ACCESS_KEY }}
+          R2_DOWNLOAD_SECRET_KEY: ${{ secrets.R2_DOWNLOAD_SECRET_KEY }}
+        run: |
+          set -eu
+          node scripts/release/cloud-distribution.mjs store
+          bash scripts/release/cloud-fence.sh
+          dir="$RUNNER_TEMP/official-assets"
+          env -u GH_TOKEN node scripts/release/put.mjs \
+            "$dir/studev-$VERSION.apk" "studev-$VERSION.apk" \
+            "$dir/studev-$VERSION-windows.zip" "windows/studev-$VERSION-windows.zip" \
+            "$dir/$PACKAGE_ID-$VERSION-full.nupkg" "windows/$PACKAGE_ID-$VERSION-full.nupkg"
+      - name: Publish only the verified GitHub release and explicitly dispatch its website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          bash scripts/release/cloud-fence.sh
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,targetCommitish,assets > "$RUNNER_TEMP/official-release.json"
+          node scripts/release/cloud-distribution.mjs verify "$RUNNER_TEMP/official-assets" "$RUNNER_TEMP/official-cli" "$RUNNER_TEMP/official-release.json"
+          if jq -e '.isDraft == true' "$RUNNER_TEMP/official-release.json" >/dev/null; then
+            gh release edit "$TAG" --draft=false --latest
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$RELEASE_REVISION"
+          # GITHUB_TOKEN release events alone do not start another workflow.
+          id=$(gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/dispatches" -f ref=main --jq .workflow_run_id)
+          [[ "$id" =~ ^[0-9]+$ ]] || { echo 'No unambiguous website workflow receipt. Do not move the feed.'; exit 1; }
+          gh run watch "$id" --exit-status --interval 20
+          gh run view "$id" --json event,headSha,conclusion --jq '[.event,.headSha,.conclusion] | @tsv' | grep -Fx "$(printf 'workflow_dispatch\t%s\tsuccess' "$RELEASE_REVISION")"
+      - name: Verify the live web release before advancing the stable Windows feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_DOWNLOAD_ENDPOINT: ${{ vars.R2_DOWNLOAD_ENDPOINT }}
+          R2_DOWNLOAD_BUCKET: ${{ vars.R2_DOWNLOAD_BUCKET }}
+          R2_DOWNLOAD_ACCESS_KEY: ${{ secrets.R2_DOWNLOAD_ACCESS_KEY }}
+          R2_DOWNLOAD_SECRET_KEY: ${{ secrets.R2_DOWNLOAD_SECRET_KEY }}
+        run: |
+          set -eu
+          bash scripts/release/cloud-fence.sh
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$RELEASE_REVISION"
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,targetCommitish,assets > "$RUNNER_TEMP/official-release.json"
+          jq -e '.isDraft == false and .isPrerelease == false' "$RUNNER_TEMP/official-release.json" >/dev/null
+          node scripts/release/cloud-distribution.mjs store
+          env -u GH_TOKEN node scripts/release/cloud-distribution.mjs feed "$RUNNER_TEMP/official-assets" "$RUNNER_TEMP/official-cli" "$RUNNER_TEMP/official-release.json"
+          bash scripts/release/cloud-fence.sh
+          env -u GH_TOKEN node scripts/release/put.mjs "$RUNNER_TEMP/official-assets/releases.win.json" windows/releases.win.json

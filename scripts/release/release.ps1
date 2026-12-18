@@ -2,7 +2,7 @@
 # The update feed opens only after the site is ready. Cleanup follows an actual upgrade.
 #requires -Version 7.4
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('prepare','publish','feed','clean')][string]$Stage,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('prepare','stage','publish','feed','clean')][string]$Stage,
     [string]$NotesFile,
     [string[]]$GradleArgs = @(),
     [switch]$Conversations
@@ -61,20 +61,9 @@ function Assert-Assets($Release) {
         if ($asset.state -cne 'uploaded' -or $asset.digest -ine "sha256:$sha") { throw "Check GitHub asset $path" }
     }
 }
-function Invoke-Store([string]$Script, [string[]]$Arguments) {
-    Import-Module D:\personal-config\secrets\secrets.psm1
-    $start = [Diagnostics.ProcessStartInfo]::new((Get-Command node).Source)
-    $start.UseShellExecute = $false
-    $start.WorkingDirectory = $root
-    $start.Environment['R2_DOWNLOAD_ENDPOINT'] = "https://$(Get-Secret local.cloudflare.account_id).r2.cloudflarestorage.com"
-    $start.Environment['R2_DOWNLOAD_BUCKET'] = 'studev-download'
-    $start.Environment['R2_DOWNLOAD_ACCESS_KEY'] = Get-Secret local.cloudflare.r2_access_key
-    $start.Environment['R2_DOWNLOAD_SECRET_KEY'] = Get-Secret local.cloudflare.r2_secret_key
-    $start.ArgumentList.Add((Join-Path $PSScriptRoot $Script))
-    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
-    $task = [Diagnostics.Process]::Start($start)
-    $task.WaitForExit()
-    if ($task.ExitCode) { throw "Download store operation failed: $Script" }
+# Publishing binaries or the updater feed from the signing computer is not supported.
+if ($Stage -in @('feed','clean')) {
+    throw 'The protected cloud workflow advances the feed after website verification. Historical downloads are not removed.'
 }
 
 Assert-Source
@@ -113,7 +102,7 @@ if ($Stage -eq 'prepare') {
 Assert-Main
 Assert-Packages $native $receipt
 $cli = Join-Path $build 'cli'
-if ($Stage -eq 'publish') {
+if ($Stage -in @('stage','publish')) {
     $ci = gh run list --repo $repository --workflow ci.yml --branch main --commit $revision --event push --limit 1 --json databaseId,conclusion,headSha | ConvertFrom-Json
     if ($ci.headSha -cne $revision -or $ci.conclusion -cne 'success') { throw "No successful main CI for $revision." }
     if (!(Test-Path -LiteralPath $checksums)) {
@@ -126,7 +115,7 @@ $assets = $native + @($product.cli.archives.PSObject.Properties.Name | ForEach-O
     if ($found.Count -ne 1) { throw "Expected one CI archive $file." }
     $found[0].FullName
 })
-if ($Stage -eq 'publish') {
+if ($Stage -in @('stage','publish')) {
     if (!(Test-Path -LiteralPath $checksums)) { Get-Checksums $assets | Set-Content -LiteralPath $checksums -Encoding ascii }
     Assert-Packages $assets $checksums
     $exists = gh release list --repo $repository --limit 100 --json tagName,isDraft | ConvertFrom-Json | Where-Object tagName -CEQ $tag
@@ -141,40 +130,10 @@ if ($Stage -eq 'publish') {
     if ($pending.Count) { gh release upload $tag --repo $repository @pending }
     Assert-Assets (Read-Release)
     Assert-Main
-    Invoke-Store 'put.mjs' @($apk, "studev-$version.apk", $zip, "windows/studev-$version-windows.zip", $full, "windows/$([IO.Path]::GetFileName($full))")
-    Assert-Main
-    # Publication triggers Deploy. A retry after this point only runs feed or clean.
-    gh release edit $tag --repo $repository --draft=false --latest
-    Write-Output "Published $tag. Verify Deploy before opening the Windows feed."
-    return
-}
-
-Assert-Packages $assets $checksums
-$published = Read-Release
-if ($published.isDraft -or $published.isPrerelease -or (gh api "repos/$repository/commits/$tag" -q .sha) -cne $revision) {
-    throw 'The public tag is not the tested release.'
-}
-Assert-Assets $published
-$deployed = gh run list --repo $repository --workflow deploy.yml --commit $revision --json event,conclusion,databaseId |
-    ConvertFrom-Json | Where-Object { $_.event -in 'release','workflow_dispatch' -and $_.conclusion -eq 'success' } | Select-Object -First 1
-if (!$deployed) { throw 'A successful deployment of this release is required.' }
-$headers = @{ 'Cache-Control' = 'no-cache' }
-$live = Invoke-RestMethod "$($product.origin)/app-release.json" -Headers $headers -TimeoutSec 30
-$entry = "$($product.campusOrigin)/campus-release-v5.json"
-if ($live.android.applicationId -cne $product.android.applicationId -or $live.android.versionName -cne $version -or $live.android.versionCode -ne $product.android.versionCode -or $live.campus_entry -cne $entry) {
-    throw 'Wait for the site to serve the correct application and public campus entry.'
-}
-$campus = Invoke-RestMethod $entry -Headers $headers -TimeoutSec 30
-if ($campus.version -notlike 'v5-*' -or $campus.formats.wayfind -cne 'wayfind-graph/2' -or
-    $campus.formats.twin -cne 'njupt-twin/2' -or $campus.formats.search -cne 'wasm-search-bundle-v6') { throw 'Campus data formats are not ready.' }
-foreach ($path in "$($campus.base)/rooms/index.json", "$($campus.knowledge_base)/knowledge.json") {
-    $url = [Uri]::new([Uri]$entry, $path)
-    if (!(Invoke-RestMethod $url -TimeoutSec 40)) { throw "Cannot read $url" }
-}
-Assert-Main
-if ($Stage -eq 'feed') {
-    Invoke-Store 'put.mjs' @($feed, 'windows/releases.win.json')
-    Write-Output 'Test a real Windows upgrade before cleaning historical downloads.'
-} else {
-    Invoke-Store 'prune.mjs' @('--apply')
+    $manifestHash = (Get-FileHash -LiteralPath $checksums -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-Output "Verified the unpublished GitHub assets for $revision; SHA256SUMS $manifestHash"
+    if ($Stage -eq 'stage') { return }
+    # All production object-store/EdgeOne writes happen in cloud Actions.
+    gh workflow run release-downloads.yml --repo $repository --ref main -f "revision=$revision" -f "manifest_sha256=$manifestHash"
+    Write-Output 'Cloud distribution was requested. A request is not proof of publication.'
 }
