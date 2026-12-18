@@ -69,7 +69,8 @@ struct Occupant {
 pub struct Day {
     pub date: String,
     pub observed_at: Option<String>,
-    free: Option<HashMap<i32, Vec<String>>>,
+    // JSON object keys remain strings when decoded inside the tagged Request.
+    free: Option<HashMap<String, Vec<String>>>,
     occupied: HashMap<String, Vec<Occupant>>,
 }
 #[derive(Deserialize)]
@@ -195,7 +196,11 @@ impl Rooms {
         let building = q.building();
         let mut free = HashMap::<&str, i32>::new();
         if let Some(table) = &d.free {
-            for (&p, ids) in table {
+            for (period, ids) in table {
+                let p = period.parse::<i32>().ok()?;
+                if period != &p.to_string() {
+                    return None;
+                }
                 bell.interval(p, p)?;
                 for id in ids {
                     *free.entry(id).or_default() |= 1 << p;
@@ -434,6 +439,21 @@ pub fn dated(items: Vec<Value>, kind: &str, date: Option<&str>) -> Option<Vec<Va
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn room_request_reads_numbered_periods_from_the_public_json_object() {
+        // JSON object keys are strings. The tagged request is the wire boundary
+        // used by WebAssembly, Android, Windows and the command-line client.
+        let value = serde_json::json!({
+            "kind": "rooms",
+            "index": {"term":"fall","periods":[],"rooms":[]},
+            "day": {"date":"2026-11-14","free":{"1":[]},"occupied":{}},
+            "query": {"date":"2026-11-14","minute":840,"minutes":120},
+            "usual": null
+        });
+        let _: crate::Request = serde_json::from_slice(&serde_json::to_vec(&value).unwrap())
+            .expect("published free-room periods must decode through the tagged request");
+    }
+
     #[test]
     fn spoken_buildings() {
         for (said, word) in [
