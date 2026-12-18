@@ -33,8 +33,10 @@ class PublicArchive(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(count, 5)
         with zipfile.ZipFile(self.root / "A/campus-site.zip") as z:
-            self.assertEqual(z.read("data/fact.json"), b"fact")
-            self.assertIn("index.html", z.namelist())
+            self.assertEqual(z.read("site/data/fact.json"), b"fact")
+            self.assertIn("site/index.html", z.namelist())
+            self.assertNotIn("index.html", z.namelist())
+            self.assertTrue(all(name.startswith("site/") for name in z.namelist()))
         self.assertEqual((self.root / "A/SHA256SUMS").read_text(), first + "  campus-site.zip\n")
 
     def test_refuses_unknown_hidden_output_or_duplicate_paths(self):
