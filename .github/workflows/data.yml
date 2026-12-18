@@ -44,7 +44,11 @@ jobs:
       # Resolve and test the uploader without production credentials. Publishing uses this cache offline.
       - name: Prepare pinned EdgeOne uploader
         if: github.event_name == 'workflow_dispatch' && inputs.transport == 'cli'
-        run: npx --yes edgeone@1.6.44 --version
+        run: |
+          # Validate the vendor package before installing it outside the production-credential step.
+          expected='sha512-lpgYAkPMBGFOoGldOprdBRSe3+/bwCSLPnIqDv9jShzPK+RdF1vZgVMWSyx+NFzs39OuJefe38d0Z5vrzMMsbw=='
+          test "$(npm view --registry=https://registry.npmjs.org edgeone@1.7.11 dist.integrity)" = "$expected"
+          npx --yes --registry=https://registry.npmjs.org edgeone@1.7.11 --version
       - id: inputs
         run: npm run data:inputs
         env:
