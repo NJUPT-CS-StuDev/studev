@@ -28,7 +28,12 @@ function detail(name: string, args: Record<string, unknown>, result: unknown, do
         case 'exams': { const exams = field(result, 'exams'); return done && Array.isArray(exams) ? `${exams.length} 场` : ''; }
         case 'list_tasks': return done && Array.isArray(result) ? result.filter(t => !field(t, 'parent') && !field(t, 'deleted') && !field(t, 'done')).length + ' 项未完成' : '';
         case 'suggest_slots': return `${days(text(args.from), text(args.to))} · ${args.minutes} 分钟${done ? ` · ${count(result)} 个空档` : ''}`;
-        case 'free_rooms': return `${dateLabel(text(args.date))} ${hm(args.minute as number)}${args.building ? ` · ${text(args.building)}` : ''}${done ? ` · ${count(field(result, 'rooms'))} 间` : ''}`;
+        case 'free_rooms': {
+            const time = text(field(result, 'time')) || hm(args.minute as number);
+            const total = field(result, 'total');
+            return [`${dateLabel(text(args.date))} ${time}`, text(field(result, 'campus') ?? args.campus), text(args.building),
+                !done ? '' : field(result, 'known') === false ? '暂无数据' : `${total ?? count(field(result, 'rooms'))} 间`].filter(Boolean).join(' · ');
+        }
         case 'propose_task': return quoted('title');
         case 'remember': return quoted('fact');
         default: return '';

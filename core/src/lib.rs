@@ -9,6 +9,7 @@ mod import;
 pub mod layers;
 pub mod mornings;
 pub mod planning;
+pub mod places;
 pub mod public;
 mod related;
 mod review;
@@ -56,6 +57,12 @@ fn key(kind: &str, parts: &[&str]) -> String {
 #[derive(serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum Request {
+    Rooms {
+        index: public::Rooms,
+        day: Option<public::Day>,
+        query: public::Selection,
+        usual: Option<String>,
+    },
     Ical {
         name: String,
         entries: Vec<ical::Entry>,
@@ -130,6 +137,9 @@ pub fn run(request: &[u8], file: &[u8]) -> Result<Value> {
     let req: Request =
         serde_json::from_slice(request).map_err(|_| "个人日程格式有误，请重新导入。")?;
     match req {
+        Request::Rooms { index, day, query, usual } => {
+            index.suggestions(day.as_ref(), &query, usual.as_deref())
+        }
         Request::Ical {
             name,
             entries,

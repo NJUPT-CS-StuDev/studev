@@ -94,7 +94,7 @@ test('AI checks the signed-in quota, sends campus context without account identi
     calls++; assert.equal(url, 'https://ai-gateway.edgeone.link/v1/chat/completions');
     const body = JSON.parse(init.body); assert.equal(body.model, '@makers/deepseek-v4.1-flash'); assert.equal(body.stream, true);
     assert.ok(body.tools.some(tool => tool.function.name === 'suggest_slots')); assert.equal(body.messages[0].role, 'system'); assert.match(body.messages[0].content, /“做的时间”和“截止时间”是两回事/); assert.match(body.messages[0].content, /绝不对用户提工具名/);
-    assert.match(body.messages[0].content, /2026年11月12日 周四 08:00，本学期第 11 周/); assert.match(body.messages[0].content, /仙林校区 B240402 班的同学/);
+    assert.match(body.messages[0].content, /2026年11月12日 周四 08:00，本学期第 11 周/); assert.match(body.messages[0].content, /B240402 班的同学，常用校区是仙林/);
     assert.match(body.messages[0].content, /在回答中先给出要点/);
     assert.doesNotMatch(init.body, /测试同学|TEST000001|test-user|冒充|FORGED0001/); assert.ok(!body.tools.some(tool => tool.function.name === 'remember'));
     // A frame split across chunks, thinking that must not pass, and a tool call in pieces.

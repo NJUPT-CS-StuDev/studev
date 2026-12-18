@@ -1,4 +1,4 @@
-import { Button, Input } from '@hicancan/linen-ui';
+import { Button, Input, InputGroup } from '@hicancan/linen-ui';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ClipboardList, Plus, Search, UsersRound } from 'lucide-react';
 import { collectionAuthorized, read, errorText, PlatformError, session } from '../api';
@@ -57,7 +57,7 @@ function List({ catalog, now, navigate }: { catalog: Catalog; now: number; navig
     const groups = useMemo(() => groupItems(matches.filter(item => !pinnedCollections.includes(item.id))), [matches]);
     return <div className="cw-list">
             <div className="cw-list-controls">
-                <label className="cw-search"><Search size={19} /><span className="cw-sr-only">搜索收集</span><Input type="search" value={text} onChange={event => setText(event.target.value)} placeholder="搜索收集、课程编号或标签" /></label>
+                <InputGroup className="cw-search"><Search size={19} /><Input aria-label="搜索收集" type="search" value={text} onChange={event => setText(event.target.value)} placeholder="搜索收集、课程编号或标签" /></InputGroup>
                 {catalog.viewer && <WorkspaceLink className="cw-button" navigate={navigate} href="/forms/?mine=1"><ClipboardList size={17} />我的提交</WorkspaceLink>}
                 {catalog.viewer?.isStaff && <a className="cw-button" href="/members/"><UsersRound size={17} />组织与成员</a>}
             </div>

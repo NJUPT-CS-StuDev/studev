@@ -72,14 +72,127 @@ pub struct Day {
     free: Option<HashMap<i32, Vec<String>>>,
     occupied: HashMap<String, Vec<Occupant>>,
 }
-pub struct Selection<'a> {
-    pub at: i32,
-    pub minimum: i32,
-    pub campus: Option<&'a str>,
-    pub building: Option<&'a str>,
+#[derive(Deserialize)]
+pub struct Selection {
+    pub date: String,
+    pub minute: i32,
+    pub minutes: i32,
+    pub campus: Option<String>,
+    pub building: Option<String>,
 }
+impl Selection {
+    fn building(&self) -> Option<String> {
+        self.building
+            .as_deref()
+            .map(str::trim)
+            .filter(|b| !matches!(*b, "" | "教学楼"))
+            .map(building_word)
+    }
+}
+
+pub struct Availability<'a> {
+    pub campus: Option<&'a str>,
+    pub rows: Vec<Available<'a>>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Available<'a> {
+    id: &'a str,
+    campus: &'a str,
+    building: &'a str,
+    place: Option<&'a str>,
+    tier: &'static str,
+    until: i32,
+    minutes: i32,
+    time: String,
+}
+
+fn span(start: i32, end: i32) -> String {
+    format!(
+        "{:02}:{:02}–{:02}:{:02}",
+        start / 60,
+        start % 60,
+        end / 60,
+        end % 60
+    )
+}
+
+fn building_word(said: &str) -> String {
+    let mut word: String = said
+        .trim()
+        .chars()
+        .map(|c| {
+            "一二三四五六七八九"
+                .chars()
+                .position(|v| v == c)
+                .map_or(c, |i| (b'1' + i as u8) as char)
+        })
+        .collect();
+    if word != "楼" && word.ends_with('楼') {
+        word.pop();
+    }
+    word
+}
+
 impl Rooms {
-    pub fn available(&self, d: &Day, bell: &Bell, selection: Selection<'_>) -> Option<Vec<Value>> {
+    /// A named campus is a constraint. A named building can itself identify
+    /// a campus. Only a question with neither uses the student's usual campus.
+    fn scope<'a>(&'a self, q: &Selection, usual: Option<&str>) -> Result<Option<&'a str>, String> {
+        let named = q.campus.as_deref().map(str::trim).filter(|v| !v.is_empty());
+        let lookup = |name: &str| {
+            let id = name.trim_end_matches("校区");
+            self.rooms
+                .iter()
+                .find(|r| r.campus == id)
+                .map(|r| r.campus.as_str())
+        };
+        if let Some(name) = named {
+            return match name {
+                "全校" => Ok(None),
+                _ => lookup(name)
+                    .map(Some)
+                    .ok_or_else(|| "教室数据中没有这个校区，请核对校区名称。".into()),
+            };
+        }
+        if let Some(word) = q.building() {
+            let mut matches = self.rooms.iter().filter(|r| r.building.contains(&word));
+            if let Some(first) = matches.next() {
+                if matches.all(|r| r.campus == first.campus) {
+                    return Ok(Some(&first.campus));
+                }
+            }
+        }
+        Ok(usual.and_then(lookup))
+    }
+
+    pub fn available<'a>(
+        &'a self,
+        d: Option<&Day>,
+        bell: &Bell,
+        q: &Selection,
+        usual: Option<&str>,
+    ) -> Result<Availability<'a>, String> {
+        let campus = self.scope(q, usual)?;
+        let rows = match d {
+            Some(d) => self
+                .matching(d, bell, q, campus)
+                .ok_or("教室状态数据不完整。")?,
+            None => vec![],
+        };
+        Ok(Availability { campus, rows })
+    }
+
+    fn matching<'a>(
+        &'a self,
+        d: &Day,
+        bell: &Bell,
+        q: &Selection,
+        campus: Option<&str>,
+    ) -> Option<Vec<Available<'a>>> {
+        if d.date != q.date || !(0..1440).contains(&q.minute) || !(0..=1440).contains(&q.minutes) {
+            return None;
+        }
+        let building = q.building();
         let mut free = HashMap::<&str, i32>::new();
         if let Some(table) = &d.free {
             for (&p, ids) in table {
@@ -89,10 +202,10 @@ impl Rooms {
                 }
             }
         }
-        let mut rows = vec![];
+        let mut groups = std::collections::BTreeMap::<&str, Vec<Available>>::new();
         for r in &self.rooms {
-            if selection.campus.is_some_and(|v| v != r.campus)
-                || selection.building.is_some_and(|v| v != r.building)
+            if campus.is_some_and(|v| v != r.campus)
+                || building.as_ref().is_some_and(|v| !r.building.contains(v))
                 || !r
                     .kinds
                     .iter()
@@ -113,17 +226,59 @@ impl Rooms {
             } else {
                 FROM_OCCUPANTS
             };
-            let [tier, until, minutes, _] =
-                bell.state(selection.at, mask, spans.as_flattened_mut())?;
-            if !matches!(tier, 1..=3) || minutes < selection.minimum {
+            let [tier, until, minutes, _] = bell.state(q.minute, mask, spans.as_flattened_mut())?;
+            if !matches!(tier, 1..=3) || minutes == 0 || minutes < q.minutes {
                 continue;
             }
-            rows.push(
-                json!({"id":r.id,"campus":r.campus,"building":r.building,"place":place(&r.id),
-                "tier":TIERS[tier as usize],"until":until,"minutes":minutes}),
-            );
+            groups.entry(&r.campus).or_default().push(Available {
+                id: &r.id,
+                campus: &r.campus,
+                building: &r.building,
+                place: place(&r.id),
+                tier: TIERS[tier as usize],
+                until,
+                minutes,
+                time: span(q.minute, until),
+            });
         }
-        Some(rows)
+        // Every prefix gets one room from each campus before a second
+        // from any campus. Keep the longest continuous spans first within it.
+        let mut ranked = Vec::new();
+        for mut rows in groups.into_values() {
+            rows.sort_unstable_by_key(|r| (std::cmp::Reverse(r.minutes), r.id));
+            ranked.extend(rows.into_iter().enumerate());
+        }
+        ranked.sort_by_key(|(rank, _)| *rank);
+        Some(ranked.into_iter().map(|(_, r)| r).collect())
+    }
+
+    pub fn suggestions(
+        &self,
+        d: Option<&Day>,
+        q: &Selection,
+        usual: Option<&str>,
+    ) -> Result<Value, String> {
+        use chrono::Datelike;
+        let date = NaiveDate::parse_from_str(&q.date, "%Y-%m-%d").map_err(|_| "日期无效。")?;
+        if !(0..1440).contains(&q.minute) || !(1..=1440 - q.minute).contains(&q.minutes) {
+            return Err("请在同一天内指定开始时间和连续空闲时长。".into());
+        }
+        let bell = bell(&self.periods).ok_or("教室节次数据不完整。")?;
+        let Availability { campus, rows } = self.available(d, &bell, q, usual)?;
+        let weekday = ["一", "二", "三", "四", "五", "六", "日"]
+            [date.weekday().num_days_from_monday() as usize];
+        let mut result = json!({
+            "date": q.date, "day": format!("{}月{}日 周{}",date.month(),date.day(),weekday),
+            "campus": campus.unwrap_or("全校"), "time": span(q.minute, q.minute + q.minutes),
+            "known": d.is_some(), "rooms": []
+        });
+        if d.is_some() {
+            result["total"] = json!(rows.len());
+            result["rooms"] = Value::Array(rows.into_iter().take(12).map(|r| json!({
+                "room":r.id, "campus":r.campus, "time":r.time, "until":r.until, "minutes":r.minutes
+            })).collect());
+        }
+        Ok(result)
     }
 }
 
@@ -279,6 +434,21 @@ pub fn dated(items: Vec<Value>, kind: &str, date: Option<&str>) -> Option<Vec<Va
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn spoken_buildings() {
+        for (said, word) in [
+            ("教三", "教3"),
+            ("教三楼", "教3"),
+            ("教3", "教3"),
+            ("教学楼", "教学"),
+            ("图科楼", "图科"),
+            ("楼", "楼"),
+            ("教十", "教十"),
+        ] {
+            assert_eq!(building_word(said), word);
+        }
+    }
+
     #[test]
     fn select_the_teaching_term_from_the_first_day_through_the_following_break() {
         let term = |start: &str, id: &str, exams| CalendarTerm {

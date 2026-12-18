@@ -9,7 +9,7 @@ using StuDev.Ui;
 
 namespace StuDev.Ai;
 
-public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Func<string, bool> remember, Action<TaskProposal> propose) : IDisposable
+public sealed class CampusTools(Campus campus, string? usual, List<JsonObject> definitions, Func<string, bool> remember, Action<TaskProposal> propose) : IDisposable
 {
     private const int ReadLimit = 8000;
     private static readonly List<Channel> Channels = JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "world", "channels.json")), StorageJson.Default.ListChannel)!;
@@ -17,13 +17,6 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
     private Space? space;
     private Kernels.Wayfind.Router? router;
     private Repository? spaceSnapshot;
-
-    /** A building as said, as the room data writes it: 教三楼 → 教3. */
-    public static string BuildingWord(string said)
-    {
-        var digits = string.Concat(said.Trim().Select(c => "一二三四五六七八九".IndexOf(c) is var i and >= 0 ? (char)('1' + i) : c));
-        return digits.Length > 1 && digits.EndsWith('楼') ? digits[..^1] : digits;
-    }
 
     private JsonObject Arguments(string name, JsonObject args)
     {
@@ -125,14 +118,22 @@ public sealed class CampusTools(Campus campus, List<JsonObject> definitions, Fun
             case "remember": remember(Text("fact")); return new JsonObject { ["remembered"] = true };
             case "free_rooms":
             {
-                var date = Assistant.ToolDate(Text("date")); var index = await Repo.Rooms(); var day = await Repo.RoomDay(Clock.Text(date));
-                if (day is null) return new JsonObject { ["date"] = Clock.Text(date), ["known"] = false, ["rooms"] = new JsonArray() };
-                var reader = new Rooms(await Repo.Periods()); var min = (int)args["minute"]!; var minutes = (int)args["minutes"]!;
-                var building = (string?)args["building"];
-                var rooms = index.Rooms.Where(World.Rooms.Classroom).Where(r => building is null || r.Building.Contains(BuildingWord(building)))
-                    .Select(r => (r.Id, State: reader.At(day, r.Id, min))).Where(r => !r.State.Busy && r.State.Minutes >= minutes)
-                    .OrderByDescending(r => r.State.Minutes).ThenBy(r => r.Id, StringComparer.Ordinal).Take(12);
-                return new JsonObject { ["date"] = Clock.Text(date), ["known"] = true, ["rooms"] = new JsonArray([.. rooms.Select(r => (JsonNode)new JsonObject { ["room"] = r.Id, ["until"] = r.State.Until, ["minutes"] = r.State.Minutes })]) };
+                var date = Assistant.ToolDate(Text("date"));
+                var repo = Repo;
+                var index = await repo.Rooms();
+                var day = await repo.RoomDay(Clock.Text(date));
+                return Timetable.Personal.Reader.Read(FactsJson.Default.JsonObject, writer =>
+                {
+                    writer.WriteString("kind", "rooms");
+                    writer.WritePropertyName("index");
+                    JsonSerializer.Serialize(writer, index, FactsJson.Default.RoomIndex);
+                    writer.WritePropertyName("day");
+                    if (day is null) writer.WriteNullValue();
+                    else JsonSerializer.Serialize(writer, day, FactsJson.Default.RoomDay);
+                    writer.WritePropertyName("query");
+                    args.WriteTo(writer);
+                    writer.WriteString("usual", usual);
+                });
             }
             case "route":
             {

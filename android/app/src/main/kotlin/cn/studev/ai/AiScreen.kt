@@ -536,7 +536,11 @@ internal fun resourceLinks(name: String, result: JsonElement): List<ResourceLink
         "free_rooms" -> value["rooms"]?.jsonArray.orEmpty().take(6).map { item ->
             val room = item.jsonObject
             val id = room.text("room")
-            place(id, Names.room(id), "空到 ${hm(room.getValue("until").jsonPrimitive.int)}")
+            val at = hm(room.getValue("until").jsonPrimitive.int - room.getValue("minutes").jsonPrimitive.int)
+            val date = value.text("date")
+            val encoded = android.net.Uri.encode(id)
+            val href = if (Names.placed(id)) "/map/?place=$encoded&t=${date}T$at" else "/?who=room:$encoded&scale=day&t=$date"
+            ResourceLink(href, detail(room.text("campus"), Names.room(id)), room.text("time"), "map")
         }
         "route" -> if (value.text("url").isEmpty()) emptyList() else {
             val location = when (value.text("scope")) {

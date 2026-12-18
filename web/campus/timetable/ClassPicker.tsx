@@ -1,3 +1,4 @@
+import { Input, InputGroup } from '@hicancan/linen-ui';
 import { useMemo, useState } from 'react';
 import { useSource } from '@/app/useSource';
 import { writePreferences } from '@/world/preferences';
@@ -24,7 +25,7 @@ export function ClassPicker({ term, onPicked }: { term: string; onPicked: () => 
             {source.state === 'unavailable' || (source.state === 'available' && !classes.length)
                 ? <p role="status">{words.classUnavailable}</p> : help.classHint && <p>{help.classHint}</p>}
             {source.state === 'unavailable' && <button className="text-action" onClick={source.retry}>重试</button>}
-            <div className="sfield"><Magnifier /><input value={query} autoFocus placeholder="比如 B240402" aria-label="班号或专业" enterKeyHint="search" onChange={event => setQuery(event.target.value)} /></div>
+            <InputGroup className="sfield"><Magnifier /><Input value={query} autoFocus placeholder="比如 B240402" aria-label="班号或专业" enterKeyHint="search" onChange={event => setQuery(event.target.value)} /></InputGroup>
             {matches.map(item => (
                 <button key={item.id} className="res" onClick={() => { writePreferences(current => ({ ...current, class: item.name })); onPicked(); }}>
                     <span className="m"><span className="a">{item.name}</span><span className="b">{[item.major, item.campus, item.students ? `${item.students} 人` : ''].filter(Boolean).join(' · ')}</span></span>

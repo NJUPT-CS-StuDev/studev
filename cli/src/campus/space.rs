@@ -22,30 +22,7 @@ struct Place {
     floor: Option<String>,
 }
 type Places<'a> = HashMap<&'a str, &'a Place>;
-fn plain(input: &str) -> String {
-    let mut chars = input
-        .chars()
-        .filter(|c| !" \t\n\r　()（）·-—_".contains(*c))
-        .peekable();
-    let mut word = String::new();
-    while let Some(c) = chars.next() {
-        if matches!(chars.peek(), None | Some('楼' | '号' | '栋' | '幢'))
-            && let Some(i) = "一二三四五六七八九".chars().position(|v| v == c)
-        {
-            word.push((b'1' + i as u8) as char);
-        } else {
-            word.extend(c.to_lowercase())
-        }
-    }
-    if word
-        .strip_prefix('教')
-        .and_then(|s| s.strip_suffix('楼'))
-        .is_some_and(|s| s.len() == 1 && matches!(s.as_bytes()[0], b'1'..=b'9'))
-    {
-        word.pop();
-    }
-    word
-}
+use studev_core::places::Query;
 impl Place {
     fn tail(&self) -> &str {
         self.id.split_once('/').map_or(&self.id, |x| x.1)
@@ -57,45 +34,14 @@ impl Place {
             self.names.first().unwrap_or(&self.id)
         }
     }
-    fn score(&self, said: &str) -> i32 {
-        if said.is_empty() || !matches!(self.kind.as_str(), "building" | "place" | "room") {
-            return 0;
-        }
-        let tail = plain(self.tail());
-        let room = self.kind == "room";
-        let mut best = if tail == said { 95 } else { 0 };
-        let n = said.encode_utf16().count();
-        for name in self
-            .names
-            .iter()
-            .map(|s| plain(s))
-            .chain((!room).then_some(tail))
-        {
-            if name.is_empty() {
-                continue;
-            }
-            let len = name.encode_utf16().count();
-            let penalty = len.abs_diff(n).min(20) as i32;
-            let score = if name == said {
-                100
-            } else if room {
-                0
-            } else if name.starts_with(said) {
-                80 - penalty
-            } else if said.starts_with(&name) && len >= 2 {
-                70 - penalty
-            } else if n >= 2 && name.contains(said) {
-                60 - penalty
-            } else {
-                0
-            };
-            best = best.max(score)
-        }
-        if best == 0 {
-            0
-        } else {
-            best + if self.id.starts_with("周边/") { 0 } else { 5 } + 4 - self.tier.unwrap_or(3)
-        }
+    fn score(&self, query: &Query) -> i32 {
+        query.score(
+            &self.id,
+            &self.kind,
+            self.tier.unwrap_or(3),
+            self.category.as_deref().unwrap_or(""),
+            self.names.iter().map(String::as_str),
+        )
     }
     fn floor(&self) -> Option<&str> {
         self.floor.as_deref().or_else(|| {
@@ -137,7 +83,7 @@ impl Place {
     }
 }
 fn ranked<'a>(by: &Places<'a>, query: &str) -> Vec<(i32, &'a Place)> {
-    let said = plain(query);
+    let said = Query::new(query);
     let mut hits = by
         .values()
         .map(|&p| (p.score(&said), p))

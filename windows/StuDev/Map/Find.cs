@@ -1,30 +1,27 @@
-using System.Text.RegularExpressions;
+using StuDev.World;
 
 namespace StuDev.Map;
 
 public static class Find
 {
-    public static string Plain(string text)
+    private static List<(Place Place, int Score)> Ranked(IEnumerable<Place> places, string said)
     {
-        var said = Regex.Replace(text.ToLowerInvariant(), "[ \\t\\n\\r\u3000()（）·\\-—_]", "");
-        said = Regex.Replace(said, "[一二三四五六七八九](?=楼|号|栋|幢|$)", match => ("一二三四五六七八九".IndexOf(match.Value, StringComparison.Ordinal) + 1).ToString());
-        return Regex.Replace(said, "^(教[1-9])楼$", "$1");
-    }
-    private static int Score(Place place, string said)
-    {
-        if (said.Length == 0 || place.Kind is not ("building" or "place" or "room")) return 0;
-        var tail = Plain(place.Id[(place.Id.IndexOf('/') + 1)..]); var best = tail == said ? 95 : 0;
-        foreach (var name in place.Names.Concat(place.Kind == "room" ? [] : new[] { tail }).Select(Plain).Where(s => s.Length > 0))
+        var words = new List<int> { said.Length };
+        foreach (var c in said) words.Add(c);
+        var offsets = places.Select(place =>
         {
-            if (name == said) best = Math.Max(best, 100);
-            else if (place.Kind == "room") continue;
-            else if (name.StartsWith(said, StringComparison.Ordinal)) best = Math.Max(best, 80 - Math.Min(20, name.Length - said.Length));
-            else if (said.StartsWith(name, StringComparison.Ordinal) && name.Length >= 2) best = Math.Max(best, 70 - Math.Min(20, said.Length - name.Length));
-            else if (name.Contains(said, StringComparison.Ordinal) && said.Length >= 2) best = Math.Max(best, 60 - Math.Min(20, name.Length - said.Length));
-        }
-        return best == 0 ? 0 : best + (place.Id.StartsWith("周边/", StringComparison.Ordinal) ? 0 : 5) + 4 - (place.Tier ?? 3);
+            var offset = words.Count;
+            var row = string.Join('\0', new[] { place.Id, place.Kind, place.Category ?? "" }.Concat(place.Names));
+            words.Add(row.Length);
+            words.Add(place.Tier ?? 3);
+            foreach (var c in row) words.Add(c);
+            return (place, offset);
+        }).ToList();
+        var scores = words.ToArray();
+        if (Core.PlaceScores(scores, scores.Length) != 1) throw new InvalidDataException("地图地点数据不完整。");
+        return offsets.Select(p => (Place: p.place, Score: scores[p.offset])).Where(p => p.Score > 0)
+            .OrderByDescending(p => p.Score).ThenBy(p => p.Place.Id, StringComparer.Ordinal).ToList();
     }
-    private static List<(Place Place, int Score)> Ranked(IEnumerable<Place> places, string said) => places.Select(p => (Place: p, Score: Score(p, Plain(said)))).Where(p => p.Score > 0).OrderByDescending(p => p.Score).ThenBy(p => p.Place.Id, StringComparer.Ordinal).ToList();
     public static List<Place> Places(IEnumerable<Place> places, string query, int limit = 8) => Ranked(places, query).Take(limit).Select(p => p.Place).ToList();
     public static Place Meant(IEnumerable<Place> places, IReadOnlyDictionary<string, Place> byId, string said)
     {

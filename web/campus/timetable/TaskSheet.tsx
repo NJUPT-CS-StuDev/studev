@@ -131,7 +131,7 @@ export function TaskSheet({ task, line, top, onClose }: { task: Task; line: Time
                     <span className={item.done ? 'task-done' : ''}>{item.title}</span>
                     <button className="tskip" aria-label="删除步骤" onClick={() => report(deleteTask(item.id))}>×</button>
                 </div>)}
-                <input className="tadd-step" value={step} placeholder="+ 添加步骤" onChange={event => setStep(event.target.value)}
+                <Input className="tadd-step" aria-label="添加步骤" value={step} placeholder="+ 添加步骤" onChange={event => setStep(event.target.value)}
                     onKeyDown={event => { if (event.key === 'Enter' && step.trim()) { if (report(saveTask({ id: newTaskId(), title: step.trim(), parent: task.id }))) setStep(''); } }} />
             </div>
             <Textarea rows={3} value={note} placeholder="备注" onChange={event => setNote(event.target.value)} onBlur={() => note.trim() !== (task.note ?? '') && save({ note: note.trim() || undefined })} />

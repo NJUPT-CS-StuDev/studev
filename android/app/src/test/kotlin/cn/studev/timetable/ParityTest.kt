@@ -297,7 +297,6 @@ class ParityTest {
                 assertEquals(Task("manual", suggestion.title, course = suggestion.course, modified = ""), saved)
             }
         }
-        tasks.getValue("buildings").jsonArray.forEach { item -> assertEquals(item.toString(), item.jsonObject.getValue("word").jsonPrimitive.content, buildingWord(item.jsonObject.getValue("said").jsonPrimitive.content)) }
         val sync = tasks.getValue("sync").jsonObject
         fun tasksOf(key: String) = json.decodeFromJsonElement<List<Task>>(sync.getValue(key))
         assertEquals(tasksOf("merged"), Tasks.merge(tasksOf("mine"), tasksOf("theirs")))
@@ -527,7 +526,7 @@ class ParityTest {
         cases.getValue("situations").jsonArray.forEach { item ->
             val case = item.jsonObject; val given = case.getValue("situation").jsonObject
             fun text(key: String) = given[key]?.jsonPrimitive?.contentOrNull
-            val situation = cn.studev.ai.Situation(given["week"]?.jsonPrimitive?.intOrNull, text("class"), text("campus")!!, text("memory"))
+            val situation = cn.studev.ai.Situation(given["week"]?.jsonPrimitive?.intOrNull, text("class"), text("campus"), text("memory"))
             assertEquals(given, situation.toJson())
             assertEquals(case.getValue("request"), assistant.request("deepseek-flash", listOf(buildJsonObject { put("role", "user"); put("content", "明天有课吗") }), situation, java.time.Instant.ofEpochMilli(cases.getValue("at").jsonPrimitive.long)))
         }

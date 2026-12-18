@@ -107,9 +107,9 @@ public sealed partial class SearchScreen : Screen
         else if (channel.Sources is { } sources) filters["sourceIds"] = new JsonArray([.. sources.Select(s => (JsonNode)s)]);
         if (sourceOnly is null && channel.Excluded is { } excluded)
             filters["excludedSourceIds"] = new JsonArray([.. (channel.Id == "all" && System.Text.RegularExpressions.Regex.IsMatch(query, @"\S\s+\S") ? excluded.Where(id => id != "teaching-classes") : excluded).Select(s => (JsonNode)s)]);
-        string Ago(int days) => Clock.Text(CampusDay.Today().AddDays(-days));
-        if (since.Length > 0) { filters["publishedFrom"] = Ago(int.Parse(since)); filters["publishedTo"] = Ago(0); filters["includeUndated"] = false; }
-        else if (query.Length == 0) { filters["publishedTo"] = Ago(0); filters["includeUndated"] = true; }
+        var today = CampusDay.Today();
+        if (since.Length > 0) { filters["publishedFrom"] = Clock.Text(today.AddDays(1 - int.Parse(since))); filters["publishedTo"] = Clock.Text(today); filters["includeUndated"] = false; }
+        else if (query.Length == 0) { filters["publishedTo"] = Clock.Text(today); filters["includeUndated"] = true; }
         if (within is not null) filters["within"] = within;
         if (category is not null) filters["category"] = category;
         return filters;

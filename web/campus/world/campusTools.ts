@@ -1,7 +1,7 @@
 import { initialize, Router, type Mode } from 'wayfind';
 import { APP_CONFIG } from './config';
 import { loadRoomDay, loadRoomIndex } from './data';
-import { buildingWord, isClassroom, makeRoomReader } from './rooms';
+import { read } from '@/timetable/personal/reader';
 import { loadNetwork, loadSpace, type Space } from '@/world/space';
 import { findPlaces, placeMeant, placesAround } from '@/world/find';
 import { campusTime } from './time';
@@ -71,12 +71,10 @@ export class CampusTools {
         const space = await this.places(), at = placeMeant(space.places, space.byId, near);
         return { near: this.nameOf(at), places: placesAround(space.places, space.byId, at, what).map(({ place, metres }) => ({ ...this.said(space, place), metres })) };
     }
-    async rooms(args: Record<string, unknown>) {
-        const date = toolDate(args.date);
+    async rooms(query: Record<string, unknown>, usual: string | null) {
+        const date = toolDate(query.date);
         const [index, day] = await Promise.all([loadRoomIndex(), loadRoomDay(date)]);
-        if (!day) return { date, known: false, rooms: [] };
-        const read = makeRoomReader(index.periods);
-        return { date, known: true, rooms: index.rooms.filter(isClassroom).filter(room => !args.building || room.building.includes(buildingWord(String(args.building)))).map(room => ({ room: room.id, ...read(day, room.id, args.minute as number) })).filter(room => !room.busy && room.minutes >= (args.minutes as number)).sort((a, b) => b.minutes - a.minutes || a.room.localeCompare(b.room)).slice(0, 12).map(room => ({ room: room.room, until: room.until, minutes: room.minutes })) };
+        return read({ kind: 'rooms', index, day, query, usual });
     }
     async route(args: Record<string, unknown>) {
         const space = await this.places(), mode = (args.mode ?? 'walk') as Mode;

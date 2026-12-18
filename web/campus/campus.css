@@ -131,7 +131,7 @@
   .tpanel .tline{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-s)}
   .tpanel .tline .linen-input{width:auto}
   .tsteps{margin:4px 0 8px}.tstep{display:flex;align-items:center;gap:10px;min-height:40px;border-bottom:1px solid var(--line)}.tstep>span{flex:1;min-width:0;overflow-wrap:anywhere}
-  .tadd-step{width:100%;min-height:40px;border:0;background:none;color:var(--fg);font:inherit;font-size:14.5px;outline:none}.tadd-step::placeholder{color:var(--faint)}
+  .tadd-step{min-height:40px;padding-inline:4px;border:0;background:none;font-size:14.5px}.tadd-step::placeholder{color:var(--faint)}
   .btn.danger-text{color:var(--danger)}
   .kv.rename{gap:8px}
   .kv.rename .linen-input{flex:1}
@@ -396,10 +396,9 @@
   .xrow svg{width:14px;height:14px;color:var(--faint);flex:none}
   .xrow small{display:block;font-size:12.5px;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
   .runc{border-top:1px solid var(--line);padding:12px 0;font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .sfield{display:flex;align-items:center;gap:10px;height:var(--size-target);padding:0 14px;border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--surface-sunken);margin-bottom:12px}
-  .sfield:focus-within{border-color:var(--faint)}
-  .sfield svg{width:17px;height:17px;color:var(--muted);flex:none}
-  .sfield input{flex:1;min-width:0;font-size:15.5px;text-overflow:ellipsis}
+  .sfield{gap:10px;height:var(--size-target);padding:0 14px;border-radius:var(--radius-pill);background:var(--surface-sunken);margin-bottom:12px}
+  .sfield svg{width:17px;height:17px}
+  .sfield input{font-size:15.5px;text-overflow:ellipsis}
   .sfield input::placeholder{color:var(--faint)}
   .chips{margin-bottom:6px}
   @media(max-width:420px){.chips.linen-tabs{justify-content:space-between;gap:0}}
@@ -625,12 +624,11 @@
 .ai .ai-chat-more{flex:none;display:grid;place-items:center;width:30px;height:30px;margin-right:3px;border-radius:8px;color:var(--muted);opacity:0}.ai .ai-chat:hover .ai-chat-more,.ai .ai-chat.on .ai-chat-more,.ai .ai-chat.menu .ai-chat-more{opacity:1}.ai .ai-chat-more svg{width:18px;height:18px}@media (hover:none){.ai .ai-chat-more{opacity:1}}
 .ai .ai-menu{position:absolute;right:4px;top:36px;z-index:5;min-width:128px;padding:6px;border-radius:12px;background:var(--paper);box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.12);display:flex;flex-direction:column}
 .ai .ai-menu button{min-height:var(--size-control);padding:var(--space-xs) 10px;border-radius:var(--radius-control);text-align:left;overflow-wrap:anywhere;font-size:14px;color:var(--ink)}.ai .ai-menu button:hover{background:var(--surface-sunken)}.ai .ai-menu .danger{color:var(--danger)}
-.ai .ai-rename{flex:1;min-width:0;height:34px;margin:1px 4px;padding:0 8px;border-radius:8px;border:1px solid var(--brand);background:var(--paper);color:var(--ink);font:inherit;font-size:14px;outline:none}
+.ai .ai-rename{flex:1;min-height:34px;margin:1px 4px;padding:0 8px;border-radius:8px;font-size:14px}
 .ai .ai-side-none{margin:14px 10px;font-size:13px;color:var(--faint);line-height:1.6}
-.ai .ai-history-search{display:flex;align-items:center;gap:8px;margin:2px 3px;padding:0 11px;border:1px solid var(--line);border-radius:18px;color:var(--muted)}
-.ai .ai-history-search:focus-within{border-color:var(--brand)}
-.ai .ai-history-search svg{width:17px;height:17px;flex:none}
-.ai .ai-history-search input{min-width:0;flex:1;height:34px;background:none;border:0;font:inherit;color:var(--ink);outline:0}
+.ai .ai-history-search{height:36px;margin:2px 3px;padding:0 11px;border-radius:var(--radius-pill);background:transparent}
+.ai .ai-history-search svg{width:17px;height:17px}
+.ai .ai-history-search input{font:inherit}
 .ai .ai-project-nav{margin-bottom:8px}
 .ai .ai-project-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
 .ai .ai-project-heading h4{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 0 0 10px}
@@ -689,8 +687,7 @@
 .ai .ai-model-b svg,.ai .ai-tool-trigger svg{flex:none;width:12px;height:12px;transform:rotate(-90deg)}
 .ai .ai-model-menu{left:auto;right:0;top:auto;bottom:calc(100% + 8px);width:min(300px,calc(100vw - 112px));overflow:hidden;text-align:left;gap:4px}
 .ai .ai-model-menu.down{top:calc(100% + 8px);bottom:auto}
-.ai .ai-model-search{width:100%;min-width:0;flex:none;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface-sunken);color:var(--ink);font:inherit;font-size:13px}
-.ai .ai-model-search:focus-visible{outline:1px solid var(--brand);outline-offset:-1px}
+.ai .ai-model-search{flex:none;min-height:36px;padding:0 10px;border-radius:9px;background:var(--surface-sunken);font-size:13px}
 .ai .ai-model-list{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .ai .ai-model-menu .ai-model-provider{margin:0;padding:8px 10px 3px;color:var(--muted);text-align:left;font-size:11.5px}
 .ai .ai-model-menu button{position:relative;width:100%;height:auto;min-height:34px;padding:6px 32px 6px 10px;overflow-wrap:anywhere}
@@ -719,8 +716,8 @@
 .ai .ai-icon{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;color:var(--muted)}.ai .ai-icon:hover:not(:disabled){background:var(--surface-sunken);color:var(--ink)}.ai .ai-icon:disabled{opacity:.35}.ai .ai-icon svg{width:18px;height:18px}
 .ai .ai-branches{display:inline-flex;align-items:center;font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}.ai .ai-branches .ai-icon{width:26px}.ai .ai-branches .ai-icon svg{width:15px;height:15px}
 /* A question changed where it stands. */
-.ai .ai-edit{align-self:stretch;margin-left:12%;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:22px;background:var(--surface-sunken)}
-.ai .ai-edit textarea{border:0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:1.625;resize:none;outline:none;field-sizing:content;min-height:52px;max-height:280px}
+.ai .ai-edit{align-self:stretch;align-items:stretch;margin-left:12%;flex-direction:column;gap:8px;padding:12px 14px;border:0;border-radius:22px;background:var(--surface-sunken)}
+.ai .ai-edit textarea{flex:auto;padding:0;font-size:16px;line-height:1.625;resize:none;field-sizing:content;min-height:52px;max-height:280px}
 .ai .ai-edit-btns{display:flex;justify-content:flex-end;gap:8px}
 .ai .ai-pill{height:34px;padding:0 16px;border-radius:17px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:14px}.ai .ai-pill:hover{background:var(--surface-sunken)}.ai .ai-pill.go{border-color:var(--ink);background:var(--ink);color:var(--paper)}.ai .ai-pill:disabled{opacity:.35}
 /* What was looked up, folded into one line. */
@@ -755,8 +752,7 @@
 .ai .ai-error{display:flex;align-items:center;gap:10px;color:var(--danger);margin-top:14px;font-size:14.5px}
 /* The box to write in: white, round, lifted by soft shadows rather than a border; one round button. */
 .ai .ai-dock{flex:none;padding:6px 14px 14px}
-.ai .ai-compose{position:relative;margin:0 auto;width:min(768px,100%);display:grid;grid-template-columns:max-content minmax(0,1fr) auto;gap:2px 6px;align-items:center;padding:9px 9px 9px 18px;border-radius:24px;background:var(--paper);box-shadow:0 0 0 1px var(--line),0 2px 8px rgba(0,0,0,.05),0 4px 60px 6px rgba(0,0,0,.035)}
-.ai .ai-compose:focus-within{box-shadow:0 0 0 1px color-mix(in srgb,var(--brand) 42%,var(--line)),0 4px 24px var(--shadow-soft)}
+.ai .ai-compose{position:relative;margin:0 auto;width:min(768px,100%);display:grid;grid-template-columns:max-content minmax(0,1fr) auto;gap:2px 6px;align-items:center;padding:8px 8px 8px 17px;border-radius:24px;box-shadow:0 2px 8px rgba(0,0,0,.05),0 4px 60px 6px rgba(0,0,0,.035)}
 .ai .ai-compose .ai-model{grid-column:2}
 .ai .ai-compose .ai-model-status{grid-column:1/-1;margin:3px 8px 2px 0;color:var(--muted);text-align:left}
 .ai .ai-tool-control{display:flex;align-items:center;gap:4px;min-width:0}
@@ -783,13 +779,12 @@
 .runtime-row>a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;flex-shrink:0}
 .runtime-row>a{color:var(--link);font-size:14px}
 .ai-tool-actions{display:flex;gap:8px;justify-content:flex-end}
-.ai .ai-compose:focus-within{box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent),0 2px 8px rgba(0,0,0,.06),0 4px 60px 6px rgba(0,0,0,.04)}
 .ai .ai-compose-field{grid-column:1/-1;position:relative;display:flex;min-width:0}
 .ai .ai-compose-mirror{position:absolute;inset:0;overflow:hidden;padding:6px 0;font-size:16px;line-height:24px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);pointer-events:none}
 .ai .ai-compose-mirror mark{border-radius:4px;background:color-mix(in srgb,var(--brand) 16%,transparent);color:var(--brand)}
 .ai .ai-compose .ai-compose-field textarea{position:relative;color:transparent;caret-color:var(--ink);overflow-wrap:anywhere}
 .ai .ai-compose .ai-compose-field textarea::placeholder{color:var(--faint)}
-.ai .ai-compose textarea{flex:1;min-width:0;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:24px;resize:none;max-height:clamp(36px,30dvh,200px);padding:6px 0;outline:none;field-sizing:content}
+.ai .ai-compose textarea{min-height:0;font:inherit;font-size:16px;line-height:24px;resize:none;max-height:clamp(36px,30dvh,200px);padding:6px 0;field-sizing:content}
 .ai .ai-compose{container:composer / inline-size}
 /* Leave room for the quota or model name before abbreviating tool permissions. */
 @container composer (width < 252px){
@@ -946,7 +941,6 @@
   .kn-scope{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--muted);margin:0 0 16px}
   .kn-scope>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .kn-scope>small{flex:none;font-size:inherit}
-  .kn-search:focus{outline:none;border-color:var(--brand)}
   .kn-focus{max-width:380px;margin:0 0 16px}
   @media(max-width:600px){.kn-graph{padding:12px}}
   .kn-graph{padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--paper);overflow:auto;display:grid;gap:16px}

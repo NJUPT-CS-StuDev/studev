@@ -42,7 +42,7 @@ data class TaskHints(val setAside: List<String> = emptyList(), val dragTold: Boo
 
 data class PersonalSettings(
     val klass: String? = null,
-    val campus: String = cn.studev.BuildConfig.DEFAULT_CAMPUS,
+    val campus: String? = null,
     val theme: String = "system",
     val calendar: Boolean = false,
     val reminders: Boolean = false,
@@ -157,10 +157,12 @@ class CampusSettings(context: Context) {
         val theme = device.getString("theme", "system")!!
         if (owner == null) return PersonalSettings(theme = theme)
         val store = context.localSettings("campus-settings", owner)
+        val modified = store.getString("modified", null)?.let { runCatching { Json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty().filterKeys { it in SECTIONS }
         return PersonalSettings(
         owner = owner,
         klass = store.getString("class", null),
-        campus = store.getString("campus", "仙林")!!,
+        // Older builds persisted the map's initial campus on every settings write.
+        campus = store.getString("campus", null)?.takeIf { it != cn.studev.BuildConfig.DEFAULT_CAMPUS || "campus" in modified },
         theme = theme,
         calendar = store.getBoolean("calendar", false),
         reminders = store.getBoolean("reminders", false),
@@ -189,7 +191,7 @@ class CampusSettings(context: Context) {
         events = store.getString("events", null)?.let { Json.decodeFromString<Map<String, cn.studev.world.EventPreference>>(it) } ?: emptyMap(),
         memory = cn.studev.ai.Memory(store.getBoolean("memory-on", true), store.getString("memory", null).orEmpty()),
         hints = store.getString("hints", null)?.let { Json.decodeFromString<TaskHints>(it) } ?: TaskHints(),
-        modified = store.getString("modified", null)?.let { runCatching { Json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty().filterKeys { it in SECTIONS },
+        modified = modified,
         ).let(::initial)
     }
     private val _state = MutableStateFlow(load(account.presence.value.owner))
@@ -264,7 +266,7 @@ class CampusSettings(context: Context) {
             val none = value is kotlinx.serialization.json.JsonNull
             return when (section) {
                 "class" -> s.copy(klass = if (none) null else (value as JsonPrimitive).content)
-                "campus" -> s.copy(campus = if (none) cn.studev.BuildConfig.DEFAULT_CAMPUS else (value as JsonPrimitive).content)
+                "campus" -> s.copy(campus = if (none) null else (value as JsonPrimitive).content)
                 "timetable" -> s.copy(timetable = if (none) emptyMap() else json.decodeFromJsonElement(value))
                 "examAttendance" -> s.copy(examAttendance = if (none) emptyMap() else json.decodeFromJsonElement(value))
                 "examReminders" -> s.copy(examReminders = if (none) cn.studev.world.Exams.DEFAULT_REMINDERS else json.decodeFromJsonElement(value))

@@ -52,7 +52,16 @@ object Steps {
                 "$open 项未完成"
             }
             "suggest_slots" -> "${days(text(args["from"]), text(args["to"]))} · ${number(args["minutes"])} 分钟" + if (done) " · ${count(result)} 个空档" else ""
-            "free_rooms" -> "${day(text(args["date"]))} ${(args["minute"] as? JsonPrimitive)?.intOrNull?.let(::hm).orEmpty()}" + (args["building"]?.let { if (text(it).isNotEmpty()) " · ${text(it)}" else "" } ?: "") + if (done) " · ${count(field(result, "rooms"))} 间" else ""
+            "free_rooms" -> {
+                val time = text(field(result, "time")).ifEmpty { (args["minute"] as? JsonPrimitive)?.intOrNull?.let(::hm).orEmpty() }
+                val rooms = when {
+                    !done -> ""
+                    field(result, "known") == JsonPrimitive(false) -> "暂无数据"
+                    else -> "${number(field(result, "total")) ?: count(field(result, "rooms"))} 间"
+                }
+                listOf("${day(text(args["date"]))} $time", text(field(result, "campus") ?: args["campus"]), text(args["building"]), rooms)
+                    .filter { it.isNotEmpty() }.joinToString(" · ")
+            }
             "propose_task" -> quoted("title")
             "remember" -> quoted("fact")
             else -> ""

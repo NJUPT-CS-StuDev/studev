@@ -434,7 +434,7 @@ foreach (var test in assistantCases["streams"]!.AsArray())
     try { var turn = completion.Result(); checks++; if (!JsonNode.DeepEquals(turn, expected["message"])) failures.Add($"stream turn: expected {expected["message"]?.ToJsonString()}, got {turn.ToJsonString()}"); }
     catch (InvalidOperationException error) { Equal("stream error", error.Message, expected["error"]); }
 }
-StuDev.Ai.Situation SituationOf(JsonNode given) => new(given["week"] is JsonValue w && w.TryGetValue<int>(out var week) ? week : null, given["class"]?.GetValue<string>(), (string)given["campus"]!, given["memory"]?.GetValue<string>());
+StuDev.Ai.Situation SituationOf(JsonNode given) => new(given["week"] is JsonValue w && w.TryGetValue<int>(out var week) ? week : null, given["class"]?.GetValue<string>(), (string?)given["campus"], given["memory"]?.GetValue<string>());
 var asked = DateTimeOffset.FromUnixTimeMilliseconds((long)assistantCases["at"]!);
 var question = new List<JsonObject> { new() { ["role"] = "user", ["content"] = "明天有课吗" } };
 void Same(string label, JsonNode actual, JsonNode? expected) { checks++; if (!JsonNode.DeepEquals(actual, expected)) failures.Add($"{label}: expected {expected?.ToJsonString()[..Math.Min(400, expected.ToJsonString().Length)]}, got {actual.ToJsonString()[..Math.Min(400, actual.ToJsonString().Length)]}"); }

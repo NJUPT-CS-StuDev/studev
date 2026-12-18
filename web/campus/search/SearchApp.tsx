@@ -1,6 +1,6 @@
 // The one way in. Everything searchable is one document in one index, so a query has one
 // ranking, one set of highlights and one way to page, here and in the app.
-import { TextFilter, TextPicker, Tabs } from '@hicancan/linen-ui';
+import { Input, InputGroup, TextFilter, TextPicker, Tabs } from '@hicancan/linen-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type SearchClient, type FilterOptions, type SearchFilters, type SearchResult, type SortMode } from 'wasm-search';
 import type { TeachingMeeting } from '@/world/facts';
@@ -9,7 +9,7 @@ import { semesterOn } from '@/world/config';
 import { academicData, loadRoomIndex, loadRoomDay } from '@/world/data';
 import { courseName, roomLabel } from '@/world/names';
 import { makeRoomReader } from '@/world/rooms';
-import { hm, momentNow, WEEKDAYS } from '@/world/time';
+import { addDays, hm, momentNow, WEEKDAYS } from '@/world/time';
 import { checkCampusUpdate } from '@/world/config';
 import { searchClient } from '@/world/search';
 import { useUrl, useWide } from '@/app/useUrl';
@@ -33,7 +33,6 @@ const NOT_SECTIONS = new Set(['Direct detail links', '显示更多', '更多', '
 const SINCE = [['', '全部时间'], ['3', '近三天'], ['7', '近一周'], ['30', '近一月'], ['365', '近一年']] as const;
 /** A filter belongs to the dimension that shows it: time only where things have dates. */
 const hasTime = (channel: { id: string; dated?: boolean }) => Boolean(channel.dated) || channel.id === 'all';
-const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
 /** Marks the kernel's ranges, which count Unicode scalar values. */
 function Marked({ text, ranges }: { text: string; ranges: [number, number][] }) {
@@ -142,7 +141,8 @@ export default function SearchApp() {
     const page = Math.max(1, Number(params.get('page')) || 1);
     const source = params.get('source');
     const category = params.get('type');
-    const since = hasTime(channel) ? params.get('since') ?? '' : '';
+    const since = hasTime(channel) ? SINCE.find(([value]) => value === params.get('since'))?.[0] ?? '' : '';
+    const today = momentNow().date;
     const within = params.get('within');
     const byTerm = within?.startsWith('term/');
     const sort: SortMode = params.get('sort') === 'date' ? 'date_desc' : 'relevance';
@@ -167,10 +167,10 @@ export default function SearchApp() {
         ...(!source && channel.excluded ? { excludedSourceIds: channel.id === 'all' && /\S\s+\S/.test(query) ? channel.excluded.filter(id => id !== 'teaching-classes') : [...channel.excluded] } : {}),
         ...(category ? { category } : {}),
         // Time means when a thing was published, never later than today.
-        ...(since ? { publishedFrom: daysAgo(Number(since)), publishedTo: daysAgo(0), includeUndated: false }
-            : !query.trim() ? { publishedTo: daysAgo(0), includeUndated: true } : {}),
+        ...(since ? { publishedFrom: addDays(today, 1 - Number(since)), publishedTo: today, includeUndated: false }
+            : !query.trim() ? { publishedTo: today, includeUndated: true } : {}),
         ...(within ? { within } : {}),
-    }), [category, channel, query, since, source, within]);
+    }), [category, channel, query, since, source, today, within]);
     // With no words there is nothing to rank by: the filters decide, newest first.
     const browsing = !query.trim();
     const live = channel.id === 'room' && browsing && !within;
@@ -232,7 +232,7 @@ export default function SearchApp() {
     return (
         <div className="sd page campus-entry search">
             <div className="wrap narrow">
-                <CampusHeader><div className="sfield"><Magnifier /><input ref={input} value={text} placeholder={wide ? "搜课程、老师、班级、地点、通知、资料" : "搜索校园"} aria-label="搜索" autoComplete="off" enterKeyHint="search" onChange={event => type(event.target.value)} /></div></CampusHeader>
+                <CampusHeader><InputGroup className="sfield"><Magnifier /><Input ref={input} value={text} placeholder={wide ? "搜课程、老师、班级、地点、通知、资料" : "搜索校园"} aria-label="搜索" autoComplete="off" enterKeyHint="search" onChange={event => type(event.target.value)} /></InputGroup></CampusHeader>
                 {within && <button className="ib within" onClick={() => go({ within: null })}>{byTerm ? termLabel(within) : '在 ' + roomLabel(within) + ' 里'} ×</button>}
                 <Tabs label="搜索范围" className="chips" items={CHANNELS.map(item => ({ key: item.id, label: item.label }))} selected={channel.id}
                     onSelect={id => {

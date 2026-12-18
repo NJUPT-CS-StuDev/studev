@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace StuDev.Ai;
 
 /** The campus situation shared with the model. */
-public sealed record Situation(int? Week, string? Klass, string Campus, string? Memory, string? Instructions = null)
+public sealed record Situation(int? Week, string? Klass, string? Campus, string? Memory, string? Instructions = null)
 {
     public JsonObject ToJson()
     {
@@ -51,8 +51,9 @@ public sealed class Assistant(JsonObject contract, List<JsonObject> tools)
 
     private string CampusContext(Situation s)
     {
-        var where = Fill(Phrase("me", s.Klass is not null ? "class" : "noClass"), new() { ["campus"] = s.Campus, ["class"] = s.Klass });
-        return where + Phrase("me", "anyone");
+        var who = Fill(Phrase("me", s.Klass is not null ? "class" : "noClass"), new() { ["class"] = s.Klass });
+        var campus = s.Campus is null ? Phrase("me", "unknown") : Fill(Phrase("me", "campus"), new() { ["campus"] = s.Campus });
+        return who + Phrase("me", "anyone") + campus;
     }
 
     /** What the model is told before the conversation. */

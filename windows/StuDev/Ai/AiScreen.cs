@@ -207,7 +207,8 @@ public sealed partial class AiScreen : Screen
     {
         int? week = campus.Term is { } term ? CampusLine.WeekOf(term, CampusDay.Today()) ?? 0 : null;
         if (instructions && memory.On) ReloadProjectMemory();
-        return new(week, campus.Preferences.Class, campus.Preferences.Campus, memory.On ? BoundText(ActiveMemory, Memory.Limit) : null,
+        var usual = (string?)campus.Preferences.Part("campus") ?? campus.Classes.FirstOrDefault(row => row.Id == campus.Preferences.Class)?.Campus;
+        return new(week, campus.Preferences.Class, usual, memory.On ? BoundText(ActiveMemory, Memory.Limit) : null,
             instructions ? CombinedInstructions(skill) : null);
     }
 
@@ -353,7 +354,7 @@ public sealed partial class AiScreen : Screen
         var history = Recent(lineage.Select(n => n.Message).ToList());
         history = ToolHistory(history, names, provider is null);
         using var source = reply.Stop; var cancel = source.Token;
-        using var tools = new CampusTools(campus, available, fact => Remember(fact, project, folder), proposal => { keptProposals[id] = [.. keptProposals.GetValueOrDefault(id) ?? [], proposal]; });
+        using var tools = new CampusTools(campus, situation.Campus, available, fact => Remember(fact, project, folder), proposal => { keptProposals[id] = [.. keptProposals.GetValueOrDefault(id) ?? [], proposal]; });
         var declined = new HashSet<string>(StringComparer.Ordinal);
         frame.Start();
         try
@@ -1212,7 +1213,11 @@ public sealed partial class AiScreen : Screen
                 foreach (var room in rooms.Take(6))
                 {
                     var id = (string)room!["room"]!;
-                    links.Add(Place(id, Names.Room(id), $"空闲至 {Clock.Hm((int)room["until"]!)}"));
+                    var at = Clock.Hm((int)room["until"]! - (int)room["minutes"]!);
+                    var encoded = Uri.EscapeDataString(id);
+                    var href = Names.Placed(id) ? $"/map/?place={encoded}&t={result["date"]}T{at}"
+                        : $"/?who=room:{encoded}&scale=day&t={result["date"]}";
+                    links.Add(new(href, Details((string?)room["campus"], Names.Room(id)), (string?)room["time"] ?? "", "map"));
                 }
                 break;
             case "route" when result["url"] is not null:

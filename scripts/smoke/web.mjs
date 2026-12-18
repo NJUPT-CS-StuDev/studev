@@ -69,6 +69,16 @@ async function prefs(page) { return page.evaluate(() => JSON.parse(localStorage.
 async function screenshot(page, name) { await page.screenshot({ path: join(output, `${name}.png`), fullPage: false, animations: 'disabled' }); }
 async function closeSheet(page) { await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).last().click(); }
 async function heading(page, name) { await page.getByRole('heading', { name, exact: true, level: 2 }).waitFor({ state: 'visible' }); }
+async function inputFocus(control) {
+    assert(await control.evaluate(node => {
+        const group = node.closest('.linen-input-group');
+        if (!group || document.activeElement !== node) return false;
+        const [marked, bare] = node.matches('button') ? [node, group] : [group, node];
+        const ring = getComputedStyle(marked);
+        return parseFloat(ring.outlineWidth) > 0 && ring.outlineColor !== ring.backgroundColor
+            && getComputedStyle(bare).outlineStyle === 'none';
+    }), `one visible focus ring for ${control}`);
+}
 async function openCourses(page) {
     await page.locator('[data-me]').click();
     await page.locator('[role="dialog"] .profile-menu .account-link').waitFor({ state: 'visible' });
@@ -202,6 +212,14 @@ async function taskSuggestions() {
         const exam = rows.filter({ hasText: /复习.+考试/ }).first();
         const report = rows.filter({ hasText: lab.project }).first();
         await outline.waitFor();
+        const draft = page.getByRole('textbox', { name: scheduleCopy.addTodo, exact: true });
+        await draft.fill('还书');
+        await inputFocus(draft);
+        await page.keyboard.press('Tab');
+        await inputFocus(page.locator('.tadd').getByRole('button', { name: '添加', exact: true }));
+        await page.keyboard.press('Shift+Tab');
+        await inputFocus(draft);
+        await draft.fill('');
         assert.equal(await ideas.getAttribute('open'), null);
         assert.equal(await page.locator('.tgroup:not(.done)').count(), 0);
         assert.deepEqual(await saved(), [prior]);
@@ -1069,8 +1087,19 @@ async function searchRanges(page, name) {
         assert(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), 'the built worker controls the search document');
         await page.locator('.hits .hit').filter({ hasText: 'B240402' }).first().waitFor({ state: 'visible' });
         await searchGeometry(page);
+        const field = page.locator('.search .sfield');
+        const search = page.getByRole('textbox', { name: '搜索', exact: true });
+        const icon = await field.locator('svg').boundingBox();
+        await page.mouse.click(icon.x + icon.width / 2, icon.y + icon.height / 2);
+        await inputFocus(search);
+        await page.keyboard.press('Tab');
+        assert.equal(await field.evaluate(node => getComputedStyle(node).outlineStyle), 'none');
+        await field.click({ position: { x: 5, y: 20 } });
+        await page.emulateMedia({ forcedColors: 'active' });
+        await inputFocus(search);
+        await page.emulateMedia({ forcedColors: 'none' });
         for (const query of [navigationMeeting.teachers[0].name, '高等数学']) {
-            await page.getByRole('textbox', { name: '搜索', exact: true }).fill(query);
+            await search.fill(query);
             await page.waitForURL(url => url.searchParams.get('q') === query);
             await page.locator('.hits .hit').filter({ hasText: query }).first().waitFor({ state: 'visible' });
             assert.equal(await page.getByText('搜索暂时出了问题，请稍后重试。', { exact: true }).count(), 0);
@@ -1731,6 +1760,15 @@ try {
         const send = await page.locator('.ai-compose .ai-send').boundingBox();
         assert(model && send && model.x + model.width <= send.x + 1 && Math.abs(model.y + model.height / 2 - send.y - send.height / 2) <= 2,
             'the model picker and send button share the right-hand composer row');
+        await page.locator('.ai-compose').click({ position: { x: 34, y: 4 } });
+        await inputFocus(page.getByRole('textbox', { name: '问点什么', exact: true }));
+        await page.keyboard.press('Tab');
+        await inputFocus(page.getByRole('button', { name: /^工具权限，/ }));
+        const chats = page.getByRole('button', { name: '对话列表', exact: true });
+        if (await chats.isVisible()) await chats.click();
+        const history = page.getByRole('searchbox', { name: '搜索对话', exact: true });
+        await history.click();
+        await inputFocus(history);
 
         await mapAvailability(name, viewport);
 
