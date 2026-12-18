@@ -1,7 +1,7 @@
 import { type Deployments, type Deployment, AuthError, ConflictError, Makers, MakersError, NotFoundError, RateLimitError, TimeoutError, UploadError, ValidationError } from '@edgeone/makers-sdk';
 import { setTimeout as pause } from 'node:timers/promises';
 import { lstat, mkdir, mkdtemp, readFile, realpath, rmdir, writeFile } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -69,7 +69,7 @@ type Project = typeof target;
 export type Deploy = (directory: string, project: Project) => Promise<string | undefined>;
 
 type Stage = 'look up project' | 'upload' | 'create deployment' | 'wait for deployment';
-const transport = ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNABORTED', 'EPIPE', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'];
+const transport = ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNABORTED', 'EPIPE', 'ECONNREFUSED', 'ENOTFOUND', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'];
 const diagnostics = new Set([...transport, 'StorageLimit', 'FileLimit', 'Archive', 'COS', 'CLI', 'NoReceipt', 'DeploymentFailed',
     'EndpointCheck', 'TargetProject', 'NoProcess', 'APIRequest', 'LocalArtifact', 'Transport', 'AccessDenied', 'AuthFailure', 'InvalidParameter', 'InternalError', 'ResourceUnavailable',
     'UnauthorizedOperation', 'RequestLimitExceeded', 'FailedOperation']);
@@ -113,9 +113,11 @@ const uploaderStages: ReadonlyArray<readonly [string, RegExp]> = [
     ['wait', /waiting for deployment to complete|Created deployment with Deployment ID/i],
     ['create', /Creating deployment in /i],
     ['transfer', /Uploading (zip file|folder) to EdgeOne COS|uploadToEdgeOneCOS|uploadFilesBatch/i],
-    ['project', /Using Project ID:|using existing project/i],
+    ['project', /Using Project ID:/i],
     ['endpoint', /Validating API endpoint/i],
-    ['start', /Pages Deploy|deploying.*project/i],
+    ['entry-path', /deploying .+ to project /i],
+    ['preflight-project', /using existing project/i],
+    ['start', /Pages Deploy/i],
 ];
 
 /** Keep only a fixed stage, never a provider URL/message, from earlier CLI output.
@@ -143,13 +145,14 @@ export function readReceipt(projectId: string, exit: number | null, output: stri
         // followed by a successful upload, so prefer the final structured error.
         const reason = typeof result?.error === 'string' ? result.error : output + '\n' + errors;
         const status = reason.match(/\b(?:http(?: status)?|status(?: code)?|code|error)[: =]+([45]\d\d)\b/i);
-        const httpStatus = status ? Number(status[1]) : null;
+        const officialStatus = reason.match(/API request failed \(([45]\d\d)\)/i);
+        const httpStatus = status ? Number(status[1]) : officialStatus ? Number(officialStatus[1]) : null;
         const code = /storage limit|storage quota/i.test(reason) ? 'StorageLimit'
             : /file (count|size) (limit|exceeds)|too many files|too_much_files/i.test(reason) ? 'FileLimit'
             : /deployment failed with status/i.test(reason) ? 'DeploymentFailed'
             : transport.find(key => reason.includes(key))
             ?? (/timeout of \d+ms exceeded|socket hang up|connection timed out/i.test(reason) ? 'ETIMEDOUT'
-                : /invalid EDGEONE_PAGES_API_TOKEN|validating api endpoint|validate.*endpoint/i.test(reason) ? 'EndpointCheck'
+                : /invalid EDGEONE_PAGES_API_TOKEN|(?:unable|failed|error) (?:to |while )?validat(?:e|ing).{0,16}endpoint/i.test(reason) ? 'EndpointCheck'
                 : /project id after get.create|this project type does not support|project name is required/i.test(reason) ? 'TargetProject'
                 : /unauthori[sz]ed|invalid credential|access denied|signature.*(invalid|expired)/i.test(reason) ? 'AccessDenied'
                 : /error uploading to COS|COS upload failed|COS temp token|COS parameters/i.test(reason) ? 'COS'
@@ -164,10 +167,10 @@ export function readReceipt(projectId: string, exit: number | null, output: stri
     return result.deploymentId as string;
 }
 
-async function publishDirectory(directory: string, project: Project, token: string) {
+async function publishArchive(archive: string, work: string, project: Project, token: string) {
     const npm = process.env.npm_execpath;
     if (!npm) throw new Error('run the production publisher with npm run data:publish');
-    const args = [join(dirname(npm), 'npx-cli.js'), '--offline', '--yes', 'edgeone@1.6.44', 'makers', 'deploy', directory, '-n', project.name, '--json'];
+    const args = [join(dirname(npm), 'npx-cli.js'), '--offline', '--yes', 'edgeone@1.6.44', 'makers', 'deploy', archive, '-n', project.name, '--json'];
     const env: NodeJS.ProcessEnv = {};
     for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'SystemRoot', 'ComSpec', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'NPM_CONFIG_CACHE']) {
         if (process.env[name]) env[name] = process.env[name];
@@ -175,7 +178,7 @@ async function publishDirectory(directory: string, project: Project, token: stri
     env.EDGEONE_PAGES_API_TOKEN = token;
     env.EDGEONE_PAGES_API_REGION = 'china';
     env.PAGES_SOURCE = 'skills';
-    const child = spawn(process.execPath, args, { cwd: directory, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const progress = uploaderProgress();
     let output = '';
     child.stdout!.on('data', chunk => { const text = String(chunk); progress.observe('stdout', text); output = (output + text).slice(-16_000); });
@@ -268,7 +271,19 @@ async function makersDeploy(directory: string, project: Project): ReturnType<Dep
     } catch (error) {
         throw publicationError(error, 'look up project');
     }
-    return deployDirectory(makers.deployments, () => publishDirectory(directory, project, token), project.id, requireCurrentMain);
+    // Seal the exact approved tree before the vendor writes its own project metadata.
+    // Keep a checksum for auditable CI diagnostics; production writes run only in this workflow.
+    const sealed = join(process.env.RUNNER_TEMP!, `studev-campus-sealed-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`);
+    const seal = spawnSync('python3', [fileURLToPath(new URL('./seal-public-site.py', import.meta.url)), directory, sealed], {
+        env: { PATH: process.env.PATH }, encoding: 'utf8', timeout: 300_000, maxBuffer: 4096,
+    });
+    if (seal.status !== 0 || !/^Sealed public site: [1-9]\d* files; archive SHA256 [a-f0-9]{64}$/.test(seal.stdout?.trim() || ''))
+        throw new Error('Could not verify the public input archive. No upload was attempted.');
+    console.log(seal.stdout.trim());
+    const archive = join(sealed, 'campus-site.zip');
+    const work = await mkdtemp(join(dirname(directory), 'uploader-'));
+    requireCurrentMain();
+    return deployDirectory(makers.deployments, () => publishArchive(archive, work, project, token), project.id, requireCurrentMain);
 }
 
 interface FullPublication {

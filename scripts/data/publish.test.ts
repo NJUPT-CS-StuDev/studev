@@ -28,6 +28,22 @@ it('classifies an explicit duration timeout without exposing an unrecognised pro
     throw new Error('timeout accepted');
 });
 
+it('separates the initial name lookup from the confirmed project and reads official HTTP envelopes', () => {
+    const p = uploaderProgress();
+    p.observe('stdout', 'Project existing. Using existing project.'); expect(p.label()).toBe('preflight-project');
+    p.observe('stdout', 'Deploying campus-site.zip to project official'); expect(p.label()).toBe('entry-path');
+    p.observe('stdout', 'Validating API endpoint...'); expect(p.label()).toBe('endpoint');
+    p.observe('stdout', 'Using Project ID: confirmed'); expect(p.label()).toBe('project');
+    const error = (reason: string) => {
+        try { readReceipt('site', 1, JSON.stringify({status: 'error', error: reason}), ''); }
+        catch (e) { return publicationError(e, 'upload').message; }
+        throw new Error('failed upload accepted');
+    };
+    expect(error('API request failed (503): private message')).toContain('HTTP 503, APIRequest');
+    expect(error('connect ECONNREFUSED private host')).toContain('ECONNREFUSED');
+    expect(error('Validating API endpoint...')).not.toContain('EndpointCheck');
+});
+
 const { help = {}, ...guide } = manuscript as Record<string, unknown>;
 
 it('rejects duplicate names in authored guidance including escaped keys, nested fields and repeated semesters', async () => {

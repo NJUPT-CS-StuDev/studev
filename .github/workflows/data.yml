@@ -75,11 +75,26 @@ jobs:
         run: |
           npx --no-install astro sync
           npx --no-install tsc --noEmit -p scripts/data/tsconfig.json
+      - name: Verify public archive boundaries
+        run: python3 scripts/data/test_seal_public_site.py
       - run: npm run test:data
       - run: npm run test:campus
-      - run: npm run data:publish
+      - id: publish_site
+        run: npm run data:publish
         env:
           EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+      # Only the sealed public archive and its checksum; never provider metadata/logs.
+      - name: Retain only the exact public upload for CI diagnostics
+        if: failure() && steps.publish_site.outcome == 'failure'
+        uses: actions/upload-artifact@v6
+        with:
+          name: campus-data-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/studev-campus-sealed-${{ github.run_id }}-${{ github.run_attempt }}/campus-site.zip
+            ${{ runner.temp }}/studev-campus-sealed-${{ github.run_id }}-${{ github.run_attempt }}/SHA256SUMS
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: warn
       - id: built
         run: |
           node --input-type=module <<'JS'
