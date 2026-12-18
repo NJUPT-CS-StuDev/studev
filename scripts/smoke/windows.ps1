@@ -420,7 +420,8 @@ function ExamHistory {
             $ink = $name.Current.BoundingRectangle
             if ($ink.Top -lt $target.Top -or $ink.Bottom -gt $target.Bottom -or $ink.Height -lt $target.Height / 2) { throw 'clipped morning label' }
             if ($target.Bottom -gt $start) { throw 'morning tap target crossed first period' }
-            if ([Math]::Abs(($ink.Left + $ink.Right) - ($target.Left + $target.Right)) -gt 2) { throw 'morning label off centre' }
+            if ([Math]::Abs(($ink.Left + $ink.Right) - ($target.Left + $target.Right)) -gt 2) { throw "morning label off centre at width $width on ${morningDate}: label=$ink button=$target, X delta=$(($ink.Left + $ink.Right - $target.Left - $target.Right) / 2)" }
+            Write-Host "verified morning centre at width $width on ${morningDate}: X delta=$(($ink.Left + $ink.Right - $target.Left - $target.Right) / 2) px"
             if ($null -ne $row -and [Math]::Abs($ink.Top - $row) -gt 1) { throw 'morning labels on different rows' }
             $row = $ink.Top
         }

@@ -57,7 +57,14 @@ public static class Tiles
         if (labelEnd > labelTop)
         {
             var label = new FittedLabel(title, small, signal: Paint.Brush("brand"));
+            // The button is pixel-snapped. Do not round its inset and the centred
+            // label again in nested panels: at 225% their independent edges drift.
             var lane = new Lane();
+            if (!agenda && look.Stripe == null)
+            {
+                lane.UseLayoutRounding = false;
+                label.UseLayoutRounding = false;
+            }
             lane.Put(label, labelTop, labelEnd - labelTop, agenda ? 20 : look.Stripe == null ? 3 : 5, agenda ? 16 : 3);
             face.Children.Add(lane);
             if (labelTop == 0 && labelEnd == 1 && !look.Dashed) tile.Label = label;
