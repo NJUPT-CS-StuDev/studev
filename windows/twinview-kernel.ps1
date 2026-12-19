@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $manifest = Join-Path (Resolve-Path -LiteralPath $RendererCheckout) 'windows/Cargo.toml'
 if (!(Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'The Twinview Windows binding source is missing.' }
-& 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1' -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+. (Join-Path $PSScriptRoot 'vs-shell.ps1')
 $project = cargo metadata --locked --no-deps --format-version 1 --manifest-path $manifest | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or !($project.packages.name -contains 'twinview-native')) { throw 'Expected the Twinview native binding crate.' }
 cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path $manifest

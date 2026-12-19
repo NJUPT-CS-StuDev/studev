@@ -19,7 +19,7 @@ $kernels = @(
     @{ Path = $WayfindPath; Name = 'wayfind'; Package = 'wayfind-native'; Library = 'wayfind_native'; Namespace = 'StuDev.Kernels.Wayfind'; Revision = $wayfindRevision },
     @{ Path = $DocstreamPath; Name = 'docstream'; Package = 'docstream-native'; Library = 'docstream_native'; Namespace = 'StuDev.Kernels.Docstream' }
 )
-& 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1' -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+. (Join-Path $PSScriptRoot 'vs-shell.ps1')
 # Built afresh: nothing from an earlier kernel stays to be packaged.
 Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force (Join-Path $destination 'bindings') | Out-Null

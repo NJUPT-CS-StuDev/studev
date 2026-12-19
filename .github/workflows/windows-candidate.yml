@@ -1,0 +1,67 @@
+name: Windows native candidate
+on:
+  pull_request:
+    paths:
+      - 'windows/**'
+      - 'scripts/smoke/windows*.ps1'
+      - '.github/workflows/windows-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-candidate:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: npm ci
+      - uses: ./.github/actions/campus
+      - name: Build pinned native dependencies and C# bindings
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo install --locked --git https://github.com/NordSecurity/uniffi-bindgen-cs --rev fc32e9bbf91ee66b0b92241f575cbce1bf5e3151 uniffi-bindgen-cs
+          $root = Join-Path $env:RUNNER_TEMP 'studev-kernels'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $deps = (Get-Content package.json -Raw | ConvertFrom-Json).dependencies
+          foreach ($name in 'wasm-search','wayfind','docstream','twinview') {
+            if ($name -eq 'twinview' -or $name -eq 'wayfind') {
+              $pin = (Get-Content "windows/$name.rev" -Raw).Trim()
+              if ($pin -notmatch '^[0-9a-f]{40}$') { throw "Invalid $name revision" }
+            } else {
+              if ($deps.$name -notmatch "^https://github\.com/hicancan/$name/releases/download/(v[0-9.]+)/") { throw "Invalid $name release" }
+              $pin = "refs/tags/$($Matches[1]):refs/tags/$($Matches[1])"
+            }
+            $path = Join-Path $root $name
+            git init -q $path
+            git -C $path fetch --depth=1 --no-tags "https://github.com/hicancan/$name.git" $pin
+            git -C $path checkout -q --detach FETCH_HEAD
+          }
+          & ./windows/kernels.ps1 -SearchPath "$root/wasm-search" -WayfindPath "$root/wayfind" -DocstreamPath "$root/docstream" -TwinviewCheckout "$root/twinview"
+      - name: Check and build cloud-native candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet run --project windows/Tests -c Release
+          $version = (Get-Content product.json -Raw | ConvertFrom-Json).version
+          dotnet publish windows/StuDev -c Release -r win-x64 -p:DebugType=none "-p:Version=$version" -o "$env:RUNNER_TEMP/studev-candidate"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: studev-windows-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/studev-candidate/
+          compression-level: 1
+          if-no-files-found: error
+          retention-days: 3
