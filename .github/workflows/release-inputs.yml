@@ -127,3 +127,48 @@ jobs:
           set -euo pipefail
           python -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(".data/campus-release.json"))' "$RUNNER_TEMP/rehearsal/snapshot.json"
           bash scripts/release/cloud-device.sh rehearsal "$RUNNER_TEMP/rehearsal/test.apk"
+
+  windows-updater-rehearsal:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with: {dotnet-version: '10.0.x'}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with: {python-version: '3.12'}
+      - name: Authenticate the current stable portable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'; $PSNativeCommandUseErrorActionPreference=$true
+          $old = gh release view --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,assets | ConvertFrom-Json
+          if ($old.isDraft -or $old.isPrerelease -or $old.tagName -notmatch '^v(\d+)\.(\d+)\.(\d+)$') { throw 'Invalid stable reference' }
+          $file="studev-$($old.tagName.Substring(1))-windows.zip"
+          $asset=@($old.assets | Where-Object name -ceq $file)
+          if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Missing stable asset digest' }
+          gh release download $old.tagName --repo $env:GITHUB_REPOSITORY --pattern $file --dir $env:RUNNER_TEMP
+          $zip="$env:RUNNER_TEMP/$file"
+          if ("sha256:$((Get-FileHash $zip).Hash.ToLowerInvariant())" -cne $asset[0].digest) { throw 'Stable portable checksum failed' }
+          "PREVIOUS=$($old.tagName)" >> $env:GITHUB_ENV
+          "OLDZIP=$zip" >> $env:GITHUB_ENV
+      - name: Run the real stable updater against a non-production marker package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'; $PSNativeCommandUseErrorActionPreference=$true
+          python scripts/release/cloud-inputs.py unpack --src $env:OLDZIP --dest "$env:RUNNER_TEMP/fixture"
+          $fixture="$env:RUNNER_TEMP/fixture/current"
+          $mark=[guid]::NewGuid().ToString()
+          Set-Content -LiteralPath "$fixture/rehearsal-marker.txt" -Value $mark
+          $old=[version]$env:PREVIOUS.Substring(1)
+          $p=Get-Content product.json -Raw | ConvertFrom-Json
+          $p.version="$($old.Major).$($old.Minor).$($old.Build+1)-rehearsal.$env:GITHUB_RUN_NUMBER"
+          # This runner never uploads a file; only its temporary checkout has a rehearsal version.
+          $p | ConvertTo-Json -Depth 12 | Set-Content product.json -Encoding utf8NoBOM
+          ./scripts/release/cloud-windows.ps1 -Candidate $fixture -OldZip $env:OLDZIP -Output "$env:RUNNER_TEMP/fixture-packages"
+          $seen=Get-Content "$env:RUNNER_TEMP/windows-release-exercise/old/current/rehearsal-marker.txt" -Raw
+          if ($seen.Trim() -cne $mark) { throw 'Old installation never received the unique marker' }
+          Write-Host 'Previous installed updater applied the full non-production package; no artifact was released.'

@@ -6,6 +6,7 @@ def load(name):
     mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod);return mod
 g=load('cloud-inputs'); a=load('cloud-apk')
 REV='a'*40
+RULES=[{'type':t} for t in ('pull_request','deletion','non_fast_forward')]+[{'type':'required_status_checks','parameters':{'required_status_checks':[{'context':'test','integration_id':15368}]}}]
 class Checks(unittest.TestCase):
     def test_run_requires_exact_repo_sha_event_main_workflow(self):
         meta={'id':11,'workflow_id':9,'path':'x','head_branch':'main','head_sha':REV,'event':'workflow_dispatch','repository':{'full_name':g.REPO},'head_repository':{'full_name':g.REPO},'status':'completed','conclusion':'success'}
@@ -30,9 +31,16 @@ class Checks(unittest.TestCase):
             with self.assertRaises(FileExistsError):g.unpack(root/'z',root/'out')
     def test_empty_wildcard_or_tag_environment_is_refused(self):
         for rules in [[],[{'name':'*','type':'branch'}],[{'name':'main','type':'tag'}],[{'name':'main','type':'branch'},{'name':'next','type':'branch'}]]:
-            with patch.object(g,'api',side_effect=[{'deployment_branch_policy':{'custom_branch_policies':True}},{'total_count':len(rules),'branch_policies':rules}]):
+            with patch.object(g,'api',side_effect=[{'protected':True},RULES,{'deployment_branch_policy':{'custom_branch_policies':True}},{'total_count':len(rules),'branch_policies':rules}]):
                 with self.assertRaises(ValueError):g.env_guard()
-        with patch.object(g,'api',side_effect=[{'deployment_branch_policy':{'custom_branch_policies':True}},{'total_count':1,'branch_policies':[{'name':'main','type':'branch'}]}]):g.env_guard()
+        with patch.object(g,'api',side_effect=[{'protected':True},RULES,{'deployment_branch_policy':{'custom_branch_policies':True}},{'total_count':1,'branch_policies':[{'name':'main','type':'branch'}]}]):g.env_guard()
+    def test_unprotected_main_is_rejected_before_signing_environment_access(self):
+        with patch.object(g,'api',return_value={'protected':False}) as req:
+            with self.assertRaisesRegex(ValueError,'main itself is not protected'):g.env_guard()
+            req.assert_called_once_with('branches/main')
+    def test_unrelated_protection_or_spoofable_check_does_not_admit_signing(self):
+        for rules in [[],[{'type':'deletion'}],RULES[:-1],RULES[:-1]+[{'type':'required_status_checks','parameters':{'required_status_checks':[{'context':'test'}]}}]]:
+            with patch.object(g,'api',side_effect=[{'protected':True},rules]),self.assertRaises(ValueError):g.env_guard()
     def test_certificate_is_identical_to_historical_verifier(self):
         legacy=Path(__file__).with_name('build-android.ps1').read_text()
         self.assertIn(a.PUBLISHED, legacy)

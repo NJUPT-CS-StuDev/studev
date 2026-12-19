@@ -7,7 +7,7 @@ with tarfile.open(archive, 'r:', encoding='utf-8') as t:
         name=m.name.rstrip('/')
         parts=PurePosixPath(name).parts
         exact={'.data/campus-release.json','scripts/parity/golden.json','node_modules/.cache/parity/navigation.json'}
-        if not (m.isfile() or m.isdir()) or name.startswith('/') or '..' in parts or '/'.join(parts)!=name or any(':' in part or '\\x5c' in part for part in parts) or not (name.startswith('public/') or name in exact):
+        if not (m.isfile() or m.isdir()) or name.startswith('/') or '..' in parts or '/'.join(parts)!=name or any(':' in part or chr(92) in part for part in parts) or not (name.startswith('public/') or name in exact):
             raise ValueError('unexpected public resource path')
     t.extractall('.', filter='data')
 snap=json.loads(Path('.data/campus-release.json').read_text('utf-8'))
