@@ -50,6 +50,13 @@ def fence(revision, workflow=WORKFLOW):
 
 
 def env_guard():
+    require(api('branches/main').get('protected') is True, 'main itself is not protected; a main-only deployment environment is not branch protection')
+    # Active ruleset rules are public/repository metadata. Do not hand administration credentials to the signer.
+    active = api('rules/branches/main?per_page=100')
+    types = {r['type'] for r in active}
+    require({'pull_request','deletion','non_fast_forward'} <= types, 'main needs effective PR, no-delete and no-force-push rules')
+    checks = [c for r in active if r['type']=='required_status_checks' for c in r.get('parameters',{}).get('required_status_checks',[])]
+    require(any(c.get('context')=='test' and c.get('integration_id')==15368 for c in checks), 'main must require the existing GitHub Actions test check')
     policy = api('environments/studev-signing')['deployment_branch_policy']
     require(policy and policy['custom_branch_policies'], 'configure selected deployment branches on studev-signing')
     rules = api('environments/studev-signing/deployment-branch-policies')
@@ -72,7 +79,7 @@ def unpack(src, dest, limit=3_000_000_000):
             parts = PurePosixPath(name).parts
             require(name and not name.startswith('/') and parts and '/' .join(parts) == name and
                     all(c not in ('..','.') and ':' not in c and '\\' not in c and
-                        c.rstrip(' .') == c and not re.match(r'(?i)^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)', c)
+                        c.rstrip(' .') == c and all(ord(ch) >= 32 for ch in c) and not re.match(r'(?i)^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)', c)
                         for c in parts), 'unsafe artifact entry')
             require(not info.flag_bits & 1 and name.casefold() not in seen, 'duplicate/encrypted artifact entry')
             seen.add(name.casefold())

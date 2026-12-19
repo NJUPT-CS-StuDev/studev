@@ -122,7 +122,10 @@ jobs:
           python scripts/release/cloud-inputs.py previous --tag $env:PREVIOUS --name "studev-$($env:PREVIOUS.Substring(1))-windows.zip" --dest "$env:RUNNER_TEMP/previous.zip"
       - name: Package exact binary, apply full update with real stable updater, exercise the upgraded app
         shell: pwsh
-        run: ./scripts/release/cloud-windows.ps1 -Candidate "$env:RUNNER_TEMP/native" -OldZip "$env:RUNNER_TEMP/previous.zip" -Output "$env:RUNNER_TEMP/sealed-windows"
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          ./scripts/release/cloud-windows.ps1 -Candidate "$env:RUNNER_TEMP/native" -OldZip "$env:RUNNER_TEMP/previous.zip" -Output "$env:RUNNER_TEMP/sealed-windows"
+          pwsh -NoProfile -File scripts/smoke/windows.ps1 -Exe "$env:RUNNER_TEMP/windows-release-exercise/old/current/StuDev.exe"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: sealed-windows-${{ github.sha }}

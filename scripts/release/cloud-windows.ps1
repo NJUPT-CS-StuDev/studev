@@ -28,5 +28,3 @@ $from = (Get-Item "$root/old/current/StuDev.exe").VersionInfo.ProductVersion
 if ($from -notmatch ('^'+[regex]::Escape($env:PREVIOUS.Substring(1))+'(?:$|[.+-])')) { throw 'Old install does not match selected stable version' }
 & "$root/old/Update.exe" --silent --rootDir "$root/old" apply --norestart --package "$Output/$fullName"
 if ((Get-FileHash "$root/old/current/StuDev.exe").Hash -cne $reference -or (Get-FileHash "$root/old/current/campus.zip").Hash -cne (Get-FileHash "$Candidate/campus.zip").Hash) { throw 'The real previous updater failed to install the tested candidate' }
-& pwsh -NoProfile -File scripts/smoke/windows.ps1 -Exe "$root/old/current/StuDev.exe"
-if ($LASTEXITCODE) { throw 'Upgraded Windows app did not pass isolated desktop acceptance' }
