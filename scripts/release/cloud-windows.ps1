@@ -26,5 +26,7 @@ if ((Get-FileHash "$root/new/current/StuDev.exe").Hash -cne $reference) { throw 
 # Exercise the previous stable updater on an isolated portable installation, without touching the real feed.
 $from = (Get-Item "$root/old/current/StuDev.exe").VersionInfo.ProductVersion
 if ($from -notmatch ('^'+[regex]::Escape($env:PREVIOUS.Substring(1))+'(?:$|[.+-])')) { throw 'Old install does not match selected stable version' }
-& "$root/old/Update.exe" --silent --rootDir "$root/old" apply --norestart --package "$Output/$fullName"
+# Update.exe is a GUI-subsystem binary: a plain & invocation can return before the file switch.
+$updater = Start-Process -FilePath "$root/old/Update.exe" -ArgumentList @('--silent','--rootDir',('"{0}"' -f "$root/old"),'apply','--norestart','--package',('"{0}"' -f "$Output/$fullName")) -PassThru -Wait
+if ($updater.ExitCode -ne 0) { throw "Previous stable updater exited $($updater.ExitCode)" }
 if ((Get-FileHash "$root/old/current/StuDev.exe").Hash -cne $reference -or (Get-FileHash "$root/old/current/campus.zip").Hash -cne (Get-FileHash "$Candidate/campus.zip").Hash) { throw 'The real previous updater failed to install the tested candidate' }
