@@ -45,7 +45,7 @@ jobs:
         run: python scripts/release/cloud-inputs.py preflight --revision "$RELEASE_REVISION" --android "$ANDROID_RUN" --windows "$WINDOWS_RUN" --ci "$CI_RUN"
 
   sign:
-    needs: admit
+    needs: [admit, windows]
     runs-on: ubuntu-24.04
     environment: studev-signing
     permissions: {contents: read, actions: read}

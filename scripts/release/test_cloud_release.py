@@ -1,4 +1,4 @@
-import importlib.util, io, json, os, stat, tempfile, unittest, zipfile
+import importlib.util, io, json, os, stat, tempfile, unittest, zipfile, tarfile, subprocess, hashlib, sys
 from pathlib import Path
 from unittest.mock import patch
 def load(name):
@@ -41,6 +41,35 @@ class Checks(unittest.TestCase):
     def test_unrelated_protection_or_spoofable_check_does_not_admit_signing(self):
         for rules in [[],[{'type':'deletion'}],RULES[:-1],RULES[:-1]+[{'type':'required_status_checks','parameters':{'required_status_checks':[{'context':'test'}]}}]]:
             with patch.object(g,'api',side_effect=[{'protected':True},rules]),self.assertRaises(ValueError):g.env_guard()
+    def test_native_archive_snapshot_and_chinese_graph_path(self):
+        snap={'version':'v5-r9','map_base':'/space/v5-r9','formats':{'search':'s','twin':'t','wayfind':'w'},'built_at':'2026-12-19T16:01:01.000Z','all':[],'core':{},'offline':[]}
+        graph=b'{"graph":true}'
+        archived={'.data/campus-release.json':json.dumps(snap).encode(), 'public/space/v5-r9/仙林/network.json':graph, 'node_modules/.cache/parity/navigation.json':json.dumps({'graphSha':hashlib.sha256(graph).hexdigest()}).encode()}
+        tool=Path(__file__).with_name('cloud-snapshot.py').resolve()
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp);(d/'product.json').write_text(json.dumps({'campus':{'id':'仙林'}}));(d/'same.json').write_text(json.dumps(snap))
+            with tarfile.open(d/'fixture.tar','w') as t:
+                for n,data in archived.items():
+                    inf=tarfile.TarInfo(n);inf.size=len(data);t.addfile(inf,io.BytesIO(data))
+            bundled={k:v for k,v in snap.items() if k not in ('all','core','offline')};bundled['built_at']='2026-12-20T00:01:01+08:00'
+            def run():
+                with zipfile.ZipFile(d/'campus.zip','w') as z:z.writestr('release.json',json.dumps(bundled))
+                return subprocess.run([sys.executable,str(tool),'fixture.tar','same.json','campus.zip'],cwd=d,capture_output=True)
+            self.assertEqual(run().returncode,0)
+            bundled['built_at']='2026-12-20T00:01:02+08:00'
+            self.assertNotEqual(run().returncode,0)
+    def test_distribution_receipt_binds_preparation_revision_run_and_manifest(self):
+        receipt={'revision':REV,'prepareRun':16,'manifest':'9'*64}
+        for extra,okay in [({},True),({'revision':'c'*40},False),({'prepareRun':17},False),({'manifest':'0'*64},False)]:
+            def emit(run,name,dst,revision):
+                self.assertEqual((run,name,revision),(16,'cloud-release-receipt-'+REV,REV))
+                dst.mkdir();(dst/'receipt.json').write_text(json.dumps(receipt|extra))
+            with patch.dict(os.environ,{'MANIFEST_SHA256':'9'*64}),patch.object(sys,'argv',['x','receipt','--revision',REV,'--run','16']),patch.object(g,'fence') as f,patch.object(g,'live_run') as live,patch.object(g,'artifact',side_effect=emit):
+                if okay: g.main()
+                else:
+                    with self.assertRaises(ValueError): g.main()
+                f.assert_called_once_with(REV,'.github/workflows/release-downloads.yml')
+                live.assert_called_once_with(16,'release-prepare.yml',REV,'workflow_dispatch')
     def test_certificate_is_identical_to_historical_verifier(self):
         legacy=Path(__file__).with_name('build-android.ps1').read_text()
         self.assertIn(a.PUBLISHED, legacy)
