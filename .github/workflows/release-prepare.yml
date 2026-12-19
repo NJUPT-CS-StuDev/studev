@@ -64,7 +64,7 @@ jobs:
           test "$(find "$RUNNER_TEMP/unsigned" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)" = "$(printf 'snapshot.json\nunsigned.apk')"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.1.0'
           python scripts/release/cloud-apk.py unsigned "$RUNNER_TEMP/unsigned/unsigned.apk" "$RUNNER_TEMP/unsigned/snapshot.json"
-          python scripts/release/cloud-inputs.py fence
+          python scripts/release/cloud-inputs.py signing-guard
           git diff --exit-code HEAD --
       - name: Sign only the inspected APK with the pinned existing identity
         id: seal
