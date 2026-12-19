@@ -9,7 +9,51 @@ on:
 permissions:
   contents: read
 jobs:
+  public-snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      sha256: ${{ steps.seal.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: npm ci
+      - uses: ./.github/actions/campus
+      - run: npm run core
+      - run: npm run golden
+      - name: Seal public versioned resources and matching native parity fixtures
+        id: seal
+        shell: bash
+        run: |
+          set -eu
+          node --input-type=module <<'JS' > "$RUNNER_TEMP/campus-paths"
+          import {readFileSync} from 'node:fs';
+          import {bundledComponents} from './web/campus/world/release.ts';
+          const snap=JSON.parse(readFileSync('.data/campus-release.json','utf8'));
+          for(const path of new Set([snap.base, ...Object.values(bundledComponents(snap))].filter(Boolean))){
+            if(!/^\/(?:data|space|knowledge|texts|search)\/v5-[a-zA-Z0-9._-]+$/.test(path)) throw new Error('Unexpected public versioned resource root');
+            console.log('public'+path);
+          }
+          console.log('.data/campus-release.json\nscripts/parity/golden.json\nnode_modules/.cache/parity/navigation.json');
+          JS
+          tar -cf "$RUNNER_TEMP/windows-public-inputs.tar" -T "$RUNNER_TEMP/campus-paths"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/windows-public-inputs.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-public-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/windows-public-inputs.tar
+          compression-level: 1
+          if-no-files-found: error
+          retention-days: 1
   windows-candidate:
+    needs: public-snapshot
     runs-on: windows-2025
     timeout-minutes: 120
     steps:
@@ -26,7 +70,58 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
       - run: npm ci
-      - uses: ./.github/actions/campus
+      - uses: actions/download-artifact@v6
+        with:
+          name: windows-public-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/campus-inputs
+      - name: Verify and unpack this run's pinned public build inputs
+        shell: pwsh
+        env:
+          INPUT_SHA256: ${{ needs.public-snapshot.outputs.sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tar = Join-Path $env:RUNNER_TEMP 'campus-inputs/windows-public-inputs.tar'
+          if ($env:INPUT_SHA256 -notmatch '^[0-9a-f]{64}      - name: Build pinned native dependencies and C# bindings
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo install --locked --git https://github.com/NordSecurity/uniffi-bindgen-cs --rev fc32e9bbf91ee66b0b92241f575cbce1bf5e3151 uniffi-bindgen-cs
+          $root = Join-Path $env:RUNNER_TEMP 'studev-kernels'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $deps = (Get-Content package.json -Raw | ConvertFrom-Json).dependencies
+          foreach ($name in 'wasm-search','wayfind','docstream','twinview') {
+            if ($name -eq 'twinview' -or $name -eq 'wayfind') {
+              $pin = (Get-Content "windows/$name.rev" -Raw).Trim()
+              if ($pin -notmatch '^[0-9a-f]{40}$') { throw "Invalid $name revision" }
+            } else {
+              if ($deps.$name -notmatch "^https://github\.com/hicancan/$name/releases/download/(v[0-9.]+)/") { throw "Invalid $name release" }
+              $pin = "refs/tags/$($Matches[1]):refs/tags/$($Matches[1])"
+            }
+            $path = Join-Path $root $name
+            git init -q $path
+            git -C $path fetch --depth=1 --no-tags "https://github.com/hicancan/$name.git" $pin
+            git -C $path checkout -q --detach FETCH_HEAD
+          }
+          & ./windows/kernels.ps1 -SearchPath "$root/wasm-search" -WayfindPath "$root/wayfind" -DocstreamPath "$root/docstream" -TwinviewCheckout "$root/twinview"
+      - name: Check and build cloud-native candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet run --project windows/Tests -c Release
+          $version = (Get-Content product.json -Raw | ConvertFrom-Json).version
+          dotnet publish windows/StuDev -c Release -r win-x64 -p:DebugType=none "-p:Version=$version" -o "$env:RUNNER_TEMP/studev-candidate"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: studev-windows-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/studev-candidate/
+          compression-level: 1
+          if-no-files-found: error
+          retention-days: 3
+ -or (Get-FileHash -Algorithm SHA256 $tar).Hash -ine $env:INPUT_SHA256) { throw 'Input checksum mismatch' }
+          tar -xf $tar
       - name: Build pinned native dependencies and C# bindings
         shell: pwsh
         run: |
