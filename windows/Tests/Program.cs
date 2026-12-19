@@ -20,6 +20,20 @@ void Equal(string label, object? value, JsonNode? expected)
     var actual = JsonSerializer.SerializeToNode(value, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
     if (!JsonNode.DeepEquals(actual, expected)) failures.Add($"{label}: expected {expected?.ToJsonString()}, got {actual?.ToJsonString()}");
 }
+// All five-minute ticks must map to the same selected minute at any width; both edges of the black
+// marker at either extreme must accept presses, including when the clock is outside the campus day.
+foreach (var width in new[] {64.0, 320.5, 601.0})
+{
+    var rail = new CampusTimeScale(width);
+    for (int m = CampusTimeScale.Start; m <= CampusTimeScale.End; m += 5)
+        Equal($"map ruler roundtrip {width}/{m}", rail.Pick(rail.X(m)), m);
+    Equal("left thumb fits inside target", rail.X(0) >= 1.5, true);
+    Equal("right thumb fits inside target", rail.X(1439) <= width - 1.5, true);
+    Equal("start clamp", rail.Pick(0), CampusTimeScale.Start);
+    Equal("end clamp", rail.Pick(width), CampusTimeScale.End);
+}
+Equal("unmeasured ruler ignores input", new CampusTimeScale(0).Pick(12), null);
+Equal("nonfinite pointer ignored", new CampusTimeScale(250).Pick(double.NaN), null);
 // Registration and changing a password share these limits. Login accepts an existing password as entered.
 foreach (var (character, min) in new[] { ('x', NewPassword.Min), ('1', NewPassword.NumericMin) })
 {

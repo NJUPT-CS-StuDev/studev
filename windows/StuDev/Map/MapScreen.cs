@@ -17,7 +17,6 @@ namespace StuDev.Map;
 public sealed partial class MapScreen : Screen
 {
     private const double Flat = .14;
-    private const int RulerStart = 7 * 60, RulerEnd = 22 * 60;
     private readonly Campus campus = Campus.Shared;
     private readonly MapSurface surface = new();
     private readonly Canvas labels = new() { IsHitTestVisible = true };
@@ -1036,7 +1035,6 @@ public sealed partial class MapScreen : Screen
     {
         var ruler = new Grid { Height = 40, Margin = new Thickness(0, 8, 0, 4), Background = Paint.Clear };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ruler, "查看时间");
-        double Share(int minutes) => (Math.Clamp(minutes, RulerStart, RulerEnd) - RulerStart) / (double)(RulerEnd - RulerStart);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(ruler, "map-time-ruler");
         var lane = new Canvas { Height = 40, IsHitTestVisible = false };
         var marker = new Border { Width = 3, Height = 20, CornerRadius = new CornerRadius(1.5), Background = Paint.Brush("ink") };
@@ -1045,37 +1043,35 @@ public sealed partial class MapScreen : Screen
         {
             selected = minute;
             header.Title = Clock.Hm(minute);
-            Canvas.SetLeft(marker, Share(minute) * ruler.ActualWidth - 1.5);
+            Canvas.SetLeft(marker, new CampusTimeScale(ruler.ActualWidth).X(minute) - 1.5);
         }
         ruler.Children.Add(lane);
         void Lay()
         {
             lane.Children.Clear();
-            var w = ruler.ActualWidth; if (w <= 0) return;
-            var basis = new Border { Width = w, Height = 8, CornerRadius = new CornerRadius(2), Background = Paint.Brush("surfaceSunken") }; Canvas.SetTop(basis, 9); lane.Children.Add(basis);
+            var scale = new CampusTimeScale(ruler.ActualWidth); if (!scale.Ready) return;
+            var start = scale.X(CampusTimeScale.Start);
+            var basis = new Border { Width = scale.X(CampusTimeScale.End) - start, Height = 8, CornerRadius = new CornerRadius(2), Background = Paint.Brush("surfaceSunken") }; Canvas.SetLeft(basis, start); Canvas.SetTop(basis, 9); lane.Children.Add(basis);
             foreach (var p in campus.Periods)
             {
-                var a = Share(Clock.Minutes(p.Start)) * w; var b = Share(Clock.Minutes(p.End)) * w;
+                var a = scale.X(Clock.Minutes(p.Start)); var b = scale.X(Clock.Minutes(p.End));
                 var per = new Rectangle { Width = Math.Max(1, b - a), Height = 8, Fill = Paint.Brush("ink"), Opacity = .14 }; Canvas.SetLeft(per, a); Canvas.SetTop(per, 9); lane.Children.Add(per);
             }
             foreach (var hour in new[] { 8, 10, 12, 14, 16, 18, 20 })
             {
                 var t = Kit.Text(hour.ToString(), Role.Caption, "faint"); t.FontSize = 10.5; t.Measure(new(100, 100));
-                Canvas.SetLeft(t, Share(hour * 60) * w - t.DesiredSize.Width / 2); Canvas.SetTop(t, 22); lane.Children.Add(t);
+                Canvas.SetLeft(t, scale.X(hour * 60) - t.DesiredSize.Width / 2); Canvas.SetTop(t, 22); lane.Children.Add(t);
             }
             var now = Moment.Now();
-            if (moment.Date == now.Date) { var n = new Rectangle { Width = 1.5, Height = 16, Fill = Paint.Brush("now") }; Canvas.SetLeft(n, Share(now.Min) * w - .75); Canvas.SetTop(n, 5); lane.Children.Add(n); }
-            Canvas.SetLeft(marker, Share(selected) * w - 1.5); Canvas.SetTop(marker, 3); lane.Children.Add(marker);
+            if (moment.Date == now.Date) { var n = new Rectangle { Width = 1.5, Height = 16, Fill = Paint.Brush("now") }; Canvas.SetLeft(n, scale.X(now.Min) - .75); Canvas.SetTop(n, 5); lane.Children.Add(n); }
+            Canvas.SetLeft(marker, scale.X(selected) - 1.5); Canvas.SetTop(marker, 3); lane.Children.Add(marker);
         }
         ruler.SizeChanged += (_, _) => Lay();
         uint? owner = null;
         void Move(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
         {
-            var width = ruler.ActualWidth;
-            var x = e.GetCurrentPoint(ruler).Position.X;
-            if (width <= 0 || !double.IsFinite(width) || !double.IsFinite(x)) return;
-            var minute = 5 * (int)Math.Round((RulerStart + Math.Clamp(x / width, 0, 1) * (RulerEnd - RulerStart)) / 5);
-            if (minute != selected) Preview(minute);
+            var scale = new CampusTimeScale(ruler.ActualWidth);
+            if (scale.Pick(e.GetCurrentPoint(ruler).Position.X) is { } minute && minute != selected) Preview(minute);
         }
         ruler.PointerPressed += (_, e) =>
         {
