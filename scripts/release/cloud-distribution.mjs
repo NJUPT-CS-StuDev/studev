@@ -18,7 +18,7 @@ export function distributionNames(p) {
     return { apk, zip, full, feed, cli, all: [apk, zip, full, feed, ...cli] };
 }
 export function checkManifest(p, bytes, expected) {
-    if (!/^[a-f0-9]{64}$/.test(expected || '') || hash(bytes) !== expected) throw new Error('checksum manifest differs from the signing machine');
+    if (!/^[a-f0-9]{64}$/.test(expected || '') || hash(bytes) !== expected) throw new Error('checksum manifest differs from the sealed cloud receipt');
     const exact = new Set(distributionNames(p).all), hashes = new Map();
     for (const row of bytes.toString('ascii').trimEnd().split(/\r?\n/)) {
         const m = /^([a-f0-9]{64})  ([A-Za-z0-9.-]+)$/.exec(row);

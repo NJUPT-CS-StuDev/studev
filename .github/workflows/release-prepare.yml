@@ -1,0 +1,207 @@
+name: Prepare official release in cloud
+run-name: Prepare official draft at ${{ inputs.revision }}
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full tested main commit with a new product version
+        type: string
+        required: true
+      android_run:
+        description: Successful Build unsigned release input dispatch on that main SHA
+        type: string
+        required: true
+      windows_run:
+        description: Successful Windows native candidate dispatch on that main SHA
+        type: string
+        required: true
+      ci_run:
+        description: Successful CI push on that main SHA with five CLI archives
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: official-signed-downloads
+  cancel-in-progress: false
+env:
+  RELEASE_REVISION: ${{ inputs.revision }}
+  ANDROID_RUN: ${{ inputs.android_run }}
+  WINDOWS_RUN: ${{ inputs.windows_run }}
+  CI_RUN: ${{ inputs.ci_run }}
+jobs:
+  admit:
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions: {contents: read, actions: read, deployments: read}
+    outputs:
+      version: ${{ steps.gate.outputs.version }}
+      previous: ${{ steps.gate.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {fetch-depth: 0, persist-credentials: false}
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release/cloud-inputs.py preflight --revision "$RELEASE_REVISION" --android "$ANDROID_RUN" --windows "$WINDOWS_RUN" --ci "$CI_RUN"
+
+  sign:
+    needs: [admit, windows]
+    runs-on: ubuntu-24.04
+    environment: studev-signing
+    permissions: {contents: read, actions: read}
+    timeout-minutes: 25
+    outputs:
+      apk_sha: ${{ steps.seal.outputs.apk_sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - name: Download and authenticate only this exact unsigned artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          python scripts/release/cloud-inputs.py input --run "$ANDROID_RUN" --name "studev-unsigned-$GITHUB_SHA" --dest "$RUNNER_TEMP/unsigned"
+          test "$(find "$RUNNER_TEMP/unsigned" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)" = "$(printf 'snapshot.json\nunsigned.apk')"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.1.0'
+          python scripts/release/cloud-apk.py unsigned "$RUNNER_TEMP/unsigned/unsigned.apk" "$RUNNER_TEMP/unsigned/snapshot.json"
+          python scripts/release/cloud-inputs.py signing-guard
+          git diff --exit-code HEAD --
+      - name: Sign only the inspected APK with the pinned existing identity
+        id: seal
+        env:
+          P12_B64: ${{ secrets.STUDEV_ANDROID_RELEASE_P12_B64 }}
+          KS_PASSWORD: ${{ secrets.STUDEV_ANDROID_RELEASE_PASSWORD }}
+          VERSION: ${{ needs.admit.outputs.version }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$P12_B64" && test -n "$KS_PASSWORD" || { echo 'Owner provisioning incomplete in studev-signing'; exit 1; }
+          keydir=$(mktemp -d)
+          trap 'rm -rf -- "$keydir"' EXIT
+          printf '%s' "$P12_B64" | base64 --decode > "$keydir/release.p12"
+          unset P12_B64
+          mkdir "$RUNNER_TEMP/sealed"
+          apk="$RUNNER_TEMP/sealed/studev-$VERSION.apk"
+          python scripts/release/cloud-apk.py sign "$RUNNER_TEMP/unsigned/unsigned.apk" "$RUNNER_TEMP/unsigned/snapshot.json" --keystore "$keydir/release.p12" --out "$apk"
+          unset KS_PASSWORD
+          echo "apk_sha=$(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sealed-android-${{ github.sha }}
+          path: ${{ runner.temp }}/sealed/*.apk
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  windows:
+    needs: admit
+    runs-on: windows-2025
+    permissions: {contents: read, actions: read}
+    timeout-minutes: 90
+    env:
+      PREVIOUS: ${{ needs.admit.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: {node-version: '24'}
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with: {dotnet-version: '10.0.x'}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with: {python-version: '3.12'}
+      - name: Admit the tested binary, its actual campus inputs, and the previous stable portable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          python scripts/release/cloud-inputs.py input --run $env:WINDOWS_RUN --name "studev-windows-candidate-$env:GITHUB_SHA" --dest "$env:RUNNER_TEMP/native"
+          python scripts/release/cloud-inputs.py input --run $env:WINDOWS_RUN --name "windows-public-inputs-$env:GITHUB_SHA" --dest "$env:RUNNER_TEMP/public-inputs"
+          python scripts/release/cloud-inputs.py input --run $env:ANDROID_RUN --name "studev-unsigned-$env:GITHUB_SHA" --dest "$env:RUNNER_TEMP/unsigned"
+          python scripts/release/cloud-snapshot.py "$env:RUNNER_TEMP/public-inputs/windows-public-inputs.tar" "$env:RUNNER_TEMP/unsigned/snapshot.json" "$env:RUNNER_TEMP/native/campus.zip"
+          python scripts/release/cloud-inputs.py previous --tag $env:PREVIOUS --name "studev-$($env:PREVIOUS.Substring(1))-windows.zip" --dest "$env:RUNNER_TEMP/previous.zip"
+      - name: Package exact binary, apply full update with real stable updater, exercise the upgraded app
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          ./scripts/release/cloud-windows.ps1 -Candidate "$env:RUNNER_TEMP/native" -OldZip "$env:RUNNER_TEMP/previous.zip" -Output "$env:RUNNER_TEMP/sealed-windows"
+          pwsh -NoProfile -File scripts/smoke/windows.ps1 -Exe "$env:RUNNER_TEMP/windows-release-exercise/old/current/StuDev.exe"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sealed-windows-${{ github.sha }}
+          path: ${{ runner.temp }}/sealed-windows/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  android-exercise:
+    needs: [admit, sign]
+    runs-on: ubuntu-24.04
+    permissions: {contents: read, actions: read}
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.admit.outputs.version }}
+      PREVIOUS: ${{ needs.admit.outputs.previous }}
+      APK_SHA: ${{ needs.sign.outputs.apk_sha }}
+      STUDEV_SMOKE_AVD: studev-cloud
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: {node-version: '24'}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with: {distribution: temurin, java-version: '21'}
+      - name: Check official APK, published predecessor and exact campus snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python scripts/release/cloud-inputs.py input --run "$GITHUB_RUN_ID" --name "sealed-android-$GITHUB_SHA" --dest "$RUNNER_TEMP/sealed"
+          python scripts/release/cloud-inputs.py input --run "$WINDOWS_RUN" --name "windows-public-inputs-$GITHUB_SHA" --dest "$RUNNER_TEMP/public-inputs"
+          python scripts/release/cloud-inputs.py input --run "$ANDROID_RUN" --name "studev-unsigned-$GITHUB_SHA" --dest "$RUNNER_TEMP/unsigned"
+          python scripts/release/cloud-snapshot.py "$RUNNER_TEMP/public-inputs/windows-public-inputs.tar" "$RUNNER_TEMP/unsigned/snapshot.json"
+          python scripts/release/cloud-inputs.py previous --tag "$PREVIOUS" --name "studev-${PREVIOUS#v}.apk" --dest "$RUNNER_TEMP/previous.apk"
+          echo "$APK_SHA  $RUNNER_TEMP/sealed/studev-$VERSION.apk" | sha256sum -c -
+      - name: Exercise the released ARM64 APK as an upgrade, then as a fresh installation
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.1.0'
+          python scripts/release/cloud-apk.py official "$RUNNER_TEMP/sealed/studev-$VERSION.apk" "$RUNNER_TEMP/unsigned/snapshot.json"
+          bash scripts/release/cloud-device.sh upgrade "$RUNNER_TEMP/previous.apk" "$RUNNER_TEMP/sealed/studev-$VERSION.apk"
+
+  draft:
+    needs: [admit, sign, android-exercise, windows]
+    runs-on: ubuntu-24.04
+    environment: studev-downloads
+    permissions: {contents: write, actions: read}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.admit.outputs.version }}
+      APK_SHA: ${{ needs.sign.outputs.apk_sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: {node-version: '24'}
+      - name: Collect the four tested native files and all five exact successful main-CI archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/official"
+          python scripts/release/cloud-inputs.py input --run "$GITHUB_RUN_ID" --name "sealed-android-$GITHUB_SHA" --dest "$RUNNER_TEMP/android"
+          echo "$APK_SHA  $RUNNER_TEMP/android/studev-$VERSION.apk" | sha256sum -c -
+          python scripts/release/cloud-inputs.py input --run "$GITHUB_RUN_ID" --name "sealed-windows-$GITHUB_SHA" --dest "$RUNNER_TEMP/windows"
+          cp "$RUNNER_TEMP/android/"* "$RUNNER_TEMP/windows/"* "$RUNNER_TEMP/official/"
+          for runner in ubuntu-24.04 ubuntu-24.04-arm windows-2025 macos-26 macos-26-intel; do
+            python scripts/release/cloud-inputs.py input --run "$CI_RUN" --name "studev-cli-$runner" --dest "$RUNNER_TEMP/$runner"
+            cp "$RUNNER_TEMP/$runner/"* "$RUNNER_TEMP/official/"
+          done
+          node scripts/release/cloud-stage.mjs "$RUNNER_TEMP/official" "$RELEASE_REVISION"
+      - name: Save authenticated preparation receipt without publishing
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: cloud-release-receipt-${{ github.sha }}
+          path: ${{ runner.temp }}/receipt.json
+          if-no-files-found: error
+          retention-days: 30

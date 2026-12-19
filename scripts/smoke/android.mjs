@@ -16,10 +16,11 @@ const conversations = process.argv.includes('--conversations');
 if (!apk || !existsSync(apk)) throw new Error(`no APK at ${apk}`);
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const sdk = process.env.ANDROID_HOME ?? 'D:\\Dev\\Android\\Sdk';
-const adbPath = join(sdk, 'platform-tools', 'adb.exe');
+const tool = name => process.platform === 'win32' ? name + '.exe' : name;
+const adbPath = join(sdk, 'platform-tools', tool('adb'));
 const avd = process.env.STUDEV_SMOKE_AVD ?? 'studev-2';
 const buildTools = join(sdk, 'build-tools', '36.1.0');
-const badging = execFileSync(join(buildTools, 'aapt.exe'), ['dump', 'badging', apk], { encoding: 'utf8' });
+const badging = execFileSync(join(buildTools, tool('aapt')), ['dump', 'badging', apk], { encoding: 'utf8' });
 const app = /package: name='([^']+)'/.exec(badging)?.[1] ?? (() => { throw new Error(`no package in ${apk}`); })();
 if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(app)) throw new Error(`invalid package identity: ${app}`);
 const product = JSON.parse(readFileSync(join(root, 'product.json'), 'utf8'));
@@ -91,7 +92,7 @@ async function device() {
     if (serial) return;
     console.log(`starting emulator ${avd}`);
     startedEmulator = true;
-    spawn(join(sdk, 'emulator', 'emulator.exe'), ['-avd', avd, '-no-window', '-no-snapshot-save', '-no-audio'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    spawn(join(sdk, 'emulator', tool('emulator')), ['-avd', avd, '-no-window', '-no-snapshot-save', '-no-audio'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     for (let i = 0; i < 120; i++) {
         serial = selected();
         if (serial && adb('shell', 'getprop', 'sys.boot_completed').trim() === '1') return;
@@ -143,8 +144,8 @@ let screenServer;
 function installScreenReader() {
     const java = process.env.JAVA_HOME ?? 'D:\\Dev\\java\\jdk-21.0.13+9', build = join(evidence, 'android-screen');
     const source = fileURLToPath(new URL('./android-screen/Screen.java', import.meta.url));
-    execFileSync(join(java, 'bin', 'javac.exe'), ['--release', '11', '-nowarn', '-cp', join(sdk, 'platforms', 'android-36', 'android.jar'), '-d', build, source], { stdio: 'ignore' });
-    execFileSync(join(java, 'bin', 'java.exe'), ['-cp', join(buildTools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--min-api', '26', '--output', build, join(build, 'Screen.class')]);
+    execFileSync(join(java, 'bin', tool('javac')), ['--release', '11', '-nowarn', '-cp', join(sdk, 'platforms', 'android-36', 'android.jar'), '-d', build, source], { stdio: 'ignore' });
+    execFileSync(join(java, 'bin', tool('java')), ['-cp', join(buildTools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--min-api', '26', '--output', build, join(build, 'Screen.class')]);
     adb('push', join(build, 'classes.dex'), '/data/local/tmp/screen.dex');
 }
 function startScreen() {
@@ -276,6 +277,30 @@ async function type(text, step) {
     adb('shell', 'input', 'text', text);
     await sleep(1200);
     alive(step);
+}
+async function enterCheckedJson(text) {
+    if (!/^[\x20-\x7e]{1,2048}$/.test(text)) throw new Error('expected a small printable test fixture');
+    const value = async () => {
+        const field = (await screen()).find(node => node.class === 'android.widget.EditText' && node['package'] === app);
+        if (!field) throw new Error('the owned app no longer shows its editable field');
+        return field.text;
+    };
+    let at = await value();
+    if (['粘贴 AI 返回的 JSON','实验表 JSON'].includes(at)) at='';
+    if (at && !text.startsWith(at)) throw new Error('the test field was not initially empty');
+    for (let rounds=0; at!==text && rounds<text.length+2; rounds++) {
+        const before=at, target=text.slice(0, at.length + 6);
+        adb('shell','input','text',quote(target.slice(at.length)));
+        // No re-injection until the UI has settled. A partial matching prefix is resumed, never duplicated.
+        for (let attempt=0;attempt<8;attempt++) {
+            await sleep(240);
+            at=await value();
+            if (!target.startsWith(at) || !at.startsWith(before)) throw new Error(`IME changed the fixture at character ${before.length} instead of appending it`);
+            if (at===target) break;
+        }
+        if (at===before) throw new Error(`IME made no input progress after ${at.length} characters`);
+    }
+    if (at!==text) throw new Error('the full lab fixture did not reach the actual UI');
 }
 const dismissKeyboard = () => {
     // Keep the IME dump on the device. Large replies can disconnect the emulator transport.
@@ -508,7 +533,11 @@ async function managedCourses() {
     const sheet = { term: release.teaching, issues: [], rows: [
         { course: 'Cloud', project: 'LabSession', week: 3, weekday: 4, periods: [6, 7], location: 'Room401' }
     ] };
-    await type(quote(JSON.stringify(sheet)), 'input a dated lab using the semester bell times');
+    // The IME can lose the tail of a long key-event burst. Synchronize every short piece with the visible field instead.
+    const sheetText = JSON.stringify(sheet);
+    await enterCheckedJson(sheetText);
+    await find(node => node.class === 'android.widget.EditText' && node.text === sheetText, 'complete lab JSON is visible before preview');
+    await healthy('input a dated lab using the semester bell times');
     dismissKeyboard();
     await scrollTap('预览实验表', 'preview a single experiment');
     await find(node => node.words.includes('Room401') && node.words.includes('13:45'), 'semester periods resolve to the actual room and start');

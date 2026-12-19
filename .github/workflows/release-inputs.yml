@@ -1,0 +1,176 @@
+name: Build unsigned release input
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/release-inputs.yml'
+      - '.github/workflows/release-prepare.yml'
+      - 'scripts/release/cloud-*'
+      - 'scripts/release/test_cloud_release.py'
+      - 'scripts/smoke/android.mjs'
+      - 'scripts/smoke/android-screen/**'
+      - 'android/app/build.gradle.kts'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test the release admission boundaries
+        run: python -m unittest discover -s scripts/release -p 'test_cloud_release.py' -v
+      - name: Install the same pinned SDK/NDK as native CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-linux-android x86_64-linux-android wasm32-unknown-unknown
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdk" --licenses >/dev/null || test "${PIPESTATUS[1]}" -eq 0
+          for delay in 0 5 20; do
+            sleep "$delay"
+            if "$sdk" --channel=1 'platforms;android-37.0' 'build-tools;36.1.0' 'ndk;28.2.13676358' 'cmake;3.22.1'; then exit 0; fi
+          done
+          exit 1
+      - run: npm ci
+      - uses: ./.github/actions/campus
+      - run: npm run core && npm run golden
+      - run: bash android/kernels-ci.sh
+      - name: Compile without any signing configuration
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --no-daemon --no-configuration-cache -Pstudev.unsignedRelease=true -Pstudev.compileSdk=37
+      - name: Inspect the exact unsigned release input
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/unsigned"
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/unsigned/unsigned.apk"
+          cp .data/campus-release.json "$RUNNER_TEMP/unsigned/snapshot.json"
+          python scripts/release/cloud-apk.py unsigned "$RUNNER_TEMP/unsigned/unsigned.apk" "$RUNNER_TEMP/unsigned/snapshot.json"
+      - name: Rehearse signing with an ephemeral, non-production identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+          export KS_PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$scratch/test.p12" -storepass:env KS_PASSWORD -keypass:env KS_PASSWORD -alias studev -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Temporary packaging test"
+          python scripts/release/cloud-apk.py rehearse "$RUNNER_TEMP/unsigned/unsigned.apk" "$RUNNER_TEMP/unsigned/snapshot.json" --keystore "$scratch/test.p12" --out "$scratch/test.apk"
+          if python scripts/release/cloud-apk.py official "$scratch/test.apk" "$RUNNER_TEMP/unsigned/snapshot.json"; then echo 'Published signer pin accepted rehearsal key'; exit 1; fi
+          echo 'Negative production-signer test passed.'
+          mkdir "$RUNNER_TEMP/rehearsal"
+          cp "$scratch/test.apk" "$RUNNER_TEMP/rehearsal/test.apk"
+          cp "$RUNNER_TEMP/unsigned/snapshot.json" "$RUNNER_TEMP/rehearsal/snapshot.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: test-only-rehearsal-${{ github.sha }}
+          path: ${{ runner.temp }}/rehearsal/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: studev-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/unsigned/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  stable-device:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - name: Fetch the actual stable APK by published SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          file="studev-${tag#v}.apk"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir "$RUNNER_TEMP"
+          hash=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq ".assets[]|select(.name==\"$file\")|.digest")
+          [[ "$hash" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "${hash#sha256:}  $RUNNER_TEMP/$file" | sha256sum -c -
+          echo "PRIOR=$RUNNER_TEMP/$file" >> "$GITHUB_ENV"
+      - name: Verify ABI translation by starting the genuine stable ARM64 app
+        run: bash scripts/release/cloud-device.sh stable "$PRIOR"
+
+  rehearsal-device:
+    needs: [android, stable-device]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: {node-version: '24'}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with: {distribution: temurin, java-version: '21'}
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: test-only-rehearsal-${{ github.sha }}
+          path: ${{ runner.temp }}/rehearsal
+      - run: npm ci
+      - uses: ./.github/actions/campus
+      - name: Run the actual release-mode ARM64 candidate with no production key
+        run: |
+          set -euo pipefail
+          python -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(".data/campus-release.json"))' "$RUNNER_TEMP/rehearsal/snapshot.json"
+          bash scripts/release/cloud-device.sh rehearsal "$RUNNER_TEMP/rehearsal/test.apk"
+
+  windows-updater-rehearsal:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with: {dotnet-version: '10.0.x'}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with: {python-version: '3.12'}
+      - name: Authenticate the current stable portable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'; $PSNativeCommandUseErrorActionPreference=$true
+          $old = gh release view --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,assets | ConvertFrom-Json
+          if ($old.isDraft -or $old.isPrerelease -or $old.tagName -notmatch '^v(\d+)\.(\d+)\.(\d+)$') { throw 'Invalid stable reference' }
+          $file="studev-$($old.tagName.Substring(1))-windows.zip"
+          $asset=@($old.assets | Where-Object name -ceq $file)
+          if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Missing stable asset digest' }
+          gh release download $old.tagName --repo $env:GITHUB_REPOSITORY --pattern $file --dir $env:RUNNER_TEMP
+          $zip="$env:RUNNER_TEMP/$file"
+          if ("sha256:$((Get-FileHash $zip).Hash.ToLowerInvariant())" -cne $asset[0].digest) { throw 'Stable portable checksum failed' }
+          "PREVIOUS=$($old.tagName)" >> $env:GITHUB_ENV
+          "OLDZIP=$zip" >> $env:GITHUB_ENV
+      - name: Run the real stable updater against a non-production marker package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'; $PSNativeCommandUseErrorActionPreference=$true
+          python scripts/release/cloud-inputs.py unpack --src $env:OLDZIP --dest "$env:RUNNER_TEMP/fixture"
+          $fixture="$env:RUNNER_TEMP/fixture/current"
+          $mark=[guid]::NewGuid().ToString()
+          Set-Content -LiteralPath "$fixture/rehearsal-marker.txt" -Value $mark
+          $old=[version]$env:PREVIOUS.Substring(1)
+          $p=Get-Content product.json -Raw | ConvertFrom-Json
+          $p.version="$($old.Major).$($old.Minor).$($old.Build+1)-rehearsal.$env:GITHUB_RUN_NUMBER"
+          # This runner never uploads a file; only its temporary checkout has a rehearsal version.
+          $p | ConvertTo-Json -Depth 12 | Set-Content product.json -Encoding utf8NoBOM
+          ./scripts/release/cloud-windows.ps1 -Candidate $fixture -OldZip $env:OLDZIP -Output "$env:RUNNER_TEMP/fixture-packages"
+          $seen=Get-Content "$env:RUNNER_TEMP/windows-release-exercise/old/current/rehearsal-marker.txt" -Raw
+          if ($seen.Trim() -cne $mark) { throw 'Old installation never received the unique marker' }
+          Write-Host 'Previous installed updater applied the full non-production package; no artifact was released.'
