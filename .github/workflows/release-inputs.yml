@@ -1,0 +1,74 @@
+name: Build unsigned release input
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/release-inputs.yml'
+      - '.github/workflows/release-prepare.yml'
+      - 'scripts/release/cloud-*'
+      - 'scripts/release/test_cloud_release.py'
+      - 'android/app/build.gradle.kts'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test the release admission boundaries
+        run: python -m unittest discover -s scripts/release -p 'test_cloud_release.py' -v
+      - name: Install the same pinned SDK/NDK as native CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-linux-android x86_64-linux-android wasm32-unknown-unknown
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdk" --licenses >/dev/null || test "${PIPESTATUS[1]}" -eq 0
+          for delay in 0 5 20; do
+            sleep "$delay"
+            if "$sdk" --channel=1 'platforms;android-37.0' 'build-tools;36.1.0' 'ndk;28.2.13676358' 'cmake;3.22.1'; then exit 0; fi
+          done
+          exit 1
+      - run: npm ci
+      - uses: ./.github/actions/campus
+      - run: npm run core && npm run golden
+      - run: bash android/kernels-ci.sh
+      - name: Compile without any signing configuration
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --no-daemon --no-configuration-cache -Pstudev.unsignedRelease=true -Pstudev.compileSdk=37
+      - name: Inspect the exact unsigned release input
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/unsigned"
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/unsigned/unsigned.apk"
+          cp .data/campus-release.json "$RUNNER_TEMP/unsigned/snapshot.json"
+          python scripts/release/cloud-apk.py unsigned "$RUNNER_TEMP/unsigned/unsigned.apk" "$RUNNER_TEMP/unsigned/snapshot.json"
+      - name: Rehearse signing with an ephemeral, non-production identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+          export KS_PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$scratch/test.p12" -storepass:env KS_PASSWORD -keypass:env KS_PASSWORD -alias studev -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Temporary packaging test"
+          python scripts/release/cloud-apk.py rehearse "$RUNNER_TEMP/unsigned/unsigned.apk" "$RUNNER_TEMP/unsigned/snapshot.json" --keystore "$scratch/test.p12" --out "$scratch/test.apk"
+          if python scripts/release/cloud-apk.py official "$scratch/test.apk" "$RUNNER_TEMP/unsigned/snapshot.json"; then echo 'Published signer pin accepted rehearsal key'; exit 1; fi
+          echo 'Negative production-signer test passed.'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: studev-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/unsigned/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

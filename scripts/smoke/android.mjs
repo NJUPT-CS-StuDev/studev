@@ -16,10 +16,11 @@ const conversations = process.argv.includes('--conversations');
 if (!apk || !existsSync(apk)) throw new Error(`no APK at ${apk}`);
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const sdk = process.env.ANDROID_HOME ?? 'D:\\Dev\\Android\\Sdk';
-const adbPath = join(sdk, 'platform-tools', 'adb.exe');
+const tool = name => process.platform === 'win32' ? name + '.exe' : name;
+const adbPath = join(sdk, 'platform-tools', tool('adb'));
 const avd = process.env.STUDEV_SMOKE_AVD ?? 'studev-2';
 const buildTools = join(sdk, 'build-tools', '36.1.0');
-const badging = execFileSync(join(buildTools, 'aapt.exe'), ['dump', 'badging', apk], { encoding: 'utf8' });
+const badging = execFileSync(join(buildTools, tool('aapt')), ['dump', 'badging', apk], { encoding: 'utf8' });
 const app = /package: name='([^']+)'/.exec(badging)?.[1] ?? (() => { throw new Error(`no package in ${apk}`); })();
 if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(app)) throw new Error(`invalid package identity: ${app}`);
 const product = JSON.parse(readFileSync(join(root, 'product.json'), 'utf8'));
@@ -91,7 +92,7 @@ async function device() {
     if (serial) return;
     console.log(`starting emulator ${avd}`);
     startedEmulator = true;
-    spawn(join(sdk, 'emulator', 'emulator.exe'), ['-avd', avd, '-no-window', '-no-snapshot-save', '-no-audio'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    spawn(join(sdk, 'emulator', tool('emulator')), ['-avd', avd, '-no-window', '-no-snapshot-save', '-no-audio'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     for (let i = 0; i < 120; i++) {
         serial = selected();
         if (serial && adb('shell', 'getprop', 'sys.boot_completed').trim() === '1') return;
@@ -143,8 +144,8 @@ let screenServer;
 function installScreenReader() {
     const java = process.env.JAVA_HOME ?? 'D:\\Dev\\java\\jdk-21.0.13+9', build = join(evidence, 'android-screen');
     const source = fileURLToPath(new URL('./android-screen/Screen.java', import.meta.url));
-    execFileSync(join(java, 'bin', 'javac.exe'), ['--release', '11', '-nowarn', '-cp', join(sdk, 'platforms', 'android-36', 'android.jar'), '-d', build, source], { stdio: 'ignore' });
-    execFileSync(join(java, 'bin', 'java.exe'), ['-cp', join(buildTools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--min-api', '26', '--output', build, join(build, 'Screen.class')]);
+    execFileSync(join(java, 'bin', tool('javac')), ['--release', '11', '-nowarn', '-cp', join(sdk, 'platforms', 'android-36', 'android.jar'), '-d', build, source], { stdio: 'ignore' });
+    execFileSync(join(java, 'bin', tool('java')), ['-cp', join(buildTools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--min-api', '26', '--output', build, join(build, 'Screen.class')]);
     adb('push', join(build, 'classes.dex'), '/data/local/tmp/screen.dex');
 }
 function startScreen() {

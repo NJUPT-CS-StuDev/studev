@@ -26,7 +26,7 @@ test('admits all nine signed files and the hash-pinned manifest, including indep
     await writeFile(join(x.ci,x.n.cli[0]),'other');await assert.rejects(verifyDownloads(product,x.dir,x.ci,x.meta,sha,x.digest),/exact successful/);
 });
 test('rejects manifest substitution, duplicate and path-like names, a different tag/SHA, or extra draft assets',async t=>{
-    const x=await bundle(t);assert.throws(()=>checkManifest(product,x.sum,'a'.repeat(64)),/signing machine/);
+    const x=await bundle(t);assert.throws(()=>checkManifest(product,x.sum,'a'.repeat(64)),/sealed cloud receipt/);
     for(const text of [x.sum.toString()+x.sum.toString().split('\r\n')[0]+'\n',x.sum.toString().replace(x.n.apk,'../file')]){
         const b=Buffer.from(text);assert.throws(()=>checkManifest(product,b,hash(b)),/unexpected/);
     }
@@ -55,12 +55,13 @@ test('failed website and cross-origin campus resources never allow the stable fe
     app.android.versionName=product.version;campus.base='https://untrusted.invalid';await assert.rejects(checkLive(product,x.feed.Assets[0].SHA256,read),/campus resource/);
 });
 
-test('the signing machine never writes production and CI puts the updater last', async () => {
+test('the local command never stages or publishes and CI puts the updater last', async () => {
     const local=await readFile(new URL('../../../scripts/release/release.ps1',import.meta.url),'utf8');
     assert.doesNotMatch(local,/Invoke-Store|put\.mjs|prune\.mjs|local\.cloudflare|--draft=false/);
-    assert.match(local,/gh release upload/);
+    assert.doesNotMatch(local,/gh release upload|gh workflow run/);
+    assert.match(local,/Local release stage/);
     const cloud=await readFile(new URL('../../../.github/workflows/release-downloads.yml',import.meta.url),'utf8');
     assert.match(cloud,/environment: studev-downloads/); assert.doesNotMatch(cloud,/STORAGE_R2_|account_id|password/);
-    const ordered=['cloud-distribution.mjs verify','Verify the dedicated download-store','gh release edit','workflows/deploy.yml/dispatches','gh run watch','cloud-distribution.mjs feed','windows/releases.win.json'];
+    const ordered=['cloud-inputs.py receipt','cloud-distribution.mjs verify','Verify the dedicated download-store','gh release edit','workflows/deploy.yml/dispatches','gh run watch','cloud-distribution.mjs feed','windows/releases.win.json'];
     let position=-1; for(const mark of ordered){position=cloud.indexOf(mark,position+1);assert.ok(position>=0,mark);}
 });

@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: Full tested main commit from the signing machine
+        description: Full tested main commit from protected cloud preparation
+        required: true
+        type: string
+      prepare_run:
+        description: Successful protected Prepare official release in cloud run ID
         required: true
         type: string
       manifest_sha256:
@@ -26,6 +30,7 @@ jobs:
       actions: write
     env:
       RELEASE_REVISION: ${{ inputs.revision }}
+      PREPARE_RUN: ${{ inputs.prepare_run }}
       MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
     steps:
       - uses: actions/checkout@v6
@@ -41,6 +46,7 @@ jobs:
           set -eu
           bash scripts/release/cloud-fence.sh
           [[ "$MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          python scripts/release/cloud-inputs.py receipt --revision "$RELEASE_REVISION" --run "$PREPARE_RUN"
           # A missing/default, unprotected environment is not a production target.
           gh api "repos/$GITHUB_REPOSITORY/environments/studev-downloads" > "$RUNNER_TEMP/download-environment.json"
           if jq -e '.deployment_branch_policy.custom_branch_policies == true' "$RUNNER_TEMP/download-environment.json" >/dev/null; then

@@ -404,7 +404,12 @@ android {
             buildConfigField("String", "PLATFORM_HOST", "\"$productOrigin\"")
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (providers.gradleProperty("studev.keystore").isPresent) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            // Official cloud builds have no signing material. The protected signer receives only this aligned, unsigned APK.
+            signingConfig = when {
+                providers.gradleProperty("studev.unsignedRelease").orNull == "true" -> null
+                providers.gradleProperty("studev.keystore").isPresent -> signingConfigs.getByName("release")
+                else -> signingConfigs.getByName("debug")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
