@@ -63,6 +63,9 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
@@ -83,7 +86,17 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $tar = Join-Path $env:RUNNER_TEMP 'campus-inputs/windows-public-inputs.tar'
           if ($env:INPUT_SHA256 -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -Algorithm SHA256 $tar).Hash -ine $env:INPUT_SHA256) { throw 'Input checksum mismatch' }
-          tar -xf $tar
+          @'
+          import hashlib, json, pathlib, sys, tarfile
+          with tarfile.open(sys.argv[1], mode='r:', encoding='utf-8') as archive:
+              archive.extractall(path='.', filter='data')
+          release = json.loads(pathlib.Path('.data/campus-release.json').read_text('utf-8'))
+          campus = json.loads(pathlib.Path('product.json').read_text('utf-8'))['campus']['id']
+          graph = pathlib.Path('public', release['map_base'].lstrip('/'), campus, 'network.json')
+          vector = json.loads(pathlib.Path('node_modules/.cache/parity/navigation.json').read_text('utf-8'))
+          if hashlib.sha256(graph.read_bytes()).hexdigest() != vector['graphSha']:
+              raise SystemExit('Extracted routing graph does not match its verified parity fixture')
+          '@ | python - $tar
       - name: Build pinned native dependencies and C# bindings
         shell: pwsh
         run: |
