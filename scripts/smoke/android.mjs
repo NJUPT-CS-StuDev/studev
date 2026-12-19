@@ -153,13 +153,24 @@ function startScreen() {
     // stalls flushing to a client that stops reading: then every adb call times out. Node cannot read
     // a pipe while a synchronous adb call blocks it, so stderr goes straight to a file instead.
     const errors = openSync(join(evidence, 'screen-stderr.log'), 'a');
-    const server = spawn(adbPath, ['-s', serial, 'shell', 'CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen /data/local/tmp/screen.xml'], { stdio: ['pipe', 'pipe', errors] });
+    const server = spawn(adbPath, ['-s', serial, 'shell', `CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen /data/local/tmp/screen.xml ${app}`], { stdio: ['pipe', 'pipe', errors] });
     closeSync(errors);
     // One request outstanding, one checksummed line in reply. EOF is not an empty view.
     const frames = createInterface({ input: server.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     server.stdin.on('error', () => server.kill());
     return {
         server,
+        async setFocusedText(text) {
+            server.stdin.write('field:' + Buffer.from(text, 'utf8').toString('base64') + '\n');
+            for (;;) {
+                const { value, done } = await frames.next();
+                if (done) throw new Error('the input transport closed before confirming the focused field');
+                if (value.startsWith('field:')) {
+                    if (value !== 'field:true.') throw new Error('the StuDev field did not accept the text');
+                    return;
+                }
+            }
+        },
         async ask() {
             server.stdin.write('1000\n');
             for (;;) {
@@ -509,7 +520,11 @@ async function managedCourses() {
     const sheet = { term: release.teaching, issues: [], rows: [
         { course: 'Cloud', project: 'LabSession', week: 3, weekday: 4, periods: [6, 7], location: 'Room401' }
     ] };
-    await type(quote(JSON.stringify(sheet)), 'input a dated lab using the semester bell times');
+    // Set the real field in one UI action, not a burst of 143 individual virtual keys.
+    const sheetText = JSON.stringify(sheet);
+    await screenServer.setFocusedText(sheetText);
+    await find(node => node.class === 'android.widget.EditText' && node.text === sheetText, 'complete lab JSON is visible before preview');
+    await healthy('input a dated lab using the semester bell times');
     dismissKeyboard();
     await scrollTap('预览实验表', 'preview a single experiment');
     await find(node => node.words.includes('Room401') && node.words.includes('13:45'), 'semester periods resolve to the actual room and start');
