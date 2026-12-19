@@ -7,13 +7,27 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 export STUDEV_SMOKE_AVD=studev-cloud STUDEV_SMOKE_DIR="$RUNNER_TEMP/owned-android-smoke"
 image='system-images;android-35;google_apis;x86_64'
 "$sdk/sdkmanager" 'build-tools;36.1.0' 'platforms;android-36' emulator "$image"
+# The Java AVD manager and native emulator can default to different homes on a hosted runner.
+export ANDROID_USER_HOME="$RUNNER_TEMP/studev-android-user"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+unset ANDROID_SDK_HOME
+mkdir -p "$ANDROID_AVD_HOME"
 test -c /dev/kvm || { echo 'No hardware virtualization device on selected runner'; exit 1; }
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-echo no | "$sdk/avdmanager" create avd -n "$STUDEV_SMOKE_AVD" -k "$image" --device pixel_6
+avd_dir="$ANDROID_AVD_HOME/$STUDEV_SMOKE_AVD.avd"
+echo no | "$sdk/avdmanager" create avd -n "$STUDEV_SMOKE_AVD" -k "$image" --device pixel_6 --path "$avd_dir"
+test -s "$avd_dir/config.ini"
+# Keep a standard locator beside the real generated device, even across SDK tool home conventions.
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_dir" > "$ANDROID_AVD_HOME/$STUDEV_SMOKE_AVD.ini"
+"$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx "$STUDEV_SMOKE_AVD"
+adb start-server
 "$ANDROID_HOME/emulator/emulator" -avd "$STUDEV_SMOKE_AVD" -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
-ep=$!
+ep=$!; launched=$SECONDS
 trap 'kill "$ep" 2>/dev/null || true' EXIT
-timeout 420 bash -c 'until test "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
+  if ! kill -0 "$ep" 2>/dev/null || (( SECONDS - launched > 420 )); then tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+  sleep 3
+done
 d=(adb -s emulator-5554)
 abi=$("${d[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')
 echo "Hosted device ABI list: $abi"

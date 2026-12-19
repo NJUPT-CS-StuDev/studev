@@ -142,7 +142,7 @@ def release_version():
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument('action', choices=['preflight','input','fence','unpack','previous','receipt'])
+    p.add_argument('action', choices=['preflight','input','fence','unpack','previous','receipt','signing-guard'])
     p.add_argument('--revision', default=os.environ.get('GITHUB_SHA'))
     p.add_argument('--android', type=int);p.add_argument('--windows',type=int);p.add_argument('--ci',type=int)
     p.add_argument('--tag');p.add_argument('--run',type=int);p.add_argument('--name');p.add_argument('--dest');p.add_argument('--src')
@@ -161,6 +161,7 @@ def main():
                     rec['manifest']==os.environ['MANIFEST_SHA256'] and re.fullmatch('[a-f0-9]{64}',rec['manifest']),'wrong preparation receipt')
         return
     fence(a.revision)
+    if a.action == 'signing-guard': env_guard()
     if a.action == 'preflight':
         env_guard()
         for r,w,e in [(a.android,'release-inputs.yml','workflow_dispatch'),(a.windows,'windows-candidate.yml','workflow_dispatch'),(a.ci,'ci.yml','push')]:
