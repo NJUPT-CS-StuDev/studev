@@ -982,8 +982,7 @@ public sealed partial class MapScreen : Screen
         {
             Title(Places.DisplayName(selected, space.ById));
             if (selected.Category is not null) Meta(selected.Category);
-            var now = CampusDay.Now();
-            var status = Hours.At(selected.Hours, now.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)now.DayOfWeek, now.Hour * 60 + now.Minute);
+            var status = Hours.At(selected.Hours, Clock.Weekday(moment.Date), moment.Min);
             if (status.Open != Open.Unknown) { var t = Kit.Text($"{Places.OpenLabel[status.Open]} · 今日 {status.Today}", Role.Label, status.Open == Open.Closed ? "muted" : "free", bold: true); t.Margin = new Thickness(0, 0, 0, 6); body.Children.Add(t); }
             Buttons(("去这里", () => { navId = selected.Id; placeId = null; _ = Scene(); Draw(); }, true));
             if (selected.Hours is { ValueKind: JsonValueKind.Object } hours && hours.TryGetProperty("week", out var week))
@@ -1026,18 +1025,28 @@ public sealed partial class MapScreen : Screen
     private FrameworkElement RulerBox()
     {
         var box = new StackPanel { Padding = new Thickness(20, 16, 20, 2) };
-        box.Children.Add(Pages.MomentHeader(moment, at => SetMoment(at), isNow ? "现在" : "回到现在",
-            () => SetMoment(Moment.Now()), campus.Line?.Holidays.GetValueOrDefault(moment.Date)));
-        box.Children.Add(Ruler());
+        var header = Pages.MomentHeader(moment, at => SetMoment(at), isNow ? "现在" : "回到现在",
+            () => SetMoment(Moment.Now()), campus.Line?.Holidays.GetValueOrDefault(moment.Date));
+        box.Children.Add(header);
+        box.Children.Add(Ruler(header));
         return box;
     }
 
-    private FrameworkElement Ruler()
+    private FrameworkElement Ruler(PageHeader header)
     {
         var ruler = new Grid { Height = 40, Margin = new Thickness(0, 8, 0, 4), Background = Paint.Clear };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ruler, "查看时间");
         double Share(int minutes) => (Math.Clamp(minutes, RulerStart, RulerEnd) - RulerStart) / (double)(RulerEnd - RulerStart);
-        var lane = new Canvas { Height = 40 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(ruler, "map-time-ruler");
+        var lane = new Canvas { Height = 40, IsHitTestVisible = false };
+        var marker = new Border { Width = 3, Height = 20, CornerRadius = new CornerRadius(1.5), Background = Paint.Brush("ink") };
+        var selected = moment.Min;
+        void Preview(int minute)
+        {
+            selected = minute;
+            header.Title = Clock.Hm(minute);
+            Canvas.SetLeft(marker, Share(minute) * ruler.ActualWidth - 1.5);
+        }
         ruler.Children.Add(lane);
         void Lay()
         {
@@ -1056,20 +1065,46 @@ public sealed partial class MapScreen : Screen
             }
             var now = Moment.Now();
             if (moment.Date == now.Date) { var n = new Rectangle { Width = 1.5, Height = 16, Fill = Paint.Brush("now") }; Canvas.SetLeft(n, Share(now.Min) * w - .75); Canvas.SetTop(n, 5); lane.Children.Add(n); }
-            var cur = new Border { Width = 3, Height = 20, CornerRadius = new CornerRadius(1.5), Background = Paint.Brush("ink") }; Canvas.SetLeft(cur, Share(moment.Min) * w - 1.5); Canvas.SetTop(cur, 3); lane.Children.Add(cur);
+            Canvas.SetLeft(marker, Share(selected) * w - 1.5); Canvas.SetTop(marker, 3); lane.Children.Add(marker);
         }
         ruler.SizeChanged += (_, _) => Lay();
-        var dragging = false;
-        void From(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+        uint? owner = null;
+        void Move(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
         {
+            var width = ruler.ActualWidth;
             var x = e.GetCurrentPoint(ruler).Position.X;
-            var min = (int)(Math.Round((RulerStart + Math.Clamp(x / ruler.ActualWidth, 0, 1) * (RulerEnd - RulerStart)) / 5) * 5);
-            moment = new Moment(moment.Date, min); isNow = false; Lay();
-            ((TextBlock)((Grid)((StackPanel)sheet.Children[0]).Children[0]).Children[0]).Text = Clock.Hm(min);
+            if (width <= 0 || !double.IsFinite(width) || !double.IsFinite(x)) return;
+            var minute = 5 * (int)Math.Round((RulerStart + Math.Clamp(x / width, 0, 1) * (RulerEnd - RulerStart)) / 5);
+            if (minute != selected) Preview(minute);
         }
-        ruler.PointerPressed += (_, e) => { dragging = true; ruler.CapturePointer(e.Pointer); From(e); };
-        ruler.PointerMoved += (_, e) => { if (dragging) From(e); };
-        ruler.PointerReleased += (_, e) => { dragging = false; ruler.ReleasePointerCapture(e.Pointer); SetMoment(moment); };
+        ruler.PointerPressed += (_, e) =>
+        {
+            if (owner != null || !ruler.CapturePointer(e.Pointer)) return;
+            owner = e.Pointer.PointerId;
+            Move(e); e.Handled = true;
+        };
+        ruler.PointerMoved += (_, e) =>
+        {
+            if (owner != e.Pointer.PointerId) return;
+            Move(e); e.Handled = true;
+        };
+        ruler.PointerReleased += (_, e) =>
+        {
+            if (owner != e.Pointer.PointerId) return;
+            Move(e);
+            owner = null; // Releasing capture also delivers CaptureLost, which must not cancel this commit.
+            ruler.ReleasePointerCapture(e.Pointer);
+            e.Handled = true;
+            SetMoment(moment with { Min = selected });
+        };
+        void Cancel(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+        {
+            if (owner != e.Pointer.PointerId) return;
+            owner = null;
+            Preview(moment.Min); // No scene or room state changes until a completed release.
+        }
+        ruler.PointerCanceled += Cancel;
+        ruler.PointerCaptureLost += Cancel;
         return ruler;
     }
 }
