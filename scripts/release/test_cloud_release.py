@@ -31,9 +31,12 @@ class Checks(unittest.TestCase):
             with self.assertRaises(FileExistsError):g.unpack(root/'z',root/'out')
     def test_empty_wildcard_or_tag_environment_is_refused(self):
         for rules in [[],[{'name':'*','type':'branch'}],[{'name':'main','type':'tag'}],[{'name':'main','type':'branch'},{'name':'next','type':'branch'}]]:
-            with patch.object(g,'api',side_effect=[{'protected':True},RULES,{'deployment_branch_policy':{'custom_branch_policies':True}},{'total_count':len(rules),'branch_policies':rules}]):
+            with patch.object(g,'api',side_effect=[{'protected':True},RULES,{ 'deployment_branch_policy':{'custom_branch_policies':True}, 'protection_rules':[{'type':'required_reviewers','reviewers':[{'type':'User','reviewer':{'id':1}}]}] },{'total_count':len(rules),'branch_policies':rules}]):
                 with self.assertRaises(ValueError):g.env_guard()
-        with patch.object(g,'api',side_effect=[{'protected':True},RULES,{'deployment_branch_policy':{'custom_branch_policies':True}},{'total_count':1,'branch_policies':[{'name':'main','type':'branch'}]}]):g.env_guard()
+        with patch.object(g,'api',side_effect=[{'protected':True},RULES,{ 'deployment_branch_policy':{'custom_branch_policies':True}, 'protection_rules':[{'type':'required_reviewers','reviewers':[{'type':'User','reviewer':{'id':1}}]}] },{'total_count':1,'branch_policies':[{'name':'main','type':'branch'}]}]):g.env_guard()
+    def test_signing_rejects_main_only_environment_without_a_real_reviewer(self):
+        for rules in [[],[{'type':'branch_policy'}],[{'type':'required_reviewers','reviewers':[]}],[{'type':'required_reviewers','reviewers':[{'type':'User','reviewer':None}]}]]:
+            with patch.object(g,'api',side_effect=[{'protected':True},RULES,{'deployment_branch_policy':{'custom_branch_policies':True},'protection_rules':rules}]),self.assertRaisesRegex(ValueError,'environment reviewer'):g.env_guard()
     def test_unprotected_main_is_rejected_before_signing_environment_access(self):
         with patch.object(g,'api',return_value={'protected':False}) as req:
             with self.assertRaisesRegex(ValueError,'main itself is not protected'):g.env_guard()
