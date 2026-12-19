@@ -82,45 +82,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $tar = Join-Path $env:RUNNER_TEMP 'campus-inputs/windows-public-inputs.tar'
-          if ($env:INPUT_SHA256 -notmatch '^[0-9a-f]{64}      - name: Build pinned native dependencies and C# bindings
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          cargo install --locked --git https://github.com/NordSecurity/uniffi-bindgen-cs --rev fc32e9bbf91ee66b0b92241f575cbce1bf5e3151 uniffi-bindgen-cs
-          $root = Join-Path $env:RUNNER_TEMP 'studev-kernels'
-          New-Item -ItemType Directory -Path $root | Out-Null
-          $deps = (Get-Content package.json -Raw | ConvertFrom-Json).dependencies
-          foreach ($name in 'wasm-search','wayfind','docstream','twinview') {
-            if ($name -eq 'twinview' -or $name -eq 'wayfind') {
-              $pin = (Get-Content "windows/$name.rev" -Raw).Trim()
-              if ($pin -notmatch '^[0-9a-f]{40}$') { throw "Invalid $name revision" }
-            } else {
-              if ($deps.$name -notmatch "^https://github\.com/hicancan/$name/releases/download/(v[0-9.]+)/") { throw "Invalid $name release" }
-              $pin = "refs/tags/$($Matches[1]):refs/tags/$($Matches[1])"
-            }
-            $path = Join-Path $root $name
-            git init -q $path
-            git -C $path fetch --depth=1 --no-tags "https://github.com/hicancan/$name.git" $pin
-            git -C $path checkout -q --detach FETCH_HEAD
-          }
-          & ./windows/kernels.ps1 -SearchPath "$root/wasm-search" -WayfindPath "$root/wayfind" -DocstreamPath "$root/docstream" -TwinviewCheckout "$root/twinview"
-      - name: Check and build cloud-native candidate
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          dotnet run --project windows/Tests -c Release
-          $version = (Get-Content product.json -Raw | ConvertFrom-Json).version
-          dotnet publish windows/StuDev -c Release -r win-x64 -p:DebugType=none "-p:Version=$version" -o "$env:RUNNER_TEMP/studev-candidate"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: studev-windows-candidate-${{ github.sha }}
-          path: ${{ runner.temp }}/studev-candidate/
-          compression-level: 1
-          if-no-files-found: error
-          retention-days: 3
- -or (Get-FileHash -Algorithm SHA256 $tar).Hash -ine $env:INPUT_SHA256) { throw 'Input checksum mismatch' }
+          if ($env:INPUT_SHA256 -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -Algorithm SHA256 $tar).Hash -ine $env:INPUT_SHA256) { throw 'Input checksum mismatch' }
           tar -xf $tar
       - name: Build pinned native dependencies and C# bindings
         shell: pwsh
