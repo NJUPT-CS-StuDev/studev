@@ -20,7 +20,8 @@ def inspect(apk, snapshot, signed, expected=None):
     p=json.loads(Path('product.json').read_text())
     sdk=Path(os.environ['ANDROID_HOME'])/'build-tools'/'36.1.0'
     def run(name,*args):
-        return subprocess.run([str(sdk/name),*map(str,args)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+        clean={k:v for k,v in os.environ.items() if k in ('JAVA_HOME','ANDROID_HOME','PATH','HOME','LANG','TMPDIR')}
+        return subprocess.run([str(sdk/name),*map(str,args)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,env=clean)
     bad=run('aapt','dump','badging',apk)
     identity=f"package: name='{p['android']['applicationId']}' versionCode='{p['android']['versionCode']}' versionName='{p['version']}'"
     require(not bad.returncode and bad.stdout.startswith(identity) and f"sdkVersion:'{p['android']['minSdk']}'" in bad.stdout.splitlines(), 'APK identity/SDK mismatch')

@@ -65,6 +65,16 @@ jobs:
           python scripts/release/cloud-apk.py rehearse "$RUNNER_TEMP/unsigned/unsigned.apk" "$RUNNER_TEMP/unsigned/snapshot.json" --keystore "$scratch/test.p12" --out "$scratch/test.apk"
           if python scripts/release/cloud-apk.py official "$scratch/test.apk" "$RUNNER_TEMP/unsigned/snapshot.json"; then echo 'Published signer pin accepted rehearsal key'; exit 1; fi
           echo 'Negative production-signer test passed.'
+          mkdir "$RUNNER_TEMP/rehearsal"
+          cp "$scratch/test.apk" "$RUNNER_TEMP/rehearsal/test.apk"
+          cp "$RUNNER_TEMP/unsigned/snapshot.json" "$RUNNER_TEMP/rehearsal/snapshot.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: test-only-rehearsal-${{ github.sha }}
+          path: ${{ runner.temp }}/rehearsal/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: studev-unsigned-${{ github.sha }}
@@ -72,3 +82,47 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
+
+  stable-device:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - name: Fetch the actual stable APK by published SHA-256
+        env: {GH_TOKEN: ${{ github.token }}}
+        run: |
+          set -euo pipefail
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          file="studev-${tag#v}.apk"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir "$RUNNER_TEMP"
+          hash=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq ".assets[]|select(.name==\"$file\")|.digest")
+          [[ "$hash" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "${hash#sha256:}  $RUNNER_TEMP/$file" | sha256sum -c -
+          echo "PRIOR=$RUNNER_TEMP/$file" >> "$GITHUB_ENV"
+      - name: Verify ABI translation by starting the genuine stable ARM64 app
+        run: bash scripts/release/cloud-device.sh stable "$PRIOR"
+
+  rehearsal-device:
+    needs: [android, stable-device]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: {node-version: '24'}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with: {distribution: temurin, java-version: '21'}
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: test-only-rehearsal-${{ github.sha }}
+          path: ${{ runner.temp }}/rehearsal
+      - run: npm ci
+      - uses: ./.github/actions/campus
+      - name: Run the actual release-mode ARM64 candidate with no production key
+        run: |
+          set -euo pipefail
+          python -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(".data/campus-release.json"))' "$RUNNER_TEMP/rehearsal/snapshot.json"
+          bash scripts/release/cloud-device.sh rehearsal "$RUNNER_TEMP/rehearsal/test.apk"

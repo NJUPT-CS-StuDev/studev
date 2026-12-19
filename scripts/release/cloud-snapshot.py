@@ -1,10 +1,13 @@
 """Expand the exact public snapshot artifact produced alongside the native Windows binary."""
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import hashlib, json, sys, tarfile, zipfile
 archive, expected = sys.argv[1:3]
 with tarfile.open(archive, 'r:', encoding='utf-8') as t:
     for m in t:
-        if not (m.isfile() or m.isdir()) or not m.name.startswith(('public/','.data/campus-release.json','scripts/parity/golden.json','node_modules/.cache/parity/navigation.json')):
+        name=m.name.rstrip('/')
+        parts=PurePosixPath(name).parts
+        exact={'.data/campus-release.json','scripts/parity/golden.json','node_modules/.cache/parity/navigation.json'}
+        if not (m.isfile() or m.isdir()) or name.startswith('/') or '..' in parts or '/'.join(parts)!=name or any(':' in part or '\\x5c' in part for part in parts) or not (name.startswith('public/') or name in exact):
             raise ValueError('unexpected public resource path')
     t.extractall('.', filter='data')
 snap=json.loads(Path('.data/campus-release.json').read_text('utf-8'))
