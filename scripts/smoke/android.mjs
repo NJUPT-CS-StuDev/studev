@@ -153,24 +153,13 @@ function startScreen() {
     // stalls flushing to a client that stops reading: then every adb call times out. Node cannot read
     // a pipe while a synchronous adb call blocks it, so stderr goes straight to a file instead.
     const errors = openSync(join(evidence, 'screen-stderr.log'), 'a');
-    const server = spawn(adbPath, ['-s', serial, 'shell', `CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen /data/local/tmp/screen.xml ${app}`], { stdio: ['pipe', 'pipe', errors] });
+    const server = spawn(adbPath, ['-s', serial, 'shell', 'CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen /data/local/tmp/screen.xml'], { stdio: ['pipe', 'pipe', errors] });
     closeSync(errors);
     // One request outstanding, one checksummed line in reply. EOF is not an empty view.
     const frames = createInterface({ input: server.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     server.stdin.on('error', () => server.kill());
     return {
         server,
-        async setFocusedText(text) {
-            server.stdin.write('field:' + Buffer.from(text, 'utf8').toString('base64') + '\n');
-            for (;;) {
-                const { value, done } = await frames.next();
-                if (done) throw new Error('the input transport closed before confirming the focused field');
-                if (value.startsWith('field:')) {
-                    if (value !== 'field:true.') throw new Error('the StuDev field did not accept the text');
-                    return;
-                }
-            }
-        },
         async ask() {
             server.stdin.write('1000\n');
             for (;;) {
@@ -288,6 +277,30 @@ async function type(text, step) {
     adb('shell', 'input', 'text', text);
     await sleep(1200);
     alive(step);
+}
+async function enterCheckedJson(text) {
+    if (!/^[\x20-\x7e]{1,2048}$/.test(text)) throw new Error('expected a small printable test fixture');
+    const value = async () => {
+        const field = (await screen()).find(node => node.class === 'android.widget.EditText' && node['package'] === app);
+        if (!field) throw new Error('the owned app no longer shows its editable field');
+        return field.text;
+    };
+    let at = await value();
+    if (['粘贴 AI 返回的 JSON','实验表 JSON'].includes(at)) at='';
+    if (at && !text.startsWith(at)) throw new Error('the test field was not initially empty');
+    for (let rounds=0; at!==text && rounds<text.length+2; rounds++) {
+        const before=at, target=text.slice(0, at.length + 6);
+        adb('shell','input','text',quote(target.slice(at.length)));
+        // No re-injection until the UI has settled. A partial matching prefix is resumed, never duplicated.
+        for (let attempt=0;attempt<8;attempt++) {
+            await sleep(240);
+            at=await value();
+            if (!target.startsWith(at) || !at.startsWith(before)) throw new Error(`IME changed the fixture at character ${before.length} instead of appending it`);
+            if (at===target) break;
+        }
+        if (at===before) throw new Error(`IME made no input progress after ${at.length} characters`);
+    }
+    if (at!==text) throw new Error('the full lab fixture did not reach the actual UI');
 }
 const dismissKeyboard = () => {
     // Keep the IME dump on the device. Large replies can disconnect the emulator transport.
@@ -520,9 +533,9 @@ async function managedCourses() {
     const sheet = { term: release.teaching, issues: [], rows: [
         { course: 'Cloud', project: 'LabSession', week: 3, weekday: 4, periods: [6, 7], location: 'Room401' }
     ] };
-    // Set the real field in one UI action, not a burst of 143 individual virtual keys.
+    // The IME can lose the tail of a long key-event burst. Synchronize every short piece with the visible field instead.
     const sheetText = JSON.stringify(sheet);
-    await screenServer.setFocusedText(sheetText);
+    await enterCheckedJson(sheetText);
     await find(node => node.class === 'android.widget.EditText' && node.text === sheetText, 'complete lab JSON is visible before preview');
     await healthy('input a dated lab using the semester bell times');
     dismissKeyboard();

@@ -1,7 +1,5 @@
 import android.app.UiAutomation;
 import android.graphics.Point;
-import android.os.Bundle;
-import java.nio.charset.StandardCharsets;
 import android.view.Display;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.BufferedReader;
@@ -31,27 +29,8 @@ public class Screen {
         java.lang.reflect.Field lastEvent = UiAutomation.class.getDeclaredField("mLastEventTimeMillis");
         lastEvent.setAccessible(true);
         File file = new File(args.length > 0 ? args[0] : "/data/local/tmp/screen.xml");
-        String expectedPackage = args.length > 1 ? args[1] : "";
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         for (String line; (line = in.readLine()) != null; ) {
-            // Exercise the actual focused app field, like a paste. Long key-event sequences can be truncated by an IME.
-            if (line.startsWith("field:")) {
-                boolean set = false;
-                if (line.length() < 12000) {
-                    automation.clearCache();
-                    AccessibilityNodeInfo focus = automation.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-                    if ((expectedPackage.equals("cn.studev") || expectedPackage.equals("cn.studev.debug")) &&
-                            focus != null && focus.isEditable() && expectedPackage.equals(String.valueOf(focus.getPackageName()))) {
-                        String text = new String(Base64.getDecoder().decode(line.substring(6)), StandardCharsets.UTF_8);
-                        Bundle value = new Bundle();
-                        value.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-                        set = focus.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, value);
-                    }
-                }
-                System.out.println("field:" + set + ".");
-                System.out.flush();
-                continue;
-            }
             String reply = "";
             try {
                 lastEvent.setLong(automation, 0L);
