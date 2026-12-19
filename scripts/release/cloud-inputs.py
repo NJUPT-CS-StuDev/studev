@@ -57,7 +57,11 @@ def env_guard():
     require({'pull_request','deletion','non_fast_forward'} <= types, 'main needs effective PR, no-delete and no-force-push rules')
     checks = [c for r in active if r['type']=='required_status_checks' for c in r.get('parameters',{}).get('required_status_checks',[])]
     require(any(c.get('context')=='test' and c.get('integration_id')==15368 for c in checks), 'main must require the existing GitHub Actions test check')
-    policy = api('environments/studev-signing')['deployment_branch_policy']
+    environment = api('environments/studev-signing')
+    # Commands use the same read-only environment request; no administration credentials for checks.
+    reviewers = [row for rule in (environment.get('protection_rules') or []) if rule['type']=='required_reviewers' for row in rule.get('reviewers', [])]
+    require(any(row.get('type') in ('User', 'Team') and isinstance(row.get('reviewer'),dict) and type(row['reviewer'].get('id')) is int and row['reviewer']['id'] > 0 for row in reviewers), 'signing needs at least one configured environment reviewer')
+    policy = environment['deployment_branch_policy']
     require(policy and policy['custom_branch_policies'], 'configure selected deployment branches on studev-signing')
     rules = api('environments/studev-signing/deployment-branch-policies')
     require(rules['total_count'] == 1 and rules['branch_policies'][0]['name'] == 'main' and

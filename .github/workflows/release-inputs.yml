@@ -7,6 +7,8 @@ on:
       - '.github/workflows/release-prepare.yml'
       - 'scripts/release/cloud-*'
       - 'scripts/release/test_cloud_release.py'
+      - 'scripts/smoke/android.mjs'
+      - 'scripts/smoke/android-screen/**'
       - 'android/app/build.gradle.kts'
 permissions:
   contents: read
