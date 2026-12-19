@@ -105,9 +105,9 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with: {node-version: '24'}
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         with: {dotnet-version: '10.0.x'}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with: {python-version: '3.12'}
       - name: Admit the tested binary, its actual campus inputs, and the previous stable portable
         env:
@@ -162,21 +162,9 @@ jobs:
       - name: Exercise the released ARM64 APK as an upgrade, then as a fresh installation
         run: |
           set -euo pipefail
-          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$sdk/sdkmanager" 'build-tools;36.1.0' 'platforms;android-36' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.1.0'
           python scripts/release/cloud-apk.py official "$RUNNER_TEMP/sealed/studev-$VERSION.apk" "$RUNNER_TEMP/unsigned/snapshot.json"
-          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$RUNNER_TEMP/previous.apk"
-          test -c /dev/kvm
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          echo no | "$sdk/avdmanager" create avd -n "$STUDEV_SMOKE_AVD" -k 'system-images;android-35;google_apis;x86_64' --device pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd "$STUDEV_SMOKE_AVD" -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
-          ep=$!
-          trap 'kill "$ep" 2>/dev/null || true' EXIT
-          timeout 360 bash -c 'until test "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1; do sleep 3; done'
-          adb -s emulator-5554 shell getprop ro.product.cpu.abilist | grep -F arm64-v8a
-          adb -s emulator-5554 install "$RUNNER_TEMP/previous.apk"
-          export STUDEV_SMOKE_DIR="$RUNNER_TEMP/owned-android-smoke"
-          node scripts/smoke/android.mjs "$RUNNER_TEMP/sealed/studev-$VERSION.apk"
+          bash scripts/release/cloud-device.sh upgrade "$RUNNER_TEMP/previous.apk" "$RUNNER_TEMP/sealed/studev-$VERSION.apk"
 
   draft:
     needs: [admit, sign, android-exercise, windows]
