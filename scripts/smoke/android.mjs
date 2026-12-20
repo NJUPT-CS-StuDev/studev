@@ -277,6 +277,30 @@ async function type(text, step) {
     await sleep(1200);
     alive(step);
 }
+async function enterCheckedJson(text) {
+    if (!/^[\x20-\x7e]{1,2048}$/.test(text)) throw new Error('expected a small printable test fixture');
+    const value = async () => {
+        const field = (await screen()).find(node => node.class === 'android.widget.EditText' && node['package'] === app);
+        if (!field) throw new Error('the owned app no longer shows its editable field');
+        return field.text;
+    };
+    let at = await value();
+    if (['粘贴 AI 返回的 JSON','实验表 JSON'].includes(at)) at='';
+    if (at && !text.startsWith(at)) throw new Error('the test field was not initially empty');
+    for (let rounds=0; at!==text && rounds<text.length+2; rounds++) {
+        const before=at, target=text.slice(0, at.length + 6);
+        adb('shell','input','text',quote(target.slice(at.length)));
+        // No re-injection until the UI has settled. A partial matching prefix is resumed, never duplicated.
+        for (let attempt=0;attempt<8;attempt++) {
+            await sleep(240);
+            at=await value();
+            if (!target.startsWith(at) || !at.startsWith(before)) throw new Error(`IME changed the fixture at character ${before.length} instead of appending it`);
+            if (at===target) break;
+        }
+        if (at===before) throw new Error(`IME made no input progress after ${at.length} characters`);
+    }
+    if (at!==text) throw new Error('the full lab fixture did not reach the actual UI');
+}
 const dismissKeyboard = () => {
     // Keep the IME dump on the device. Large replies can disconnect the emulator transport.
     const input = adb('shell', 'dumpsys input_method | grep -Eo "(mInputShown|isInputViewShown)=(true|false)"');
@@ -313,9 +337,12 @@ async function chooseClass() {
     await tap('班级', 'open the optional class picker');
     await tap(node => node.class === 'android.widget.EditText', 'the class picker');
     await type('B240402', 'search a class');
-    await tap(node => node.text.includes('计算机科学与技术'), 'choose B240402');
-    // Selecting a class closes this sheet and its keyboard together. A second
-    // Back can leave the app while InputMethodManager still reports the old IME.
+    await find(node => node.class === 'android.widget.EditText' && node.text === 'B240402', 'the picker received the exact class code');
+    await tap(node => node.class !== 'android.widget.EditText' && node.text === 'B240402', 'choose the exact B240402 result');
+    await link('/', 'return to the native personal schedule');
+    await tap('日程管理', 'verify the selected class before any reinstall');
+    await find(node => node.text.includes('B240402'), 'the class has actually been selected');
+    adb('shell', 'input', 'keyevent', '4');
 }
 async function examHistory() {
     await link('/?scale=exam', 'open the personal exam arrangements');
@@ -508,7 +535,10 @@ async function managedCourses() {
     const sheet = { term: release.teaching, issues: [], rows: [
         { course: 'Cloud', project: 'LabSession', week: 3, weekday: 4, periods: [6, 7], location: 'Room401' }
     ] };
-    await type(quote(JSON.stringify(sheet)), 'input a dated lab using the semester bell times');
+    const sheetText = JSON.stringify(sheet);
+    await enterCheckedJson(sheetText);
+    await find(node => node.class === 'android.widget.EditText' && node.text === sheetText, 'complete lab JSON is visible before preview');
+    await healthy('input a dated lab using the semester bell times');
     dismissKeyboard();
     await scrollTap('预览实验表', 'preview a single experiment');
     await find(node => node.words.includes('Room401') && node.words.includes('13:45'), 'semester periods resolve to the actual room and start');
@@ -842,7 +872,7 @@ adb('shell', 'am', 'force-stop', app);
 adb('shell', 'monkey', '-p', app, '-c', 'android.intent.category.LAUNCHER', '1');
 await sleep(2000);
 await tap('日程管理', 'inspect saved class after reinstall');
-await find('B240402', 'reinstall retained the selected class');
+await find(node => node.text.includes('B240402'), 'reinstall retained the selected class');
 adb('shell', 'input', 'keyevent', '4');
 await search101();
 alive('search after a cache-preserving signed reinstall');
