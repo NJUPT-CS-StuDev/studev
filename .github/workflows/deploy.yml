@@ -1,149 +1,29 @@
-name: Deploy
-
+name: Test-only exact preparation, temporary certificate and proof
 on:
-  push:
-    branches: [main]
-    paths-ignore: [campus/guide.json]
-  release:
-    types: [published]
   workflow_dispatch:
-
-permissions:
-  contents: read
-  actions: read
-
+    inputs:
+      revision: {type: string, required: true}
+      android_run: {type: string, required: true}
+      windows_run: {type: string, required: true}
+      ci_run: {type: string, required: true}
+permissions: {contents: read, actions: read}
 jobs:
-  distribution:
-    runs-on: ubuntu-latest
-    outputs:
-      ready: ${{ steps.release.outputs.ready }}
-      commit: ${{ steps.revision.outputs.commit }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.sha }}
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - name: Verify the public Android and Windows downloads
-        id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/release/check-public.mjs
-      - id: revision
-        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-  # EdgeOne counts every deployment against the account's monthly build minutes. Pushes settle for ten minutes first,
-  # and a newer push cancels the wait, so a run of commits deploys once.
-  settle:
-    needs: distribution
-    if: needs.distribution.outputs.ready == 'true'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: deploy-settle
-      cancel-in-progress: true
-    steps:
-      - if: github.event_name == 'push'
-        run: sleep 600
-
-  deploy:
-    needs: [distribution, settle]
-    # The production map render test needs a Chromium that Playwright supports on the runner's system.
+  prepare:
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/release/pipeline-rehearsal'
     runs-on: ubuntu-24.04
-    concurrency:
-      group: deploy
-    env:
-      PAGES_SOURCE: skills
-      EDGEONE_PAGES_API_REGION: china
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.distribution.outputs.commit }}
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - run: npm ci
-      - run: npm run core
-      - uses: ./.github/actions/campus
-      - run: npm run typecheck
-      - run: npm run test:campus
-      - run: npm run test:platform
-      - run: npm run build
-      - name: Install Chromium for the production map render test
-        run: npx --no-install playwright-core install --with-deps chromium
-      - run: npm run test:site
-      # A build identical to the live site is not deployed again.
-      - id: identity
-        run: |
-          id=$(node scripts/release/deployment-id.mjs --write)
-          live=$(curl -fsS "$(node -p "require('./product.json').origin")/deployment.txt" || true)
-          if [ "$id" = "$live" ]; then echo "the live site is already $id"; echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
-      - name: Confirm this build passed CI and only campus copy may have changed
-        if: steps.identity.outputs.changed == 'true'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {fetch-depth: 2, persist-credentials: false}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with: {distribution: temurin, java-version: '21'}
+      - run: sdkmanager 'build-tools;36.1.0'
+      - name: Verify matching native inputs, sign only with a temporary key, seal a test proof
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          revision=$(git rev-parse HEAD)
-          run=$(gh run list --workflow ci.yml --commit "$revision" --event push --limit 1 --json databaseId -q '.[0].databaseId')
-          test -n "$run"
-          gh run watch "$run" --exit-status --interval 20 > /dev/null
-          head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
-          if [ "$revision" != "$head" ]; then
-            # A guide-only push has its own publisher and does not queue another application build.
-            git fetch --no-tags --depth=1 origin "$head"
-            git diff --quiet --no-renames "$revision" "$head" -- . ':(exclude)campus/guide.json'
-          fi
-      - name: Configure the platform runtime
-        if: steps.identity.outputs.changed == 'true'
-        env:
-          EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
-          MAKERS_MODELS_KEY: ${{ secrets.MAKERS_MODELS_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          STORAGE_OSCA_ACCESS_KEY_ID: ${{ secrets.STORAGE_OSCA_ACCESS_KEY_ID }}
-          STORAGE_OSCA_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_OSCA_SECRET_ACCESS_KEY }}
-          STORAGE_R2_ACCESS_KEY_ID: ${{ secrets.STORAGE_R2_ACCESS_KEY_ID }}
-          STORAGE_R2_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_R2_SECRET_ACCESS_KEY }}
-        run: |
-          # The CLI reports a missing project link and still exits 0, so link it first.
-          mkdir -p .edgeone
-          echo '{"Name":"studev","ProjectId":"makers-y6jpnwm3oqfa"}' > .edgeone/project.json
-          # The EdgeOne API drops a call now and then, here as in the deploy below.
-          makers() { for try in 1 2 3 4; do npx -y edgeone@1.6.44 makers "$@" -e production -t "$EDGEONE_API_TOKEN" && return 0; sleep $((try * 15)); done; return 1; }
-          # Each object store product.json names has its credentials here.
-          for name in MAKERS_MODELS_KEY NVIDIA_API_KEY RESEND_API_KEY \
-            STORAGE_OSCA_ACCESS_KEY_ID STORAGE_OSCA_SECRET_ACCESS_KEY STORAGE_R2_ACCESS_KEY_ID STORAGE_R2_SECRET_ACCESS_KEY; do
-            makers env set "$name" "${!name}"
-          done
-          # The platform answers requests from the site's own origin, which product.json names.
-          makers env set PLATFORM_ORIGIN "$(node -p "require('./product.json').origin")"
-      - name: Deploy
-        env:
-          EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
-        if: steps.identity.outputs.changed == 'true'
-        run: |
-          set -o pipefail
-          # The EdgeOne API answers 522 now and then; a later try gets through.
-          for try in 1 2 3 4; do
-            if npx -y edgeone@1.6.44 makers deploy -n studev -t "$EDGEONE_API_TOKEN" --json 2>&1 | tee deploy.log; then exit 0; fi
-            grep -q "Deploy Success" deploy.log && break
-            [ "$try" = 4 ] && { echo "the deployment itself failed"; exit 1; }
-            sleep $((try * 60))
-          done
-      - name: Verify the live deployment, downloads entry and JavaScript
-        run: |
-          origin=$(node -p "require('./product.json').origin")
-          script=$(grep -o '/_astro/[^"]*\.js' dist/index.html | head -1)
-          test -n "$script"
-          for attempt in $(seq 1 24); do
-            if curl -fsS "$origin/deployment.txt" | cmp -s - dist/deployment.txt &&
-               curl -fsS "$origin/app-release.json" | cmp -s - dist/app-release.json &&
-               curl -fsS "$origin$script" | cmp -s - "dist$script"; then exit 0; fi
-            sleep 15
-          done
-          echo "Production did not converge to this build."
-          exit 1
+        run: python scripts/release/pipeline-rehearsal.py prepare
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: cloud-release-receipt-${{ github.sha }}
+          path: ${{ runner.temp }}/receipt.json
+          if-no-files-found: error

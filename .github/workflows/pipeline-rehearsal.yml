@@ -1,0 +1,39 @@
+name: Rehearse complete release coordinator without production writes
+on:
+  push:
+    branches: [release/pipeline-rehearsal]
+permissions: {}
+jobs:
+  orchestrate:
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/release/pipeline-rehearsal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions: {contents: read, actions: write}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {fetch-depth: 2, persist-credentials: false}
+      - name: Dispatch and validate all exact jobs, sealed proof, replay and wrong proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release/pipeline-rehearsal.py orchestrate
+  ref-moves:
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/release/pipeline-rehearsal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {contents: read, actions: read}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {fetch-depth: 2, persist-credentials: false}
+      - name: Observe the exact independently mutable rehearsal ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release/pipeline-rehearsal.py fence-ready
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: test-fence-ready
+          path: ${{ runner.temp }}/test-fence-ready
+          if-no-files-found: error
+      - name: Wait for a separate isolated push, verify the stale revision cannot dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release/pipeline-rehearsal.py prove-moved

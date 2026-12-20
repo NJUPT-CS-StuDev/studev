@@ -7,14 +7,25 @@
   "campusOrigin": "https://data.studev.cn",
   "runtimeDownload": "https://github.com/hicancan/local-runtime-mcp/releases/latest",
   "downloadOrigin": "https://dl.hicancan.top",
-  "dataProject": { "name": "studev-data", "id": "makers-inwfqx2u0ewy" },
+  "dataProject": {
+    "name": "studev-data",
+    "id": "makers-inwfqx2u0ewy"
+  },
   "repository": "NJUPT-CS-StuDev/studev",
   "timeZone": "Asia/Shanghai",
   "storage": {
     "store": "osca",
     "stores": {
-      "osca": { "endpoint": "https://fgws3-ocloud.ihep.ac.cn", "bucket": "22081-exfc-171347", "region": "us-east-1" },
-      "r2": { "endpoint": "https://54264dda1fcd008c0d4fcf4a411cd582.r2.cloudflarestorage.com", "bucket": "studev-submissions", "region": "auto" }
+      "osca": {
+        "endpoint": "https://fgws3-ocloud.ihep.ac.cn",
+        "bucket": "22081-exfc-171347",
+        "region": "us-east-1"
+      },
+      "r2": {
+        "endpoint": "https://54264dda1fcd008c0d4fcf4a411cd582.r2.cloudflarestorage.com",
+        "bucket": "studev-submissions",
+        "region": "auto"
+      }
     }
   },
   "forms": {
@@ -25,10 +36,15 @@
   "filings": {
     "icp": "苏ICP备2026038426号-3",
     "app": "苏ICP备2026038426号-2A",
-    "police": { "number": "苏公网安备32011302323512号", "code": "32011302323512" }
+    "police": {
+      "number": "苏公网安备32011302323512号",
+      "code": "32011302323512"
+    }
   },
-  "version": "6.1.6",
-  "windows": { "packageId": "top.hicancan.studev" },
+  "version": "98.0.0",
+  "windows": {
+    "packageId": "top.hicancan.studev"
+  },
   "cli": {
     "archives": {
       "windows-x64.zip": "Windows · x64",
@@ -40,7 +56,7 @@
   },
   "android": {
     "applicationId": "cn.studev",
-    "versionCode": 126,
+    "versionCode": 9800,
     "minSdk": 26
   },
   "campus": {

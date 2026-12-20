@@ -1,148 +1,40 @@
-name: CI
-
+name: Test-only same-revision CI and Android fixture
 on:
-  pull_request:
   push:
-    branches: [main]
-    paths-ignore: [campus/guide.json]
+    branches: [release/pipeline-rehearsal]
   workflow_dispatch:
-
-permissions:
-  contents: read
-
+permissions: {contents: read, actions: read}
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    outputs:
-      runners: ${{ steps.platforms.outputs.runners }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - name: Choose CLI runners
-        id: platforms
-        shell: bash
-        run: |
-          # The two Mac archives are release assets. Routine testing uses Linux and Windows.
-          runners='["ubuntu-24.04","ubuntu-24.04-arm","windows-2025"]'
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            version=$(node -p 'require("./product.json").version')
-            published=$(git ls-remote origin "refs/tags/v$version")
-            if [ -z "$published" ]; then
-              runners=$(jq -c '. + ["macos-26","macos-26-intel"]' <<< "$runners")
-            fi
-          fi
-          echo "runners=$runners" >> "$GITHUB_OUTPUT"
-      - run: python -m unittest discover -s scripts/release -p 'test_cloud_*.py'
-      - run: cargo test --manifest-path core/Cargo.toml --locked
-      - run: npm ci
-      - run: npm run core
-      - uses: ./.github/actions/campus
-      - run: npm run typecheck
-      - run: npm run test:campus
-      - run: npm run test:platform
-      - run: node --test ops/tools/recovered-store.test.mjs
-
-  ops:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --locked --manifest-path ops/Cargo.toml
-
   cli:
-    needs: test
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/release/pipeline-rehearsal' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     strategy:
-      fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.test.outputs.runners) }}
-    runs-on: ${{ matrix.os }}
-    env:
-      CARGO_HOME: ${{ github.workspace }}/.cargo-cli
+        platform: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-26, macos-26-intel]
     steps:
-      - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
-      # Bare objects are platform independent. Keep checkouts and binaries on the runner.
-      - uses: actions/cache@v5
+      - env:
+          PLATFORM: ${{ matrix.platform }}
+        run: printf 'CI receipt fixture only. This is not a platform executable. Version source %s, logical platform %s\n' "$GITHUB_SHA" "$PLATFORM" > "$RUNNER_TEMP/fixture"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          path: .cargo-cli/git/db
-          key: cli-sources-${{ hashFiles('cli/Cargo.lock') }}
-          enableCrossOsArchive: true
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - run: cargo test --release --locked --manifest-path cli/Cargo.toml
-      - run: cargo build --release --locked --manifest-path cli/Cargo.toml
-      - run: python scripts/release/build-cli.py
-      - if: matrix.os == 'windows-2025' || matrix.os == 'ubuntu-24.04'
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-      - if: matrix.os == 'windows-2025' || matrix.os == 'ubuntu-24.04'
-        run: npm ci
-      - if: matrix.os == 'windows-2025' || matrix.os == 'ubuntu-24.04'
-        run: node --test cli/tests/platform.test.mjs
+          name: studev-cli-${{ matrix.platform }}
+          path: ${{ runner.temp }}/fixture
+          if-no-files-found: error
+  native:
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/release/pipeline-rehearsal' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {fetch-depth: 2, persist-credentials: false}
+      - name: Verify and re-export immutable non-production Android input
         env:
-          PROFILE: release
-      - if: matrix.os == 'ubuntu-24.04'
-        uses: ./.github/actions/campus
-      - if: matrix.os == 'ubuntu-24.04'
-        run: node --test cli/tests/campus.test.mjs
-        env:
-          PROFILE: release
-      - uses: actions/upload-artifact@v6
-        if: github.event_name == 'push'
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release/pipeline-rehearsal.py fixture android "$RUNNER_TEMP/unsigned"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: studev-cli-${{ matrix.os }}
-          path: cli/target/studev-*-cli-*
+          name: studev-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/unsigned/
+          if-no-files-found: error
           compression-level: 0
-          if-no-files-found: error
-          retention-days: 3
-
-  android-apk:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android, x86_64-linux-android, wasm32-unknown-unknown
-      - name: Install Android SDK and NDK inputs
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses >/dev/null || test "${PIPESTATUS[1]}" -eq 0
-          # Retry interrupted archive downloads without substituting another NDK.
-          for pause in 0 5 20; do
-            sleep "$pause"
-            if "$sdkmanager" --channel=1 "platforms;android-37.0" "ndk;28.2.13676358" "cmake;3.22.1"; then exit 0; fi
-          done
-          exit 1
-      - run: npm ci
-      - uses: ./.github/actions/campus
-      - run: npm run core
-      - run: npm run golden
-      - name: Build native search, routing and document kernels
-        run: bash android/kernels-ci.sh
-      - name: Build and verify Android
-        working-directory: android
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lint --no-daemon -Pstudev.compileSdk=37
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v6
-        with:
-          name: studev-debug-apk-${{ github.sha }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30

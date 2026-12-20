@@ -1,131 +1,29 @@
-name: Publish campus data
-
-on:
-  push:
-    branches: [main]
-    paths: [campus/guide.json]
-  workflow_dispatch:
-    inputs:
-      transport:
-        type: choice
-        description: Official cloud uploader; never change automatically after an ambiguous result
-        options: [sdk, cli]
-        default: sdk
-  repository_dispatch:
-    types: [upstream-release]
-
-permissions:
-  contents: read
-
-concurrency:
-  group: campus-data
-  cancel-in-progress: false
-
+name: Test-only matching Windows and campus snapshot fixtures
+on: workflow_dispatch
+permissions: {contents: read, actions: read}
 jobs:
-  publish:
-    # A review-branch manual dispatch must never replace the production tree.
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
-    env:
-      DATA_REPOSITORY: ${{ secrets.DATA_REPOSITORY }}
+  native:
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/release/pipeline-rehearsal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - run: npm ci
-      # Resolve and test the uploader without production credentials. Publishing uses this cache offline.
-      - name: Prepare pinned EdgeOne uploader
-        if: github.event_name == 'workflow_dispatch' && inputs.transport == 'cli'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {fetch-depth: 2, persist-credentials: false}
+      - name: Verify and re-export immutable Windows and public snapshot inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Validate the vendor package before installing it outside the production-credential step.
-          expected='sha512-lpgYAkPMBGFOoGldOprdBRSe3+/bwCSLPnIqDv9jShzPK+RdF1vZgVMWSyx+NFzs39OuJefe38d0Z5vrzMMsbw=='
-          test "$(npm view --registry=https://registry.npmjs.org edgeone@1.7.11 dist.integrity)" = "$expected"
-          npx --yes --registry=https://registry.npmjs.org edgeone@1.7.11 --version
-      - id: inputs
-        run: npm run data:inputs
-        env:
-          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
-      - uses: actions/cache@v5
+          python scripts/release/pipeline-rehearsal.py fixture windows "$RUNNER_TEMP/windows"
+          python scripts/release/pipeline-rehearsal.py fixture snapshot "$RUNNER_TEMP/public"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          key: campus-map-input-${{ steps.inputs.outputs.map }}
-          path: .data/${{ steps.inputs.outputs.map }}
-      - uses: actions/cache@v5
-        with:
-          key: campus-knowledge-${{ steps.inputs.outputs.knowledge }}-docstream-${{ steps.inputs.outputs.docstream }}
-          path: |
-            .data/knowledge-${{ steps.inputs.outputs.knowledge }}
-            .data/knowledge-search/${{ steps.inputs.outputs.knowledge }}
-            public/knowledge/${{ steps.inputs.outputs.knowledge }}
-      - uses: actions/cache/restore@v5
-        with:
-          key: campus-space-${{ steps.inputs.outputs.previous_map }}
-          path: public/space/${{ steps.inputs.outputs.previous_map }}
-      - uses: actions/cache/restore@v5
-        with:
-          key: campus-search-${{ steps.inputs.outputs.previous_search }}-wasm-search-${{ steps.inputs.outputs.wasm_search }}
-          path: |
-            .data/search
-            public/search/${{ steps.inputs.outputs.previous_search }}
-            public/texts/${{ steps.inputs.outputs.previous_search }}
-      - run: npm run digest
-        env:
-          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
-          MAP_VERSION: ${{ steps.inputs.outputs.map }}
-          KNOWLEDGE_VERSION: ${{ steps.inputs.outputs.knowledge }}
-          DATA_VERSION: ${{ steps.inputs.outputs.data }}
-      - run: npm run core
-      - name: Check data producer types
-        run: |
-          npx --no-install astro sync
-          npx --no-install tsc --noEmit -p scripts/data/tsconfig.json
-      - name: Verify public archive boundaries
-        run: python3 scripts/data/test_seal_public_site.py
-      - run: npm run test:data
-      - run: npm run test:campus
-      - id: publish_site
-        run: npm run data:publish
-        env:
-          EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
-          STUDEV_DATA_TRANSPORT: ${{ github.event_name == 'workflow_dispatch' && inputs.transport || 'sdk' }}
-      # Only the sealed public archive and its checksum; never provider metadata/logs.
-      - name: Retain only the exact public upload for CI diagnostics
-        if: failure() && steps.publish_site.outcome == 'failure'
-        uses: actions/upload-artifact@v6
-        with:
-          name: campus-data-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/studev-campus-sealed-${{ github.run_id }}-${{ github.run_attempt }}/campus-site.zip
-            ${{ runner.temp }}/studev-campus-sealed-${{ github.run_id }}-${{ github.run_attempt }}/SHA256SUMS
-          retention-days: 2
+          name: studev-windows-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/windows/
+          if-no-files-found: error
           compression-level: 0
-          if-no-files-found: warn
-      - id: built
-        run: |
-          node --input-type=module <<'JS'
-          import {readFileSync,appendFileSync} from 'node:fs';
-          const release=JSON.parse(readFileSync('.data/campus-release.json','utf8'));
-          for (const [key,value] of Object.entries({map:release.map_base.split('/').at(-1),search:release.search_base.split('/').at(-1)})) appendFileSync(process.env.GITHUB_OUTPUT,`${key}=${value}\n`);
-          JS
-      - uses: actions/cache/save@v5
-        if: steps.built.outputs.map != steps.inputs.outputs.previous_map
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          key: campus-space-${{ steps.built.outputs.map }}
-          path: public/space/${{ steps.built.outputs.map }}
-      - uses: actions/cache/save@v5
-        if: steps.built.outputs.search != steps.inputs.outputs.previous_search
-        with:
-          key: campus-search-${{ steps.built.outputs.search }}-wasm-search-${{ steps.inputs.outputs.wasm_search }}
-          path: |
-            .data/search
-            public/search/${{ steps.built.outputs.search }}
-            public/texts/${{ steps.built.outputs.search }}
-      # Once the site has passed read-back, populate the cache used by every application build.
-      - uses: ./.github/actions/campus
+          name: windows-public-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/public/
+          if-no-files-found: error
+          compression-level: 0
