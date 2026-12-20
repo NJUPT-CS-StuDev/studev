@@ -1,0 +1,42 @@
+name: Rehearse exact GitHub dispatch without production credentials
+on:
+  push:
+    branches: [release/dispatch-rehearsal]
+permissions: {}
+jobs:
+  dispatch:
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/release/dispatch-rehearsal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions: {contents: read, actions: write}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - run: python -m unittest discover -s scripts/release -p 'test_cloud_*.py'
+      - name: Observe GITHUB_TOKEN dispatch and exact run metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import importlib.util, os, time
+          spec=importlib.util.spec_from_file_location('coordinator','scripts/release/cloud-coordinator.py')
+          c=importlib.util.module_from_spec(spec);spec.loader.exec_module(c)
+          rev=os.environ['GITHUB_SHA']
+          branch='release/dispatch-rehearsal'
+          w=c.g.api('actions/workflows/ci.yml')
+          assert w['path']=='.github/workflows/ci.yml'
+          run=c.dispatch('ci.yml',branch,{})
+          print(f'Official API returned exact dispatch run {run}',flush=True)
+          for i in range(30):
+              row=c.g.api(f'actions/runs/{run}')
+              assert row['id']==run and row['head_sha']==rev and row['head_branch']==branch and row['event']=='workflow_dispatch' and row['workflow_id']==w['id'] and row['head_repository']['full_name']==c.g.REPO
+              if row['status']=='completed':
+                  assert row['conclusion']=='success'
+                  jobs=c.g.api(f'actions/runs/{run}/jobs')['jobs']
+                  assert len(jobs)==1 and jobs[0]['name']=='probe' and jobs[0]['conclusion']=='success'
+                  print(f'GITHUB_TOKEN dispatched the same-repository branch at exact SHA {rev}; child verified and successful: {run}')
+                  break
+              time.sleep(12)
+          else:
+              raise AssertionError('did not receive a matching completed child')
+          PY
