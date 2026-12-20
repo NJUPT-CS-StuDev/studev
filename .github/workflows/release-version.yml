@@ -1,0 +1,46 @@
+name: Release a new StuDev version
+run-name: Release StuDev at ${{ github.sha }}
+on:
+  push:
+    branches: [main]
+    paths: [product.json]
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Retry a failed release at this exact current main version commit
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: studev-release-version-coordinator
+  cancel-in-progress: false
+jobs:
+  intent:
+    if: github.repository == 'NJUPT-CS-StuDev/studev' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read, actions: read, deployments: read}
+    outputs:
+      changed: ${{ steps.intent.outputs.changed }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {fetch-depth: 2, persist-credentials: false}
+      - id: intent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY_REVISION: ${{ inputs.revision }}
+        run: python scripts/release/cloud-coordinator.py intent
+  orchestrate:
+    needs: intent
+    if: needs.intent.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions: {contents: read, actions: write, deployments: read}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {fetch-depth: 2, persist-credentials: false}
+      - name: Wait for exact successful inputs, prepare, and distribute
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY_REVISION: ${{ inputs.revision }}
+        run: python scripts/release/cloud-coordinator.py run

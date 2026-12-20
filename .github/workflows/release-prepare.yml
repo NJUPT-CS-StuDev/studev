@@ -54,7 +54,7 @@ jobs:
       apk_sha: ${{ steps.seal.outputs.apk_sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with: {persist-credentials: false}
+        with: {fetch-depth: 2, persist-credentials: false}
       - name: Download and authenticate only this exact unsigned artifact
         env:
           GH_TOKEN: ${{ github.token }}

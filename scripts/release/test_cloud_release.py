@@ -20,6 +20,7 @@ class Checks(unittest.TestCase):
                 with zipfile.ZipFile(zz,'w') as z:
                     for n in names:
                         item=zipfile.ZipInfo(n)
+                        item.filename=n  # Preserve the original on-wire filename on Windows too.
                         if n=='L':item.external_attr=(stat.S_IFLNK|0o777)<<16
                         z.writestr(item,b'x')
                 with self.assertRaises(ValueError):g.unpack(zz,root/'out')
@@ -34,9 +35,9 @@ class Checks(unittest.TestCase):
             with patch.object(g,'api',side_effect=[{'protected':True},RULES,{ 'deployment_branch_policy':{'custom_branch_policies':True}, 'protection_rules':[{'type':'required_reviewers','reviewers':[{'type':'User','reviewer':{'id':1}}]}] },{'total_count':len(rules),'branch_policies':rules}]):
                 with self.assertRaises(ValueError):g.env_guard()
         with patch.object(g,'api',side_effect=[{'protected':True},RULES,{ 'deployment_branch_policy':{'custom_branch_policies':True}, 'protection_rules':[{'type':'required_reviewers','reviewers':[{'type':'User','reviewer':{'id':1}}]}] },{'total_count':1,'branch_policies':[{'name':'main','type':'branch'}]}]):g.env_guard()
-    def test_signing_rejects_main_only_environment_without_a_real_reviewer(self):
-        for rules in [[],[{'type':'branch_policy'}],[{'type':'required_reviewers','reviewers':[]}],[{'type':'required_reviewers','reviewers':[{'type':'User','reviewer':None}]}]]:
-            with patch.object(g,'api',side_effect=[{'protected':True},RULES,{'deployment_branch_policy':{'custom_branch_policies':True},'protection_rules':rules}]),self.assertRaisesRegex(ValueError,'environment reviewer'):g.env_guard()
+    def test_signing_can_be_automatic_on_protected_main_without_a_reviewer(self):
+        with patch.object(g,'api',side_effect=[{'protected':True},RULES,{'deployment_branch_policy':{'custom_branch_policies':True},'protection_rules':[]},{'total_count':1,'branch_policies':[{'type':'branch','name':'main'}]}]):
+            g.env_guard()
     def test_unprotected_main_is_rejected_before_signing_environment_access(self):
         with patch.object(g,'api',return_value={'protected':False}) as req:
             with self.assertRaisesRegex(ValueError,'main itself is not protected'):g.env_guard()

@@ -38,6 +38,7 @@ jobs:
             fi
           fi
           echo "runners=$runners" >> "$GITHUB_OUTPUT"
+      - run: python -m unittest discover -s scripts/release -p 'test_cloud_*.py'
       - run: cargo test --manifest-path core/Cargo.toml --locked
       - run: npm ci
       - run: npm run core

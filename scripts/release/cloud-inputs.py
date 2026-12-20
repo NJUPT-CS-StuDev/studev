@@ -49,7 +49,7 @@ def fence(revision, workflow=WORKFLOW):
             api('git/ref/heads/main')['object']['sha'] == revision, 'main changed; start a new candidate')
 
 
-def env_guard():
+def main_rules():
     require(api('branches/main').get('protected') is True, 'main itself is not protected; a main-only deployment environment is not branch protection')
     # Active ruleset rules are public/repository metadata. Do not hand administration credentials to the signer.
     active = api('rules/branches/main?per_page=100')
@@ -57,10 +57,11 @@ def env_guard():
     require({'pull_request','deletion','non_fast_forward'} <= types, 'main needs effective PR, no-delete and no-force-push rules')
     checks = [c for r in active if r['type']=='required_status_checks' for c in r.get('parameters',{}).get('required_status_checks',[])]
     require(any(c.get('context')=='test' and c.get('integration_id')==15368 for c in checks), 'main must require the existing GitHub Actions test check')
+
+
+def env_guard():
+    main_rules()
     environment = api('environments/studev-signing')
-    # Commands use the same read-only environment request; no administration credentials for checks.
-    reviewers = [row for rule in (environment.get('protection_rules') or []) if rule['type']=='required_reviewers' for row in rule.get('reviewers', [])]
-    require(any(row.get('type') in ('User', 'Team') and isinstance(row.get('reviewer'),dict) and type(row['reviewer'].get('id')) is int and row['reviewer']['id'] > 0 for row in reviewers), 'signing needs at least one configured environment reviewer')
     policy = environment['deployment_branch_policy']
     require(policy and policy['custom_branch_policies'], 'configure selected deployment branches on studev-signing')
     rules = api('environments/studev-signing/deployment-branch-policies')
@@ -79,7 +80,7 @@ def unpack(src, dest, limit=3_000_000_000):
     with zipfile.ZipFile(src) as z:
         seen, total = set(), 0
         for info in z.infolist():
-            name = info.filename.rstrip('/')
+            name = info.orig_filename.rstrip('/')
             parts = PurePosixPath(name).parts
             require(name and not name.startswith('/') and parts and '/' .join(parts) == name and
                     all(c not in ('..','.') and ':' not in c and '\\' not in c and
@@ -129,6 +130,31 @@ def previous_asset(tag, name, dest):
     require('sha256:'+digest(dest)==found[0]['digest'],'old stable package SHA-256 mismatch')
 
 
+def version_tuple(v):
+    require(isinstance(v, str) and re.fullmatch(r'(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)', v), 'invalid product version')
+    return tuple(map(int, v.split('.')))
+
+
+def release_transition(before, after):
+    previous, current = version_tuple(before['version']), version_tuple(after['version'])
+    old, new = before['android'], after['android']
+    if previous == current:
+        require(old['versionCode'] == new['versionCode'], 'Android versionCode changed without a product version increase')
+        return False
+    require(current > previous and type(old['versionCode']) is int and type(new['versionCode']) is int and
+            0 < old['versionCode'] < new['versionCode'] <= 2_100_000_000, 'product version and Android versionCode must advance')
+    require(before['repository'] == after['repository'] == REPO and
+            old['applicationId'] == new['applicationId'] and before['windows']['packageId'] == after['windows']['packageId'],
+            'release transition changes the installed app update identity')
+    return True
+
+
+def release_intent():
+    p = json.loads(Path('product.json').read_text('utf-8'))
+    previous = json.loads(subprocess.check_output(['git','show','HEAD^1:product.json'],encoding='utf-8'))
+    return p, release_transition(previous,p)
+
+
 def release_version():
     p = json.loads(Path('product.json').read_text('utf-8'))
     v = p['version']
@@ -165,9 +191,10 @@ def main():
                     rec['manifest']==os.environ['MANIFEST_SHA256'] and re.fullmatch('[a-f0-9]{64}',rec['manifest']),'wrong preparation receipt')
         return
     fence(a.revision)
-    if a.action == 'signing-guard': env_guard()
-    if a.action == 'preflight':
+    if a.action in ('signing-guard','preflight'):
         env_guard()
+        require(release_intent()[1], 'no explicit product version transition at this exact main revision')
+    if a.action == 'preflight':
         for r,w,e in [(a.android,'release-inputs.yml','workflow_dispatch'),(a.windows,'windows-candidate.yml','workflow_dispatch'),(a.ci,'ci.yml','push')]:
             live_run(r,w,a.revision,e)
         version, previous = release_version()

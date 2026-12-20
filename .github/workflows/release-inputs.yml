@@ -5,8 +5,9 @@ on:
     paths:
       - '.github/workflows/release-inputs.yml'
       - '.github/workflows/release-prepare.yml'
+      - '.github/workflows/release-version.yml'
       - 'scripts/release/cloud-*'
-      - 'scripts/release/test_cloud_release.py'
+      - 'scripts/release/test_cloud_*.py'
       - 'scripts/smoke/android.mjs'
       - 'scripts/smoke/android-screen/**'
       - 'android/app/build.gradle.kts'
@@ -28,7 +29,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Test the release admission boundaries
-        run: python -m unittest discover -s scripts/release -p 'test_cloud_release.py' -v
+        run: python -m unittest discover -s scripts/release -p 'test_cloud_*.py' -v
       - name: Install the same pinned SDK/NDK as native CI
         shell: bash
         run: |
