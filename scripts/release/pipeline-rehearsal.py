@@ -78,7 +78,7 @@ def native_prepare():
     snapshot=dest/NAMES[2]/'windows-public-inputs.tar'
     subprocess.run([sys.executable,'scripts/release/cloud-snapshot.py',str(snapshot),str(android/'snapshot.json'),str(windows/'campus.zip')],check=True)
     # Existing native fixtures were built at 6.1.6. The dummy coordinator version intentionally is not the APK version.
-    subprocess.run(['git','show','HEAD^1:product.json'],check=True,stdout=(dest/'product.json').open('w',encoding='utf-8'))
+    subprocess.run(['git','show','d3cd38d4249a79fb81d690c8aff215fd7cefc81c:product.json'],check=True,stdout=(dest/'product.json').open('w',encoding='utf-8'))
     tool=HERE/'cloud-apk.py'
     temp=dest/'one-off.p12'
     secret=subprocess.check_output(['openssl','rand','-hex','32'],text=True).strip()
@@ -114,7 +114,7 @@ def orchestrate():
     # Production gate on the actual checkout and deliberate fixture version transition, not just text fixtures.
     assert r.current_context(os.environ,subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip())==SHA
     product,changes=g.release_intent()
-    assert changes and product['version']=='98.0.0'
+    assert changes and product['version']=='98.0.1'
     p=r.Pipeline(SHA)
     p.execute(product)
     positive=[x['id'] for x in p.history(r.DISTRIBUTE,'workflow_dispatch') if x['conclusion']=='success']

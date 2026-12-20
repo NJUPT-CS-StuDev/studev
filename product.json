@@ -41,7 +41,7 @@
       "code": "32011302323512"
     }
   },
-  "version": "98.0.0",
+  "version": "98.0.1",
   "windows": {
     "packageId": "top.hicancan.studev"
   },
@@ -56,7 +56,7 @@
   },
   "android": {
     "applicationId": "cn.studev",
-    "versionCode": 9800,
+    "versionCode": 9801,
     "minSdk": 26
   },
   "campus": {
