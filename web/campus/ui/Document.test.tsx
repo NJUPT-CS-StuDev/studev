@@ -6,7 +6,31 @@ import { DIAGRAMS } from '../../../server/contract/assistant.mjs';
 import { Doc, DocText } from './Document';
 import { materialParts } from '../world/knowledge';
 
-const fixture = await readFile(new URL('./Document.md', import.meta.url), 'utf8');
+const fixture = [
+    "# 渲染样例",
+    "",
+    "**加粗**、==重点==、H~2~O、x^2^，行内公式 $x^2$。",
+    "",
+    "$$",
+    "x^2 + y^2 = z^2",
+    "$$",
+    "",
+    "```mermaid",
+    "flowchart LR",
+    "  A[开始] --> B[进入课表]",
+    "```",
+    "",
+    "```mermaid",
+    "sequenceDiagram",
+    "  学生->>助手: 提问",
+    "  助手-->>学生: 流式回答",
+    "```",
+    "",
+    "| 项目 | 数值 |",
+    "| --- | --- |",
+    "| A | 2 |",
+    "",
+].join('\n');
 beforeAll(async () => {
     await initialize(new Uint8Array(await readFile(new URL('../../../node_modules/docstream/wasm/docstream_wasm_bg.wasm', import.meta.url))));
 });
