@@ -39,7 +39,7 @@ GEMINI.md
 .vscode/
 
 # private local operations documentation and acceptance evidence
-/docs/
+**/docs/
 
 /logo.png
 

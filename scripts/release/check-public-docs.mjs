@@ -5,7 +5,7 @@ const top = new Set(['README.md', 'README.en.md', 'SECURITY.md', 'android/README
 const collection = /^web\/content\/(?:about|history|develop|life|study)\/(?:[^/]+\/)*[^/]+\.(?:md|mdx)$/;
 
 export function rejectedDocs(paths) {
-  return paths.filter(p => /\.mdx?$/i.test(p) && !top.has(p) && !collection.test(p));
+  return paths.filter(p => /(?:^|\/)docs\//i.test(p) || (/\.mdx?$/i.test(p) && !top.has(p) && !collection.test(p)));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
