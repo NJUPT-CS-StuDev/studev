@@ -111,8 +111,7 @@ StuDev 用两重身份回应这些问题：学生发展中心的官网与社团�
 ---
 
 ## 系统架构与工程设计
-[21 仓分工](6.0.0.md)把可独立使用的引擎与框架分开发布。StuDev 的四个入口共享同一份[业务内核](core/)，三个图形端使用 [Linen UI](https://github.com/hicancan/linen-ui) 和同一份[产品设计](design/README.md)。[架构说明](ARCHITECTURE.md)列出每类数据的来源与边界。
-详见[架构与边界](ARCHITECTURE.md)及[产品与界面](design/README.md)。
+StuDev 的四个入口共享同一份[业务内核](core/)，三个图形端使用 [Linen UI](https://github.com/hicancan/linen-ui)。
 
 ```mermaid
 flowchart TB
@@ -208,7 +207,7 @@ studev/
 
 ## 安装包和命令行
 
-[正式发行页](https://github.com/NJUPT-CS-StuDev/studev/releases) 提供签名 APK、Windows 便携包和完整更新包。自动化和终端用户可下载对应操作系统的 [CLI](cli/README.md)，同一可执行文件提供 MCP。核对 `SHA256SUMS` 后解压运行。开发者发布步骤见 [6.0.0 交付说明](6.0.0.md#正式交付的先后约束)。
+[正式发行页](https://github.com/NJUPT-CS-StuDev/studev/releases) 提供签名 APK、Windows 便携包和完整更新包。自动化和终端用户可下载对应操作系统的 [CLI](cli/README.md)，同一可执行文件提供 MCP。核对 `SHA256SUMS` 后解压运行。
 
 ## 本地开发与质量门禁
 

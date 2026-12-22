@@ -25,6 +25,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - run: node scripts/release/check-public-docs.mjs
       - name: Verify the public Android and Windows downloads
         id: release
         env:

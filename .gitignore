@@ -68,3 +68,21 @@ GEMINI.md
 
 # World build helper bytecode
 /scripts/world/__pycache__/
+# Internal prose is not a public build input. Allow only published documentation.
+*.[mM][dD]
+*.[mM][dD][xX]
+!/README.md
+!/README.en.md
+!/SECURITY.md
+!/android/README.md
+!/cli/README.md
+!/web/content/about/**/*.md
+!/web/content/about/**/*.mdx
+!/web/content/history/**/*.md
+!/web/content/history/**/*.mdx
+!/web/content/develop/**/*.md
+!/web/content/develop/**/*.mdx
+!/web/content/life/**/*.md
+!/web/content/life/**/*.mdx
+!/web/content/study/**/*.md
+!/web/content/study/**/*.mdx

@@ -111,8 +111,7 @@ Driven by [`wasm-search`](https://github.com/hicancan/wasm-search), a custom Rus
 ---
 
 ## System Architecture
-The [21-repository architecture](6.0.0.md) keeps independently useful engines and frameworks separate. Four entry points share [StuDev’s Rust core](core/). The graphical clients combine [Linen UI](https://github.com/hicancan/linen-ui) with [product design](design/README.md). See [architecture](ARCHITECTURE.md) for data ownership.
-See [Architecture](ARCHITECTURE.md) and the [design guide](design/README.md) for details.
+Four entry points share [StuDev’s Rust core](core/). The graphical clients use [Linen UI](https://github.com/hicancan/linen-ui).
 
 ```mermaid
 flowchart TB
@@ -213,7 +212,7 @@ Exams expose current arrangements, changes, class impact and official sources, w
 [GitHub Releases](https://github.com/NJUPT-CS-StuDev/studev/releases) hosts the signed APK,
 portable Windows archive, full update package and native [CLI](cli/README.md) archives.
 Verify the download against `SHA256SUMS` before extracting it. The same CLI executable
-provides both MCP transports. See the [release procedure](6.0.0.md#正式交付的先后约束).
+provides both MCP transports.
 
 ## Development & Verification
 
