@@ -41,6 +41,11 @@ GEMINI.md
 # private local operations documentation and acceptance evidence
 **/docs/
 
+# Preview QA receipts are private; the probe and its source lock are public.
+/scripts/world/preview-012/*
+!/scripts/world/preview-012/collision-probe.mjs
+!/scripts/world/preview-012/review-lock.json
+
 /logo.png
 
 # macOS-specific files
