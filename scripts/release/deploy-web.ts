@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { setTimeout as pause } from 'node:timers/promises';
 import { Makers, ValidationError } from '@edgeone/makers-sdk';
 import product from '../../product.json' with { type: 'json' };
-import { deployDirectory, publicationError, publishArchive, readMakers } from './makers.ts';
+import { deployDirectory, publicationError, publishArtifact, readMakers } from './makers.ts';
 
 const project = { name: 'studev', id: 'makers-y6jpnwm3oqfa' };
 const revision = process.env.GITHUB_SHA;
@@ -27,10 +29,9 @@ function requireCurrentWebBuild() {
     }
 }
 
-const archive = process.argv[2];
 const temp = process.env.RUNNER_TEMP;
 const token = process.env.EDGEONE_API_TOKEN;
-if (!archive || !temp || !token) throw new Error('Web publication is missing its archive or publishing credential.');
+if (!temp || !token) throw new Error('The web workflow has no staging directory or publishing credential.');
 requireCurrentWebBuild();
 const makers = new Makers({ token, region: 'china', timeout: 180 });
 try {
@@ -41,8 +42,103 @@ try {
 } catch (error) {
     throw publicationError(error, 'look up project');
 }
-const deployment = await deployDirectory(makers.deployments, () => {
+
+const script = (await readFile('dist/index.html', 'utf8')).match(/\/_astro\/[^" ]+\.js/)?.[0];
+if (!script) throw new Error('The tested homepage has no entry script.');
+const expected = await Promise.all(['/deployment.txt', '/app-release.json', script].map(async path =>
+    ({ path, bytes: await readFile('dist' + path) })));
+const production = new URL(product.origin);
+
+async function response(origin: URL, path: string) {
+    const url = new URL(path, origin);
+    url.search = origin.search;
+    return fetch(url, { signal: AbortSignal.timeout(10_000), redirect: 'error',
+        headers: { 'Cache-Control': 'no-cache' } });
+}
+
+async function verifyAssets(origin: URL) {
+    await Promise.all(expected.map(async ({ path, bytes }) => {
+        const actual = await response(origin, path);
+        if (!actual.ok || !Buffer.from(await actual.arrayBuffer()).equals(bytes)) {
+            throw new Error('The published asset does not match the build.');
+        }
+    }));
+}
+
+async function waitFor(read: () => Promise<void>, attempts: number) {
+    for (let attempt = 1; ; attempt++) {
+        try { await read(); return; }
+        catch {
+            // A failed fetch can carry the signed preview URL in its error chain.
+            if (attempt === attempts) throw new Error('The published site did not match the build in time.');
+            await pause(10_000);
+        }
+    }
+}
+
+async function currentProduction() {
+    const page = await readMakers(() => makers.deployments.list({ projectId: project.id, page: 0, pageSize: 50,
+        order: { field: 'createdOn', direction: 'desc' } }));
+    const active = page.items.filter(row => row.usedInProd && row.env === 'Production' && row.status === 'Success');
+    if (active.length !== 1 || !active[0]!.deploymentId) throw new Error('Could not identify the active production deployment.');
+    return active[0]!.deploymentId;
+}
+
+async function readMarker() {
+    const result = await response(production, '/deployment.txt');
+    const marker = (await result.text()).trim();
+    if (!result.ok || !/^[a-f0-9]{64}$/.test(marker)) throw new Error('Could not verify the production identity.');
+    return marker;
+}
+
+const previous = await currentProduction();
+const previousMarker = await readMarker();
+const artifact = { directory: '.edgeone', config: 'edgeone.json' };
+const preview = await publishArtifact(artifact, temp, project, token, 'preview');
+if (!preview.url) throw new Error('Makers did not return an access URL for the preview.');
+let previewOrigin: URL;
+try { previewOrigin = new URL(preview.url); }
+catch { throw new Error('Makers returned an invalid preview URL.'); }
+if (previewOrigin.protocol !== 'https:' || previewOrigin.username || previewOrigin.password
+    || !/(^|\.)edgeone\.(cool|app|site|link|ai|run)$/.test(previewOrigin.hostname)) {
+    throw new Error('Makers returned an unexpected preview origin.');
+}
+await waitFor(() => verifyAssets(previewOrigin), 18);
+console.log('Makers preview served the tested deployment marker, app release and entry script.');
+
+async function verifyPlatform() {
+    const [config, roster] = await Promise.all([
+        response(production, '/api/platform/auth/config'),
+        response(production, '/api/platform/public/roster'),
+    ]);
+    if (!config.ok || !roster.ok || (await config.json()).registrationEnabled !== true) {
+        throw new Error('The production platform did not pass the public read checks.');
+    }
+    const people: unknown = await roster.json();
+    if (typeof people !== 'object' || people === null || Array.isArray(people)) {
+        throw new Error('The public roster did not return its expected envelope.');
+    }
+}
+
+if (await currentProduction() !== previous) throw new Error('Production changed while the preview was being verified.');
+const deployment = await deployDirectory(makers.deployments, async () => {
     requireCurrentWebBuild();
-    return publishArchive(archive, temp, project, token);
+    return (await publishArtifact(artifact, temp, project, token)).deploymentId;
 }, project.id, requireCurrentWebBuild);
 console.log('Makers confirmed StuDev production deployment:', deployment);
+try {
+    await waitFor(async () => {
+        await verifyAssets(production);
+        await verifyPlatform();
+    }, 24);
+} catch {
+    if (await currentProduction() !== deployment) throw new Error('Production changed before rollback; compare the active site.');
+    const receipt = await makers.deployments.revert({ projectId: project.id, deploymentId: previous });
+    if (receipt.deploymentId !== previous) throw new Error('Makers did not confirm the rollback target.');
+    await waitFor(async () => {
+        if (await readMarker() !== previousMarker) throw new Error('The previous deployment is not visible yet.');
+        await verifyPlatform();
+    }, 24);
+    throw new Error('The new production site failed verification. The previous deployment was restored and verified.');
+}
+console.log('StuDev public assets and both platform runtimes match the production deployment.');

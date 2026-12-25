@@ -1,8 +1,8 @@
 import { type Deployments, type Deployment, AuthError, ConflictError, MakersError, NotFoundError, RateLimitError, TimeoutError, UploadError, ValidationError } from '@edgeone/makers-sdk';
 import { setTimeout as pause } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 
 type Stage = 'look up project' | 'upload' | 'create deployment' | 'wait for deployment';
 const transportErrors = ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNABORTED', 'EPIPE', 'ECONNREFUSED', 'ENOTFOUND', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'];
@@ -179,10 +179,13 @@ export function readReceipt(projectId: string, exit: number | null, output: stri
                 : exit == null ? 'NoProcess' : 'NoReceipt');
         throw new UploadError(httpStatus === 522 ? 'gateway timeout' : 'unconfirmed deployment', { code, httpStatus });
     }
-    return result.deploymentId as string;
+    return { deploymentId: result.deploymentId as string, url: typeof result.url === 'string' ? result.url : undefined };
 }
 
-export async function publishArchive(archive: string, parent: string, project: { name: string; id: string }, token: string) {
+type Artifact = { archive: string } | { directory: string; config: string };
+
+export async function publishArtifact(artifact: Artifact, parent: string, project: { name: string; id: string },
+    token: string, environment: 'production' | 'preview' = 'production') {
     const npm = process.env.npm_execpath;
     if (!npm) throw new Error('run the production publisher with npm');
     const work = await mkdtemp(join(parent, 'makers-upload-'));
@@ -191,7 +194,12 @@ export async function publishArchive(archive: string, parent: string, project: {
     const linked = join(work, '.edgeone');
     await mkdir(linked);
     await writeFile(join(linked, 'project.json'), JSON.stringify({ Name: project.name, ProjectId: project.id }) + '\n', { flag: 'wx' });
-    const args = [join(dirname(npm), 'npx-cli.js'), '--offline', '--yes', 'edgeone@1.7.11', 'makers', 'deploy', archive, '-n', project.name, '-e', 'production', '--skip-ai-gateway-sync', '--json'];
+    // Makers recognizes full-stack output by its generated .edgeone layout.
+    // The directory uploader packages that layout together with edgeone.json.
+    const input = 'archive' in artifact ? resolve(artifact.archive) : resolve(artifact.directory);
+    if ('directory' in artifact) await copyFile(artifact.config, join(work, 'edgeone.json'));
+    const args = [join(dirname(npm), 'npx-cli.js'), '--offline', '--yes', 'edgeone@1.7.11', 'makers', 'deploy', input,
+        '-n', project.name, '-e', environment, '--skip-ai-gateway-sync', '--json'];
     const env: NodeJS.ProcessEnv = {};
     for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'SystemRoot', 'ComSpec', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'NPM_CONFIG_CACHE']) {
         if (process.env[name]) env[name] = process.env[name];

@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import manuscript from '../../campus/guide.json' with { type: 'json' };
 import { checkProductionWorkflow } from './production-context';
 import { AuthError, MakersError, UploadError } from '@edgeone/makers-sdk';
-import { deployDirectory, publicationError, publishArchive, readReceipt, submitSealedArchive, uploaderProgress } from '../release/makers';
+import { deployDirectory, publicationError, publishArtifact, readReceipt, submitSealedArchive, uploaderProgress } from '../release/makers';
 import { publishFullV5, officialTransport } from './publish';
 import { readGuide } from './package-facts';
 import { v5Fixture } from './test-v5-fixture';
@@ -90,7 +90,7 @@ it('keeps the failure stage and HTTP status without copying signed URLs or tempo
 it('accepts only a matching CLI receipt and drops private diagnostics', () => {
     const secret = 'https://example.test/path?signature=private-stub';
     const success = JSON.stringify({ projectId: 'existing', deploymentId: 'dp123', status: 'success', url: secret });
-    expect(readReceipt('existing', 0, 'log\n' + success + '\n', '')).toBe('dp123');
+    expect(readReceipt('existing', 0, 'log\n' + success + '\n', '').deploymentId).toBe('dp123');
     expect(() => readReceipt('other', 0, success, '')).toThrow('invalid receipt');
     expect(() => readReceipt('other', 1, success, secret)).toThrow('invalid receipt');
     expect(() => readReceipt('existing', 0, success.replace('dp123', secret), '')).toThrow('invalid receipt');
@@ -133,8 +133,8 @@ it.each(['delayed', 'lost', 'unchanged', 'reset', 'unavailable', 'competing', 'm
         let count = 0;
         const deploy = vi.fn(async () => {
             count++;
-            if (scenario === 'lost') return readReceipt(projectId, 1, '', 'response interrupted');
-            if (scenario === 'reset' && count === 1) return readReceipt(projectId, 1, '{"error":"read ECONNRESET"}', '');
+            if (scenario === 'lost') return readReceipt(projectId, 1, '', 'response interrupted').deploymentId;
+            if (scenario === 'reset' && count === 1) return readReceipt(projectId, 1, '{"error":"read ECONNRESET"}', '').deploymentId;
             if (scenario === 'upload') throw new UploadError('upload failed');
             if (scenario === 'rejected') throw new AuthError('forbidden', { httpStatus: 403 });
             if (scenario === 'unavailable' || (count === 1 && scenario !== 'wait' && scenario !== 'mismatch')) throw gateway;
@@ -368,9 +368,35 @@ it('retries the same archive with a fresh fixed-project CLI workspace', async ()
     const project = { name: 'studev', id: 'fixed-project' };
     vi.stubEnv('npm_execpath', join(folder, 'npm-cli.js'));
     try {
-        const first = await publishArchive(archive, folder, project, 'test-token');
-        const second = await publishArchive(archive, folder, project, 'test-token');
-        expect(first).not.toBe(second);
+        const first = await publishArtifact({ archive }, folder, project, 'test-token');
+        const second = await publishArtifact({ archive }, folder, project, 'test-token');
+        expect(first.deploymentId).not.toBe(second.deploymentId);
+    } finally {
+        vi.unstubAllEnvs();
+    }
+});
+
+it('lets Makers package the generated full-stack directory in preview mode', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'makers-directory-test-'));
+    pending.push(() => rm(folder, { recursive: true, force: true }));
+    const directory = join(folder, '.edgeone');
+    const config = join(folder, 'edgeone.json');
+    await mkdir(join(directory, 'assets'), { recursive: true });
+    await writeFile(join(directory, 'assets', 'deployment.txt'), 'tested');
+    await writeFile(config, '{}');
+    await writeFile(join(folder, 'npx-cli.js'), `const fs = require('node:fs');
+        const path = require('node:path');
+        const directory = process.argv[7];
+        if (path.basename(directory) !== '.edgeone' || process.argv[11] !== 'preview'
+            || fs.readFileSync(path.join(directory, 'assets', 'deployment.txt'), 'utf8') !== 'tested'
+            || fs.readFileSync('edgeone.json','utf8') !== '{}') process.exit(1);
+        console.log(JSON.stringify({ status: 'success', projectId: 'site', deploymentId: 'preview1',
+            url: 'https://site.edgeone.cool/?eo_token=private-example' }));`);
+    vi.stubEnv('npm_execpath', join(folder, 'npm-cli.js'));
+    try {
+        const receipt = await publishArtifact({ directory, config }, folder, { id: 'site', name: 'studev' }, 'test-token', 'preview');
+        expect(receipt.deploymentId).toBe('preview1');
+        expect(receipt.url).toContain('eo_token=');
     } finally {
         vi.unstubAllEnvs();
     }

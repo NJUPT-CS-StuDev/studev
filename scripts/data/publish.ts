@@ -1,5 +1,5 @@
 import { Makers, ValidationError } from '@edgeone/makers-sdk';
-import { deployDirectory, publicationError, publishArchive, readMakers, submitSealedArchive } from '../release/makers.ts';
+import { deployDirectory, publicationError, publishArtifact, readMakers, submitSealedArchive } from '../release/makers.ts';
 import { lstat, mkdir, mkdtemp, readFile, realpath, rmdir, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
@@ -100,7 +100,7 @@ async function makersDeploy(directory: string, project: Project): ReturnType<Dep
     console.log('Fixed-project cloud publication transport:', transport);
     return deployDirectory(makers.deployments, transport === 'sdk'
         ? () => submitSealedArchive(makers.deployments, archive, project.id)
-        : () => publishArchive(archive, dirname(directory), project, token), project.id, requireCurrentMain);
+        : async () => (await publishArtifact({ archive }, dirname(directory), project, token)).deploymentId, project.id, requireCurrentMain);
 }
 
 interface FullPublication {

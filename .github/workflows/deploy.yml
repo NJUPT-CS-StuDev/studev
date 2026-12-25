@@ -94,7 +94,6 @@ jobs:
             echo "the live site is already $id"
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
-            (cd .edgeone && zip -q -r "$RUNNER_TEMP/studev-web.zip" .)
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Confirm this build passed CI and only campus copy may have changed
@@ -125,7 +124,9 @@ jobs:
           STORAGE_R2_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_R2_SECRET_ACCESS_KEY }}
         run: |
           # The CLI reports a missing project link and still exits 0, so link it first.
-          mkdir -p .edgeone
+          platform_origin=$(node -p "require('./product.json').origin")
+          mkdir -p "$RUNNER_TEMP/studev-platform/.edgeone"
+          cd "$RUNNER_TEMP/studev-platform"
           echo '{"Name":"studev","ProjectId":"makers-y6jpnwm3oqfa"}' > .edgeone/project.json
           # The EdgeOne API drops a call now and then, here as in the deploy below.
           makers() { for try in 1 2 3 4; do npx --offline --yes edgeone@1.7.11 makers "$@" -e production -t "$EDGEONE_API_TOKEN" && return 0; sleep $((try * 15)); done; return 1; }
@@ -135,13 +136,14 @@ jobs:
             makers env set "$name" "${!name}"
           done
           # The platform answers requests from the site's own origin, which product.json names.
-          makers env set PLATFORM_ORIGIN "$(node -p "require('./product.json').origin")"
-      - name: Publish the verified artifact
+          makers env set PLATFORM_ORIGIN "$platform_origin"
+      - name: Preview, publish and verify the Makers artifact
         if: steps.identity.outputs.changed == 'true'
         env:
           EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
-        run: npm run web:publish -- "$RUNNER_TEMP/studev-web.zip"
-      - name: Verify the live deployment, downloads, JavaScript and platform
+        run: npm run web:publish
+      - name: Verify the existing production site
+        if: steps.identity.outputs.changed == 'false'
         run: |
           origin=$(node -p "require('./product.json').origin")
           script=$(grep -o '/_astro/[^"]*\.js' dist/index.html | head -1)
