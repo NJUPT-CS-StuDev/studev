@@ -90,7 +90,7 @@ it('keeps the failure stage and HTTP status without copying signed URLs or tempo
 it('accepts only a matching CLI receipt and drops private diagnostics', () => {
     const secret = 'https://example.test/path?signature=private-stub';
     const success = JSON.stringify({ projectId: 'existing', deploymentId: 'dp123', status: 'success', url: secret });
-    expect(readReceipt('existing', 0, 'log\n' + success + '\n', '').deploymentId).toBe('dp123');
+    expect(readReceipt('existing', 0, 'log\n' + success + '\n', '')).toBe('dp123');
     expect(() => readReceipt('other', 0, success, '')).toThrow('invalid receipt');
     expect(() => readReceipt('other', 1, success, secret)).toThrow('invalid receipt');
     expect(() => readReceipt('existing', 0, success.replace('dp123', secret), '')).toThrow('invalid receipt');
@@ -133,8 +133,8 @@ it.each(['delayed', 'lost', 'unchanged', 'reset', 'unavailable', 'competing', 'm
         let count = 0;
         const deploy = vi.fn(async () => {
             count++;
-            if (scenario === 'lost') return readReceipt(projectId, 1, '', 'response interrupted').deploymentId;
-            if (scenario === 'reset' && count === 1) return readReceipt(projectId, 1, '{"error":"read ECONNRESET"}', '').deploymentId;
+            if (scenario === 'lost') return readReceipt(projectId, 1, '', 'response interrupted');
+            if (scenario === 'reset' && count === 1) return readReceipt(projectId, 1, '{"error":"read ECONNRESET"}', '');
             if (scenario === 'upload') throw new UploadError('upload failed');
             if (scenario === 'rejected') throw new AuthError('forbidden', { httpStatus: 403 });
             if (scenario === 'unavailable' || (count === 1 && scenario !== 'wait' && scenario !== 'mismatch')) throw gateway;
@@ -370,7 +370,7 @@ it('retries the same archive with a fresh fixed-project CLI workspace', async ()
     try {
         const first = await publishArtifact({ archive }, folder, project, 'test-token');
         const second = await publishArtifact({ archive }, folder, project, 'test-token');
-        expect(first.deploymentId).not.toBe(second.deploymentId);
+        expect(first).not.toBe(second);
     } finally {
         vi.unstubAllEnvs();
     }
@@ -395,8 +395,7 @@ it('lets Makers package the generated full-stack directory in preview mode', asy
     vi.stubEnv('npm_execpath', join(folder, 'npm-cli.js'));
     try {
         const receipt = await publishArtifact({ directory, config }, folder, { id: 'site', name: 'studev' }, 'test-token', 'preview');
-        expect(receipt.deploymentId).toBe('preview1');
-        expect(receipt.url).toContain('eo_token=');
+        expect(receipt).toBe('preview1');
     } finally {
         vi.unstubAllEnvs();
     }

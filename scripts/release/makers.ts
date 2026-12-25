@@ -179,7 +179,7 @@ export function readReceipt(projectId: string, exit: number | null, output: stri
                 : exit == null ? 'NoProcess' : 'NoReceipt');
         throw new UploadError(httpStatus === 522 ? 'gateway timeout' : 'unconfirmed deployment', { code, httpStatus });
     }
-    return { deploymentId: result.deploymentId as string, url: typeof result.url === 'string' ? result.url : undefined };
+    return result.deploymentId as string;
 }
 
 type Artifact = { archive: string } | { directory: string; config: string };

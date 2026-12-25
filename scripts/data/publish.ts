@@ -100,7 +100,7 @@ async function makersDeploy(directory: string, project: Project): ReturnType<Dep
     console.log('Fixed-project cloud publication transport:', transport);
     return deployDirectory(makers.deployments, transport === 'sdk'
         ? () => submitSealedArchive(makers.deployments, archive, project.id)
-        : async () => (await publishArtifact({ archive }, dirname(directory), project, token)).deploymentId, project.id, requireCurrentMain);
+        : () => publishArtifact({ archive }, dirname(directory), project, token), project.id, requireCurrentMain);
 }
 
 interface FullPublication {

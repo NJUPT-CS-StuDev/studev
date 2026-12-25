@@ -49,16 +49,15 @@ const expected = await Promise.all(['/deployment.txt', '/app-release.json', scri
     ({ path, bytes: await readFile('dist' + path) })));
 const production = new URL(product.origin);
 
-async function response(origin: URL, path: string) {
+async function response(origin: URL, path: string, cookie?: string) {
     const url = new URL(path, origin);
-    url.search = origin.search;
     return fetch(url, { signal: AbortSignal.timeout(10_000), redirect: 'error',
-        headers: { 'Cache-Control': 'no-cache' } });
+        headers: { 'Cache-Control': 'no-cache', ...(cookie ? { Cookie: cookie } : {}) } });
 }
 
-async function verifyAssets(origin: URL) {
+async function verifyAssets(origin: URL, cookie?: string) {
     await Promise.all(expected.map(async ({ path, bytes }) => {
-        const actual = await response(origin, path);
+        const actual = await response(origin, path, cookie);
         if (!actual.ok || !Buffer.from(await actual.arrayBuffer()).equals(bytes)) {
             throw new Error('The published asset does not match the build.');
         }
@@ -94,16 +93,26 @@ async function readMarker() {
 const previous = await currentProduction();
 const previousMarker = await readMarker();
 const artifact = { directory: '.edgeone', config: 'edgeone.json' };
-const preview = await publishArtifact(artifact, temp, project, token, 'preview');
-if (!preview.url) throw new Error('Makers did not return an access URL for the preview.');
+const previewId = await publishArtifact(artifact, temp, project, token, 'preview');
+const preview = await readMakers(() => makers.deployments.wait({ projectId: project.id, deploymentId: previewId }));
+if (preview.projectId !== project.id || preview.env !== 'Preview' || preview.status !== 'Success' || !preview.previewUrl) {
+    throw new Error('Makers did not confirm a preview URL for this deployment.');
+}
 let previewOrigin: URL;
-try { previewOrigin = new URL(preview.url); }
+try { previewOrigin = new URL(preview.previewUrl); }
 catch { throw new Error('Makers returned an invalid preview URL.'); }
 if (previewOrigin.protocol !== 'https:' || previewOrigin.username || previewOrigin.password
     || !/(^|\.)edgeone\.(cool|app|site|link|ai|run)$/.test(previewOrigin.hostname)) {
     throw new Error('Makers returned an unexpected preview origin.');
 }
-await waitFor(() => verifyAssets(previewOrigin), 18);
+await waitFor(async () => {
+    const session = await fetch(previewOrigin, { signal: AbortSignal.timeout(10_000), redirect: 'manual' });
+    const cookie = session.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ');
+    if (!session.ok && !(session.status >= 300 && session.status < 400 && cookie)) {
+        throw new Error('Makers did not authorize preview access.');
+    }
+    await verifyAssets(previewOrigin, cookie);
+}, 18);
 console.log('Makers preview served the tested deployment marker, app release and entry script.');
 
 async function verifyPlatform() {
@@ -123,7 +132,7 @@ async function verifyPlatform() {
 if (await currentProduction() !== previous) throw new Error('Production changed while the preview was being verified.');
 const deployment = await deployDirectory(makers.deployments, async () => {
     requireCurrentWebBuild();
-    return (await publishArtifact(artifact, temp, project, token)).deploymentId;
+    return publishArtifact(artifact, temp, project, token);
 }, project.id, requireCurrentWebBuild);
 console.log('Makers confirmed StuDev production deployment:', deployment);
 try {
