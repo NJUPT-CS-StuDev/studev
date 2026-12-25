@@ -1,4 +1,6 @@
 {
+  "buildCommand": "npm run build && node scripts/release/deployment-id.mjs --write",
+  "outputDirectory": "dist",
   "headers": [
     {
       "source": "/*",

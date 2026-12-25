@@ -30,7 +30,7 @@ export function requireCurrentMain(root: string = process.cwd()) {
     if (revision === latest) return;
     const fetch = git(['fetch', '--no-tags', '--depth=1', repository, latest]);
     if (fetch.status !== 0 || git(['diff', '--quiet', '--no-renames', revision, latest, '--',
-        'campus', 'scripts/data', '.github/workflows/data.yml', 'web/campus/world/guide.ts',
+        'campus', 'scripts/data', 'scripts/release/makers.ts', '.github/workflows/data.yml', 'web/campus/world/guide.ts',
         'web/campus/world/release.ts', 'web/campus/world/formats.ts', 'web/pwa/release.ts']).status !== 0) {
         throw new Error('Campus publication inputs changed on main; check the new publication before retrying');
     }

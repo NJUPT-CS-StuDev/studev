@@ -11,6 +11,7 @@
     "dev": "npm run core && astro dev",
     "world:stage": "python3 scripts/world/stage.py",
     "core": "node scripts/core.mjs",
+    "web:publish": "node scripts/release/deploy-web.ts",
     "build": "npm run core && node scripts/world/prepare.mjs && node scripts/world/prepare-next.mjs && node scripts/server/build.mjs && astro build",
     "test:platform": "node --test server/tests/*.test.mjs",
     "check": "astro check",

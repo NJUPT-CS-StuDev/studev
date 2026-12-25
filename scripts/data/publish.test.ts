@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
 import manuscript from '../../campus/guide.json' with { type: 'json' };
 import { checkProductionWorkflow } from './production-context';
 import { AuthError, MakersError, UploadError } from '@edgeone/makers-sdk';
-import { deployDirectory, publicationError, publishFullV5, readReceipt, uploaderProgress, officialTransport, submitSealedArchive } from './publish';
+import { deployDirectory, publicationError, publishArchive, readReceipt, submitSealedArchive, uploaderProgress } from '../release/makers';
+import { publishFullV5, officialTransport } from './publish';
 import { readGuide } from './package-facts';
 import { v5Fixture } from './test-v5-fixture';
 
@@ -347,5 +348,30 @@ it('only allows production publication from the main data workflow', () => {
     for (const change of [{}, { GITHUB_REF: 'refs/heads/twin-map' }, { GITHUB_WORKFLOW_REF: 'other' }, { GITHUB_RUN_ID: '../x' }]) {
         if (!Object.keys(change).length) expect(() => checkProductionWorkflow(change)).toThrow('serialized data.yml');
         else expect(() => checkProductionWorkflow({ ...env, ...change })).toThrow('serialized data.yml');
+    }
+});
+
+it('retries the same archive with a fresh fixed-project CLI workspace', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'makers-upload-test-'));
+    pending.push(() => rm(folder, { recursive: true, force: true }));
+    const archive = join(folder, 'site.zip');
+    await writeFile(archive, 'sealed build');
+    await writeFile(join(folder, 'npx-cli.js'), `const fs = require('node:fs');
+        const link = JSON.parse(fs.readFileSync('.edgeone/project.json', 'utf8'));
+        const archive = process.argv[7];
+        if (fs.readFileSync(archive, 'utf8') !== 'sealed build' || link.Name !== 'studev') process.exit(1);
+        console.log(JSON.stringify({
+            status: 'success',
+            projectId: link.ProjectId,
+            deploymentId: require('node:path').basename(process.cwd()),
+        }));`);
+    const project = { name: 'studev', id: 'fixed-project' };
+    vi.stubEnv('npm_execpath', join(folder, 'npm-cli.js'));
+    try {
+        const first = await publishArchive(archive, folder, project, 'test-token');
+        const second = await publishArchive(archive, folder, project, 'test-token');
+        expect(first).not.toBe(second);
+    } finally {
+        vi.unstubAllEnvs();
     }
 });
